@@ -1,0 +1,253 @@
+{
+  "liveAsar": {
+    "path": "I:\\GemmaStudio_Deployment\\app\\resources\\app.asar",
+    "sha256": "3b3f25638348e58955f9015e53955ece8c1196dc810adde080956f25e2ceed37",
+    "bytes": 1857557,
+    "mtimeMs": 1796067832325.4072
+  },
+  "gs107Copy": {
+    "path": "I:\\GemmaStudio_Deployment\\_dgx_work\\app.asar.gs107-danbooru-tags-index",
+    "sha256": "3b3f25638348e58955f9015e53955ece8c1196dc810adde080956f25e2ceed37",
+    "bytes": 1857557
+  },
+  "candidate": {
+    "path": "I:\\GemmaStudio_Deployment\\_dgx_work\\app.asar.gs108-prompt-v2-candidate",
+    "sha256": "09d44b15e7e627d1309dbab16f34c47ddf9c57e8e3663df51ee7d6bab8a2720f",
+    "bytes": 1986166
+  },
+  "sourceHashes": {
+    "src/main.js": {
+      "sha256": "493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6",
+      "bytes": 417634
+    },
+    "src/renderer.js": {
+      "sha256": "51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65",
+      "bytes": 557059
+    },
+    "src/preload.js": {
+      "sha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0",
+      "bytes": 7446
+    },
+    "src/index.html": {
+      "sha256": "37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f",
+      "bytes": 176499
+    },
+    "src/prompt-contract.js": {
+      "sha256": "26776471d54be96eca92142aff72638865419e35bc11fd1bda2747a4581b9270",
+      "bytes": 31140
+    },
+    "src/prompt-trace.js": {
+      "sha256": "4cb253be9a7431fed0a3417f6195e257d9d6ea540412f819cb210b4f4e6ae594",
+      "bytes": 5266
+    },
+    "src/prompt-parts.js": {
+      "sha256": "2ffeeeeaa32053e7dd1527799be209dece63bc0f6b6d36193d611c3f44e31628",
+      "bytes": 7875
+    },
+    "src/anima-compiler.js": {
+      "sha256": "4e55c80b34707da8d2d62ca32f0cab539705bd661a2182629ead99a738984e63",
+      "bytes": 10407
+    },
+    "src/character-profiles.js": {
+      "sha256": "a0f9f5399491ce8ae51cbdf267f83551b3fdf19c91a9b8945b3341eac2ecb1b5",
+      "bytes": 24553
+    },
+    "src/prompt-search.js": {
+      "sha256": "c88805c86e4d5f244bffdbb8248580bf66edc4e6fdaa68638820e1d7256a2830",
+      "bytes": 6169
+    }
+  },
+  "extractedOk": [
+    {
+      "path": "src/main.js",
+      "match": true,
+      "extractedSha256": "493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6",
+      "sourceSha256": "493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6",
+      "bytes": 417634
+    },
+    {
+      "path": "src/renderer.js",
+      "match": true,
+      "extractedSha256": "51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65",
+      "sourceSha256": "51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65",
+      "bytes": 557059
+    },
+    {
+      "path": "src/preload.js",
+      "match": true,
+      "extractedSha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0",
+      "sourceSha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0",
+      "bytes": 7446
+    },
+    {
+      "path": "src/index.html",
+      "match": true,
+      "extractedSha256": "37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f",
+      "sourceSha256": "37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f",
+      "bytes": 176499
+    },
+    {
+      "path": "src/prompt-contract.js",
+      "match": true,
+      "extractedSha256": "26776471d54be96eca92142aff72638865419e35bc11fd1bda2747a4581b9270",
+      "sourceSha256": "26776471d54be96eca92142aff72638865419e35bc11fd1bda2747a4581b9270",
+      "bytes": 31140
+    },
+    {
+      "path": "src/prompt-trace.js",
+      "match": true,
+      "extractedSha256": "4cb253be9a7431fed0a3417f6195e257d9d6ea540412f819cb210b4f4e6ae594",
+      "sourceSha256": "4cb253be9a7431fed0a3417f6195e257d9d6ea540412f819cb210b4f4e6ae594",
+      "bytes": 5266
+    },
+    {
+      "path": "src/prompt-parts.js",
+      "match": true,
+      "extractedSha256": "2ffeeeeaa32053e7dd1527799be209dece63bc0f6b6d36193d611c3f44e31628",
+      "sourceSha256": "2ffeeeeaa32053e7dd1527799be209dece63bc0f6b6d36193d611c3f44e31628",
+      "bytes": 7875
+    },
+    {
+      "path": "src/anima-compiler.js",
+      "match": true,
+      "extractedSha256": "4e55c80b34707da8d2d62ca32f0cab539705bd661a2182629ead99a738984e63",
+      "sourceSha256": "4e55c80b34707da8d2d62ca32f0cab539705bd661a2182629ead99a738984e63",
+      "bytes": 10407
+    },
+    {
+      "path": "src/character-profiles.js",
+      "match": true,
+      "extractedSha256": "a0f9f5399491ce8ae51cbdf267f83551b3fdf19c91a9b8945b3341eac2ecb1b5",
+      "sourceSha256": "a0f9f5399491ce8ae51cbdf267f83551b3fdf19c91a9b8945b3341eac2ecb1b5",
+      "bytes": 24553
+    },
+    {
+      "path": "src/prompt-search.js",
+      "match": true,
+      "extractedSha256": "c88805c86e4d5f244bffdbb8248580bf66edc4e6fdaa68638820e1d7256a2830",
+      "sourceSha256": "c88805c86e4d5f244bffdbb8248580bf66edc4e6fdaa68638820e1d7256a2830",
+      "bytes": 6169
+    }
+  ],
+  "explained": [
+    {
+      "path": "src/prompt-extractor.js",
+      "presentBefore": true,
+      "presentAfter": true,
+      "sameHash": true,
+      "sha256": "2451697450b801bdf6f1f76549865d10f5d754def25247bc5ec8bf79405b6bbe",
+      "bytes": 59322,
+      "unpacked": false
+    },
+    {
+      "path": "src/qwen-workflow.js",
+      "presentBefore": true,
+      "presentAfter": true,
+      "sameHash": true,
+      "sha256": "6e28f2495c207bd76114a1ae3ba3fdebb156f0e0ce6ef4dd77b933c504e78490",
+      "bytes": 3546,
+      "unpacked": false
+    },
+    {
+      "path": "src/moss-workflow.js",
+      "presentBefore": true,
+      "presentAfter": true,
+      "sameHash": true,
+      "sha256": "0e84b35d9719aebdc1497e2f1840c8f0fc556dc4839c92281cef21c943738402",
+      "bytes": 9541,
+      "unpacked": false
+    },
+    {
+      "path": "src/finev4-workflow.js",
+      "presentBefore": true,
+      "presentAfter": true,
+      "sameHash": true,
+      "sha256": "9ff92150dbfcea99d566483f7c61d384ebf4a6e0a4c51f21e6db7498af562d30",
+      "bytes": 10985,
+      "unpacked": false
+    },
+    {
+      "path": "package.json",
+      "presentBefore": true,
+      "presentAfter": true,
+      "sameHash": true,
+      "sha256": "23ae5d80e9cb0904e5330539662e7cc52f39a2b348844e1d4f3917c20e1e31c3",
+      "bytes": 201,
+      "unpacked": false
+    }
+  ],
+  "diff": {
+    "before": 114,
+    "after": 120,
+    "same": 110,
+    "added": [
+      "src/anima-compiler.js",
+      "src/character-profiles.js",
+      "src/prompt-contract.js",
+      "src/prompt-parts.js",
+      "src/prompt-search.js",
+      "src/prompt-trace.js"
+    ],
+    "removed": [],
+    "changed": [
+      {
+        "path": "src/index.html",
+        "beforeBytes": 175497,
+        "afterBytes": 176499,
+        "beforeSha256": "e8f29b314fd0cd73afc7aa39ff678b82af8bad37b4e9fbb664ef707e8573590f",
+        "afterSha256": "37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f",
+        "unpacked": false
+      },
+      {
+        "path": "src/main.js",
+        "beforeBytes": 390048,
+        "afterBytes": 417634,
+        "beforeSha256": "e8d8666acd1d223f4a796963a374a45cc491d7eaf398bb007009df7817ee5432",
+        "afterSha256": "493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6",
+        "unpacked": false
+      },
+      {
+        "path": "src/preload.js",
+        "beforeBytes": 7359,
+        "afterBytes": 7446,
+        "beforeSha256": "d53c8a9e82d9a5082247f31b2983711b46ed1340d3b5abbc2a3f2f94f218ec34",
+        "afterSha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0",
+        "unpacked": false
+      },
+      {
+        "path": "src/renderer.js",
+        "beforeBytes": 544099,
+        "afterBytes": 557059,
+        "beforeSha256": "3885debcc6d037ad09e62d1204e3b76e6f97a53a77c6ba68efd1d39d2c5e8999",
+        "afterSha256": "51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65",
+        "unpacked": false
+      }
+    ],
+    "unpacked": 58
+  },
+  "pilot": {
+    "dir": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\prompt-v2\\noob-wiki\\active",
+    "coverage": "pilot",
+    "sourceRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+    "localSha256Field": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921",
+    "missingPilotKeys": {
+      "artist": [
+        "ask"
+      ]
+    },
+    "character": {
+      "file": "danbooru_character.pilot.csv",
+      "sha256": "fc2f681f0e9bf6537534d394f164f50ef35d4a1a33bc307fd37a852f3decead5",
+      "bytes": 786
+    },
+    "artist": {
+      "file": "danbooru_artist.pilot.csv",
+      "sha256": "4752deb9aac8863519edbed78f053d0d1d6a675a029e4f1f3e37dc88bf6f32ae",
+      "bytes": 284
+    },
+    "concatCharacterThenArtist": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921",
+    "concatArtistThenCharacter": "9d7fcd9ba087e94053a82b597f4fdc6623e514a4f74624b8663577b1beb0cc23",
+    "snapshotHasMissingPilotKeys": false
+  },
+  "repackStdout": "{\n  \"original\": {\n    \"headerSize\": 29592,\n    \"size2\": 29588,\n    \"jsonLen\": 29584,\n    \"base\": 29600,\n    \"bytes\": 1857557\n  },\n  \"rebuilt\": {\n    \"headerSize\": 31156,\n    \"size2\": 31152,\n    \"jsonLen\": 31147,\n    \"bytes\": 1986166\n  },\n  \"replaced\": [\n    \"src/main.js\",\n    \"src/renderer.js\",\n    \"src/preload.js\",\n    \"src/index.html\",\n    \"src/prompt-contract.js\",\n    \"src/prompt-trace.js\",\n    \"src/prompt-parts.js\",\n    \"src/anima-compiler.js\",\n    \"src/character-profiles.js\",\n    \"src/prompt-search.js\"\n  ],\n  \"packedFiles\": 62\n}\n"
+}

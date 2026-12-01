@@ -1,0 +1,1064 @@
+{
+  "scope": "Actual packed-source functions isolated through Node vm. No Electron app, network, production files or ComfyUI accessed.",
+  "fixtures": [
+    "Archive embedded prompt extractor and matching evidence source were used unchanged",
+    "Real pilot CSV and manifest copied from ZIP",
+    "Controlled legacy dictionary, fcdb, success-cache, writer and public transport responses",
+    "Controlled EBUSY at second rename"
+  ],
+  "cases": [
+    {
+      "case": "PILOT HASHES",
+      "observed": {
+        "character": "fc2f681f0e9bf6537534d394f164f50ef35d4a1a33bc307fd37a852f3decead5",
+        "artist": "4752deb9aac8863519edbed78f053d0d1d6a675a029e4f1f3e37dc88bf6f32ae",
+        "joined": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921"
+      }
+    },
+    {
+      "case": "PILOT artist IPC",
+      "observed": {
+        "version": 2,
+        "requestId": "a",
+        "kind": "artist",
+        "query": "wlop",
+        "status": "ok",
+        "items": [
+          {
+            "canonicalTag": "wlop",
+            "category": 1,
+            "label": "wlop",
+            "sourceRef": "noob-wiki-pilot",
+            "postCount": 364
+          }
+        ],
+        "providers": [
+          {
+            "source": "local-pilot",
+            "state": "ok"
+          },
+          {
+            "source": "autocomplete",
+            "state": "not-used"
+          },
+          {
+            "source": "tag-index",
+            "state": "not-used"
+          }
+        ]
+      }
+    },
+    {
+      "case": "PILOT only Korean category 4",
+      "observed": {
+        "version": 2,
+        "requestId": "a",
+        "kind": "character",
+        "query": "감우",
+        "status": "ok",
+        "items": [
+          {
+            "canonicalTag": "ganyu_(genshin_impact)",
+            "category": 4,
+            "label": "Ganyu",
+            "matchedAlias": "감우",
+            "sourceRef": "local-alias",
+            "ambiguousWith": []
+          }
+        ],
+        "providers": [
+          {
+            "source": "local",
+            "state": "ok"
+          },
+          {
+            "source": "autocomplete",
+            "state": "not-used"
+          },
+          {
+            "source": "tag-index",
+            "state": "not-used"
+          }
+        ]
+      }
+    },
+    {
+      "case": "PILOT only Korean appearance",
+      "observed": [
+        {
+          "tag": "hatsune_miku",
+          "subjectId": "s1",
+          "traits": [
+            "aqua_eyes",
+            "aqua_hair",
+            "twintails",
+            "detached_sleeves"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ],
+      "expected": "감우와 하츠네 미쿠 둘 다 실제 pilot 외형에서 확인"
+    },
+    {
+      "case": "PILOT only English category 4",
+      "observed": {
+        "version": 2,
+        "requestId": "a",
+        "kind": "character",
+        "query": "ganyu_(genshin_impact)",
+        "status": "unavailable",
+        "items": [],
+        "providers": [
+          {
+            "source": "local",
+            "state": "empty"
+          },
+          {
+            "source": "autocomplete",
+            "state": "unavailable",
+            "errorCode": "network"
+          }
+        ]
+      }
+    },
+    {
+      "case": "SEARCH unknown Korean",
+      "observed": {
+        "version": 2,
+        "requestId": "a",
+        "kind": "general",
+        "query": "알수없는별칭",
+        "status": "unavailable",
+        "items": [],
+        "providers": [
+          {
+            "source": "local",
+            "state": "empty"
+          },
+          {
+            "source": "autocomplete",
+            "state": "unavailable",
+            "errorCode": "network"
+          }
+        ]
+      }
+    },
+    {
+      "case": "SEARCH general category guard",
+      "observed": {
+        "version": 2,
+        "requestId": "a",
+        "kind": "general",
+        "query": "감우",
+        "status": "unavailable",
+        "items": [],
+        "providers": [
+          {
+            "source": "local",
+            "state": "empty"
+          },
+          {
+            "source": "autocomplete",
+            "state": "unavailable",
+            "errorCode": "network"
+          }
+        ]
+      }
+    },
+    {
+      "case": "SEARCH cancelled pilot",
+      "observed": {
+        "version": 2,
+        "requestId": "a",
+        "kind": "artist",
+        "query": "wlop",
+        "status": "cancelled",
+        "items": [
+          {
+            "canonicalTag": "wlop",
+            "category": 1,
+            "label": "wlop",
+            "sourceRef": "noob-wiki-pilot",
+            "postCount": 364
+          }
+        ],
+        "providers": [
+          {
+            "source": "local-pilot",
+            "state": "ok"
+          },
+          {
+            "source": "local",
+            "state": "cancelled"
+          }
+        ]
+      }
+    },
+    {
+      "case": "SEARCH calls",
+      "observed": [
+        "https://danbooru.donmai.us/autocomplete.json?search[query]=ganyu_(genshin_impact)&search[type]=tag&limit=20",
+        "https://danbooru.donmai.us/autocomplete.json?search[query]=%EC%95%8C%EC%88%98%EC%97%86%EB%8A%94%EB%B3%84%EC%B9%AD&search[type]=tag&limit=20",
+        "https://danbooru.donmai.us/autocomplete.json?search[query]=%EA%B0%90%EC%9A%B0&search[type]=tag&limit=20"
+      ]
+    },
+    {
+      "case": "KNOWN pair with cold cache",
+      "observed": [
+        {
+          "tag": "hatsune_miku",
+          "subjectId": "s1",
+          "traits": [
+            "aqua_eyes",
+            "aqua_hair",
+            "twintails",
+            "detached_sleeves"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        },
+        {
+          "tag": "ganyu_(genshin_impact)",
+          "subjectId": "s2",
+          "traits": [
+            "goat_horns",
+            "horns",
+            "purple_eyes",
+            "blue_hair",
+            "ahoge",
+            "sidelocks",
+            "black_gloves",
+            "bare_shoulders",
+            "detached_sleeves",
+            "neck_bell",
+            "bodystocking"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ],
+      "expected": "별도 레거시 이름 fixture가 있으면 두 인물이 실제 pilot 외형에서 확인되고 관련 태그 외부 호출 없음"
+    },
+    {
+      "case": "PIN v1",
+      "observed": [
+        {
+          "tag": "ganyu_(genshin_impact)",
+          "subjectId": "s1",
+          "traits": [
+            "goat_horns",
+            "horns",
+            "purple_eyes",
+            "blue_hair",
+            "ahoge",
+            "sidelocks",
+            "black_gloves",
+            "bare_shoulders",
+            "detached_sleeves",
+            "neck_bell",
+            "bodystocking"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ]
+    },
+    {
+      "case": "PIN v2",
+      "observed": [
+        {
+          "tag": "ganyu_(genshin_impact)",
+          "subjectId": "s1",
+          "traits": [
+            "goat_horns",
+            "horns",
+            "purple_eyes",
+            "blue_hair",
+            "ahoge",
+            "sidelocks",
+            "black_gloves",
+            "bare_shoulders",
+            "detached_sleeves",
+            "neck_bell",
+            "bodystocking"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        },
+        {
+          "tag": "hatsune_miku",
+          "subjectId": "s2",
+          "traits": [
+            "aqua_eyes",
+            "aqua_hair",
+            "twintails",
+            "detached_sleeves"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ]
+    },
+    {
+      "case": "KNOWN pair calls",
+      "observed": []
+    },
+    {
+      "case": "EXPLICIT production looks",
+      "observed": [
+        {
+          "tag": "hatsune_miku",
+          "subjectId": "s1",
+          "traits": [
+            "aqua_eyes",
+            "aqua_hair",
+            "twintails",
+            "detached_sleeves"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        },
+        {
+          "tag": "ganyu_(genshin_impact)",
+          "subjectId": "s2",
+          "traits": [
+            "goat_horns",
+            "horns",
+            "purple_eyes",
+            "blue_hair",
+            "ahoge",
+            "sidelocks",
+            "black_gloves",
+            "bare_shoulders",
+            "detached_sleeves",
+            "neck_bell",
+            "bodystocking"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ],
+      "expected": "미쿠 흰 머리, 두 눈 좌우, 정장, 목방울 제외와 감우 keep/코트가 각 인물에 반영"
+    },
+    {
+      "case": "EXPLICIT with manually provided aliases",
+      "observed": [
+        {
+          "tag": "hatsune_miku",
+          "subjectId": "s1",
+          "traits": [
+            "pink_eyes",
+            "blue_eyes",
+            "white_hair",
+            "twintails",
+            "suit"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [
+              "bell"
+            ],
+            "unresolved": []
+          },
+          "eyeSides": [
+            {
+              "side": "left",
+              "tag": "blue_eyes",
+              "source": "explicit"
+            },
+            {
+              "side": "right",
+              "tag": "pink_eyes",
+              "source": "explicit"
+            }
+          ]
+        },
+        {
+          "tag": "ganyu_(genshin_impact)",
+          "subjectId": "s2",
+          "traits": [
+            "goat_horns",
+            "horns",
+            "purple_eyes",
+            "blue_hair",
+            "ahoge",
+            "sidelocks",
+            "black_gloves",
+            "bare_shoulders",
+            "detached_sleeves",
+            "neck_bell",
+            "bodystocking",
+            "coat"
+          ],
+          "constraintNotes": {
+            "keptDefault": true,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ]
+    },
+    {
+      "case": "RS actual assembly with corrected condition ownership",
+      "observed": {
+        "people": [
+          {
+            "subjectId": "s1",
+            "prompt": "1girl, sitting, hatsune_miku, twintails, suit"
+          },
+          {
+            "subjectId": "s2",
+            "prompt": "1girl, standing, ganyu_(genshin_impact), goat_horns, horns, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking, coat"
+          }
+        ]
+      },
+      "expected": "정확히 병합된 미쿠의 두 눈 색과 좌우 및 흰 머리, 감우의 기존 파란 머리와 보라 눈 보존"
+    },
+    {
+      "case": "RS same canonical requested twice",
+      "observed": [
+        {
+          "tag": "hatsune_miku",
+          "subjectId": "s1",
+          "traits": [
+            "aqua_eyes",
+            "aqua_hair",
+            "twintails",
+            "detached_sleeves"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ],
+      "expected": "같은 캐릭터가 두 위치에 있으면 서로 다른 두 ID"
+    },
+    {
+      "case": "RS six pinned extractor",
+      "observed": [
+        {
+          "tag": "ganyu_(genshin_impact)",
+          "name": "Ganyu (Genshin Impact)"
+        },
+        {
+          "tag": "hatsune_miku",
+          "name": "Hatsune Miku"
+        },
+        {
+          "tag": "yuki_miku",
+          "name": "Yuki Miku"
+        }
+      ]
+    },
+    {
+      "case": "RS six names extractor",
+      "observed": [
+        {
+          "tag": "character_six",
+          "name": "Character Six",
+          "count": 10006
+        },
+        {
+          "tag": "character_five",
+          "name": "Character Five",
+          "count": 10005
+        },
+        {
+          "tag": "character_four",
+          "name": "Character Four",
+          "count": 10004
+        }
+      ]
+    },
+    {
+      "case": "RS six names answered production",
+      "observed": []
+    },
+    {
+      "case": "EXPLICIT two separate clauses conflict",
+      "observed": {
+        "constraints": [
+          {
+            "subjectId": "s1",
+            "slot": "hairColor",
+            "operation": "replace",
+            "value": "white_hair",
+            "sourceSpan": "미쿠는 흰 머리"
+          },
+          {
+            "subjectId": "s1",
+            "slot": "hairColor",
+            "operation": "replace",
+            "value": "red_hair",
+            "sourceSpan": " 빨간 머리"
+          }
+        ],
+        "result": {
+          "subjects": [
+            {
+              "subjectId": "s1",
+              "keptDefault": false,
+              "traits": [
+                {
+                  "slot": "hairColor",
+                  "canonicalTag": "white_hair",
+                  "source": "explicit",
+                  "exception": ""
+                }
+              ],
+              "excluded": [],
+              "unresolved": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case": "EXPLICIT simple compound",
+      "observed": [
+        {
+          "subjectId": "s1",
+          "slot": "hairColor",
+          "operation": "replace",
+          "value": "white_hair",
+          "sourceSpan": "미쿠는 흰 머리와 파란 눈"
+        },
+        {
+          "subjectId": "s1",
+          "slot": "eyeColor",
+          "operation": "replace",
+          "value": "blue_eyes",
+          "sourceSpan": "미쿠는 흰 머리와 파란 눈"
+        }
+      ]
+    },
+    {
+      "case": "RS scene writer input formatting",
+      "observed": {
+        "ids": [
+          "s1",
+          "s2"
+        ],
+        "appearance": "hatsune_miku (미쿠, vocaloid): pink_eyes, blue_eyes, white_hair, twintails, suit\nganyu_(genshin_impact) (감우, genshin_impact): goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking, coat"
+      }
+    },
+    {
+      "case": "RS known two plus OC full route",
+      "observed": {
+        "via": "llm",
+        "contractCode": "ok",
+        "ids": [
+          "s1",
+          "s2"
+        ],
+        "rsPeople": [
+          "1girl, standing, hatsune_miku, aqua_eyes, aqua_hair, twintails, detached_sleeves",
+          "1girl, sitting, ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking"
+        ],
+        "writerIdList": "people는 2명이고 subjectId는 다음만 사용합니다: s1, s2. 각 prompt",
+        "writerRequest": "현재 생성 요청:\n감우와 하츠네 미쿠, 미등록 OC 아리나가 같이 있다\n\nCharacter appearance from Danbooru:\nhatsune_miku (Hatsune Miku, vocaloid): aqua_eyes, aqua_hair, twintails, detached_sleeves\nganyu_(genshin_impact) (Ganyu (Genshin Impact), genshin_impact): goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking"
+      },
+      "expected": "알려진 2인과 미등록 OC의 원문 및 미확정 ID를 모두 보존"
+    },
+    {
+      "case": "RS known one plus OC full route",
+      "observed": {
+        "via": "invalid",
+        "contractCode": "unassigned",
+        "rsPeople": [],
+        "transportCalls": 0
+      },
+      "expected": "알려진 한 명과 미등록 OC를 둘로 계획"
+    },
+    {
+      "case": "RS reversed reply full route",
+      "observed": {
+        "via": "llm",
+        "ids": [
+          "s2",
+          "s1"
+        ],
+        "rsPeople": [
+          "ganyu in the left, ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking",
+          "miku in the right, hatsune_miku, aqua_eyes, aqua_hair, twintails, detached_sleeves"
+        ]
+      },
+      "expected": "s2,s1 응답의 외형은 각각 해당 인물에 붙고 최종 입력 슬롯 순서는 s1,s2"
+    },
+    {
+      "case": "RS appearance OFF full route",
+      "observed": {
+        "via": "invalid",
+        "contractCode": "unassigned",
+        "transportCalls": 0
+      }
+    },
+    {
+      "case": "RS four known with appearance full route",
+      "observed": {
+        "via": "llm",
+        "ids": [
+          "s1",
+          "s2",
+          "s3"
+        ],
+        "rsPeople": [
+          "a girl, character_four, red_hair, red_eyes",
+          "the other girl, yuki_miku, blue_eyes, blue_hair, twintails",
+          "another girl, hatsune_miku, aqua_eyes, aqua_hair, twintails, detached_sleeves"
+        ]
+      },
+      "expected": "등록 4인 요청에서 4개 ID"
+    },
+    {
+      "case": "RS six known with appearance full route",
+      "observed": {
+        "via": "llm",
+        "ids": [
+          "s1",
+          "s2",
+          "s3"
+        ],
+        "rsPeople": [
+          "a girl, character_six, red_hair, red_eyes",
+          "the other girl, character_five, red_hair, red_eyes",
+          "another girl, character_four, red_hair, red_eyes"
+        ]
+      },
+      "expected": "등록 6인 요청에서 6개 ID"
+    },
+    {
+      "case": "RS v1 no evidence of correspondence full route",
+      "observed": {
+        "via": "llm",
+        "rsPeople": [
+          "girl one, hatsune_miku, aqua_eyes, aqua_hair, twintails, detached_sleeves",
+          "girl two, ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking"
+        ]
+      }
+    },
+    {
+      "case": "FCDB ON does not recover occurrence",
+      "observed": {
+        "six": [
+          "character_six",
+          "character_five",
+          "character_four"
+        ],
+        "duplicate": [
+          "hatsune_miku"
+        ],
+        "pinnedWithOc": [
+          "ganyu_(genshin_impact)",
+          "hatsune_miku"
+        ]
+      }
+    },
+    {
+      "case": "FCDB actual path",
+      "observed": {
+        "off": {
+          "tag": "ganyu_(genshin_impact)",
+          "name": "Ganyu (Genshin Impact)",
+          "copyright": "genshin_impact",
+          "traits": [
+            "goat_horns",
+            "horns",
+            "purple_eyes",
+            "blue_hair",
+            "ahoge",
+            "sidelocks",
+            "black_gloves",
+            "bare_shoulders",
+            "detached_sleeves",
+            "neck_bell",
+            "bodystocking"
+          ],
+          "traitSources": [
+            {
+              "tag": "goat_horns",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "horns",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "purple_eyes",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "blue_hair",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "ahoge",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "sidelocks",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "black_gloves",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "bare_shoulders",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "detached_sleeves",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "neck_bell",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "bodystocking",
+              "source": "csv-candidate"
+            }
+          ],
+          "cache": null,
+          "subjectId": "s1",
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        },
+        "on": {
+          "tag": "ganyu_(genshin_impact)",
+          "name": "Ganyu (Genshin Impact)",
+          "copyright": "genshin_impact",
+          "traits": [
+            "goat_horns",
+            "horns",
+            "purple_eyes",
+            "blue_hair",
+            "ahoge",
+            "sidelocks",
+            "black_gloves",
+            "bare_shoulders",
+            "detached_sleeves",
+            "neck_bell",
+            "bodystocking",
+            "wool_coat"
+          ],
+          "traitSources": [
+            {
+              "tag": "goat_horns",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "horns",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "purple_eyes",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "blue_hair",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "ahoge",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "sidelocks",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "black_gloves",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "bare_shoulders",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "detached_sleeves",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "neck_bell",
+              "source": "csv-candidate"
+            },
+            {
+              "tag": "bodystocking",
+              "source": "csv-candidate"
+            }
+          ],
+          "cache": null,
+          "subjectId": "s1",
+          "fcdbFilled": true,
+          "fcdbExcluded": [
+            {
+              "tag": "large_breasts",
+              "reason": "body-or-framing",
+              "scope": "automatic-catalog"
+            },
+            {
+              "tag": "wide_hips",
+              "reason": "body-or-framing",
+              "scope": "automatic-catalog"
+            },
+            {
+              "tag": "cowboy_shot",
+              "reason": "body-or-framing",
+              "scope": "automatic-catalog"
+            }
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      }
+    },
+    {
+      "case": "CACHE reload direct",
+      "observed": {
+        "storedAt": "2026-12-01T16:35:34.264Z",
+        "stale": false,
+        "traits": [
+          "large_breasts",
+          "solo",
+          "long_hair",
+          "blue_eyes",
+          "red_hair"
+        ]
+      }
+    },
+    {
+      "case": "CACHE bypass of automatic filter",
+      "observed": [
+        {
+          "tag": "oc_not_in_pilot",
+          "subjectId": "s1",
+          "traits": [
+            "large_breasts",
+            "solo",
+            "long_hair",
+            "blue_eyes",
+            "red_hair"
+          ],
+          "constraintNotes": {
+            "keptDefault": false,
+            "excluded": [],
+            "unresolved": []
+          }
+        }
+      ]
+    },
+    {
+      "case": "UI wlop with 403 failed legacy",
+      "observed": {
+        "ipcCalls": [
+          [
+            "v1",
+            "wlop"
+          ]
+        ],
+        "rows": [],
+        "transport": [
+          "https://danbooru.donmai.us/autocomplete.json?search[query]=wlop&search[type]=tag&limit=20",
+          "https://danbooru.donmai.us/tags.json?search%5Bname_matches%5D=*wlop*&search%5Border%5D=count&limit=20&search%5Bcategory%5D=1"
+        ]
+      },
+      "expected": "설치 pilot에서 wlop category 1 반환"
+    },
+    {
+      "case": "IPC wlop with 403 fixture active",
+      "observed": {
+        "status": "ok",
+        "items": [
+          {
+            "canonicalTag": "wlop",
+            "category": 1,
+            "label": "wlop",
+            "sourceRef": "noob-wiki-pilot",
+            "postCount": 364
+          }
+        ],
+        "transportCalls": 0
+      },
+      "expected": "설치 pilot에서 wlop category 1을 외부 전송 없이 반환"
+    },
+    {
+      "case": "SEARCH refresh wlop with 403",
+      "observed": {
+        "version": 2,
+        "requestId": "a",
+        "kind": "artist",
+        "query": "wlop",
+        "status": "ok",
+        "items": [
+          {
+            "canonicalTag": "wlop",
+            "category": 1,
+            "label": "wlop",
+            "sourceRef": "noob-wiki-pilot",
+            "postCount": 364
+          }
+        ],
+        "providers": [
+          {
+            "source": "local-pilot",
+            "state": "ok"
+          },
+          {
+            "source": "local",
+            "state": "empty"
+          },
+          {
+            "source": "autocomplete",
+            "state": "unavailable",
+            "errorCode": 403
+          }
+        ]
+      }
+    },
+    {
+      "case": "SEARCH HTTP 200 official tag result schema",
+      "observed": {
+        "fixture": [
+          {
+            "type": "tag",
+            "label": "landscape",
+            "value": "landscape",
+            "category": 0,
+            "post_count": 177641,
+            "antecedent": null,
+            "tag": {
+              "name": "landscape",
+              "category": 0,
+              "post_count": 177641
+            }
+          }
+        ],
+        "response": {
+          "version": 2,
+          "requestId": "a",
+          "kind": "general",
+          "query": "landscape",
+          "status": "empty",
+          "items": [],
+          "providers": [
+            {
+              "source": "local",
+              "state": "empty"
+            },
+            {
+              "source": "autocomplete",
+              "state": "ok"
+            }
+          ]
+        },
+        "transportCalls": 1
+      },
+      "expected": "공식 autocomplete 응답의 landscape/category 0을 반환"
+    },
+    {
+      "case": "PIN actual new form and first pin save",
+      "observed": {
+        "runtime": 2,
+        "stored": 2,
+        "prompt": "«ganyu_(genshin_impact)»"
+      },
+      "expected": "새 폼 첫 핀 저장 실행/저장 버전 2"
+    },
+    {
+      "case": "PIN old ordinary save roundtrip",
+      "observed": {
+        "runtime": 1,
+        "stored": 1
+      },
+      "expected": "무버전 기존 폼 일반 저장과 재복원에서 버전 1"
+    },
+    {
+      "case": "PIN old toggle-only before close",
+      "observed": {
+        "runtime": 2,
+        "stored": 1,
+        "saveEventRegistered": false
+      }
+    },
+    {
+      "case": "PIN old reopen after toggle without other save",
+      "observed": {
+        "runtime": 1,
+        "stored": 1
+      },
+      "expected": "명시 체크 뒤 재복원해도 버전 2"
+    },
+    {
+      "case": "PIN old switch when a separate save runs",
+      "observed": {
+        "runtime": 2,
+        "stored": 2
+      }
+    },
+    {
+      "case": "ACTIVATION invalid SHA, invalid short row",
+      "observed": {
+        "ok": true,
+        "activeDir": "/tmp/gs108-char-Lvrvre/active-copy"
+      },
+      "expected": "오류를 반환하고 이전 active를 이용"
+    },
+    {
+      "case": "ACTIVATION invalid content actual read",
+      "observed": {
+        "invalidHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "parser": "row-errors"
+      }
+    },
+    {
+      "case": "ACTIVATION second rename failure",
+      "observed": {
+        "result": {
+          "ok": false,
+          "code": "replace-failed",
+          "message": "fixture Windows EBUSY",
+          "activeDir": "/tmp/gs108-char-Lvrvre/active-copy",
+          "previousKept": false
+        },
+        "activeExists": false,
+        "previousExists": true
+      },
+      "expected": "EBUSY 이후에도 이전 active를 이용"
+    }
+  ]
+}

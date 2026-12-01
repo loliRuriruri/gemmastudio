@@ -1,0 +1,90 @@
+{
+  "reader": {
+    "mainFunction": {
+      "startLine": 5314,
+      "sha256": "240a191257193f79b06477f29cf7eaa4ab8d4a766923689ac1c6a77a22eb938a"
+    },
+    "exactProductionFunction": true,
+    "valid": {
+      "characters": [
+        "hatsune_miku",
+        "ganyu_(genshin_impact)",
+        "yuki_miku"
+      ],
+      "artists": [
+        "as109",
+        "wlop",
+        "chen_bin",
+        "ciloranko"
+      ],
+      "revision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "combinedCsvHash": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921",
+      "manifestHash": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921"
+    },
+    "wrongRevision": {
+      "characters": [],
+      "artists": [],
+      "revision": null,
+      "combinedCsvHash": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921",
+      "manifestHash": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921"
+    },
+    "changedCsv": {
+      "characters": [
+        "hatsune_miku",
+        "ganyu_(genshin_impact)",
+        "yuki_miku"
+      ],
+      "artists": [
+        "as109",
+        "audit_fixture_artist",
+        "chen_bin",
+        "ciloranko"
+      ],
+      "revision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "combinedCsvHash": "e615e27abd94b33702346ca872b3c2008cfa9405f257a2efbdf7279cac0ceb93",
+      "manifestHash": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921"
+    }
+  },
+  "inspector": {
+    "rendererFunction": {
+      "startLine": 2700,
+      "sha256": "69a40a8c3e9770394d3274602254ff6cc3fff8357d5e34eb3fb0698046b64169"
+    },
+    "exactProductionFunction": true,
+    "browserDom": false,
+    "stubDomRowsMatchingPacket": [
+      {
+        "term": "요청",
+        "value": "evidence-video"
+      },
+      {
+        "term": "제출 단계",
+        "value": "sampling"
+      },
+      {
+        "term": "단계 원장",
+        "value": "conditioning:sent=queue-conditioning · sampling:sent=queue-sampling"
+      },
+      {
+        "term": "컨디셔닝 출처",
+        "value": "conditioning-graph"
+      },
+      {
+        "term": "컨디셔닝 문장",
+        "value": "visual sentence"
+      },
+      {
+        "term": "컨디셔닝 오디오",
+        "value": "rain"
+      }
+    ],
+    "lostAcknowledgment": {
+      "stubCalls": 1,
+      "sends": {
+        "conditioning": 0,
+        "sampling": 0
+      },
+      "result": "submission-unknown"
+    }
+  }
+}

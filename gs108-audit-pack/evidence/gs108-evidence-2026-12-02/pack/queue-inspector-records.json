@@ -1,0 +1,181 @@
+{
+  "workId": "gs108-prompt-v2-evidence-2026-12-02",
+  "candidateSha256": "09d44b15e7e627d1309dbab16f34c47ddf9c57e8e3663df51ee7d6bab8a2720f",
+  "candidateBytes": 1986166,
+  "videoMiss": {
+    "ok": true,
+    "reason": "",
+    "sends": {
+      "conditioning": 1,
+      "sampling": 1
+    },
+    "stages": [
+      {
+        "requestId": "evidence-video",
+        "submitKey": "conditioning",
+        "status": "sent",
+        "queueId": "queue-conditioning",
+        "cacheId": "",
+        "resubmit": false
+      },
+      {
+        "requestId": "evidence-video",
+        "submitKey": "sampling",
+        "status": "sent",
+        "queueId": "queue-sampling",
+        "cacheId": "",
+        "resubmit": false
+      }
+    ]
+  },
+  "sameRequestSecondTransmit": {
+    "ok": false,
+    "reason": "already-attempted",
+    "sends": {
+      "conditioning": 0,
+      "sampling": 0
+    },
+    "stages": [
+      {
+        "requestId": "evidence-video",
+        "submitKey": "conditioning",
+        "status": "sent",
+        "queueId": "queue-conditioning",
+        "cacheId": "",
+        "resubmit": false
+      },
+      {
+        "requestId": "evidence-video",
+        "submitKey": "sampling",
+        "status": "sent",
+        "queueId": "queue-sampling",
+        "cacheId": "",
+        "resubmit": false
+      }
+    ]
+  },
+  "submitKeys": {
+    "sample0": {
+      "conditioning": "conditioning",
+      "sampling": "sampling"
+    },
+    "sample1": {
+      "conditioning": "conditioning#1",
+      "sampling": "sampling#1"
+    }
+  },
+  "audio": {
+    "absent": {
+      "generateAudio": true,
+      "ambient": "Natural location ambience and sound effects synchronized to the visible action.",
+      "audioFromDefault": true,
+      "audioSpecified": false
+    },
+    "empty": {
+      "generateAudio": true,
+      "ambient": "",
+      "audioFromDefault": false,
+      "audioSpecified": true
+    }
+  },
+  "stamps": {
+    "field": "prompt",
+    "text": "masterpiece, best quality, score_7, safe, long hair, long hair, (@wlop:1.2), (genshin_impact:1.1), solo, 2girls",
+    "sameScopeHairCount": 2,
+    "scopes": [
+      "subject:miku",
+      "subject:ganyu"
+    ]
+  },
+  "queuedPositiveEqualsStamped": true,
+  "queued": {
+    "requestId": "evidence-stamps",
+    "positive": "masterpiece, best quality, score_7, safe, long hair, long hair, (@wlop:1.2), (genshin_impact:1.1), solo, 2girls",
+    "negative": "blurry",
+    "cfg": 4.5,
+    "negativeGuidance": "cfg-applied"
+  },
+  "inspectorRows": [
+    {
+      "term": "요청",
+      "value": "evidence-video"
+    },
+    {
+      "term": "제출 단계",
+      "value": "sampling"
+    },
+    {
+      "term": "단계 원장",
+      "value": "conditioning:sent=queue-conditioning · sampling:sent=queue-sampling"
+    },
+    {
+      "term": "컨디셔닝 출처",
+      "value": "conditioning-graph"
+    },
+    {
+      "term": "컨디셔닝 문장",
+      "value": "visual sentence"
+    },
+    {
+      "term": "컨디셔닝 오디오",
+      "value": "rain"
+    }
+  ],
+  "inspectorNote": "행 규칙은 renderer.js renderPromptInspector와 같다. DOM 클릭은 실행하지 않았다.",
+  "quoteFragments": "\"no red hair,  Keep Out\", (red hair:1.2)",
+  "quoteConstraintsTouchSign": false,
+  "sides": [
+    {
+      "subjectId": "s1",
+      "slot": "hairColor",
+      "operation": "replace",
+      "value": "white_hair",
+      "side": ""
+    },
+    {
+      "subjectId": "s1",
+      "slot": "eyeColor",
+      "operation": "replace",
+      "value": [
+        "blue_eyes",
+        "pink_eyes"
+      ],
+      "side": ""
+    },
+    {
+      "subjectId": "s1",
+      "slot": "clothing",
+      "operation": "replace",
+      "value": "suit",
+      "side": ""
+    },
+    {
+      "subjectId": "s1",
+      "slot": "accessory",
+      "operation": "exclude",
+      "value": "bell",
+      "side": ""
+    },
+    {
+      "subjectId": "s2",
+      "slot": "identity",
+      "operation": "keep",
+      "value": "catalog-default",
+      "side": ""
+    },
+    {
+      "subjectId": "s2",
+      "slot": "clothing",
+      "operation": "add",
+      "value": "coat",
+      "side": ""
+    }
+  ],
+  "pin": {
+    "newForm": 2,
+    "versionless": 1,
+    "uncheck": null,
+    "explicitOn": 2
+  },
+  "sameRank": "unresolved"
+}

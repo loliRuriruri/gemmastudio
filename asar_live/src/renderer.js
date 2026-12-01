@@ -1223,9 +1223,12 @@ function creatorSamplerRecommendation(kind = state.creatorTab) {
 }
 
 function applyCreatorSamplerRecommendation(options) {
+  const recommended = options ? creatorSamplerRecommendation(options.kind) : null;
+  if (window.PromptContract && typeof window.PromptContract.applySamplerRecommendation === 'function') {
+    return window.PromptContract.applySamplerRecommendation(options, creatorUsesRecommendedSampler(), recommended);
+  }
   if (!creatorUsesRecommendedSampler() || !options) return options;
   if (options.kind === 'anima' && options.mode === 'nude') return options;
-  const recommended = creatorSamplerRecommendation(options.kind);
   if (!recommended) return options;
   const next = { ...options, steps: recommended.steps };
   if (recommended.cfg != null) next.cfg = recommended.cfg;
@@ -1335,23 +1338,22 @@ async function executeCreatorCommand(text, command, options = {}) {
     }
     if (!expanded) {
       try {
-        expanded = await window.gemma.expandCreatorPrompt({ kind: command.kind, request: text, fallback: command.prompt, context, safety: state.settings.creatorSafetyLevel, fidelity: state.settings.creatorFidelityLevel, appearance: creatorAppearanceOption(command.kind), animaProfile: command.kind === 'anima' ? creatorAnimaProfileId() : undefined });
+        expanded = await window.gemma.expandCreatorPrompt({ kind: command.kind, request: text, fallback: command.prompt, context, safety: state.settings.creatorSafetyLevel, fidelity: state.settings.creatorFidelityLevel, appearance: creatorAppearanceOption(command.kind), animaProfile: command.kind === 'anima' ? creatorAnimaProfileId() : undefined, pinPolicyVersion: creatorPinPolicyVersion() });
       } catch (error) {
-        // Never fall back to raw Korean text for the generator; surface the reason.
-        expanded = { prompt: command.prompt || text, ...(command.kind === 'anima' ? { negativePrompt: '' } : {}) };
-        updateCreatorCommandMessage('', { pending: true, phase: `프롬프트 변환 실패: ${error.message}` });
+        throw new Error(`${creatorConversionBlockMessage('error')} ${error.message || ''}`.trim());
       }
     }
-    if (expanded?.conversion?.via === 'text') {
+    const chatBlocked = creatorExpandBlocked(expanded);
+    if (chatBlocked) {
       recordPromptConversion(command.kind, {
         source: text,
         prompt: '',
         negativePrompt: expanded?.negativePrompt,
         audioPrompt: expanded?.audioPrompt,
         conversion: expanded?.conversion || null,
-        via: 'text'
+        via: chatBlocked
       });
-      throw new Error('JSON 파싱에 실패했습니다. 변환되지 않은 문장은 프롬프트로 넣지 않았습니다.');
+      throw new Error(creatorConversionBlockMessage(chatBlocked));
     }
     if (expanded) expanded.prompt = withCreatorTags(withCreatorStyles(withCreatorArtists(expanded.prompt, command.kind), command.kind), command.kind);
     // 채팅 경로로 만든 변환 결과도 하단 인스펙터에 그대로 남깁니다.
@@ -2357,12 +2359,60 @@ const PROMPT_INSPECTOR_LABELS = {
 const PROMPT_CONVERSIONS_KEY = 'gemma-studio-prompt-conversions';
 const PROMPT_VIA_TEXT = {
   llm: '모델 변환',
-  text: '원문 사용 · JSON 파싱 실패',
-  offline: 'DGX 오프라인 · 대체 프롬프트',
-  error: '변환 실패 · 대체 프롬프트',
+  text: 'JSON 계약 실패 · 제출 안 함',
+  invalid: '출력 계약 실패 · 제출 안 함',
+  offline: '모델 오프라인 · 제출 안 함',
+  error: '변환 오류 · 제출 안 함',
   fallback: '기본 프롬프트',
-  manual: '자동 변환 꺼짐 · 입력 그대로'
+  manual: '자동 변환 꺼짐 · 입력 그대로',
+  'manual+appearance': '자동 변환 꺼짐 · 외형만 조립',
+  'manual-bypass': '이번만 번역 없이',
+  'rs-count': '인원 계약 실패 · 제출 안 함'
 };
+let creatorTranslateBypassOnce = false;
+let creatorFormSilentDepth = 0;
+let creatorFormRevision = 0;
+let creatorRequestLedger = null;
+
+function creatorLedger() {
+  if (!creatorRequestLedger && window.PromptContract) creatorRequestLedger = new window.PromptContract.RequestLedger();
+  return creatorRequestLedger;
+}
+
+function creatorPinPolicyVersion() {
+  const box = document.getElementById('creatorFindOtherNamesToggle');
+  return box && box.checked === true ? 2 : 1;
+}
+
+function creatorExpandBlocked(expanded) {
+  if (!expanded || !expanded.conversion) return '';
+  const via = expanded.conversion.via || '';
+  if (via === 'llm' && expanded.conversion.contractValidated === true) return '';
+  if (via === 'text' || via === 'invalid' || via === 'offline' || via === 'error') return via;
+  if (via === 'llm') return 'invalid';
+  return '';
+}
+
+function creatorConversionBlockMessage(via) {
+  if (via === 'text') return 'JSON 파싱에 실패했습니다. 변환되지 않은 문장은 넣지 않았습니다.';
+  if (via === 'invalid') return '모델 출력이 계약을 통과하지 않아 생성하지 않았습니다.';
+  if (via === 'offline') return '로컬 모델에 연결하지 못해 생성하지 않았습니다.';
+  if (via === 'error') return '변환에 실패해 생성하지 않았습니다. 원문은 제출하지 않았습니다.';
+  if (via === 'rs-count') return '자연어에서 2~6명으로 나누지 못했습니다. 누가 몇 명인지 분명히 적거나, 인물 사이에 ; 를 넣어 주세요.';
+  return '프롬프트 변환에 실패해 생성하지 않았습니다.';
+}
+
+function showCreatorConversionRecovery(message) {
+  const box = document.getElementById('cpiRecovery');
+  const text = document.getElementById('cpiRecoveryText');
+  if (text) text.textContent = message;
+  if (box) box.hidden = false;
+}
+
+function hideCreatorConversionRecovery() {
+  const box = document.getElementById('cpiRecovery');
+  if (box) box.hidden = true;
+}
 
 function loadPromptConversions() {
   try {
@@ -2381,10 +2431,9 @@ function savePromptConversions() {
 
 function creatorPromptWords(text) {
   return String(text || '')
-    .replace(/\(([^()\n]+):(\d+(?:\.\d+)?)\)/g, '$1')
+    .replace(/\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/g, '$1')
     .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
+    .trim();
 }
 
 function creatorConvertedPromptFieldId(kind) {
@@ -2584,8 +2633,13 @@ function mirrorConvertedPrompt(kind, prompt, meta = {}) {
   const studio = document.getElementById('creatorStudio');
   if (studio && !studio.hidden && state.creatorTab !== kind) setCreatorTab(kind);
   if (creatorWeightField === field) closeCreatorWeightPopover();
-  field.value = text;
-  field.dispatchEvent(new Event('input', { bubbles: true }));
+  creatorFormSilentDepth += 1;
+  try {
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  } finally {
+    creatorFormSilentDepth -= 1;
+  }
   field.classList.add('creator-prompt-mirrored');
   clearTimeout(creatorMirrorTimers[id]);
   creatorMirrorTimers[id] = setTimeout(() => field.classList.remove('creator-prompt-mirrored'), 1600);
@@ -2686,6 +2740,12 @@ function renderPromptInspector() {
   if ($('#cpiStamp')) $('#cpiStamp').textContent = new Date(record.at).toLocaleTimeString('ko-KR');
   if ($('#cpiSourceText')) $('#cpiSourceText').textContent = record.source || '(입력 없음)';
   if ($('#cpiPromptText')) $('#cpiPromptText').textContent = record.prompt || '(변환 결과 없음)';
+  const submitBlock = $('#cpiSubmitBlock');
+  if (submitBlock) {
+    const submitted = record.submission && record.submission.positive != null ? String(record.submission.positive) : '';
+    submitBlock.hidden = !record.submission;
+    if ($('#cpiSubmitText')) $('#cpiSubmitText').textContent = submitted || '(전송 그래프에서 문장을 읽지 못했습니다)';
+  }
   const viaBadge = $('#cpiVia');
   if (viaBadge) {
     viaBadge.textContent = PROMPT_VIA_TEXT[via] || via;
@@ -2719,7 +2779,17 @@ function renderPromptInspector() {
       ['수위', conversion.safetyLabel || ''],
       ['충실도', conversion.fidelityLabel || ''],
       ['방식', PROMPT_VIA_TEXT[via] || via],
-      ['길이', `${record.prompt.length.toLocaleString('ko-KR')}자`]
+      ['길이', `${record.prompt.length.toLocaleString('ko-KR')}자`],
+      ['요청', record.submission && record.submission.requestId],
+      ['제출 단계', record.submission && record.submission.submitKey],
+      ['단계 원장', record.submission && Array.isArray(record.submission.stages)
+        ? record.submission.stages.map(item => `${item.submitKey}:${item.status}${item.queueId ? '=' + item.queueId : item.cacheId ? '=' + item.cacheId : ''}`).join(' · ')
+        : ''],
+      ['컨디셔닝 출처', record.submission && record.submission.conditioning ? (record.submission.conditioning.source || '미확인') : ''],
+      ['컨디셔닝 문장', record.submission && record.submission.conditioning ? (record.submission.conditioning.positive || record.submission.conditioning.textStatus || '미확인') : ''],
+      ['컨디셔닝 오디오', record.submission && record.submission.conditioning
+        ? (record.submission.conditioning.audio || (record.submission.conditioning.audioStatus === 'empty' ? '빈 값' : record.submission.conditioning.audioStatus === 'none' ? '' : (record.submission.conditioning.audioStatus || '')))
+        : '']
     ].filter(([, value]) => value);
     meta.replaceChildren(...rows.map(([term, value]) => {
       const row = document.createElement('div');
@@ -3433,8 +3503,13 @@ function applyCreatorRsAutoLines(options) {
   const field = document.getElementById(options.kind === 'moss' ? 'creatorMossPrompt' : 'creatorAnimaPrompt');
   if (field && field.value !== joined) {
     delete field.dataset.mirroredWords;
-    field.value = joined;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
+    creatorFormSilentDepth += 1;
+    try {
+      field.value = joined;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    } finally {
+      creatorFormSilentDepth -= 1;
+    }
   }
   refreshCreatorRsSplit();
 }
@@ -3532,7 +3607,7 @@ function renderCreatorStylePicks() {
   const hint = document.getElementById('creatorStyleHint');
   const kind = state.creatorTab;
   if (hint) {
-    hint.textContent = kind === 'anima' ? '화풍 태그 · 0.5–1.8' : '화풍 문장 · 0.5–1.8';
+    hint.textContent = kind === 'anima' ? '작품·시리즈 태그 · 0.5–1.8' : '작품·시리즈 문장 · 0.5–1.8';
     hint.title = '변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~1.8.';
   }
   if (!box) return;
@@ -3543,7 +3618,7 @@ function renderCreatorStylePicks() {
     const down = document.createElement('button');
     down.type = 'button';
     down.textContent = '−';
-    down.title = '이 화풍을 0.1 약하게';
+    down.title = '이 작품·시리즈를 0.1 약하게';
     down.addEventListener('click', () => stepCreatorStyleWeight(kind, pick.tag, -0.1));
     const name = document.createElement('strong');
     name.textContent = pick.name;
@@ -3553,12 +3628,12 @@ function renderCreatorStylePicks() {
     const up = document.createElement('button');
     up.type = 'button';
     up.textContent = '+';
-    up.title = '이 화풍을 0.1 강하게';
+    up.title = '이 작품·시리즈를 0.1 강하게';
     up.addEventListener('click', () => stepCreatorStyleWeight(kind, pick.tag, 0.1));
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '×';
-    remove.title = '이 화풍을 뺍니다';
+    remove.title = '이 작품·시리즈를 뺍니다';
     remove.addEventListener('click', () => {
       creatorStylePicks[kind] = (creatorStylePicks[kind] || []).filter(item => item.tag !== pick.tag);
       saveCreatorStyles();
@@ -3664,7 +3739,7 @@ function addCreatorStyle(row) {
   const picks = creatorStylePicks[kind] || [];
   if (!picks.some(item => item.tag === row.tag)) {
     if (picks.length >= 4) {
-      showToast('화풍은 최대 4개까지 고를 수 있습니다.');
+      showToast('작품·시리즈는 최대 4개까지 고를 수 있습니다.');
     } else {
       picks.push({ tag: row.tag, name: row.name, weight: 1 });
       creatorStylePicks[kind] = picks;
@@ -3679,10 +3754,40 @@ function addCreatorStyle(row) {
   }
 }
 
+async function creatorSearchV2(kind, raw, seq) {
+  if (!window.gemma || typeof window.gemma.searchDanbooruTagsV2 !== 'function') return [];
+  const requestId = `${kind}-${seq}-${Date.now()}`;
+  const result = await window.gemma.searchDanbooruTagsV2({
+    version: 2,
+    requestId,
+    kind,
+    query: raw,
+    mode: 'on-miss'
+  });
+  if (!result || result.requestId !== requestId) return [];
+  return (result.items || []).filter(item => item && item.canonicalTag).map(item => ({
+    tag: item.canonicalTag,
+    name: item.label || String(item.canonicalTag).replace(/_/g, ' '),
+    category: item.category,
+    count: item.postCount || 0
+  }));
+}
+
 async function runCreatorStyleSearch(field, seq) {
   if (!window.PromptExtractor || seq !== creatorStyleSeq) return;
   const raw = String(field.value || '').trim();
   const query = raw ? PromptExtractor.tagQuery(field.value) : '';
+  if (raw && !query && window.gemma && typeof window.gemma.searchDanbooruTagsV2 === 'function') {
+    creatorStyleInflight = true;
+    let rows = [];
+    try { rows = await creatorSearchV2('work', raw, seq); } catch { rows = []; }
+    if (seq === creatorStyleSeq) creatorStyleInflight = false;
+    if (seq !== creatorStyleSeq || document.activeElement !== field) return;
+    const picked = new Set((creatorStylePicks[state.creatorTab] || []).map(item => item.tag));
+    const usable = rows.filter(row => row && row.category === 3 && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, 12);
+    showCreatorStyleSuggest(field, usable);
+    return;
+  }
   if ((raw && !query) || !window.gemma || typeof window.gemma.searchDanbooruStyles !== 'function') {
     closeCreatorStyleSuggest();
     return;
@@ -3783,7 +3888,19 @@ function addCreatorTag(row) {
 
 async function runCreatorTagSearch(field, seq) {
   if (!window.PromptExtractor || seq !== creatorTagSeq) return;
+  const raw = String(field.value || '').trim();
   const query = PromptExtractor.tagQuery(field.value);
+  if (raw && !query && window.gemma && typeof window.gemma.searchDanbooruTagsV2 === 'function') {
+    creatorTagInflight = true;
+    let rows = [];
+    try { rows = await creatorSearchV2('general', raw, seq); } catch { rows = []; }
+    if (seq === creatorTagSeq) creatorTagInflight = false;
+    if (seq !== creatorTagSeq || document.activeElement !== field) return;
+    const picked = new Set((creatorTagPicks[state.creatorTab] || []).map(item => item.tag));
+    const usable = rows.filter(row => row && row.category !== 4 && /^[a-z0-9_()]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, 8);
+    showCreatorTagSuggest(field, usable);
+    return;
+  }
   if (!query || !window.gemma || typeof window.gemma.searchDanbooruTags !== 'function') {
     closeCreatorTagSuggest();
     if (creatorTagInflight) {
@@ -3827,6 +3944,41 @@ function onCreatorTagKeydown(field, event) {
   } else if (event.key === 'Escape') {
     event.preventDefault();
     closeCreatorTagSuggest();
+  }
+}
+
+function applyCreatorGenerationStamps(options) {
+  if (!options || !window.PromptContract || typeof window.PromptContract.applyGenerationStamps !== 'function') {
+    stampCreatorArtists(options);
+    stampCreatorStyles(options);
+    stampCreatorTags(options);
+    stampCreatorSnapRefCount(options);
+    return;
+  }
+  const kind = options.kind;
+  const stamped = window.PromptContract.applyGenerationStamps(options, {
+    artists: creatorArtistPicks[kind] || [],
+    styles: creatorStylePicks[kind] || [],
+    tags: creatorTagPicks[kind] || [],
+    snapRefCount: creatorSnapRefCountTag()
+  });
+  const before = String(stamped.field === 'rsCommonPrompt' ? (options.rsCommonPrompt || '') : (options.prompt || ''));
+  if (!stamped.text || stamped.text === before.trim()) return;
+  if (stamped.field === 'rsCommonPrompt') {
+    options.rsCommonPrompt = stamped.text;
+    const field = document.getElementById(options.kind === 'moss' ? 'creatorMossRsCommon' : 'creatorAnimaRsCommon');
+    if (field && field.value.trim() !== stamped.text.trim()) {
+      field.value = stamped.text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return;
+  }
+  options.prompt = stamped.text;
+  const current = state.promptConversions?.[options.kind];
+  if (current && (current.prompt === before || current.prompt === before.trim())) {
+    current.prompt = stamped.text;
+    savePromptConversions();
+    renderPromptInspector();
   }
 }
 
@@ -3917,6 +4069,17 @@ async function runCreatorArtistSearch(field, seq) {
   if (!window.PromptExtractor || seq !== creatorArtistSeq) return;
   const raw = String(field.value || '').trim();
   const query = raw ? PromptExtractor.artistQuery('anima', field.value) : '';
+  if (raw && !query && window.gemma && typeof window.gemma.searchDanbooruTagsV2 === 'function') {
+    creatorArtistInflight = true;
+    let rows = [];
+    try { rows = await creatorSearchV2('artist', raw, seq); } catch { rows = []; }
+    if (seq === creatorArtistSeq) creatorArtistInflight = false;
+    if (seq !== creatorArtistSeq || document.activeElement !== field) return;
+    const picked = new Set((creatorArtistPicks[state.creatorTab] || []).map(item => item.tag));
+    const usable = rows.filter(row => row && row.category === 1 && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, 12);
+    showCreatorArtistSuggest(field, usable);
+    return;
+  }
   if ((raw && !query) || !window.gemma || typeof window.gemma.searchDanbooruArtists !== 'function') {
     closeCreatorArtistSuggest();
     return;
@@ -5004,7 +5167,7 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
 const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras'];
 let creatorSaveTimer = 0;
 
-function saveCreatorForm() {
+function saveCreatorForm(options = {}) {
   const values = Object.fromEntries(creatorPersistedIds.map(id => [id, creatorInputValue(id)]));
   for (const id of creatorPersistedChecks) values[id] = creatorChecked(id);
   values.fineV4R2IVersion = 1;
@@ -5037,20 +5200,43 @@ function saveCreatorForm() {
   values.creatorAnimaModelName = creatorModelSelection.anima;
   values.creatorQwenModelName = creatorModelSelection.qwen;
   values.creatorMossModelName = creatorModelSelection.moss;
+  const rawForm = localStorage.getItem('gemma-studio-creator-form');
+  let previous = null;
+  if (rawForm != null) {
+    try { previous = JSON.parse(rawForm); } catch { previous = {}; }
+  }
+  const pinBox = document.getElementById('creatorFindOtherNamesToggle');
+  const explicit = pinBox ? pinBox.checked === true : undefined;
+  const pinVersion = window.PromptContract
+    ? window.PromptContract.pinPolicyForSave(previous, explicit)
+    : (explicit === true ? 2 : (explicit === false ? null : (previous && Number(previous.pinPolicyVersion) === 2 ? 2 : null)));
+  if (pinVersion === 2) values.pinPolicyVersion = 2;
   localStorage.setItem('gemma-studio-creator-form', JSON.stringify(values));
+  if (!options.silent) creatorFormRevision += 1;
 }
 
 function scheduleCreatorFormSave() {
+  const silent = creatorFormSilentDepth > 0;
   clearTimeout(creatorSaveTimer);
-  creatorSaveTimer = setTimeout(saveCreatorForm, 180);
+  creatorSaveTimer = setTimeout(() => saveCreatorForm({ silent }), 180);
 }
 
 function restoreCreatorForm() {
   let migratedRealDefaults = false;
   let healedBlankSeed = false;
+  creatorFormSilentDepth += 1;
   try {
-    const stored = localStorage.getItem('gemma-studio-creator-form') || '{}';
-    const previous = JSON.parse(stored);
+    const rawForm = localStorage.getItem('gemma-studio-creator-form');
+    const stored = rawForm == null ? '{}' : rawForm;
+    const pinSource = rawForm == null ? null : JSON.parse(stored);
+    const previous = pinSource || {};
+    const pinBox = document.getElementById('creatorFindOtherNamesToggle');
+    if (pinBox) {
+      const version = window.PromptContract
+        ? window.PromptContract.resolvePinPolicyVersion(pinSource)
+        : (pinSource == null ? 2 : (Number(pinSource.pinPolicyVersion) === 2 ? 2 : 1));
+      pinBox.checked = version === 2;
+    }
     if (previous.fineV4IntegrationVersion !== 1) {
       if (!localStorage.getItem('gemma-studio-before-finev4')) localStorage.setItem('gemma-studio-before-finev4', stored);
       migratedRealDefaults = true;
@@ -5136,6 +5322,7 @@ function restoreCreatorForm() {
       }
     }
   } catch {}
+  finally { creatorFormSilentDepth = Math.max(0, creatorFormSilentDepth - 1); }
   syncCreatorMemoOpen();
   elements.creatorDialogue.disabled = !elements.creatorUseSpeech.checked;
   syncVideoModeFields();
@@ -5150,7 +5337,7 @@ function restoreCreatorForm() {
   if (state.creatorSourceVideo) elements.creatorReferenceVideoName.textContent = state.creatorSourceVideo.split(/[\\/]/).pop();
   if (state.creatorRealSourceImage) elements.creatorRealSourceName.textContent = state.creatorRealSourceImage.split(/[\\/]/).pop();
   if (state.creatorAnimaSourceImage) elements.creatorAnimaSourceName.textContent = state.creatorAnimaSourceImage.split(/[\\/]/).pop();
-  if (migratedRealDefaults || healedBlankSeed) saveCreatorForm();
+  if (migratedRealDefaults || healedBlankSeed) saveCreatorForm({ silent: true });
   syncAnimaSizeChoice();
   restoreMirroredPromptMarkers();
 }
@@ -5510,9 +5697,11 @@ async function expandCreatorRsPeople(options, parts) {
       safety: state.settings.creatorSafetyLevel,
       fidelity: state.settings.creatorFidelityLevel,
       appearance: creatorAppearanceOption(options.kind),
-      animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined
+      animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
+      pinPolicyVersion: creatorPinPolicyVersion()
     });
-    if (expanded?.conversion?.via === 'text') return { failed: true, expanded };
+    const blocked = creatorExpandBlocked(expanded);
+    if (blocked) return { failed: true, expanded, blocked };
     pieces.push(creatorRsPlainPart(expanded?.prompt, part));
     if (!negativePrompt && expanded?.negativePrompt) negativePrompt = String(expanded.negativePrompt).trim();
     if (!audioPrompt && expanded?.audioPrompt) audioPrompt = expanded.audioPrompt;
@@ -5527,8 +5716,13 @@ function writeCreatorRsCommon(kind, value) {
   const field = document.getElementById(kind === 'moss' ? 'creatorMossRsCommon' : 'creatorAnimaRsCommon');
   const next = String(value || '');
   if (!field || field.value === next) return;
-  field.value = next;
-  field.dispatchEvent(new Event('input', { bubbles: true }));
+  creatorFormSilentDepth += 1;
+  try {
+    field.value = next;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  } finally {
+    creatorFormSilentDepth -= 1;
+  }
 }
 
 async function expandCreatorRsNatural(options, request) {
@@ -5541,10 +5735,13 @@ async function expandCreatorRsNatural(options, request) {
     fidelity: state.settings.creatorFidelityLevel,
     appearance: creatorAppearanceOption(options.kind),
     animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
-    rsLayout: true
+    pinPolicyVersion: creatorPinPolicyVersion(),
+    rsLayout: true,
+    rsPeopleVersion: 2
   });
   const via = expanded?.conversion?.via || 'fallback';
-  if (via === 'text') return { failed: true, expanded };
+  const blocked = creatorExpandBlocked(expanded);
+  if (blocked) return { failed: true, expanded, blocked };
   if (via === 'rs-count' || expanded?.rsError === 'count') return { rsError: 'count', via: 'rs-count' };
   if (via !== 'llm') return { skipped: true, via, conversion: expanded?.conversion || null };
   const parts = (Array.isArray(expanded?.rsPeople) ? expanded.rsPeople : [])
@@ -5574,9 +5771,10 @@ async function applyCreatorRsScene(options, extractedScene) {
       fidelity: state.settings.creatorFidelityLevel,
       appearance: false,
       animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
+      pinPolicyVersion: creatorPinPolicyVersion(),
       rsScene: true
     });
-    if (expanded?.conversion?.via === 'text') return { failed: true, expanded };
+    if (creatorExpandBlocked(expanded)) return { failed: true, expanded };
     const scene = creatorRsPlainPart(expanded?.prompt, '');
     if (scene && expanded?.conversion?.via === 'llm') {
       options.rsCommonPrompt = scene;
@@ -5621,16 +5819,19 @@ async function startCreatorGeneration() {
   if (options.kind === 'real' && options.mode === 'edit' && !options.sourceImage) return showToast('편집할 원본 이미지를 선택해 주세요.');
   if (options.kind !== 'video' && options.mode === 'image' && !options.sourceImage) return showToast('원본 이미지를 선택해 주세요.');
   if (options.kind === 'anima' && options.mode === 'nude' && !options.sourceImage) return showToast('누드 필터에는 원본 이미지를 선택해 주세요.');
-  saveCreatorForm();
+  saveCreatorForm({ silent: true });
+  const attemptRevision = creatorFormRevision;
   applyCreatorRsAutoLines(options);
   // Translation is optional: with it off, a hand-written tag prompt is sent verbatim.
   const translateEnabled = state.settings.creatorPromptTranslate !== false;
-  applyCreatorGeneration({ state: 'preparing', message: translateEnabled ? '프롬프트를 모델 지침에 맞게 변환하는 중' : '생성 요청을 준비하는 중', percent: 1 });
+  const bypassOnce = creatorTranslateBypassOnce === true;
+  if (bypassOnce) creatorTranslateBypassOnce = false;
+  applyCreatorGeneration({ state: 'preparing', message: translateEnabled && !bypassOnce ? '프롬프트를 모델 지침에 맞게 변환하는 중' : '생성 요청을 준비하는 중', percent: 1 });
   // Translate a Korean (or mixed) prompt into an English prompt that follows this
   // model's official guidance. Random-tag mode and video reference modes keep their
   // own prompt sources, so they are left untouched.
   const promptOptionalForTranslate = options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
-  if (translateEnabled && !creatorRandomMode(options.kind) && !promptOptionalForTranslate && !(options.kind === 'anima' && options.mode === 'nude')) {
+  if (translateEnabled && !bypassOnce && !creatorRandomMode(options.kind) && !promptOptionalForTranslate && !(options.kind === 'anima' && options.mode === 'nude')) {
     try {
       const request = String(options.prompt || '').trim();
       if (request) {
@@ -5652,20 +5853,24 @@ async function startCreatorGeneration() {
           safety: state.settings.creatorSafetyLevel,
           fidelity: state.settings.creatorFidelityLevel,
           appearance: creatorAppearanceOption(options.kind),
-          animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined
+          animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
+          pinPolicyVersion: creatorPinPolicyVersion()
         });
-        const failed = people?.failed ? people.expanded : (expanded?.conversion?.via === 'text' ? expanded : null);
+        const failed = people?.failed ? people.expanded : (creatorExpandBlocked(expanded) ? expanded : null);
         if (failed) {
+          const via = failed?.conversion?.via || people?.blocked || 'error';
           recordPromptConversion(options.kind, {
             source: request,
             prompt: '',
             negativePrompt: failed?.negativePrompt,
             audioPrompt: failed?.audioPrompt,
             conversion: failed?.conversion || null,
-            via: 'text'
+            via
           });
-          applyCreatorGeneration({ state: 'canceled', message: 'JSON 파싱에 실패해 변환을 중단했습니다.', percent: 0 });
-          showToast('JSON 파싱에 실패했습니다. 변환되지 않은 문장은 텍스트 → 이미지 프롬프트로 넣지 않았습니다.');
+          const message = creatorConversionBlockMessage(via);
+          applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+          showCreatorConversionRecovery(message);
+          showToast(message);
           return;
         }
         if (people?.rsError === 'count') {
@@ -5675,9 +5880,12 @@ async function startCreatorGeneration() {
           return;
         }
         if (people?.skipped) {
-          recordPromptConversion(options.kind, { source: request, prompt: request, via: people.via || 'error' });
-          applyCreatorGeneration({ state: 'canceled', message: '다인 변환을 건너뛰었습니다.', percent: 0 });
-          showToast('프롬프트 변환을 건너뜁니다. 다인 샘플러는 인물 사이에 ; 를 넣은 뒤 다시 생성해 주세요.');
+          const via = people.via || 'error';
+          const message = creatorConversionBlockMessage(via);
+          recordPromptConversion(options.kind, { source: request, prompt: '', via, conversion: people.conversion || null });
+          applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+          showCreatorConversionRecovery(message);
+          showToast(message);
           return;
         }
         const promptText = people ? people.prompt : expanded?.prompt;
@@ -5706,10 +5914,12 @@ async function startCreatorGeneration() {
               prompt: '',
               negativePrompt: sceneFailed?.negativePrompt,
               conversion: sceneFailed?.conversion || null,
-              via: 'text'
+              via: sceneFailed?.conversion?.via || 'text'
             });
-            applyCreatorGeneration({ state: 'canceled', message: '공통 장면 변환에 실패해 중단했습니다.', percent: 0 });
-            showToast('공통 장면의 JSON 파싱에 실패했습니다. 변환되지 않은 문장은 넣지 않았습니다.');
+            const sceneMessage = creatorConversionBlockMessage(sceneFailed?.conversion?.via || 'text');
+            applyCreatorGeneration({ state: 'canceled', message: sceneMessage, percent: 0 });
+            showCreatorConversionRecovery(sceneMessage);
+            showToast(sceneMessage);
             return;
           }
         }
@@ -5731,17 +5941,19 @@ async function startCreatorGeneration() {
         }
       }
     } catch (error) {
-      // Keep the original prompt rather than failing the whole generation.
-      showToast(`프롬프트 변환을 건너뜁니다: ${error.message}`);
+      const message = creatorConversionBlockMessage('error');
+      showToast(`${message} ${error.message || ''}`.trim());
       recordPromptConversion(options.kind, {
         source: String(options.prompt || ''),
-        prompt: String(options.prompt || ''),
+        prompt: '',
         negativePrompt: options.negativePrompt,
         via: 'error'
       });
-      options.promptSource = String(options.prompt || '').trim();
+      applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+      showCreatorConversionRecovery(message);
+      return;
     }
-  } else if (!translateEnabled && !creatorRandomMode(options.kind) && String(options.prompt || '').trim()) {
+  } else if ((!translateEnabled || bypassOnce) && !creatorRandomMode(options.kind) && String(options.prompt || '').trim()) {
     // 자동 변환이 꺼져 있으면 입력 그대로 전송된다는 사실을 인스펙터에 남깁니다.
     // GS-50: 외형 자동이 켜져 있으면 변환 없이 외형 태그만 덧붙인다.
     const manualSource = String(options.prompt || '').trim();
@@ -5753,7 +5965,7 @@ async function startCreatorGeneration() {
       if (creatorRsReady(options) && typeof window.gs50ApplyAppearanceOnly === 'function') {
         const next = [];
         for (const part of rsParts) {
-          const only = await window.gs50ApplyAppearanceOnly(options.kind, part);
+          const only = await window.gs50ApplyAppearanceOnly(options.kind, part, bypassOnce);
           if (only && only.prompt) {
             next.push(creatorRsPlainPart(only.prompt, part));
             if (Array.isArray(only.looks)) manualLooks.push(...only.looks);
@@ -5762,7 +5974,7 @@ async function startCreatorGeneration() {
         }
         manualPrompt = next.join('; ');
       } else if (typeof window.gs50ApplyAppearanceOnly === 'function') {
-        const only = await window.gs50ApplyAppearanceOnly(options.kind, manualSource);
+        const only = await window.gs50ApplyAppearanceOnly(options.kind, manualSource, bypassOnce);
         if (only && only.prompt) {
           manualPrompt = only.prompt;
           manualLooks = only.looks || [];
@@ -5777,19 +5989,52 @@ async function startCreatorGeneration() {
       negativePrompt: options.negativePrompt,
       looks: manualLooks,
       appearance: manualAppearance,
-      via: manualPrompt !== manualSource ? 'manual+appearance' : 'manual'
+      via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : 'manual')
     });
     options.promptSource = manualSource;
   }
-  stampCreatorArtists(options);
-  stampCreatorStyles(options);
-  stampCreatorTags(options);
-  stampCreatorSnapRefCount(options);
+  applyCreatorGenerationStamps(options);
   const promptSource = String(options.promptSource || '').trim();
   delete options.promptSource;
   if (promptSource && promptSource !== String(options.prompt || '').trim()) options.memo = promptSource;
   const mirroredRecord = state.promptConversions?.[options.kind];
   mirrorConvertedPrompt(options.kind, options.prompt, { via: mirroredRecord?.via, source: mirroredRecord?.source });
+  const ledger = creatorLedger();
+  const attempt = {
+    requestId: `gs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    formRevision: attemptRevision
+  };
+  if (ledger) {
+    const gate = ledger.begin({
+      requestId: attempt.requestId,
+      formRevision: attempt.formRevision,
+      currentFormRevision: creatorFormRevision,
+      canceled: false
+    });
+    if (!gate.ok) {
+      const message = gate.reason === 'stale-form'
+        ? '프롬프트가 바뀌어 이번 변환 결과는 제출하지 않았습니다.'
+        : '같은 요청은 다시 자동 제출하지 않습니다.';
+      applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+      showToast(message);
+      return;
+    }
+  }
+  options.trace = {
+    requestId: attempt.requestId,
+    path: options.useRsSampler ? 'rs' : options.kind,
+    via: mirroredRecord?.via || (bypassOnce ? 'manual-bypass' : 'manual'),
+    contractValidated: mirroredRecord?.conversion?.contractValidated === true,
+    cacheHit: mirroredRecord?.conversion?.cacheHit === true,
+    bypass: bypassOnce ? 'continue-without-translation' : '',
+    seedMode: options.randomSeed ? 'random' : 'fixed',
+    subjectIds: mirroredRecord?.conversion?.subjectIds || [],
+    dataRevision: mirroredRecord?.conversion?.dataRevision || '',
+    negativeSource: creatorUsesConvertedNegative() ? 'converted' : 'user',
+    userNegative: options.negative == null ? '' : String(options.negative),
+    convertedNegative: mirroredRecord?.negativePrompt || ''
+  };
+  hideCreatorConversionRecovery();
   const randomMode = creatorRandomMode(options.kind);
   const randomPrefix = creatorRandomPrefix(options.kind);
   const typedCount = Math.max(1, Math.min(8, Math.floor(Number(document.getElementById('creatorGenerateCount')?.value) || 1)));
@@ -5816,17 +6061,26 @@ async function startCreatorGeneration() {
         if (run.canceled) break;
         if (state.creator.state !== 'running') throw new Error('다음 영상을 위한 엔진을 준비하지 못했습니다.');
       }
-      const call = { ...options };
+      const call = { ...options, trace: { ...(options.trace || {}), sampleIndex: index } };
       if (!call.randomSeed && index > 0) {
         const base = Number(call.seed);
         call.seed = (Number.isSafeInteger(base) && base >= 0 ? base : 1) + index;
       }
       const result = await window.gemma.generateCreator(call);
+      if (result?.submission) {
+        const current = state.promptConversions?.[options.kind];
+        if (current) {
+          current.submission = result.submission;
+          renderPromptInspector();
+        }
+      }
       if (result?.canceled || result?.ok === false) { if (run) run.canceled = true; break; }
       completed++;
     }
+    if (ledger) ledger.markSent(attempt.requestId, state.promptConversions?.[options.kind]?.submission?.queueId || null);
   } catch (error) {
     failed = true;
+    if (ledger) ledger.markUnknown(attempt.requestId);
     applyCreatorGeneration({ state: 'error', message: error.message, percent: 0 });
   } finally {
     if (run?.random && status) status.textContent = `랜덤 생성 ${failed ? '실패' : run.canceled ? '중지' : '완료'} · ${completed} / ${run.count}${options.kind === 'video' ? '개' : '장'}`;
@@ -7284,6 +7538,15 @@ $('#cpiCopyButton')?.addEventListener('click', async () => {
   } catch {
     showToast('클립보드에 복사하지 못했습니다.');
   }
+});
+$('#cpiRetryConvert')?.addEventListener('click', () => {
+  hideCreatorConversionRecovery();
+  startCreatorGeneration();
+});
+$('#cpiBypassOnce')?.addEventListener('click', () => {
+  creatorTranslateBypassOnce = true;
+  hideCreatorConversionRecovery();
+  startCreatorGeneration();
 });
 $('#cpiClearButton')?.addEventListener('click', () => {
   if (!Object.keys(state.promptConversions || {}).length) return showToast('지울 변환 기록이 없습니다.');
@@ -10796,18 +11059,24 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   }
 
   /** 자동변환 OFF + 외형 ON 이면, 외형만 조회해 프롬프트에 붙인다 */
-  window.gs50ApplyAppearanceOnly = async function (kind, prompt) {
+  window.gs50ApplyAppearanceOnly = async function (kind, prompt, force) {
     try {
       var translate = $('creatorPromptTranslateToggle');
       var translateInput = $('creatorPromptTranslateInput');
       var autoConvert = (translate && translate.checked !== false) || (translateInput && translateInput.checked !== false);
-      if (autoConvert) return null;                 // 자동변환이 하므로 손대지 않는다
+      if (autoConvert && !force) return null;
       var wants = (kind === 'anima')
         || ($('creatorCharacterAppearanceInput') && $('creatorCharacterAppearanceInput').checked === true)
         || ($('creatorCharacterAppearanceToggle') && $('creatorCharacterAppearanceToggle').checked === true);
       if (!wants) return null;
       if (!window.gemma || !window.gemma.appearanceOnly) return null;
-      var r = await window.gemma.appearanceOnly({ request: String(prompt || '') });
+      var r = await window.gemma.appearanceOnly({
+        request: String(prompt || ''),
+        kind: kind,
+        animaProfile: kind === 'anima' && typeof creatorAnimaProfileId === 'function' ? creatorAnimaProfileId() : undefined,
+        safety: state.settings.creatorSafetyLevel,
+        pinPolicyVersion: typeof creatorPinPolicyVersion === 'function' ? creatorPinPolicyVersion() : 1
+      });
       if (!r || !r.ok || !r.prompt) return null;
       return r;
     } catch (e) {

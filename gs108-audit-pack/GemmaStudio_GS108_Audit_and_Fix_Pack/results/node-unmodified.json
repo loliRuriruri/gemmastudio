@@ -1,0 +1,46 @@
+{
+  "mode": "unmodified",
+  "node": "v24.22.3",
+  "platform": "Linux x86_64",
+  "command": [
+    "node",
+    "--test",
+    "--test-reporter=tap",
+    "tests/prompt/anima-compiler.test.cjs",
+    "tests/prompt/cache.test.cjs",
+    "tests/prompt/catalog.test.cjs",
+    "tests/prompt/contracts.test.cjs",
+    "tests/prompt/evidence.test.cjs",
+    "tests/prompt/pilot-data.test.cjs",
+    "tests/prompt/rs-layout.test.cjs",
+    "tests/prompt/search.test.cjs",
+    "tests/prompt/store-process.test.cjs",
+    "tests/prompt/subjects.test.cjs",
+    "tests/prompt/submission.test.cjs"
+  ],
+  "cwd": "/workspace/scratch/ae7b68dcd1b8/research/gs108_repro/run-unmodified",
+  "status": 1,
+  "tap": "/workspace/scratch/ae7b68dcd1b8/research/gs108_repro/node-unmodified.tap",
+  "counts": {
+    "tests": "47",
+    "suites": "0",
+    "pass": "44",
+    "fail": "3",
+    "cancelled": "0",
+    "skipped": "0",
+    "todo": "0",
+    "duration_ms": "677.238872"
+  },
+  "failedNames": [
+    "GS-10 pairs CFG 1 and CFG above 1 on the graph text",
+    "GS-24 installed pilot, empty cache, fcdb fixtures, and a separate success cache",
+    "DATA-01 pilot files are the pinned noob-wiki extract and the adapter keeps quoted tags"
+  ],
+  "failureCodes": [
+    "'ENOENT'",
+    "'ENOENT'",
+    "'ENOENT'"
+  ],
+  "zipPilotFilesCopied": false,
+  "rsNodeSupplied": false
+}

@@ -1,0 +1,292 @@
+﻿TAP version 13
+# Subtest: GS-11 dedupes a tag only inside the same scope
+ok 1 - GS-11 dedupes a tag only inside the same scope
+  ---
+  duration_ms: 2.1416
+  type: 'test'
+  ...
+# Subtest: GS-12 escapes a confirmed character once and leaves opaque parentheses
+ok 2 - GS-12 escapes a confirmed character once and leaves opaque parentheses
+  ---
+  duration_ms: 0.3353
+  type: 'test'
+  ...
+# Subtest: GS-13 keeps a manual aesthetic score and a quoted score, and does not rewrite a manual negative
+ok 3 - GS-13 keeps a manual aesthetic score and a quoted score, and does not rewrite a manual negative
+  ---
+  duration_ms: 0.646
+  type: 'test'
+  ...
+# Subtest: GS-14 does not classify by length and does not mine safety words from prose
+ok 4 - GS-14 does not classify by length and does not mine safety words from prose
+  ---
+  duration_ms: 0.2385
+  type: 'test'
+  ...
+# Subtest: GS-15 appearance-only keeps the source and does not send the raw display block
+ok 5 - GS-15 appearance-only keeps the source and does not send the raw display block
+  ---
+  duration_ms: 0.3381
+  type: 'test'
+  ...
+# Subtest: GS-16 other models bypass Anima compile and SnapRef count stays single
+ok 6 - GS-16 other models bypass Anima compile and SnapRef count stays single
+  ---
+  duration_ms: 0.1712
+  type: 'test'
+  ...
+# Subtest: GS-06 reuses a weight-only edit and keeps case, quotes, and person order distinct
+ok 7 - GS-06 reuses a weight-only edit and keeps case, quotes, and person order distinct
+  ---
+  duration_ms: 3.9145
+  type: 'test'
+  ...
+# Subtest: GS-06 changes the key when policy, context, or data revision changes
+ok 8 - GS-06 changes the key when policy, context, or data revision changes
+  ---
+  duration_ms: 0.3161
+  type: 'test'
+  ...
+# Subtest: success cache does not store failures and expires by the recorded ttl
+ok 9 - success cache does not store failures and expires by the recorded ttl
+  ---
+  duration_ms: 0.2043
+  type: 'test'
+  ...
+# Subtest: GS-23 parses quoted core_tags and rejects a bad header without activating it
+ok 10 - GS-23 parses quoted core_tags and rejects a bad header without activating it
+  ---
+  duration_ms: 1.0412
+  type: 'test'
+  ...
+# Subtest: GS-25 does not invent frequency or hair length and drops body tags
+ok 11 - GS-25 does not invent frequency or hair length and drops body tags
+  ---
+  duration_ms: 2.7359
+  type: 'test'
+  ...
+# Subtest: GS-24 a failure does not overwrite a success cache, and a bad manifest keeps the previous directory
+ok 12 - GS-24 a failure does not overwrite a success cache, and a bad manifest keeps the previous directory
+  ---
+  duration_ms: 6.2228
+  type: 'test'
+  ...
+# Subtest: GS-01 accepts one object, one fence, and braces inside strings
+ok 13 - GS-01 accepts one object, one fence, and braces inside strings
+  ---
+  duration_ms: 1.6046
+  type: 'test'
+  ...
+# Subtest: GS-01 rejects an empty fence, a truncated object, and two objects
+ok 14 - GS-01 rejects an empty fence, a truncated object, and two objects
+  ---
+  duration_ms: 0.2245
+  type: 'test'
+  ...
+# Subtest: GS-02 does not coerce empty or non-string prompts into success
+ok 15 - GS-02 does not coerce empty or non-string prompts into success
+  ---
+  duration_ms: 0.2803
+  type: 'test'
+  ...
+# Subtest: GS-03 keeps video audio optional and keeps a MOSS layout string
+ok 16 - GS-03 keeps video audio optional and keeps a MOSS layout string
+  ---
+  duration_ms: 0.1476
+  type: 'test'
+  ...
+# Subtest: finish_reason length is not a success even when braces look closed
+ok 17 - finish_reason length is not a success even when braces look closed
+  ---
+  duration_ms: 0.1256
+  type: 'test'
+  ...
+# Subtest: GS-04 blocks offline, error, and IPC-style failure, and allows an explicit bypass
+ok 18 - GS-04 blocks offline, error, and IPC-style failure, and allows an explicit bypass
+  ---
+  duration_ms: 0.1306
+  type: 'test'
+  ...
+# Subtest: GS-05 one request id is submitted at most once and a stale form does not submit
+ok 19 - GS-05 one request id is submitted at most once and a stale form does not submit
+  ---
+  duration_ms: 0.1722
+  type: 'test'
+  ...
+# Subtest: pin policy stays at 1 for an old form and becomes 2 only when asked
+ok 20 - pin policy stays at 1 for an old form and becomes 2 only when asked
+  ---
+  duration_ms: 0.1027
+  type: 'test'
+  ...
+# Subtest: seed 0 stays fixed and a blank seed is random
+ok 21 - seed 0 stays fixed and a blank seed is random
+  ---
+  duration_ms: 0.2264
+  type: 'test'
+  ...
+# Subtest: random-tag, video reference, and nude filter do not require conversion
+ok 22 - random-tag, video reference, and nude filter do not require conversion
+  ---
+  duration_ms: 0.1492
+  type: 'test'
+  ...
+# Subtest: GS-05 stage submit keys keep one transmit per stage
+ok 23 - GS-05 stage submit keys keep one transmit per stage
+  ---
+  duration_ms: 1.8445
+  type: 'test'
+  ...
+# Subtest: GS-07 records stored, queued, and selected negative
+ok 24 - GS-07 records stored, queued, and selected negative
+  ---
+  duration_ms: 0.5093
+  type: 'test'
+  ...
+# Subtest: GS-08 recommend changes steps and CFG only when enabled
+ok 25 - GS-08 recommend changes steps and CFG only when enabled
+  ---
+  duration_ms: 0.1508
+  type: 'test'
+  ...
+# Subtest: GS-10 pairs CFG 1 and CFG above 1 on the graph text
+ok 26 - GS-10 pairs CFG 1 and CFG above 1 on the graph text
+  ---
+  duration_ms: 0.3716
+  type: 'test'
+  ...
+# Subtest: stamps, quotes, excluded score, and manual score stay in the queued positive
+ok 27 - stamps, quotes, excluded score, and manual score stay in the queued positive
+  ---
+  duration_ms: 2.9793
+  type: 'test'
+  ...
+# Subtest: explicit sides, pin policy, and a copied form round-trip
+ok 28 - explicit sides, pin policy, and a copied form round-trip
+  ---
+  duration_ms: 3.7047
+  type: 'test'
+  ...
+# Subtest: GS-24 installed pilot, empty cache, fcdb fixtures, and a separate success cache
+ok 29 - GS-24 installed pilot, empty cache, fcdb fixtures, and a separate success cache
+  ---
+  duration_ms: 11.4617
+  type: 'test'
+  ...
+# Subtest: DATA-01 pilot files are the pinned noob-wiki extract and the adapter keeps quoted tags
+ok 30 - DATA-01 pilot files are the pinned noob-wiki extract and the adapter keeps quoted tags
+  ---
+  duration_ms: 1.4627
+  type: 'test'
+  ...
+# Subtest: GS-30 v2 people map by subject id and a bad id is not reread as strings
+ok 31 - GS-30 v2 people map by subject id and a bad id is not reread as strings
+  ---
+  duration_ms: 0.9956
+  type: 'test'
+  ...
+# Subtest: GS-30 six people pass and a seventh fails
+ok 32 - GS-30 six people pass and a seventh fails
+  ---
+  duration_ms: 0.1787
+  type: 'test'
+  ...
+# Subtest: GS-31 length finish is not a partial people list
+ok 33 - GS-31 length finish is not a partial people list
+  ---
+  duration_ms: 0.1321
+  type: 'test'
+  ...
+# Subtest: GS-17 returns Korean aliases in the right category and keeps character tags out of general chips
+ok 34 - GS-17 returns Korean aliases in the right category and keeps character tags out of general chips
+  ---
+  duration_ms: 1.0479
+  type: 'test'
+  ...
+# Subtest: GS-18 keeps an ambiguous alias as a candidate
+ok 35 - GS-18 keeps an ambiguous alias as a candidate
+  ---
+  duration_ms: 0.5021
+  type: 'test'
+  ...
+# Subtest: GS-19 v2 is an object and does not pretend to be an array
+ok 36 - GS-19 v2 is an object and does not pretend to be an array
+  ---
+  duration_ms: 0.2257
+  type: 'test'
+  ...
+# Subtest: GS-20 on-miss does not call online, and refresh keeps local items when online fails
+ok 37 - GS-20 on-miss does not call online, and refresh keeps local items when online fails
+  ---
+  duration_ms: 0.2247
+  type: 'test'
+  ...
+# Subtest: GS-21 a cancelled request is not an ok list
+ok 38 - GS-21 a cancelled request is not an ok list
+  ---
+  duration_ms: 0.1252
+  type: 'test'
+  ...
+# Subtest: GS-22 Retry-After seconds and dates share one host cooldown
+ok 39 - GS-22 Retry-After seconds and dates share one host cooldown
+  ---
+  duration_ms: 0.2112
+  type: 'test'
+  ...
+# Subtest: new process keeps a success cache and online failure does not create or replace it
+ok 40 - new process keeps a success cache and online failure does not create or replace it
+  ---
+  duration_ms: 40.6753
+  type: 'test'
+  ...
+# Subtest: GS-26 requested hair replaces only that person and keep leaves the other
+ok 41 - GS-26 requested hair replaces only that person and keep leaves the other
+  ---
+  duration_ms: 1.2663
+  type: 'test'
+  ...
+# Subtest: GS-27 replace, add, and exclude stay distinct after the merge
+ok 42 - GS-27 replace, add, and exclude stay distinct after the merge
+  ---
+  duration_ms: 0.7571
+  type: 'test'
+  ...
+# Subtest: GS-28 keeps heterochromia and does not pick a conflicting color by count
+ok 43 - GS-28 keeps heterochromia and does not pick a conflicting color by count
+  ---
+  duration_ms: 0.1666
+  type: 'test'
+  ...
+# Subtest: GS-29 pin policy version is not raised by an ordinary save
+ok 44 - GS-29 pin policy version is not raised by an ordinary save
+  ---
+  duration_ms: 1.1979
+  type: 'test'
+  ...
+# Subtest: GS-09 reads the transmitted seed, including 0, and does not mint another one
+ok 45 - GS-09 reads the transmitted seed, including 0, and does not mint another one
+  ---
+  duration_ms: 0.7796
+  type: 'test'
+  ...
+# Subtest: CFG 1 on a normal KSampler is recorded separately from an RS sampler
+ok 46 - CFG 1 on a normal KSampler is recorded separately from an RS sampler
+  ---
+  duration_ms: 0.9438
+  type: 'test'
+  ...
+# Subtest: an invalid conversion records zero queue calls
+ok 47 - an invalid conversion records zero queue calls
+  ---
+  duration_ms: 0.457
+  type: 'test'
+  ...
+1..47
+# tests 47
+# suites 0
+# pass 47
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 152.9123

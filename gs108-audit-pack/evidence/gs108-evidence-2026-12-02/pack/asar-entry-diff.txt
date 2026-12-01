@@ -1,0 +1,17 @@
+baseline app.asar.gs107-danbooru-tags-index sha256 3b3f25638348e58955f9015e53955ece8c1196dc810adde080956f25e2ceed37 bytes 1857557
+candidate app.asar.gs108-prompt-v2-candidate sha256 09d44b15e7e627d1309dbab16f34c47ddf9c57e8e3663df51ee7d6bab8a2720f bytes 1986166
+entries before 114 after 120 same 110 added 6 removed 0 changed 4 unpacked 58
+ADDED
++ src/anima-compiler.js
++ src/character-profiles.js
++ src/prompt-contract.js
++ src/prompt-parts.js
++ src/prompt-search.js
++ src/prompt-trace.js
+REMOVED
+(none)
+CHANGED
+* src/index.html 175497->176499 e8f29b314fd0cd73afc7aa39ff678b82af8bad37b4e9fbb664ef707e8573590f -> 37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f
+* src/main.js 390048->417634 e8d8666acd1d223f4a796963a374a45cc491d7eaf398bb007009df7817ee5432 -> 493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6
+* src/preload.js 7359->7446 d53c8a9e82d9a5082247f31b2983711b46ed1340d3b5abbc2a3f2f94f218ec34 -> 41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0
+* src/renderer.js 544099->557059 3885debcc6d037ad09e62d1204e3b76e6f97a53a77c6ba68efd1d39d2c5e8999 -> 51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65

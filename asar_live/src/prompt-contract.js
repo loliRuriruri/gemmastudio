@@ -1,0 +1,776 @@
+'use strict';
+
+// G1 request snapshot, model-output contract, conversion cache, and submit gate.
+// Plain data in, plain data out. This file does not call ComfyUI or the local LLM.
+(function (root) {
+  const SCHEMA_VERSION = 1;
+  const CACHE_POLICY_VERSION = 1;
+  const DEFAULT_CACHE_CAPACITY = 64;
+  const DEFAULT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  // Recognized emphasis only: (text:1.2). Case, quotes, and the inner text stay.
+  const WEIGHT_SPAN = /\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/g;
+
+  function digest(text) {
+    const crypto = require('crypto');
+    return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
+  }
+
+  function weightNormalize(text) {
+    return String(text == null ? '' : text).replace(WEIGHT_SPAN, '($1:W)');
+  }
+
+  function isWeightOnlyChange(before, after) {
+    const left = String(before == null ? '' : before);
+    const right = String(after == null ? '' : after);
+    if (left === right) return false;
+    return weightNormalize(left) === weightNormalize(right);
+  }
+
+  function extractWeights(text) {
+    const found = [];
+    String(text == null ? '' : text).replace(WEIGHT_SPAN, (full, inner, num) => {
+      found.push({ inner, num, full });
+      return full;
+    });
+    return found;
+  }
+
+  // Reapply recognized weights from the edited text onto a cached conversion.
+  // Spans that are not the same inner text are left untouched.
+  function reapplyWeights(cachedText, editedText) {
+    const weights = new Map();
+    for (const span of extractWeights(editedText)) weights.set(span.inner, span.num);
+    return String(cachedText == null ? '' : cachedText).replace(WEIGHT_SPAN, (full, inner) => {
+      if (!weights.has(inner)) return full;
+      return `(${inner}:${weights.get(inner)})`;
+    });
+  }
+
+  function scanBalanced(text, start, open, close) {
+    let depth = 0;
+    let inString = false;
+    let escape = false;
+    for (let i = start; i < text.length; i += 1) {
+      const ch = text[i];
+      if (inString) {
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === open) depth += 1;
+      else if (ch === close) {
+        depth -= 1;
+        if (depth === 0) return i + 1;
+      }
+    }
+    return -1;
+  }
+
+  function collectValues(text) {
+    const values = [];
+    let unclosed = false;
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      if (ch === '"') {
+        let j = i + 1;
+        let escape = false;
+        for (; j < text.length; j += 1) {
+          const c = text[j];
+          if (escape) escape = false;
+          else if (c === '\\') escape = true;
+          else if (c === '"') { j += 1; break; }
+        }
+        i = j;
+        continue;
+      }
+      if (ch === '{') {
+        const end = scanBalanced(text, i, '{', '}');
+        if (end < 0) {
+          unclosed = true;
+          break;
+        }
+        const slice = text.slice(i, end);
+        try {
+          const value = JSON.parse(slice);
+          if (value && typeof value === 'object' && !Array.isArray(value)) values.push(value);
+          else values.push({ __nonObject: true, value });
+        } catch {
+          unclosed = true;
+          break;
+        }
+        i = end;
+        continue;
+      }
+      if (ch === '[') {
+        const end = scanBalanced(text, i, '[', ']');
+        if (end < 0) {
+          unclosed = true;
+          break;
+        }
+        values.push({ __rootArray: true });
+        i = end;
+        continue;
+      }
+      i += 1;
+    }
+    return { values, unclosed };
+  }
+
+  function fenceSegments(raw) {
+    const lines = String(raw == null ? '' : raw).split(/\r?\n/);
+    const marks = [];
+    lines.forEach((line, index) => {
+      if (/^```(?:json)?\s*$/i.test(line.trim())) marks.push(index);
+    });
+    return { lines, marks };
+  }
+
+  function stripThinkOutsideStrings(raw) {
+    const text = String(raw == null ? '' : raw);
+    let out = '';
+    let inString = false;
+    let escape = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (inString) {
+        out += ch;
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        out += ch;
+        continue;
+      }
+      if (text.slice(i, i + 6).toLowerCase() === '<think') {
+        const close = text.toLowerCase().indexOf('</think>', i + 6);
+        if (close >= 0) {
+          i = close + 7;
+          continue;
+        }
+      }
+      out += ch;
+    }
+    return out;
+  }
+
+  function parseModelEnvelope(raw) {
+    const original = String(raw == null ? '' : raw);
+    const text = stripThinkOutsideStrings(original);
+    const { lines, marks } = fenceSegments(text);
+    if (marks.length === 1) {
+      const inside = lines.slice(marks[0] + 1).join('\n');
+      if (!inside.trim()) return { ok: false, code: 'empty-fence', raw: original };
+      return { ok: false, code: 'truncated', raw: original };
+    }
+    if (marks.length > 2) {
+      return { ok: false, code: 'ambiguous', raw: original };
+    }
+    let body = text;
+    let source = 'json';
+    if (marks.length === 2) {
+      source = 'fence';
+      const inside = lines.slice(marks[0] + 1, marks[1]).join('\n');
+      const outside = lines.slice(0, marks[0]).concat(lines.slice(marks[1] + 1)).join('\n');
+      if (!inside.trim()) return { ok: false, code: 'empty-fence', raw: original };
+      const outsideValues = collectValues(outside);
+      if (outsideValues.values.length || outsideValues.unclosed) {
+        return { ok: false, code: 'ambiguous', raw: original };
+      }
+      body = inside;
+    }
+    const scanned = collectValues(body);
+    const objects = scanned.values.filter(item => item && !item.__rootArray && !item.__nonObject);
+    const nonObjects = scanned.values.filter(item => item && (item.__rootArray || item.__nonObject));
+    if (nonObjects.length && !objects.length) return { ok: false, code: 'not-object', raw: original };
+    if (scanned.unclosed && objects.length === 0) return { ok: false, code: 'truncated', raw: original };
+    if (scanned.unclosed && objects.length > 0) return { ok: false, code: 'ambiguous', raw: original };
+    if (objects.length > 1 || nonObjects.length) return { ok: false, code: 'ambiguous', raw: original };
+    if (objects.length === 1) return { ok: true, code: 'ok', source, value: objects[0], raw: original };
+    if (source === 'fence') {
+      if (/{/.test(body)) return { ok: false, code: 'truncated', raw: original };
+      return { ok: false, code: 'empty-fence', raw: original };
+    }
+    if (/{/.test(body)) return { ok: false, code: 'truncated', raw: original };
+    return { ok: false, code: 'not-json', raw: original };
+  }
+
+  function blankString(value) {
+    return String(value).trim() === '';
+  }
+
+  function requireString(value, field) {
+    if (value == null) return { ok: false, code: 'missing-field', field };
+    if (typeof value !== 'string') return { ok: false, code: 'not-string', field };
+    if (blankString(value)) return { ok: false, code: 'empty-prompt', field };
+    return null;
+  }
+
+  function optionalString(value, field, allowEmpty) {
+    if (value == null) return null;
+    if (typeof value !== 'string') return { ok: false, code: 'not-string', field };
+    if (!allowEmpty && blankString(value)) return { ok: false, code: 'empty-prompt', field };
+    return null;
+  }
+
+  function validatePeopleStrings(people) {
+    if (!Array.isArray(people)) return { ok: false, code: 'bad-people', field: 'people' };
+    if (people.length < 2 || people.length > 6) return { ok: false, code: 'bad-people', field: 'people' };
+    for (const item of people) {
+      if (typeof item !== 'string' || blankString(item)) return { ok: false, code: 'bad-people', field: 'people' };
+    }
+    return null;
+  }
+
+  function validatePeopleObjects(people) {
+    if (!Array.isArray(people)) return { ok: false, code: 'bad-people', field: 'people' };
+    if (people.length < 2 || people.length > 6) return { ok: false, code: 'bad-people', field: 'people' };
+    const seen = new Set();
+    for (const item of people) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return { ok: false, code: 'bad-people', field: 'people' };
+      }
+      if (typeof item.subjectId !== 'string' || blankString(item.subjectId)) {
+        return { ok: false, code: 'missing-subject-id', field: 'subjectId' };
+      }
+      if (seen.has(item.subjectId)) return { ok: false, code: 'duplicate-subject-id', field: 'subjectId' };
+      seen.add(item.subjectId);
+      if (typeof item.prompt !== 'string' || blankString(item.prompt)) {
+        return { ok: false, code: 'bad-people', field: 'prompt' };
+      }
+    }
+    return null;
+  }
+
+  function validateModelPayload(route, value) {
+    const name = String(route || '');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { ok: false, contractValidated: false, route: name, code: 'not-object', payload: null };
+    }
+    const fail = (problem) => ({
+      ok: false,
+      contractValidated: false,
+      route: name,
+      code: problem.code,
+      field: problem.field,
+      payload: null
+    });
+    const pass = (payload) => ({
+      ok: true,
+      contractValidated: true,
+      route: name,
+      code: 'ok',
+      payload
+    });
+    if (name === 'anima') {
+      const prompt = requireString(value.prompt, 'prompt');
+      if (prompt) return fail(prompt);
+      const negative = optionalString(value.negativePrompt, 'negativePrompt', true);
+      if (negative) return fail(negative);
+      return pass({
+        prompt: value.prompt,
+        ...(value.negativePrompt == null ? {} : { negativePrompt: value.negativePrompt })
+      });
+    }
+    if (name === 'real' || name === 'qwen' || name === 'moss' || name === 'rs-scene') {
+      const prompt = requireString(value.prompt, 'prompt');
+      if (prompt) return fail(prompt);
+      // MOSS Layout stays inside the prompt string. A string that contains layout JSON is valid.
+      return pass({ prompt: value.prompt });
+    }
+    if (name === 'video') {
+      const prompt = requireString(value.prompt, 'prompt');
+      if (prompt) return fail(prompt);
+      const audio = optionalString(value.audioPrompt, 'audioPrompt', true);
+      if (audio) return fail(audio);
+      return pass({
+        prompt: value.prompt,
+        ...(value.audioPrompt == null ? {} : { audioPrompt: value.audioPrompt })
+      });
+    }
+    if (name === 'rs-layout') {
+      const people = validatePeopleStrings(value.people);
+      if (people) return fail(people);
+      const scene = optionalString(value.scene, 'scene', true);
+      if (scene) return fail(scene);
+      const negative = optionalString(value.negativePrompt, 'negativePrompt', true);
+      if (negative) return fail(negative);
+      return pass({
+        people: value.people.slice(),
+        scene: value.scene == null ? '' : value.scene,
+        ...(value.negativePrompt == null ? {} : { negativePrompt: value.negativePrompt })
+      });
+    }
+    if (name === 'rs-layout-v2') {
+      const people = validatePeopleObjects(value.people);
+      if (people) return fail(people);
+      const scene = optionalString(value.scene, 'scene', true);
+      if (scene) return fail(scene);
+      return pass({
+        people: value.people.map(item => ({ subjectId: item.subjectId, prompt: item.prompt })),
+        scene: value.scene == null ? '' : value.scene
+      });
+    }
+    return fail({ code: 'unknown-route', field: 'route' });
+  }
+
+  function interpretWriterContent(content, meta) {
+    const finish = String(meta && meta.finishReason || '');
+    if (finish === 'length') {
+      return { ok: false, contractValidated: false, code: 'length', via: 'invalid', payload: null, envelope: null };
+    }
+    const envelope = parseModelEnvelope(content);
+    if (!envelope.ok) {
+      return { ok: false, contractValidated: false, code: envelope.code, via: 'text', payload: null, envelope };
+    }
+    const validated = validateModelPayload(meta && meta.route, envelope.value);
+    if (!validated.ok) {
+      return { ok: false, contractValidated: false, code: validated.code, field: validated.field, via: 'invalid', payload: null, envelope };
+    }
+    return {
+      ok: true,
+      contractValidated: true,
+      code: 'ok',
+      via: 'llm',
+      payload: validated.payload,
+      envelope
+    };
+  }
+
+  function resolvePinPolicyVersion(savedForm) {
+    if (savedForm == null) return 2;
+    if (savedForm.pinPolicyVersion == null) return 1;
+    return Number(savedForm.pinPolicyVersion) === 2 ? 2 : 1;
+  }
+
+  // Ordinary save of a version-less form must not invent pinPolicyVersion 2.
+  function pinPolicyForSave(previousSaved, explicitFindOthers) {
+    if (explicitFindOthers === true) return 2;
+    if (explicitFindOthers === false) return null;
+    if (previousSaved && Number(previousSaved.pinPolicyVersion) === 2) return 2;
+    return null;
+  }
+
+  function captureCreatorRequest(form, revision) {
+    const source = form || {};
+    const seedRaw = source.seedInput != null ? source.seedInput : source.seed;
+    const blank = seedRaw === '' || seedRaw == null;
+    const random = source.randomSeed === true || blank;
+    let seedMode = 'fixed';
+    if (random) seedMode = 'random';
+    if (!blank && Number(seedRaw) === 0 && source.randomSeed !== true) seedMode = 'fixed';
+    return {
+      requestId: String(source.requestId || ''),
+      formRevision: Number(revision) || 0,
+      sourceText: String(source.sourceText != null ? source.sourceText : (source.prompt || '')),
+      renderedBaseline: source.renderedBaseline || null,
+      target: String(source.target || source.kind || 'real'),
+      path: String(source.path || 'single'),
+      modelProfile: String(source.modelProfile || source.animaProfile || ''),
+      writerIdentity: String(source.writerIdentity || ''),
+      contextDigest: String(source.contextDigest || (source.context ? digest(source.context) : '')),
+      schemaVersion: SCHEMA_VERSION,
+      safety: String(source.safety || 'sfw'),
+      fidelity: String(source.fidelity || 'balanced'),
+      appearance: source.appearance === true,
+      fcdb: source.fcdb === true,
+      pins: Array.isArray(source.pins) ? source.pins.slice() : [],
+      people: Array.isArray(source.people) ? source.people.slice() : [],
+      pinPolicyVersion: resolvePinPolicyVersion(source.pinPolicyVersion == null && source.savedFormMissing ? null : source),
+      useConvertedNegative: source.useConvertedNegative === true,
+      negativePrompt: String(source.negativePrompt == null ? '' : source.negativePrompt),
+      seedInput: blank ? '' : seedRaw,
+      seedMode,
+      sampler: source.sampler == null ? '' : source.sampler,
+      scheduler: source.scheduler == null ? '' : source.scheduler,
+      steps: source.steps,
+      cfg: source.cfg,
+      recommendSampler: source.recommendSampler === true,
+      dataRevision: String(source.dataRevision || ''),
+      artists: Array.isArray(source.artists) ? source.artists.slice() : [],
+      styles: Array.isArray(source.styles) ? source.styles.slice() : [],
+      tags: Array.isArray(source.tags) ? source.tags.slice() : [],
+      randomTag: source.randomTag === true,
+      videoReference: source.videoReference === true,
+      nudeFilter: source.nudeFilter === true
+    };
+  }
+
+  function requiresConversion(request) {
+    if (!request) return false;
+    if (request.randomTag === true || request.videoReference === true || request.nudeFilter === true) return false;
+    if (request.translateEnabled === false) return false;
+    return true;
+  }
+
+  function makeConversionKey(input) {
+    const source = input || {};
+    const material = {
+      source: digest(weightNormalize(source.sourceText || '')),
+      context: String(source.contextDigest || digest(source.context || '')),
+      target: String(source.target || ''),
+      modelProfile: String(source.modelProfile || ''),
+      writerIdentity: String(source.writerIdentity || ''),
+      schemaVersion: source.schemaVersion || SCHEMA_VERSION,
+      policy: CACHE_POLICY_VERSION,
+      safety: String(source.safety || ''),
+      fidelity: String(source.fidelity || ''),
+      appearance: source.appearance === true,
+      fcdb: source.fcdb === true,
+      pins: source.pins || [],
+      people: source.people || [],
+      rsPath: String(source.rsPath || source.path || ''),
+      dataRevision: String(source.dataRevision || '')
+    };
+    if (source.writerUsesSampler === true) {
+      material.seed = source.seedInput;
+      material.cfg = source.cfg;
+    }
+    return digest(JSON.stringify(material));
+  }
+
+  class ConversionCache {
+    constructor(options) {
+      const opts = options || {};
+      this.capacity = Number(opts.capacity) > 0 ? Number(opts.capacity) : DEFAULT_CACHE_CAPACITY;
+      this.ttlMs = Number(opts.ttlMs) > 0 ? Number(opts.ttlMs) : DEFAULT_CACHE_TTL_MS;
+      this.map = new Map();
+    }
+
+    get(key, now) {
+      const hit = this.map.get(key);
+      if (!hit) return null;
+      const at = now == null ? Date.now() : Number(now);
+      if (at - hit.storedAt > this.ttlMs) {
+        this.map.delete(key);
+        return null;
+      }
+      this.map.delete(key);
+      this.map.set(key, hit);
+      return hit.value;
+    }
+
+    set(key, value, now) {
+      if (!value || value.contractValidated !== true) return false;
+      if (this.map.has(key)) this.map.delete(key);
+      this.map.set(key, { storedAt: now == null ? Date.now() : Number(now), value });
+      while (this.map.size > this.capacity) {
+        const oldest = this.map.keys().next().value;
+        this.map.delete(oldest);
+      }
+      return true;
+    }
+
+    evidence() {
+      return { capacity: this.capacity, ttlMs: this.ttlMs, size: this.map.size, policy: CACHE_POLICY_VERSION };
+    }
+  }
+
+  const DEFAULT_VIDEO_AMBIENCE = 'Natural location ambience and sound effects synchronized to the visible action.';
+
+  function videoAmbient(options) {
+    const source = options || {};
+    const referenceMode = source.mode === 'v2v' || source.mode === 'controlnet';
+    const generateAudio = !referenceMode && source.enableAudio === true;
+    const audioSpecified = Object.prototype.hasOwnProperty.call(source, 'audioPrompt');
+    const audio = audioSpecified ? String(source.audioPrompt || '').trim() : '';
+    if (!generateAudio) {
+      return { generateAudio: false, ambient: '', audioFromDefault: false, audioSpecified };
+    }
+    if (!audioSpecified) {
+      return { generateAudio: true, ambient: DEFAULT_VIDEO_AMBIENCE, audioFromDefault: true, audioSpecified: false };
+    }
+    return { generateAudio: true, ambient: audio, audioFromDefault: false, audioSpecified: true };
+  }
+
+  function applySamplerRecommendation(options, enabled, recommended) {
+    if (enabled !== true || !options || !recommended) return options;
+    if (options.kind === 'anima' && options.mode === 'nude') return options;
+    const next = Object.assign({}, options, { steps: recommended.steps });
+    if (recommended.cfg != null) next.cfg = recommended.cfg;
+    return next;
+  }
+
+  function snapCountText(prompt, tag) {
+    const text = String(prompt || '').trim();
+    const wanted = String(tag || '').trim();
+    if (!wanted) return text;
+    const tokens = new Set(text.toLowerCase().split(/[\s,]+/).map(part => part.replace(/^\(+|:[\d.]+\)?$/g, '').replace(/\)+$/g, '')).filter(Boolean));
+    const present = wanted.split(',').map(part => part.trim().toLowerCase()).every(part => tokens.has(part));
+    if (present) return text;
+    return text ? `${text}, ${wanted}` : wanted;
+  }
+
+  function applyGenerationStamps(options, picks, extractor) {
+    const source = options || {};
+    const chosen = picks || {};
+    const api = extractor || (typeof globalThis !== 'undefined' ? globalThis.PromptExtractor : null);
+    const rs = source.useRsSampler === true && (source.kind === 'anima' || source.kind === 'moss');
+    const field = rs ? 'rsCommonPrompt' : 'prompt';
+    let text = String(source[field] || '');
+    const kind = source.kind;
+    if (api && ['real', 'anima', 'qwen', 'moss'].includes(kind)) {
+      text = api.appendArtists(text, chosen.artists || [], kind);
+      text = api.appendStyles(text, chosen.styles || [], kind);
+      text = api.appendTags(text, chosen.tags || [], kind);
+    }
+    if (kind === 'anima' && source.useSnapRef === true) text = snapCountText(text, chosen.snapRefCount || '');
+    return { field, text };
+  }
+
+  function stageSubmitKey(stage, index) {
+    const n = Number(index) || 0;
+    return n > 0 ? `${stage}#${n}` : stage;
+  }
+
+  class RequestLedger {
+    constructor() {
+      this.attempts = new Map();
+      this.stageAttempts = new Map();
+    }
+
+    begin(request) {
+      const current = request || {};
+      if (current.canceled === true) return { ok: false, reason: 'canceled' };
+      if (Number(current.formRevision) !== Number(current.currentFormRevision)) {
+        return { ok: false, reason: 'stale-form' };
+      }
+      const previous = this.attempts.get(current.requestId);
+      if (previous === 'sent' || previous === 'unknown') return { ok: false, reason: 'already-attempted' };
+      return { ok: true };
+    }
+
+    markSent(requestId, queueId) {
+      this.attempts.set(requestId, 'sent');
+      return { status: 'sent', queueId: queueId || null };
+    }
+
+    markUnknown(requestId) {
+      this.attempts.set(requestId, 'unknown');
+      return { status: 'submission-unknown', resubmit: false };
+    }
+
+    stageId(requestId, submitKey) {
+      return `${requestId}\u0000${submitKey}`;
+    }
+
+    beginStage(request) {
+      const current = request || {};
+      const submitKey = String(current.submitKey || '');
+      if (!current.requestId || !submitKey) return { ok: false, reason: 'missing-stage', queued: 0 };
+      if (current.canceled === true) return { ok: false, reason: 'canceled', queued: 0 };
+      if (current.formRevision != null && current.currentFormRevision != null && Number(current.formRevision) !== Number(current.currentFormRevision)) {
+        return { ok: false, reason: 'stale-form', queued: 0 };
+      }
+      if (current.dependsOn) {
+        const dependency = this.stageAttempts.get(this.stageId(current.requestId, current.dependsOn));
+        if (!dependency || dependency.status === 'unknown' || dependency.status === 'armed') {
+          return {
+            ok: false,
+            reason: dependency && dependency.status === 'unknown' ? 'dependency-unknown' : 'dependency-waiting',
+            queued: 0,
+            resubmit: false
+          };
+        }
+        if (dependency.status !== 'sent' && dependency.status !== 'reused') {
+          return { ok: false, reason: 'dependency-waiting', queued: 0, resubmit: false };
+        }
+      }
+      const id = this.stageId(current.requestId, submitKey);
+      const previous = this.stageAttempts.get(id);
+      if (previous && (previous.status === 'sent' || previous.status === 'unknown' || previous.status === 'reused' || previous.status === 'armed')) {
+        return { ok: false, reason: 'already-attempted', queued: 0, resubmit: false, status: previous.status };
+      }
+      const row = {
+        requestId: String(current.requestId),
+        submitKey,
+        status: 'armed',
+        queueId: null,
+        cacheId: null,
+        queued: 0,
+        consumed: null
+      };
+      this.stageAttempts.set(id, row);
+      return { ok: true, requestId: row.requestId, submitKey, queued: 0 };
+    }
+
+    markStageSent(requestId, submitKey, queueId, consumed) {
+      const id = this.stageId(requestId, submitKey);
+      const row = this.stageAttempts.get(id) || { requestId: String(requestId), submitKey: String(submitKey) };
+      row.status = 'sent';
+      row.queueId = queueId || null;
+      row.queued = 1;
+      row.resubmit = false;
+      if (consumed) row.consumed = consumed;
+      this.stageAttempts.set(id, row);
+      return { ok: true, status: 'sent', requestId: row.requestId, submitKey: row.submitKey, queueId: row.queueId, queued: 1, consumed: row.consumed || null };
+    }
+
+    markStageReused(requestId, submitKey, cacheId, consumed) {
+      const id = this.stageId(requestId, submitKey);
+      const previous = this.stageAttempts.get(id);
+      if (previous && (previous.status === 'sent' || previous.status === 'unknown' || previous.status === 'armed')) {
+        return { ok: false, reason: 'already-attempted', resubmit: false, queued: 0, status: previous.status, requestId: String(requestId), submitKey: String(submitKey) };
+      }
+      const row = {
+        requestId: String(requestId),
+        submitKey: String(submitKey),
+        status: 'reused',
+        queueId: null,
+        cacheId: cacheId || null,
+        queued: 0,
+        resubmit: false,
+        consumed: consumed || null
+      };
+      this.stageAttempts.set(id, row);
+      return { ok: true, status: 'reused', requestId: row.requestId, submitKey: row.submitKey, cacheId: row.cacheId, queued: 0, consumed: row.consumed };
+    }
+
+    markStageUnknown(requestId, submitKey) {
+      const id = this.stageId(requestId, submitKey);
+      const row = this.stageAttempts.get(id) || { requestId: String(requestId), submitKey: String(submitKey), queued: 0 };
+      row.status = 'unknown';
+      row.resubmit = false;
+      this.stageAttempts.set(id, row);
+      return { ok: true, status: 'submission-unknown', resubmit: false, requestId: row.requestId, submitKey: row.submitKey, queued: 0 };
+    }
+
+    releaseStage(requestId, submitKey) {
+      const id = this.stageId(requestId, submitKey);
+      const row = this.stageAttempts.get(id);
+      if (row && row.status === 'armed') this.stageAttempts.delete(id);
+      return { queued: 0 };
+    }
+
+    stage(requestId, submitKey) {
+      return this.stageAttempts.get(this.stageId(requestId, submitKey)) || null;
+    }
+
+    stagesFor(requestId) {
+      const rows = [];
+      for (const row of this.stageAttempts.values()) {
+        if (row.requestId === String(requestId)) rows.push(row);
+      }
+      return rows;
+    }
+  }
+
+  async function runCreatorStages(ledger, plan, ports) {
+    const source = plan || {};
+    const requestId = String(source.requestId || '');
+    const index = Number(source.sampleIndex) || 0;
+    const sends = { conditioning: 0, sampling: 0 };
+    const gateBase = {
+      requestId,
+      formRevision: source.formRevision,
+      currentFormRevision: source.currentFormRevision,
+      canceled: source.canceled === true
+    };
+    if (!requestId) return { ok: false, reason: 'missing-stage', sends, stages: [] };
+    if (source.canceled === true) return { ok: false, reason: 'canceled', sends, stages: ledger.stagesFor(requestId) };
+    if (source.kind === 'video') {
+      const conditioningKey = stageSubmitKey('conditioning', index);
+      if (source.conditioningCached === true) {
+        const reused = ledger.markStageReused(requestId, conditioningKey, source.cacheId, source.conditioningConsumed || null);
+        if (reused.ok === false) return { ok: false, reason: reused.reason, sends, stages: ledger.stagesFor(requestId) };
+      } else {
+        const gate = ledger.beginStage(Object.assign({}, gateBase, { submitKey: conditioningKey, canceled: false }));
+        if (!gate.ok) return { ok: false, reason: gate.reason, sends, stages: ledger.stagesFor(requestId) };
+        try {
+          const queueId = await ports.queueConditioning();
+          sends.conditioning += 1;
+          ledger.markStageSent(requestId, conditioningKey, queueId, source.conditioningConsumed || null);
+        } catch (error) {
+          ledger.markStageUnknown(requestId, conditioningKey);
+          return { ok: false, reason: 'submission-unknown', submitKey: conditioningKey, sends, stages: ledger.stagesFor(requestId), error };
+        }
+      }
+      const samplingKey = stageSubmitKey('sampling', index);
+      const sampleGate = ledger.beginStage(Object.assign({}, gateBase, { submitKey: samplingKey, dependsOn: conditioningKey, canceled: false }));
+      if (!sampleGate.ok) return { ok: false, reason: sampleGate.reason, sends, stages: ledger.stagesFor(requestId) };
+      try {
+        const queueId = await ports.queueSampling();
+        sends.sampling += 1;
+        ledger.markStageSent(requestId, samplingKey, queueId, null);
+      } catch (error) {
+        ledger.markStageUnknown(requestId, samplingKey);
+        return { ok: false, reason: 'submission-unknown', submitKey: samplingKey, sends, stages: ledger.stagesFor(requestId), error };
+      }
+      return { ok: true, requestId, sends, stages: ledger.stagesFor(requestId) };
+    }
+    const samplingKey = stageSubmitKey('sampling', index);
+    const gate = ledger.beginStage(Object.assign({}, gateBase, { submitKey: samplingKey, canceled: false }));
+    if (!gate.ok) return { ok: false, reason: gate.reason, sends, stages: ledger.stagesFor(requestId) };
+    try {
+      const queueId = await ports.queueSampling();
+      sends.sampling += 1;
+      ledger.markStageSent(requestId, samplingKey, queueId, null);
+    } catch (error) {
+      ledger.markStageUnknown(requestId, samplingKey);
+      return { ok: false, reason: 'submission-unknown', submitKey: samplingKey, sends, stages: ledger.stagesFor(requestId), error };
+    }
+    return { ok: true, requestId, sends, stages: ledger.stagesFor(requestId) };
+  }
+
+  class FormRevision {
+    constructor() {
+      this.revision = 0;
+    }
+
+    note(kind) {
+      if (kind === 'user') this.revision += 1;
+      return this.revision;
+    }
+  }
+
+  // Pure submit gate. bypass "continue-without-translation" is an explicit per-run choice.
+  function queueDecision(input) {
+    const value = input || {};
+    if (value.bypass === 'continue-without-translation') {
+      return { submit: true, mode: 'manual-bypass', via: 'manual-bypass' };
+    }
+    if (value.bypass === 'retry') return { submit: false, mode: 'retry', via: value.via || 'invalid' };
+    if (value.requiresConversion !== true) return { submit: true, mode: 'passthrough', via: value.via || 'manual' };
+    if (value.via === 'llm' && value.contractValidated === true) {
+      return { submit: true, mode: 'converted', via: 'llm' };
+    }
+    return { submit: false, mode: 'blocked', via: value.via || 'invalid' };
+  }
+
+  const api = {
+    SCHEMA_VERSION,
+    CACHE_POLICY_VERSION,
+    DEFAULT_CACHE_CAPACITY,
+    DEFAULT_CACHE_TTL_MS,
+    digest,
+    weightNormalize,
+    isWeightOnlyChange,
+    extractWeights,
+    reapplyWeights,
+    parseModelEnvelope,
+    validateModelPayload,
+    interpretWriterContent,
+    resolvePinPolicyVersion,
+    pinPolicyForSave,
+    captureCreatorRequest,
+    requiresConversion,
+    makeConversionKey,
+    ConversionCache,
+    RequestLedger,
+    FormRevision,
+    queueDecision,
+    videoAmbient,
+    DEFAULT_VIDEO_AMBIENCE,
+    applySamplerRecommendation,
+    applyGenerationStamps,
+    stageSubmitKey,
+    runCreatorStages
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.PromptContract = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

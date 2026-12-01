@@ -1,0 +1,47 @@
+{
+  "checkedAtKST": "2026-12-02",
+  "repository": "danbooru/danbooru",
+  "revision": "c65d48bc2337f659c2c3685eb4f5b0d427497744",
+  "path": "app/logical/autocomplete_service.rb",
+  "gitBlobSha": "b9a51aee621059aa2bcda4a148d8b0e7365faa11",
+  "sourceUrl": "https://github.com/danbooru/danbooru/blob/c65d48bc2337f659c2c3685eb4f5b0d427497744/app/logical/autocomplete_service.rb",
+  "observedShape": [
+    "type",
+    "label",
+    "value",
+    "category",
+    "post_count",
+    "antecedent",
+    "tag"
+  ],
+  "canonicalTagField": "value",
+  "nestedCanonicalTagField": "tag.name",
+  "topLevelNameEmitted": false,
+  "evidenceLines": [
+    {
+      "line": 207,
+      "method": "tag_wildcard_matches"
+    },
+    {
+      "line": 263,
+      "method": "tag_other_name_matches"
+    }
+  ],
+  "candidateAdapter": "source/main.js:danbooruV2Item requires top-level row.name",
+  "scope": "Official repository source retrieved using GitHub connector; no live Danbooru HTTP request made. A fixture matching this shape is sufficient to reproduce the candidate adapter mismatch.",
+  "minimalFixture": [
+    {
+      "type": "tag",
+      "label": "blue hair",
+      "value": "blue_hair",
+      "category": 0,
+      "post_count": 100,
+      "antecedent": null,
+      "tag": {
+        "name": "blue_hair",
+        "category": 0,
+        "post_count": 100
+      }
+    }
+  ]
+}

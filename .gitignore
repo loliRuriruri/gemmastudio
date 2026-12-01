@@ -8,6 +8,9 @@ app.asar*
 *.exe
 *.dll
 *.node
+# Evidence archives that embed a packed candidate.
+docs/prompt-v2/evidence/*.zip
+gs108-audit-pack/**/*.zip
 __pycache__/
 *.pyc
 

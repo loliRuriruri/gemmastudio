@@ -1,0 +1,140 @@
+{
+  "task": "GemmaStudio GS108 source audit and fix directive",
+  "dateKST": "2026-12-02",
+  "candidateSha256": "09d44b15e7e627d1309dbab16f34c47ddf9c57e8e3663df51ee7d6bab8a2720f",
+  "inputZipSha256": "7b118ee70e9f23de30ea02f802c28d2475b33107e6c4b29f0d73394eb4971180",
+  "scope": "Source and archive audit, original unit-test reruns, isolated original-function simulations; no deployment, Electron runtime or GPU images.",
+  "excludesSelf": true,
+  "files": [
+    {
+      "path": "05_GS108_SOURCE_AUDIT_AND_FIX_DIRECTIVE_2026-12-02.md",
+      "bytes": 28464,
+      "sha256": "2ba06aabdc327f9000b0840d7adfc009ca06f22953d939128af86f739a44277d"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5566,
+      "sha256": "3b69d8240848669aace7ae6a1cb14bfaaeebf869d2f139a30541c64212ed94ba"
+    },
+    {
+      "path": "gs108_actual_character_audit.md",
+      "bytes": 12885,
+      "sha256": "cf39aa39cbbaa196eddcfb65196752bcc14aa61c9d3cf0294b49354fa32c3744"
+    },
+    {
+      "path": "gs108_actual_evidence_audit.md",
+      "bytes": 10222,
+      "sha256": "2924bcd8c7cb1d47ad16bd2ada4e1fd48646cd3bd2aacc3118232e241d7ee542"
+    },
+    {
+      "path": "gs108_actual_pipeline_audit.md",
+      "bytes": 10755,
+      "sha256": "8c50254231305e6ff6e32b981123cb77ee5c3f4ea80b169ad16aad5d89114258"
+    },
+    {
+      "path": "gs108_danbooru_api_reference.json",
+      "bytes": 1348,
+      "sha256": "fb19835b12ad8d478bcad6be384f58a7541da48523f5c99cbc39d58dc584e93d"
+    },
+    {
+      "path": "input/gs108-evidence-2026-12-02.zip",
+      "bytes": 858480,
+      "sha256": "7b118ee70e9f23de30ea02f802c28d2475b33107e6c4b29f0d73394eb4971180"
+    },
+    {
+      "path": "reference/01_IMPLEMENTATION_DIRECTIVE.md",
+      "bytes": 13266,
+      "sha256": "c60aad2be604bd075b8af3c52baa323d9ee48fac11f3042f16210e903b23767d"
+    },
+    {
+      "path": "reference/02_ROADMAP_AND_ACCEPTANCE.md",
+      "bytes": 25470,
+      "sha256": "ff8c6b37a0f6a5aabade9ab07c63f0387d55cf9a6ea3d39ce4d26ef2402cd3a3"
+    },
+    {
+      "path": "reference/03_TECHNICAL_SPEC.md",
+      "bytes": 43656,
+      "sha256": "22410f6b2e9e4a946f3ab37857aad9e2aaacdd14119f53775a4f966931396951"
+    },
+    {
+      "path": "reference/04_GS108_REVIEW_AND_FOLLOWUP_2026-12-02.md",
+      "bytes": 29646,
+      "sha256": "4123c8e7ebe3fefa1ba2455bff0854b08ffc05a8fb55d0f26549d106b6968c26"
+    },
+    {
+      "path": "repro/character-repro/verify.cjs",
+      "bytes": 22441,
+      "sha256": "6b4f33aaaa34a2cb30c867cd55185368be7c9b5476d4594fdc8e773cd1905f77"
+    },
+    {
+      "path": "repro/gs108_pipeline_repro.cjs",
+      "bytes": 21216,
+      "sha256": "005d6fa9ef823091ff1bf18d4f1e51f2e00380d9641947345b8a9976ed1b1848"
+    },
+    {
+      "path": "repro/gs108_repro/check_scoped_functions.cjs",
+      "bytes": 8632,
+      "sha256": "9dfc3d590ee31e864120708e2aecf0e27a088ab4b3e245632c611b7fad92ad2d"
+    },
+    {
+      "path": "repro/gs108_repro/rerun.py",
+      "bytes": 2894,
+      "sha256": "df43e7ec46d4b78daba35149d355863b8108df0359bcd5426cfce31807c0bb91"
+    },
+    {
+      "path": "repro/gs108_repro/verify_packet.py",
+      "bytes": 10054,
+      "sha256": "8cd4f4d2e6dd35b992d2c717ba415fef42fb244e59f225523384dda4c9e07203"
+    },
+    {
+      "path": "results/character-audit-results.json",
+      "bytes": 28424,
+      "sha256": "414279d8758576faeb45206300d3aa2d3d3ea97c99239b925c8cf8057cd782ae"
+    },
+    {
+      "path": "results/character-output.txt",
+      "bytes": 14043,
+      "sha256": "11a99ede068857f01d15fcde09a103773302ca09bfb0c3d3a73734ab7ba54063"
+    },
+    {
+      "path": "results/gs108_pipeline_repro.json",
+      "bytes": 7258,
+      "sha256": "93dc8d81586bf89af79732c20ea052879fb5632bdaf9a39a0664d4bef41e1c8a"
+    },
+    {
+      "path": "results/node-unmodified.json",
+      "bytes": 1337,
+      "sha256": "a5639be48bc4a29e167645e8535d079c473d3ece46061c9c4efc3d876fbe4056"
+    },
+    {
+      "path": "results/node-unmodified.tap",
+      "bytes": 12284,
+      "sha256": "3754ac57700a71a103c4ef086446de68d63d9577d9755b978624abd2d2798078"
+    },
+    {
+      "path": "results/node-zip-pilot-path.json",
+      "bytes": 1135,
+      "sha256": "2372fbf11c3332929361b246293b9f5660a3e5fc15a6eab29b197720706b9c72"
+    },
+    {
+      "path": "results/node-zip-pilot-path.tap",
+      "bytes": 10681,
+      "sha256": "d43821e78027f38f66483a0f6da25a3318906a84379408f53f71e1173101d401"
+    },
+    {
+      "path": "results/provided-windows-node-test-prompt.tap",
+      "bytes": 9968,
+      "sha256": "5f71e1bfb7bb5cb95b9864333dc94c1b7497a4410f154e54634d1c7c832b5620"
+    },
+    {
+      "path": "results/recomputed.json",
+      "bytes": 6532,
+      "sha256": "61bcc9672ef9968dafc8e3f8d4b6ee7ed6cee08b74231c85a7ca46852f5621d0"
+    },
+    {
+      "path": "results/scoped-functions.json",
+      "bytes": 2444,
+      "sha256": "b0d7ceee3ee38db8663f88448705b7ff9c22f2235b80df6cff819373fea9ff80"
+    }
+  ]
+}

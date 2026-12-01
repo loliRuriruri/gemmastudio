@@ -1,0 +1,437 @@
+{
+  "observedWith": "Node VM fake HTTP queue. Electron was not launched.",
+  "graphs": [
+    {
+      "label": "negative-false-\"converted blur\"",
+      "posted": true,
+      "nodes": {
+        "4": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "cafe"
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "stored manual"
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "negative-true-\"converted blur\"",
+      "posted": true,
+      "nodes": {
+        "4": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "cafe"
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "converted blur"
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "negative-true-\"  \"",
+      "posted": true,
+      "nodes": {
+        "4": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "cafe"
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "stored manual"
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "rs-weight-replay",
+      "posted": true,
+      "nodes": {
+        "8": {
+          "class_type": "RSMultiCharacterSampler",
+          "inputs": {
+            "prompt": "safe, masterpiece, best quality, score_7, cafe",
+            "negative_prompt": "stored manual",
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        },
+        "40": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "(long hair:1.9), ganyu_(genshin_impact)"
+          }
+        },
+        "41": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "(white hair:1.3), hatsune_miku"
+          }
+        }
+      }
+    },
+    {
+      "label": "appearance-digest-miss",
+      "posted": true,
+      "nodes": {
+        "4": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "safe, masterpiece, best quality, score_7, 1girl, holds coffee, ganyu \\(genshin impact\\), blue hair"
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "stored manual"
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "anima-stamps",
+      "posted": true,
+      "nodes": {
+        "4": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "safe, masterpiece, best quality, score_7, 1girl, long hair, (@test artist\\(test circle\\):1.2), (genshin_impact:1.1), 2girls"
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "stored manual"
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "excluded-score",
+      "posted": true,
+      "nodes": {
+        "4": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "safe, masterpiece, best quality, \"score_7\", (score_7:1.2), 1girl"
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "stored manual"
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "preserved-quote",
+      "posted": true,
+      "nodes": {
+        "4": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "safe, masterpiece, best quality, score_7, \"no red hair,  Keep Out\", 1girl, ."
+          }
+        },
+        "5": {
+          "class_type": "CLIPTextEncode",
+          "inputs": {
+            "text": "stored manual"
+          }
+        },
+        "8": {
+          "class_type": "KSampler",
+          "inputs": {
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "rs-three-people",
+      "posted": true,
+      "nodes": {
+        "8": {
+          "class_type": "RSMultiCharacterSampler",
+          "inputs": {
+            "prompt": "safe, masterpiece, best quality, score_7, cafe",
+            "negative_prompt": "stored manual",
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        },
+        "40": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "s1 person, ganyu_(genshin_impact)"
+          }
+        },
+        "41": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "s2 person, hatsune_miku"
+          }
+        },
+        "42": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "s3 person"
+          }
+        }
+      }
+    },
+    {
+      "label": "rs-explicit-constraints",
+      "posted": true,
+      "nodes": {
+        "8": {
+          "class_type": "RSMultiCharacterSampler",
+          "inputs": {
+            "prompt": "safe, masterpiece, best quality, score_7, cafe",
+            "negative_prompt": "stored manual",
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        },
+        "40": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "s1 person, hatsune_miku, pink_eyes, blue_eyes, white_hair, suit"
+          }
+        },
+        "41": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "s2 person, ganyu_(genshin_impact), coat"
+          }
+        }
+      }
+    },
+    {
+      "label": "manual-semicolon-slots",
+      "posted": true,
+      "nodes": {
+        "8": {
+          "class_type": "RSMultiCharacterSampler",
+          "inputs": {
+            "prompt": "single image, one scene, no collage, no panels, no border",
+            "negative_prompt": "stored manual",
+            "seed": 0,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        },
+        "40": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "safe, masterpiece, best quality, score_7, girl one, blue hair"
+          }
+        },
+        "41": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "safe, masterpiece, best quality, score_7, girl two, red hair"
+          }
+        }
+      }
+    },
+    {
+      "label": "v1-unmatched-look",
+      "posted": true,
+      "nodes": {
+        "8": {
+          "class_type": "RSMultiCharacterSampler",
+          "inputs": {
+            "prompt": "single image, one scene, no collage, no panels, no border",
+            "negative_prompt": "stored manual",
+            "seed": 1,
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler_name": "er_sde",
+            "scheduler": "simple"
+          }
+        },
+        "40": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "girl one"
+          }
+        },
+        "41": {
+          "class_type": "PrimitiveStringMultiline",
+          "inputs": {
+            "value": "girl two"
+          }
+        }
+      }
+    },
+    {
+      "label": "video-miss",
+      "posted": true,
+      "nodes": {
+        "6": {
+          "class_type": "GemmaH3LoadConditioning",
+          "inputs": {
+            "file_name": "gemma-h3-v2-e3904625cccb0117f3c9117212a2c1014e076191ef5f8d383b2997e09bb84e59.cond.pt"
+          }
+        },
+        "7": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": 0
+          }
+        },
+        "9": {
+          "class_type": "KSamplerSelect",
+          "inputs": {
+            "sampler_name": "res_multistep"
+          }
+        },
+        "10": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "steps": 20,
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "video-hit",
+      "posted": true,
+      "nodes": {
+        "6": {
+          "class_type": "GemmaH3LoadConditioning",
+          "inputs": {
+            "file_name": "gemma-h3-v2-e3904625cccb0117f3c9117212a2c1014e076191ef5f8d383b2997e09bb84e59.cond.pt"
+          }
+        },
+        "7": {
+          "class_type": "RandomNoise",
+          "inputs": {
+            "noise_seed": 0
+          }
+        },
+        "9": {
+          "class_type": "KSamplerSelect",
+          "inputs": {
+            "sampler_name": "res_multistep"
+          }
+        },
+        "10": {
+          "class_type": "BasicScheduler",
+          "inputs": {
+            "steps": 20,
+            "scheduler": "simple"
+          }
+        }
+      }
+    },
+    {
+      "label": "video-cancel-after-conditioning",
+      "posted": true,
+      "nodes": {
+        "6": {
+          "class_type": "MiniMaxH3ImageToVideo",
+          "inputs": {
+            "prompt": "Visual direction:\r\nintegrated_multimodal_description:\r\n[Shot 1 | 00:00.000-00:05.000] a cat runs\r\nTemporal direction: Execute actions and camera movements in the exact order written. Give each action enough visible time to complete.\r\nContinuity constraints: Preserve established subject identity, clothing, object count, lighting, and spatial relationships across frames unless the prompt explicitly requests a change.\r\n\r\noverall_soundscape:\r\nNatural location ambience and sound effects synchronized to the visible action."
+          }
+        },
+        "20": {
+          "class_type": "GemmaH3SaveConditioning",
+          "inputs": {
+            "filename": "gemma-h3-v2-e3904625cccb0117f3c9117212a2c1014e076191ef5f8d383b2997e09bb84e59"
+          }
+        }
+      }
+    }
+  ]
+}

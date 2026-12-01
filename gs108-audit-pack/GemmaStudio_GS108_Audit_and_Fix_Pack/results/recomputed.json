@@ -1,0 +1,193 @@
+{
+  "zip": {
+    "sha256": "7b118ee70e9f23de30ea02f802c28d2475b33107e6c4b29f0d73394eb4971180",
+    "bytes": 858480,
+    "fileEntries": 38,
+    "crcCheckPassed": true,
+    "normalizedExtractionMatched": true
+  },
+  "candidate": {
+    "sha256": "09d44b15e7e627d1309dbab16f34c47ddf9c57e8e3663df51ee7d6bab8a2720f",
+    "bytes": 1986166,
+    "headerSize": 31156,
+    "headerJsonLength": 31147,
+    "dataStart": 31164,
+    "fileEntries": 120,
+    "packedVerified": 62,
+    "packedBlocksVerified": 62,
+    "unpackedHeaders": 58,
+    "unpackedIntegrity": {
+      "header_hash_present": 58
+    },
+    "unpackedBodiesProvided": 0,
+    "dataContiguous": true
+  },
+  "candidateSourceMatched": [
+    {
+      "path": "src/main.js",
+      "sha256": "493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6",
+      "bytes": 417634,
+      "source": "source/main.js",
+      "headerIntegrity": "493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6"
+    },
+    {
+      "path": "src/renderer.js",
+      "sha256": "51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65",
+      "bytes": 557059,
+      "source": "source/renderer.js",
+      "headerIntegrity": "51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65"
+    },
+    {
+      "path": "src/preload.js",
+      "sha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0",
+      "bytes": 7446,
+      "source": "source/preload.js",
+      "headerIntegrity": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0"
+    },
+    {
+      "path": "src/index.html",
+      "sha256": "37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f",
+      "bytes": 176499,
+      "source": "source/index.html",
+      "headerIntegrity": "37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f"
+    },
+    {
+      "path": "src/prompt-contract.js",
+      "sha256": "26776471d54be96eca92142aff72638865419e35bc11fd1bda2747a4581b9270",
+      "bytes": 31140,
+      "source": "source/prompt-contract.js",
+      "headerIntegrity": "26776471d54be96eca92142aff72638865419e35bc11fd1bda2747a4581b9270"
+    },
+    {
+      "path": "src/prompt-trace.js",
+      "sha256": "4cb253be9a7431fed0a3417f6195e257d9d6ea540412f819cb210b4f4e6ae594",
+      "bytes": 5266,
+      "source": "source/prompt-trace.js",
+      "headerIntegrity": "4cb253be9a7431fed0a3417f6195e257d9d6ea540412f819cb210b4f4e6ae594"
+    },
+    {
+      "path": "src/prompt-parts.js",
+      "sha256": "2ffeeeeaa32053e7dd1527799be209dece63bc0f6b6d36193d611c3f44e31628",
+      "bytes": 7875,
+      "source": "source/prompt-parts.js",
+      "headerIntegrity": "2ffeeeeaa32053e7dd1527799be209dece63bc0f6b6d36193d611c3f44e31628"
+    },
+    {
+      "path": "src/anima-compiler.js",
+      "sha256": "4e55c80b34707da8d2d62ca32f0cab539705bd661a2182629ead99a738984e63",
+      "bytes": 10407,
+      "source": "source/anima-compiler.js",
+      "headerIntegrity": "4e55c80b34707da8d2d62ca32f0cab539705bd661a2182629ead99a738984e63"
+    },
+    {
+      "path": "src/character-profiles.js",
+      "sha256": "a0f9f5399491ce8ae51cbdf267f83551b3fdf19c91a9b8945b3341eac2ecb1b5",
+      "bytes": 24553,
+      "source": "source/character-profiles.js",
+      "headerIntegrity": "a0f9f5399491ce8ae51cbdf267f83551b3fdf19c91a9b8945b3341eac2ecb1b5"
+    },
+    {
+      "path": "src/prompt-search.js",
+      "sha256": "c88805c86e4d5f244bffdbb8248580bf66edc4e6fdaa68638820e1d7256a2830",
+      "bytes": 6169,
+      "source": "source/prompt-search.js",
+      "headerIntegrity": "c88805c86e4d5f244bffdbb8248580bf66edc4e6fdaa68638820e1d7256a2830"
+    }
+  ],
+  "candidateOnlyChecksOnBaselineDiff": {
+    "reportedAddedPresent": [
+      "src/anima-compiler.js",
+      "src/character-profiles.js",
+      "src/prompt-contract.js",
+      "src/prompt-parts.js",
+      "src/prompt-search.js",
+      "src/prompt-trace.js"
+    ],
+    "reportedChangedAfter": [
+      {
+        "path": "src/index.html",
+        "sha256": "37f1ef80fd53219ad030b605b38c65fb91a72cc068f7e6bc098c7349cd80fd8f",
+        "bytes": 176499
+      },
+      {
+        "path": "src/main.js",
+        "sha256": "493c0c9091e43af7524cae5f74eef955bd4c29ebd74cd1cec1ebdab9caac35a6",
+        "bytes": 417634
+      },
+      {
+        "path": "src/preload.js",
+        "sha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0",
+        "bytes": 7446
+      },
+      {
+        "path": "src/renderer.js",
+        "sha256": "51ffb027ab6352e800a03accb1739d28ce82e5eb57ca659bcc76a6db8d9b1a65",
+        "bytes": 557059
+      }
+    ],
+    "reportedExplainedAfter": [
+      {
+        "path": "src/prompt-extractor.js",
+        "sha256": "2451697450b801bdf6f1f76549865d10f5d754def25247bc5ec8bf79405b6bbe",
+        "bytes": 59322
+      },
+      {
+        "path": "src/qwen-workflow.js",
+        "sha256": "6e28f2495c207bd76114a1ae3ba3fdebb156f0e0ce6ef4dd77b933c504e78490",
+        "bytes": 3546
+      },
+      {
+        "path": "src/moss-workflow.js",
+        "sha256": "0e84b35d9719aebdc1497e2f1840c8f0fc556dc4839c92281cef21c943738402",
+        "bytes": 9541
+      },
+      {
+        "path": "src/finev4-workflow.js",
+        "sha256": "9ff92150dbfcea99d566483f7c61d384ebf4a6e0a4c51f21e6db7498af562d30",
+        "bytes": 10985
+      },
+      {
+        "path": "package.json",
+        "sha256": "23ae5d80e9cb0904e5330539662e7cc52f39a2b348844e1d4f3917c20e1e31c3",
+        "bytes": 201
+      }
+    ],
+    "baselineBytesProvided": false
+  },
+  "pilot": {
+    "character": {
+      "file": "danbooru_character.pilot.csv",
+      "sha256": "fc2f681f0e9bf6537534d394f164f50ef35d4a1a33bc307fd37a852f3decead5",
+      "bytes": 786,
+      "rowCount": 3,
+      "keys": [
+        "hatsune_miku",
+        "ganyu_(genshin_impact)",
+        "yuki_miku"
+      ],
+      "missingPilotKeys": []
+    },
+    "artist": {
+      "file": "danbooru_artist.pilot.csv",
+      "sha256": "4752deb9aac8863519edbed78f053d0d1d6a675a029e4f1f3e37dc88bf6f32ae",
+      "bytes": 284,
+      "rowCount": 4,
+      "keys": [
+        "as109",
+        "wlop",
+        "chen_bin",
+        "ciloranko"
+      ],
+      "missingPilotKeys": [
+        "ask"
+      ]
+    },
+    "sourceRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+    "coverage": "pilot",
+    "concatenatedCharacterThenArtist": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921",
+    "concatenatedArtistThenCharacter": "9d7fcd9ba087e94053a82b597f4fdc6623e514a4f74624b8663577b1beb0cc23",
+    "manifestLocalSha256Matched": true,
+    "snapshotOnlyManifestDifference": "missingPilotKeys",
+    "upstreamBodiesProvided": false
+  }
+}

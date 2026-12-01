@@ -1,0 +1,261 @@
+{
+  "candidateSha256": "09d44b15e7e627d1309dbab16f34c47ddf9c57e8e3663df51ee7d6bab8a2720f",
+  "observedWith": "Node VM executing candidate-matched source functions. Electron and models were not launched.",
+  "mockedBoundaries": [
+    "renderer DOM, input listeners and timers",
+    "preload IPC dispatch to original main functions",
+    "appearance provider and writer response",
+    "engine, filesystem presence, uploads and queue/history HTTP"
+  ],
+  "capturedBoundary": "Original queueCreatorGraph POST serialization into mocked creatorFetch",
+  "node": "v24.22.3",
+  "observations": [
+    {
+      "check": "compiler inline exclusion",
+      "expected": "no score_7 outside user literals",
+      "observed": {
+        "profile": "base",
+        "text": "masterpiece, best quality, (white hair:1.1), 1girl, score_7, white hair"
+      }
+    },
+    {
+      "check": "compiler inline exclusion",
+      "expected": "no score_7 outside user literals",
+      "observed": {
+        "profile": "aesthetic",
+        "text": "masterpiece, best quality, (white hair:1.1), 1girl, score_7, white hair"
+      }
+    },
+    {
+      "check": "compiler punctuation",
+      "expected": "one literal Keep Out",
+      "observed": {
+        "text": "masterpiece, best quality, score_7, \"Keep Out\", Ganyu holds a sign reading \"Keep Out\".",
+        "quoteCount": 2
+      }
+    },
+    {
+      "check": "renderer lifetime",
+      "expected": {
+        "posts": 0,
+        "finalField": "카페에서 커피"
+      },
+      "observed": {
+        "sequence": "cancel",
+        "posts": 1,
+        "finalField": "stale cafe",
+        "toast": null
+      }
+    },
+    {
+      "check": "renderer lifetime",
+      "expected": {
+        "posts": 0,
+        "finalField": "새 프롬프트"
+      },
+      "observed": {
+        "sequence": "new-edit",
+        "posts": 1,
+        "finalField": "stale cafe",
+        "toast": null
+      }
+    },
+    {
+      "check": "renderer lifetime",
+      "expected": {
+        "posts": 0,
+        "finalField": "새 프롬프트"
+      },
+      "observed": {
+        "sequence": "saved-edit",
+        "posts": 0,
+        "finalField": "stale cafe",
+        "toast": "프롬프트가 바뀌어 이번 변환 결과는 제출하지 않았습니다."
+      }
+    },
+    {
+      "check": "renderer lifetime",
+      "expected": {
+        "posts": 1,
+        "finalField": "stale cafe"
+      },
+      "observed": {
+        "sequence": "self-mirror",
+        "posts": 1,
+        "finalField": "stale cafe",
+        "toast": null
+      }
+    },
+    {
+      "check": "renderer negative",
+      "expected": {
+        "negative": "stored manual",
+        "negativeSource": "user",
+        "userNegative": "stored manual"
+      },
+      "observed": {
+        "toggle": false,
+        "conversionOutput": "converted blur",
+        "negative": "stored manual",
+        "negativeSource": "user",
+        "userNegative": "",
+        "convertedNegative": "converted blur"
+      }
+    },
+    {
+      "check": "renderer negative",
+      "expected": {
+        "negative": "converted blur",
+        "negativeSource": "converted",
+        "userNegative": "stored manual"
+      },
+      "observed": {
+        "toggle": true,
+        "conversionOutput": "converted blur",
+        "negative": "converted blur",
+        "negativeSource": "converted",
+        "userNegative": "converted blur",
+        "convertedNegative": "converted blur"
+      }
+    },
+    {
+      "check": "renderer negative",
+      "expected": {
+        "negative": "stored manual",
+        "negativeSource": "user",
+        "userNegative": "stored manual"
+      },
+      "observed": {
+        "toggle": true,
+        "conversionOutput": "  ",
+        "negative": "stored manual",
+        "negativeSource": "converted",
+        "userNegative": "",
+        "convertedNegative": ""
+      }
+    },
+    {
+      "check": "renderer RS cache replay",
+      "expected": {
+        "writerCalls": 1,
+        "cacheHit": true,
+        "slotContains": "(long hair:1.9)"
+      },
+      "observed": {
+        "posts": 2,
+        "writerCalls": 1,
+        "slot": "(long hair:1.1), ganyu_(genshin_impact)",
+        "cacheHit": true
+      }
+    },
+    {
+      "check": "stamped graph",
+      "expected": "one canonical long hair tag and escaped artist qualifiers inside the weight expression",
+      "observed": {
+        "positive": "safe, masterpiece, best quality, score_7, 1girl, long hair, (@test artist(test circle):1.2), (genshin_impact:1.1), long_hair, 2girls",
+        "toasts": []
+      }
+    },
+    {
+      "check": "RS unrecognized subject",
+      "expected": "plan two ID slots and leave the unrecognized appearance unconfirmed",
+      "observed": {
+        "posts": 0,
+        "writerCalls": 0,
+        "conversion": "invalid"
+      }
+    },
+    {
+      "check": "response lost",
+      "expected": {
+        "firstPosts": 1,
+        "retryPosts": 0,
+        "inspectorSubmission": "submission-unknown"
+      },
+      "observed": {
+        "firstPosts": 1,
+        "retryPosts": 0,
+        "internal": "unknown",
+        "inspectorSubmission": null,
+        "status": "error"
+      }
+    },
+    {
+      "check": "conversion cache ignores changed adopted appearance",
+      "expected": {
+        "writerCalls": 2,
+        "cacheHit": false,
+        "secondPositiveContains": "blue hair"
+      },
+      "observed": {
+        "posts": 2,
+        "appearanceLookups": 2,
+        "writerCalls": 1,
+        "cacheHit": true,
+        "firstPositive": "safe, masterpiece, best quality, score_7, 1girl, holds coffee, ganyu \\(genshin impact\\), red hair",
+        "secondPositive": "safe, masterpiece, best quality, score_7, 1girl, holds coffee, ganyu \\(genshin impact\\), red hair"
+      }
+    },
+    {
+      "check": "video reference audio",
+      "expected": {
+        "conditionTraceAudio": "",
+        "audioSource": "none"
+      },
+      "observed": {
+        "traceAudio": "<Audio 1>, synchronized to the visible action.",
+        "source": "none",
+        "nodeIncludesAudio": false,
+        "nodePromptIncludesAudio": false
+      }
+    },
+    {
+      "check": "video physical stages and seed",
+      "expected": {
+        "posts": 2,
+        "seed": 0,
+        "usedCacheFileMatchesTrace": true
+      },
+      "observed": {
+        "cacheHit": false,
+        "posts": 2,
+        "seed": 0,
+        "stages": [
+          {
+            "submitKey": "conditioning",
+            "status": "sent"
+          },
+          {
+            "submitKey": "sampling",
+            "status": "sent"
+          }
+        ],
+        "audio": "Natural location ambience and sound effects synchronized to the visible action."
+      }
+    },
+    {
+      "check": "video physical stages and seed",
+      "expected": {
+        "posts": 1,
+        "seed": 0,
+        "usedCacheFileMatchesTrace": true
+      },
+      "observed": {
+        "cacheHit": true,
+        "posts": 1,
+        "seed": 0,
+        "stages": [
+          {
+            "submitKey": "conditioning",
+            "status": "reused"
+          },
+          {
+            "submitKey": "sampling",
+            "status": "sent"
+          }
+        ],
+        "audio": "Natural location ambience and sound effects synchronized to the visible action."
+      }
+    }
+  ]
+}

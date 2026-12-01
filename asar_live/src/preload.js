@@ -56,6 +56,7 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
   searchDanbooruArtists: query => ipcRenderer.invoke('danbooru:artists', query),
   searchDanbooruTags: query => ipcRenderer.invoke('danbooru:tags', query),
   searchDanbooruStyles: query => ipcRenderer.invoke('danbooru:styles', query),
+  searchDanbooruTagsV2: request => ipcRenderer.invoke('danbooru:search-v2', request),
   extractPrompt: payload => ipcRenderer.invoke('prompt:extract', payload),
   cancelPromptExtraction: () => ipcRenderer.invoke('prompt:cancel'),
   generateCreator: options => ipcRenderer.invoke('creator:generate', options),

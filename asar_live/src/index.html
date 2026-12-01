@@ -1805,13 +1805,13 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
             <footer class="creator-actionbar">
               <div class="creator-artist-bar" id="creatorArtistBar" hidden>
                 <label class="creator-artist-search"><span>작가</span><input id="creatorArtistQuery" type="search" placeholder="인기 작가 순 · 검색" autocomplete="off" spellcheck="false"></label>
-                <label class="creator-artist-search creator-style-search"><span>화풍</span><input id="creatorStyleQuery" type="search" placeholder="인기 작품 순 · 검색" autocomplete="off" spellcheck="false"></label>
+                <label class="creator-artist-search creator-style-search"><span>작품·시리즈</span><input id="creatorStyleQuery" type="search" placeholder="인기 작품 순 · 검색" autocomplete="off" spellcheck="false"></label>
                 <label class="creator-artist-search creator-tag-search"><span>태그</span><input id="creatorTagQuery" type="search" placeholder="연도·매체·세부" autocomplete="off" spellcheck="false"></label>
                 <div id="creatorArtistPicks" class="creator-artist-picks"></div>
                 <div id="creatorStylePicks" class="creator-artist-picks"></div>
                 <div id="creatorTagPicks" class="creator-artist-picks"></div>
                 <small id="creatorArtistHint" title="변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~1.8.">작가 · 0.5–1.8</small>
-                <small id="creatorStyleHint" title="변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~1.8.">화풍 · 0.5–1.8</small>
+                <small id="creatorStyleHint" title="변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~1.8.">작품·시리즈 · 0.5–1.8</small>
                 <small id="creatorTagHint" title="변환 뒤에 붙습니다. 작가, 화풍, 캐릭터는 제외합니다.">태그</small>
               </div>
               <label class="creator-prompt-translate" title="켜면 한글 프롬프트를 이 모델의 공식 지침에 맞는 영문으로 변환합니다. 끄면 입력한 프롬프트를 그대로 사용합니다.">
@@ -1851,6 +1851,10 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
               <label class="creator-prompt-translate" id="creatorFcdbAppearanceField" title="단부루 외형 자동을 켠 상태에서, 외형 태그가 비어 있으면 로컬 fcdb-characters.csv 에서 머리색·체형·의상을 채웁니다. 인터넷이 없어도 동작합니다.">
                 <input type="checkbox" id="creatorFcdbAppearanceToggle">
                 <span>fcdb 외형 보강</span>
+              </label>
+              <label class="creator-prompt-translate" id="creatorFindOtherNamesField" title="«태그»로 고정한 인물 밖의 이름도 찾습니다. 끄면 고정한 인물만 사용하고, 저장된 폼에 이 선택이 없으면 끄짐으로 유지합니다.">
+                <input type="checkbox" id="creatorFindOtherNamesToggle">
+                <span>고정 외 이름 찾기</span>
               </label>
               <span class="creator-action-note">모든 생성은 이 PC 안에서 처리됩니다.</span>
             </footer>
@@ -1898,6 +1902,15 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <h4>오디오 프롬프트</h4>
                     <pre id="cpiAudioText"></pre>
                   </section>
+                  <section class="cpi-block" id="cpiSubmitBlock" hidden>
+                    <h4>최종 생성 입력</h4>
+                    <pre id="cpiSubmitText"></pre>
+                  </section>
+                </div>
+                <div id="cpiRecovery" hidden>
+                  <p id="cpiRecoveryText"></p>
+                  <button type="button" id="cpiRetryConvert">다시 변환</button>
+                  <button type="button" id="cpiBypassOnce">이번만 번역 없이 계속</button>
                 </div>
                 <dl class="cpi-meta" id="cpiMeta" hidden></dl>
               </div>
@@ -2357,6 +2370,7 @@ spellcheck="false" autocomplete="off">
   <script src="metadata-parse.js"></script>
   <script src="renderer.js"></script>
   <script src="prompt-extractor.js"></script>
+  <script src="prompt-contract.js"></script>
   <script src="prompt-extractor-ui.js"></script>
   <script src="ui-motion.js"></script>
   <script src="metadata-inspector.js"></script>

@@ -1,0 +1,66 @@
+{
+  "activated": {
+    "ok": true,
+    "activeDir": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\prompt-v2\\noob-wiki\\active"
+  },
+  "manifest": {
+    "sourceUrl": "https://huggingface.co/datasets/Laxhar/noob-wiki",
+    "sourceRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+    "upstreamFile": "danbooru_character.csv+danbooru_artist.csv",
+    "upstreamSha256": {
+      "danbooru_character.csv": "ba36d636bf7c63468c41a7423e93e6de70a1fde9979510154e877bde621f848f",
+      "danbooru_artist.csv": "5314020291893008687c7ea3b785e9e63a0bad7c2cfc4dfda87e4a7b5bdd502c"
+    },
+    "upstreamContentLength": {
+      "danbooru_character.csv": "38747817",
+      "danbooru_artist.csv": "32648625"
+    },
+    "upstreamEtag": {
+      "danbooru_character.csv": "\"79b8a10260c3d0a0e899b2575fa9e7ab432af6e2a621a0282753b86f1743bfa5\"",
+      "danbooru_artist.csv": "\"306d2de3a5302f42d12d83241c9682de57a7b57f983d94a47b8e20594648f4d1\""
+    },
+    "localSha256": "15bf80dfb01365ed78e79865f979b7f5a727c1ec9b0f16f5df8f9946830e5921",
+    "schemaVersion": 1,
+    "exportPolicyVersion": 1,
+    "rowCounts": {
+      "danbooru_character.csv": 3,
+      "danbooru_artist.csv": 4
+    },
+    "categories": {
+      "character": 4,
+      "artist": 1
+    },
+    "builtAt": "2026-12-01T15:04:21.687Z",
+    "licenseLabel": "apache-2.0",
+    "noticeFiles": [],
+    "coverage": "pilot",
+    "pilotKeys": {
+      "character": [
+        "ganyu_(genshin_impact)",
+        "hatsune_miku",
+        "yuki_miku"
+      ],
+      "artist": [
+        "wlop",
+        "ciloranko",
+        "as109",
+        "chen_bin",
+        "ask"
+      ]
+    }
+  },
+  "parts": [
+    {
+      "file": "danbooru_character.csv",
+      "rows": 3,
+      "upstreamSha256": "ba36d636bf7c63468c41a7423e93e6de70a1fde9979510154e877bde621f848f",
+      "contentLength": "38747817"
+    },
+    {
+      "file": "danbooru_artist.csv",
+      "rows": 4,
+      "upstreamSha256": "5314020291893008687c7ea3b785e9e63a0bad7c2cfc4dfda87e4a7b5bdd502c",
+      "contentLength": "32648625"
+    }
+  ]
+}

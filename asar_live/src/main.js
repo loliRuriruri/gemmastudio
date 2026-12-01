@@ -11,6 +11,14 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { createAgentRuntime } = require('./agent');
 const PromptExtractor = require('./prompt-extractor');
+const PromptContract = require('./prompt-contract');
+const PromptTrace = require('./prompt-trace');
+const AnimaCompiler = require('./anima-compiler');
+const CharacterProfiles = require('./character-profiles');
+const PromptSearch = require('./prompt-search');
+const PromptParts = require('./prompt-parts');
+const creatorConversionCache = new PromptContract.ConversionCache({ capacity: 64, ttlMs: 7 * 24 * 60 * 60 * 1000 });
+const creatorStageLedger = new PromptContract.RequestLedger();
 const { runWdTagger } = require('./wd-tagger');
 const { inferenceArgs } = require('./inference-options');
 const { videoSteps } = require('./creator-estimates');
@@ -1991,21 +1999,21 @@ function creatorVideoConditioningSpec(options, uploadedImage = '', uploadedVideo
   const controlnet = options.mode === 'controlnet';
   const seconds = clampNumber(options.duration, controlnet ? 5 : 1, controlnet ? 15 : 149);
   const visual = String(options.prompt || '').trim();
-  const audio = String(options.audioPrompt || '').trim();
   const dialogue = String(options.dialogue || '').trim();
   const speech = Boolean(options.enableAudio && options.useSpeech && dialogue);
   const v2v = (['v2v', 'controlnet'].includes(options.mode));
-  const turbo = options.quality === 'turbo';
   const includeReferenceAudio = v2v && Boolean(options.includeReferenceAudio);
-  const generateAudio = !v2v && Boolean(options.enableAudio);
-  const ambient = audio || 'Natural location ambience and sound effects synchronized to the visible action.';
+  const ambientChoice = PromptContract.videoAmbient(options);
+  const generateAudio = ambientChoice.generateAudio;
+  const ambient = ambientChoice.ambient;
   const prompt = creatorH3StructuredPrompt({ mode: r2v ? 'r2v' : controlnet ? 'controlnet' : v2v ? 'v2v' : uploadedImage ? 'image' : 'text', seconds, visual, generateAudio, ambient, speech, dialogue, includeReferenceAudio: false });
   const length = creatorH3Length(seconds);
   const identityCrop = v2v && options.identityCrop === true;
   const identityPriority = options.mode === 'v2v' && options.identityPriority === true;
   const signature = JSON.stringify({ version: 7, r2v, identityCrop, identityPriority, mode: controlnet ? 'controlnet-fit-timing-v5' : v2v ? 'ref2va-edit-timing-v5' : uploadedImage ? 'image' : 'text', prompt, width, height, length, uploadedImage, uploadedVideo, includeReferenceAudio });
   const cacheId = crypto.createHash('sha256').update(signature).digest('hex');
-  return { width, height, seconds, length, prompt, r2v, v2v, identityCrop, identityPriority, controlnet, controlStrength: clampNumber(options.controlStrength ?? 1, 0.1, 2), poseFile: `gemma-h3-v2-${cacheId}.pose.pt`, includeReferenceAudio, generateAudio, uploadedImage, uploadedVideo, cacheName: `gemma-h3-v2-${cacheId}`, cacheFile: `gemma-h3-v2-${cacheId}.cond.pt` };
+  const audioSource = !generateAudio ? 'none' : (ambientChoice.audioFromDefault ? 'default-ambience' : (ambient ? 'audioPrompt' : 'empty'));
+  return { width, height, seconds, length, prompt, r2v, v2v, identityCrop, identityPriority, controlnet, controlStrength: clampNumber(options.controlStrength ?? 1, 0.1, 2), poseFile: `gemma-h3-v2-${cacheId}.pose.pt`, includeReferenceAudio, generateAudio, uploadedImage, uploadedVideo, cacheName: `gemma-h3-v2-${cacheId}`, cacheFile: `gemma-h3-v2-${cacheId}.cond.pt`, consumedAudio: generateAudio ? ambient : (includeReferenceAudio ? '<Audio 1>, synchronized to the visible action.' : ''), audioSource };
 }
 
 function buildCreatorVideoConditioningGraph(spec) {
@@ -2128,6 +2136,51 @@ async function queueCreatorGraph(graph, signal, clientId = '') {
   const queued = await response.json();
   if (!queued.prompt_id) throw new Error('Creator 엔진이 작업 번호를 반환하지 않았습니다.');
   return queued.prompt_id;
+}
+
+function creatorStagePlan(trace) {
+  const source = trace || {};
+  const index = Number(source.sampleIndex) || 0;
+  const suffix = index > 0 ? `#${index}` : '';
+  return {
+    requestId: String(source.requestId || ''),
+    formRevision: source.formRevision,
+    conditioningKey: `conditioning${suffix}`,
+    samplingKey: `sampling${suffix}`
+  };
+}
+
+function conditioningConsumed(spec, source) {
+  if (!spec || !spec.prompt) return { source: 'unconfirmed', textStatus: '미확인', audioStatus: '미확인', positive: '', audio: '' };
+  return {
+    source,
+    cacheId: spec.cacheFile || '',
+    positive: spec.prompt,
+    audio: spec.consumedAudio == null ? '' : String(spec.consumedAudio),
+    audioSource: spec.audioSource || 'none',
+    textStatus: 'read',
+    audioStatus: spec.audioSource === 'empty' ? 'empty' : (spec.audioSource === 'default-ambience' ? 'default' : (spec.consumedAudio ? 'read' : 'none'))
+  };
+}
+
+function claimCreatorStage(plan, submitKey, extra) {
+  if (!plan.requestId) return { ok: true, skipped: true };
+  const gate = creatorStageLedger.beginStage({
+    requestId: plan.requestId,
+    submitKey,
+    formRevision: plan.formRevision,
+    currentFormRevision: plan.formRevision,
+    canceled: extra && extra.canceled === true,
+    dependsOn: extra && extra.dependsOn || ''
+  });
+  if (!gate.ok) {
+    const error = new Error(gate.reason === 'dependency-unknown'
+      ? '컨디셔닝 결과를 확인하기 전에는 샘플링을 시작하지 않습니다.'
+      : '같은 단계는 다시 전송하지 않습니다.');
+    error.stageReason = gate.reason;
+    throw error;
+  }
+  return gate;
 }
 
 function creatorProgressNodeWeight(node = {}) {
@@ -2595,6 +2648,7 @@ async function generateCreator(options = {}) {
   try {
     timingRun = await creatorEstimates.begin({ ...options, kind });
     let built;
+    const stagePlan = creatorStagePlan(options.trace);
     if (kind === 'video') {
       let uploaded = '';
       let uploadedVideo = '';
@@ -2611,16 +2665,27 @@ async function generateCreator(options = {}) {
       if (!fs.existsSync(conditioningPath) || (conditioning.controlnet && !fs.existsSync(path.join(creatorOutputRoot, 'h3_cache', conditioning.poseFile)))) {
         emit('creator:generation', { state: 'preparing', kind, message: conditioning.controlnet ? '기준 이미지 인코딩과 영상 포즈 자동 추출 중' : 'MiniMax H3 프롬프트를 처음 인코딩하는 중', percent: 7 });
         const conditioningGraph = buildCreatorVideoConditioningGraph(conditioning);
+        if (controller.signal.aborted) {
+          const abortError = new Error('취소됨');
+          abortError.name = 'AbortError';
+          throw abortError;
+        }
+        claimCreatorStage(stagePlan, stagePlan.conditioningKey);
         const conditioningTracker = await openCreatorProgress(conditioningGraph, kind, controller.signal, progress => {
           emit('creator:generation', { state: 'preparing', kind, ...progress, seed: options.seed });
         }, [7, 24]);
+        let conditioningPromptId = '';
         try {
-          const conditioningPromptId = await queueCreatorGraph(conditioningGraph, controller.signal, conditioningTracker.clientId);
+          conditioningPromptId = await queueCreatorGraph(conditioningGraph, controller.signal, conditioningTracker.clientId);
           creatorGeneration.promptId = conditioningPromptId;
+          if (stagePlan.requestId) creatorStageLedger.markStageSent(stagePlan.requestId, stagePlan.conditioningKey, conditioningPromptId, conditioningConsumed(conditioning, 'conditioning-graph'));
           await waitForCreatorGraph(conditioningPromptId, controller.signal, conditioningTracker.clientId ? null : async () => {
             const progress = await readCreatorProgress(controller.signal);
             emit('creator:generation', { state: 'preparing', kind, message: progress.message, percent: Math.min(24, Math.max(7, progress.percent)), seed: options.seed });
           });
+        } catch (error) {
+          if (stagePlan.requestId && !conditioningPromptId) creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.conditioningKey);
+          throw error;
         } finally {
           conditioningTracker.close();
         }
@@ -2633,6 +2698,14 @@ async function generateCreator(options = {}) {
         });
       } else {
         emit('creator:generation', { state: 'preparing', kind, message: '저장된 프롬프트 인코딩을 재사용하는 중', percent: 24 });
+        if (stagePlan.requestId) {
+          const reused = creatorStageLedger.markStageReused(stagePlan.requestId, stagePlan.conditioningKey, conditioning.cacheFile, conditioningConsumed(conditioning, 'conditioning-cache'));
+          if (reused.ok === false) {
+            const error = new Error('같은 컨디셔닝 단계는 다시 전송하지 않습니다.');
+            error.stageReason = reused.reason;
+            throw error;
+          }
+        }
       }
       if (conditioning.controlnet) {
         const posePreview = path.join(creatorOutputRoot, 'h3_cache', conditioning.poseFile.replace(/\.pt$/, '-preview.png'));
@@ -2694,14 +2767,42 @@ async function generateCreator(options = {}) {
 
       built = buildCreatorImageGraph(options, prefix, uploaded, uploadedReference);
     }
+    let submission = null;
+    try {
+      submission = PromptTrace.captureSubmission(built.graph, options.trace || {});
+    } catch (traceError) {
+      submission = { error: String(traceError && traceError.message || traceError), runtimeSeed: null, runtimeSeedStatus: 'unconfirmed' };
+    }
     const graphStartPercent = kind === 'video' ? 25 : 6;
+    if (stagePlan.requestId && controller.signal.aborted) {
+      const abortError = new Error('취소됨');
+      abortError.name = 'AbortError';
+      throw abortError;
+    }
+    claimCreatorStage(stagePlan, stagePlan.samplingKey, { dependsOn: kind === 'video' ? stagePlan.conditioningKey : '' });
     const progressTracker = await openCreatorProgress(built.graph, kind, controller.signal, progress => {
       emit('creator:generation', { state: 'running', kind, ...progress, seed: built.seed });
     }, [graphStartPercent, 98]);
     let result = null;
+    let promptId = '';
     try {
-      const promptId = await queueCreatorGraph(built.graph, controller.signal, progressTracker.clientId);
+      promptId = await queueCreatorGraph(built.graph, controller.signal, progressTracker.clientId);
       creatorGeneration.promptId = promptId;
+      if (stagePlan.requestId) creatorStageLedger.markStageSent(stagePlan.requestId, stagePlan.samplingKey, promptId, null);
+      if (submission) {
+        submission.queueId = promptId;
+        submission.submittedAt = new Date().toISOString();
+        submission.requestId = stagePlan.requestId || submission.requestId;
+        submission.submitKey = stagePlan.samplingKey;
+        if (stagePlan.requestId) {
+          submission.stages = creatorStageLedger.stagesFor(stagePlan.requestId).map(row => Object.assign({}, row));
+          if (kind === 'video') {
+            const recorded = creatorStageLedger.stage(stagePlan.requestId, stagePlan.conditioningKey);
+            submission.conditioning = recorded && recorded.consumed ? recorded.consumed : { source: 'unconfirmed', textStatus: '미확인', audioStatus: '미확인', positive: '', audio: '' };
+            submission.conditioningSubmitKey = stagePlan.conditioningKey;
+          }
+        }
+      }
       emit('creator:generation', { state: 'running', kind, message: kind === 'video' ? built.blockCache ? 'MiniMax H3 영상 생성 중 · Turbo 디노이즈 블록 캐시 활성' : 'MiniMax H3 영상 생성 중' : kind === 'real' ? '실사 이미지 생성 중' : kind === 'moss' ? 'MOSS SFT 이미지 생성 중' : kind === 'qwen' ? 'Qwen 이미지 생성 중' : '2D 이미지 생성 중', percent: graphStartPercent, seed: built.seed });
       while (!result) {
         controller.signal.throwIfAborted();
@@ -2715,6 +2816,9 @@ async function generateCreator(options = {}) {
           await new Promise(resolve => setTimeout(resolve, 700));
         }
       }
+    } catch (error) {
+      if (stagePlan.requestId && !promptId) creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.samplingKey);
+      throw error;
     } finally {
       progressTracker.close();
     }
@@ -2736,8 +2840,8 @@ async function generateCreator(options = {}) {
       webpItem = await createAnimatedWebp(item);
     }
     creatorEstimates.record(timingRun);
-    emit('creator:generation', { state: 'complete', kind, message: kind === 'video' ? (webpItem ? '영상 생성 완료 · MP4 + WebP' : '영상 생성 완료') + (originalAudio ? originalAudio.audioCopied ? ' · 원본 소리 복사 완료' : ' · 참조 영상에 소리 트랙 없음' : '') : '이미지 생성 완료', percent: 100, item, webpItem, seed: built.seed });
-    return { ok: true, item, webpItem, seed: built.seed };
+    emit('creator:generation', { state: 'complete', kind, message: kind === 'video' ? (webpItem ? '영상 생성 완료 · MP4 + WebP' : '영상 생성 완료') + (originalAudio ? originalAudio.audioCopied ? ' · 원본 소리 복사 완료' : ' · 참조 영상에 소리 트랙 없음' : '') : '이미지 생성 완료', percent: 100, item, webpItem, seed: built.seed, submission });
+    return { ok: true, item, webpItem, seed: built.seed, submission };
   } catch (error) {
     const canceled = error?.name === 'AbortError';
     emit('creator:generation', { state: canceled ? 'canceled' : 'error', kind, message: canceled ? '생성을 취소했습니다.' : error.message || String(error), percent: 0 });
@@ -3214,17 +3318,42 @@ ipcMain.handle('dgxhost:auto', async () => {
 // ===== GS-50: 외형만 독립 조회 (프롬프트 자동변환 없이) =====
 ipcMain.handle('creator:appearance-only', async (_event, payload = {}) => {
   const request = String(payload.request || '').trim().slice(0, 12000);
+  const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(payload.kind) ? payload.kind : 'real';
   if (!request) return { ok: false, error: '프롬프트가 비어 있습니다.' };
   try {
-    const looks = await findCharacterAppearance(request);
-    if (!looks.length) {
-      return { ok: true, looks: [], appearance: '', prompt: request };
-    }
+    const looks = await findCharacterAppearance(request, {
+      pinPolicyVersion: payload.pinPolicyVersion,
+      limit: 6
+    });
     const appearance = PromptExtractor.appearanceBlock(looks);
-    // 원문 뒤에 외형 블록을 붙인다. 이미 있으면 중복하지 않는다.
-    const suffix = appearance ? ('\n\n' + appearance) : '';
-    const prompt = request.indexOf(appearance) >= 0 ? request : (request + suffix);
-    return { ok: true, looks, appearance, prompt };
+    if (!looks.length) {
+      return { ok: true, looks: [], appearance: '', prompt: request, rawBlockUsedAsPrompt: false };
+    }
+    if (kind === 'anima') {
+      const profile = PromptExtractor.animaProfile(payload.animaProfile);
+      const safety = PromptExtractor.safetyLevel(payload.safety || settings.creatorSafetyLevel);
+      const compiled = AnimaCompiler.compileAppearanceOnly({
+        userText: request,
+        profile: profile.id,
+        safety: animaSafetyTag(safety),
+        appearance: animaLooksForCompiler(looks)
+      });
+      return {
+        ok: true,
+        looks,
+        appearance,
+        prompt: compiled.text,
+        rawBlockUsedAsPrompt: false,
+        contractValidated: true
+      };
+    }
+    const traitTags = [];
+    for (const hit of looks) {
+      const tags = [hit.tag].concat(hit.traits || []).filter(Boolean);
+      if (tags.length) traitTags.push(tags.join(', '));
+    }
+    const prompt = traitTags.length ? `${request}, ${traitTags.join(', ')}` : request;
+    return { ok: true, looks, appearance, prompt, rawBlockUsedAsPrompt: false };
   } catch (error) {
     return { ok: false, error: String(error && error.message || error) };
   }
@@ -4874,8 +5003,20 @@ async function extractAppearanceNames(korean) {
   }
 }
 
+const DANBOORU_HOST = 'danbooru.donmai.us';
+function danbooruBlocked() {
+  return PromptSearch.sharedCooldown.blocked(DANBOORU_HOST);
+}
+function noteDanbooruResponse(response) {
+  if (!response || response.status !== 429) return;
+  PromptSearch.sharedCooldown.note(DANBOORU_HOST, {
+    status: 429,
+    retryAfter: typeof response.headers?.get === 'function' ? response.headers.get('retry-after') : undefined
+  });
+}
 async function lookupCharacterAppearance(tag, name) {
   if (characterAppearanceCache.has(tag)) return characterAppearanceCache.get(tag);
+  if (danbooruBlocked()) return null;
   const timer = appearanceAbort(8000);
   try {
     const response = await fetch(
@@ -4885,6 +5026,7 @@ async function lookupCharacterAppearance(tag, name) {
         signal: timer.signal
       }
     );
+    noteDanbooruResponse(response);
     if (!response.ok) return null;
     const body = await response.json();
     if (body?.tag?.category !== 4) return null;
@@ -4926,7 +5068,7 @@ function danbooruNamePattern(needle) {
 // autocomplete.json is often a Cloudflare challenge. /tags is the public tag index; tags.json is that same search.
 async function fetchDanbooruTagIndex(needle, controller, category) {
   const pattern = danbooruNamePattern(needle);
-  if (!pattern) return [];
+  if (!pattern || danbooruBlocked()) return [];
   const params = new URLSearchParams();
   params.set('search[name_matches]', pattern);
   params.set('search[order]', 'count');
@@ -4936,11 +5078,13 @@ async function fetchDanbooruTagIndex(needle, controller, category) {
     headers: { Accept: 'application/json', 'User-Agent': 'GemmaStudio/1.0' },
     signal: controller.signal
   });
+  noteDanbooruResponse(response);
   if (!response.ok) return [];
   return danbooruCountRows(await response.json());
 }
 async function fetchDanbooruPopular(kind, controller) {
   if (danbooruPopularReady[kind]) return danbooruPopularReady[kind];
+  if (danbooruBlocked()) return [];
   const category = kind === 'artist' ? '1' : '3';
   const response = await fetch(
     'https://danbooru.donmai.us/tags.json?search[category]=' + category + '&search[order]=count&limit=20',
@@ -4949,6 +5093,7 @@ async function fetchDanbooruPopular(kind, controller) {
       signal: controller.signal
     }
   );
+  noteDanbooruResponse(response);
   if (!response.ok) return [];
   const parsed = kind === 'artist'
     ? PromptExtractor.artistSuggestions(danbooruCountRows(await response.json()))
@@ -4959,6 +5104,7 @@ async function fetchDanbooruPopular(kind, controller) {
 async function searchDanbooruArtists(query) {
   const needle = PromptExtractor.artistQuery('anima', query);
   if (danbooruArtistAbort) danbooruArtistAbort.abort();
+  if (needle && danbooruBlocked()) return [];
   if (!needle) {
     const controller = new AbortController();
     danbooruArtistAbort = controller;
@@ -4985,6 +5131,7 @@ async function searchDanbooruArtists(query) {
           signal: controller.signal
         }
       );
+      noteDanbooruResponse(response);
       if (response.ok) suggestions = PromptExtractor.artistSuggestions(await response.json());
     } catch {}
     if (!suggestions.length) suggestions = PromptExtractor.artistSuggestions(await fetchDanbooruTagIndex(needle, controller, '1'));
@@ -5000,7 +5147,7 @@ async function searchDanbooruArtists(query) {
 async function searchDanbooruTags(query) {
   const needle = PromptExtractor.tagQuery(query);
   if (danbooruTagAbort) danbooruTagAbort.abort();
-  if (!needle) return [];
+  if (!needle || danbooruBlocked()) return [];
   const controller = new AbortController();
   danbooruTagAbort = controller;
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -5014,6 +5161,7 @@ async function searchDanbooruTags(query) {
           signal: controller.signal
         }
       );
+      noteDanbooruResponse(response);
       if (response.ok) suggestions = PromptExtractor.tagSuggestions(await response.json());
     } catch {}
     if (!suggestions.length) suggestions = PromptExtractor.tagSuggestions(await fetchDanbooruTagIndex(needle, controller));
@@ -5029,6 +5177,7 @@ async function searchDanbooruTags(query) {
 async function searchDanbooruStyles(query) {
   const needle = PromptExtractor.tagQuery(query);
   if (danbooruStyleAbort) danbooruStyleAbort.abort();
+  if (needle && danbooruBlocked()) return [];
   if (!needle) {
     const controller = new AbortController();
     danbooruStyleAbort = controller;
@@ -5055,6 +5204,7 @@ async function searchDanbooruStyles(query) {
           signal: controller.signal
         }
       );
+      noteDanbooruResponse(response);
       if (response.ok) suggestions = PromptExtractor.styleSuggestions(await response.json());
     } catch {}
     if (!suggestions.length) suggestions = PromptExtractor.styleSuggestions(await fetchDanbooruTagIndex(needle, controller, '3'));
@@ -5067,56 +5217,400 @@ async function searchDanbooruStyles(query) {
   }
 }
 
-async function findCharacterAppearance(korean) {
+function danbooruV2Item(row) {
+  if (!row || row.name == null) return null;
+  const category = Number(row.category);
+  if (!Number.isInteger(category)) return null;
+  return {
+    canonicalTag: String(row.name),
+    category,
+    label: String(row.name).replace(/_/g, ' '),
+    postCount: Number(row.post_count) || 0,
+    sourceRef: 'danbooru'
+  };
+}
+
+async function searchDanbooruTagsV2(request) {
+  const query = request || {};
+  const pilotItems = pilotArtistItems(query);
+  if (query.version === 2 && query.requestId && query.kind === 'artist' && query.mode !== 'refresh' && query.cancelled !== true && pilotItems.length) {
+    return {
+      version: 2,
+      requestId: query.requestId,
+      kind: 'artist',
+      query: query.query,
+      status: 'ok',
+      items: pilotItems,
+      providers: [
+        { source: 'local-pilot', state: 'ok' },
+        { source: 'autocomplete', state: 'not-used' },
+        { source: 'tag-index', state: 'not-used' }
+      ]
+    };
+  }
+  const found = await PromptSearch.searchTagsV2(request, {
+    online: async query => {
+      if (danbooruBlocked()) {
+        return {
+          source: 'autocomplete',
+          state: 'unavailable',
+          errorCode: 429,
+          retryAt: PromptSearch.sharedCooldown.retryAt(DANBOORU_HOST),
+          items: []
+        };
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(
+          'https://danbooru.donmai.us/autocomplete.json?search[query]=' + encodeURIComponent(String(query.query || '')) + '&search[type]=tag&limit=20',
+          { headers: { Accept: 'application/json', 'User-Agent': 'GemmaStudio/1.0' }, signal: controller.signal }
+        );
+        noteDanbooruResponse(response);
+        const type = String(response.headers.get('content-type') || '');
+        if (response.status === 403) return { source: 'autocomplete', state: 'unavailable', errorCode: 403, items: [] };
+        if (response.status === 429) return { source: 'autocomplete', state: 'unavailable', errorCode: 429, retryAt: PromptSearch.sharedCooldown.retryAt(DANBOORU_HOST), items: [] };
+        if (!response.ok) return { source: 'autocomplete', state: 'unavailable', errorCode: response.status, items: [] };
+        if (type.includes('text/html')) return { source: 'autocomplete', state: 'unavailable', errorCode: 'html', items: [] };
+        let body;
+        try { body = await response.json(); } catch { return { source: 'autocomplete', state: 'unavailable', errorCode: 'bad-json', items: [] }; }
+        const items = (Array.isArray(body) ? body : []).map(danbooruV2Item).filter(Boolean);
+        return { source: 'autocomplete', state: 'ok', items };
+      } catch (error) {
+        const aborted = error && error.name === 'AbortError';
+        return { source: 'autocomplete', state: 'unavailable', errorCode: aborted ? 'timeout' : 'network', items: [] };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  });
+  const pilotExtra = pilotArtistItems(request);
+  if (pilotExtra.length) {
+    const seen = new Set((found.items || []).map(item => item.canonicalTag));
+    const extra = pilotExtra.filter(item => !seen.has(item.canonicalTag));
+    found.items = extra.concat(found.items || []);
+    if (!found.items.length) found.status = 'empty';
+    else if (found.status === 'unmapped' || found.status === 'unavailable' || found.status === 'empty') found.status = 'ok';
+    found.providers = [{ source: 'local-pilot', state: 'ok' }].concat(found.providers || []);
+  }
+  return found;
+}
+
+function pilotArtistItems(request) {
+  const query = request || {};
+  if (query.kind !== 'artist' || !query.query) return [];
+  return PromptSearch.localPilotArtists(getPilotCatalog().artists, query.query);
+}
+
+let pilotCatalogCache = null;
+let appearanceSuccessStore = null;
+function appearanceSuccessFile() {
+  return path.join(bundleDir, 'prompt-v2', 'appearance-success.json');
+}
+function getAppearanceSuccessStore() {
+  if (!appearanceSuccessStore) appearanceSuccessStore = new CharacterProfiles.AppearanceStore(appearanceSuccessFile());
+  return appearanceSuccessStore;
+}
+function getPilotCatalog() {
+  if (pilotCatalogCache) return pilotCatalogCache;
+  const empty = { characters: new Map(), artists: [] };
+  try {
+    const dir = path.join(bundleDir, 'prompt-v2', 'noob-wiki', 'active');
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    if (manifest.coverage !== 'pilot' || manifest.sourceRevision !== '929c972dcc8aeecde42b7cd8931afe82cd864424') {
+      pilotCatalogCache = empty;
+      return empty;
+    }
+    const characters = CharacterProfiles.readCharacterCsv(fs.readFileSync(path.join(dir, 'danbooru_character.pilot.csv'), 'utf8'));
+    const artists = CharacterProfiles.readArtistCsv(fs.readFileSync(path.join(dir, 'danbooru_artist.pilot.csv'), 'utf8'));
+    const map = new Map();
+    for (const row of characters.rows || []) map.set(row.character, CharacterProfiles.profileFromCharacter(row));
+    pilotCatalogCache = { characters: map, artists: artists.rows || [], revision: manifest.sourceRevision };
+  } catch {
+    pilotCatalogCache = empty;
+  }
+  return pilotCatalogCache;
+}
+async function findCharacterAppearance(korean, appearanceOptions = {}) {
   const index = getCharacterAppearanceIndex();
-  // «tag»는 검색에서 고른 작품이다. 있으면 짧은 동명이인 검색과 모델 추출은 쓰지 않는다.
+  const pinVersion = Number(appearanceOptions.pinPolicyVersion) === 2 ? 2 : 1;
+  const limit = Number.isInteger(appearanceOptions.limit) ? appearanceOptions.limit : 3;
+  // «tag»는 검색에서 고른 작품이다. 버전 1은 핀이 있으면 다른 이름을 찾지 않는다.
+  // 버전 2는 그 인물만 고정하고 나머지 이름을 계속 찾는다.
   const pinned = PromptExtractor.pinnedCharacterTags(korean);
   let named;
-  if (pinned.length) {
+  if (pinned.length && pinVersion !== 2) {
     named = pinned;
   } else {
     named = PromptExtractor.matchCharacterNames(korean, index);
+    if (pinVersion === 2 && pinned.length) named = PromptExtractor.mergeCharacterNames(pinned, named);
     // Short quoted names such as 감우 are in the dictionary. Qwen runs only when
     // nothing matched, so one known character does not add another model call.
     if (!named.length) {
       named = PromptExtractor.mergeCharacterNames([], await extractAppearanceNames(korean));
     }
   }
+  const planned = CharacterProfiles.planSubjects(named.map(item => ({ name: item.name, tag: item.tag, sourceSpan: item.sourceSpan })));
+  named = named.map((item, index) => ({ ...item, subjectId: planned[index] ? planned[index].subjectId : `s${index + 1}` }));
   const looks = [];
   // GS-48: fcdb 보강이 켜져 있으면 로컬 DB 도 함께 쓴다.
   const useFcdb = settings.creatorFcdbAppearance === true;
   const fcdb = useFcdb ? getFcdbAppearanceIndex() : null;
-  for (const character of named.slice(0, 3)) {
+  for (const character of named.slice(0, Math.max(0, limit))) {
     const known = index.byTag[character.tag];
-    const hit = await lookupCharacterAppearance(character.tag, known?.name || character.name);
+    const store = getAppearanceSuccessStore();
+    const saved = store.readSuccess(character.tag);
+    const userEdit = store.readUserEdit(character.tag);
+    const csvProfile = getPilotCatalog().characters.get(character.tag);
+    const localPlan = CharacterProfiles.resolveAppearanceTraits({
+      userProfile: userEdit && userEdit.traits,
+      success: saved,
+      csv: csvProfile && csvProfile.traits
+    });
+    let onlineHit = null;
+    if (localPlan.needsOnline) {
+      onlineHit = await lookupCharacterAppearance(character.tag, known?.name || character.name);
+      if (onlineHit) {
+        store.writeSuccess(character.tag, {
+          traits: onlineHit.traits,
+          name: onlineHit.name,
+          copyright: onlineHit.copyright || '',
+          source: 'success-cache'
+        });
+      } else {
+        store.writeFailure(character.tag);
+      }
+    }
+    const resolved = onlineHit
+      ? CharacterProfiles.resolveAppearanceTraits({
+        userProfile: userEdit && userEdit.traits,
+        success: saved,
+        csv: csvProfile && csvProfile.traits,
+        online: onlineHit.traits
+      })
+      : localPlan;
+    let hit = null;
+    if (resolved.traits.length) {
+      hit = {
+        tag: character.tag,
+        name: known?.name || character.name,
+        copyright: (csvProfile && (csvProfile.works || [])[0]) || (saved && saved.copyright) || (onlineHit && onlineHit.copyright) || '',
+        traits: resolved.traits,
+        traitSources: resolved.sources,
+        cache: resolved.cache
+      };
+      if (resolved.sources.some(item => item.source === 'success-cache' || item.source === 'stale-success-cache')) {
+        hit.fromSuccessCache = true;
+      }
+    }
     if (hit) {
+      hit.subjectId = character.subjectId;
       // 단부루 결과가 빈약하면 fcdb 로 뒤를 채운다
       if (useFcdb) {
-        const extra = fcdbLookup(fcdb, hit.tag);
-        if (extra && extra.length) {
-          const merged = [...(hit.traits || [])];
-          for (const t of extra) if (merged.indexOf(t) < 0) merged.push(t);
-          hit.traits = merged.slice(0, 14);
+        const merged = CharacterProfiles.mergeFcdbTraits(hit.traits || [], fcdbLookup(fcdb, hit.tag) || [], true);
+        if (merged.fcdbApplied) {
+          hit.traits = merged.traits;
           hit.fcdbFilled = true;
+          hit.fcdbExcluded = merged.excluded;
         }
       }
       looks.push(hit);
     } else if (useFcdb) {
       // 단부루 조회 실패(오프라인 등) → fcdb 만으로 만든다
-      const extra = fcdbLookup(fcdb, character.tag);
-      if (extra && extra.length) {
+      const only = CharacterProfiles.mergeFcdbTraits([], fcdbLookup(fcdb, character.tag) || [], true);
+      if (only.traits.length) {
         looks.push({
           tag: character.tag,
+          subjectId: character.subjectId,
           name: known?.name || character.name,
           copyright: '',
-          traits: extra.slice(0, 14),
+          traits: only.traits,
+          fcdbExcluded: only.excluded,
           fcdbOnly: true
         });
       }
     }
   }
+  applyExplicitSubjectConstraints(korean, looks);
   if (PromptExtractor.requestsNoClothing(korean)) return PromptExtractor.omitClothingTraits(looks);
   return looks;
+}
+
+function animaSafetyTag(safety) {
+  return PromptExtractor.safetyLevels[safety]?.animaTag || 'safe';
+}
+
+function animaLooksForCompiler(looks) {
+  return (looks || []).map(hit => ({
+    subjectId: hit.subjectId || hit.tag,
+    traits: [{ canonicalTag: hit.tag, category: 4 }].concat((hit.traits || []).map(tag => (
+      typeof tag === 'string' ? { canonicalTag: tag } : tag
+    )))
+  }));
+}
+
+function creatorConversionRoute(kind, rsLayout, rsPeopleV2, rsSceneOnly) {
+  if (rsSceneOnly) return 'rs-scene';
+  if (rsPeopleV2) return 'rs-layout-v2';
+  if (rsLayout) return 'rs-layout';
+  return kind;
+}
+
+function creatorPromptDataRevision() {
+  try {
+    const manifestPath = path.join(bundleDir, 'prompt-v2', 'noob-wiki', 'active', 'manifest.json');
+    if (!fs.existsSync(manifestPath)) return '';
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    return String(parsed.sourceRevision || '');
+  } catch {
+    return '';
+  }
+}
+
+function tidyRsText(text) {
+  return String(text || '')
+    .replace(/«[^»]*»/g, ' ')
+    .replace(/[;；]/g, ',')
+    .replace(/\s*,\s*(?=,)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^\s*,\s*|,\s*$/g, '')
+    .trim();
+}
+
+function peelAnimaPerson(text) {
+  return tidyRsText(AnimaCompiler.peelAutomaticPrefix(text).rest);
+}
+
+function finishAnimaScene(scene, animaProfile, safety) {
+  return AnimaCompiler.assembleConvertedAnima({
+    llmText: scene,
+    profile: animaProfile.id,
+    safety: animaSafetyTag(safety),
+    userText: ''
+  }).text;
+}
+
+function recommendedNegative(kind, parsedNegative, fallbackNegative, animaProfile, safety) {
+  let base = fallbackNegative;
+  if (kind === 'anima') {
+    const converted = parsedNegative == null ? '' : String(parsedNegative);
+    const chosen = AnimaCompiler.selectNegative({
+      profile: animaProfile.id,
+      userNegative: fallbackNegative,
+      convertedNegative: converted,
+      useConverted: converted.trim() !== ''
+    });
+    base = chosen.text;
+  }
+  return PromptExtractor.safetyNegative(safety, base);
+}
+
+function applyExplicitSubjectConstraints(korean, looks) {
+  const subjects = (looks || []).map(hit => ({
+    subjectId: hit.subjectId || hit.tag,
+    name: hit.name || '',
+    tag: hit.tag || ''
+  }));
+  if (!subjects.length) return [];
+  const constraints = CharacterProfiles.parseSubjectConstraints(korean, subjects);
+  const defaults = [];
+  for (const hit of looks || []) {
+    for (const trait of hit.traits || []) {
+      const tag = String(trait || '');
+      let slot = '';
+      if (/_hair$/.test(tag)) slot = 'hairColor';
+      else if (/_eyes$/.test(tag)) slot = 'eyeColor';
+      else if (/bell$/.test(tag)) slot = 'accessory';
+      if (!slot) continue;
+      const recorded = (hit.traitSources || []).find(item => item.tag === tag);
+      defaults.push({ subjectId: hit.subjectId || hit.tag, slot, canonicalTag: tag, source: recorded ? recorded.source : 'csv-candidate' });
+    }
+  }
+  const applied = CharacterProfiles.applySubjectConstraints({ subjects, constraints, defaults });
+  const notes = [];
+  for (const row of applied.subjects || []) {
+    const hit = (looks || []).find(item => (item.subjectId || item.tag) === row.subjectId);
+    if (!hit) continue;
+    hit.constraintNotes = {
+      keptDefault: row.keptDefault === true,
+      excluded: row.excluded || [],
+      unresolved: row.unresolved || []
+    };
+    if (row.unresolved && row.unresolved.length) {
+      let traits = (hit.traits || []).filter(tag => !CharacterProfiles.traitMatchesExclusion(tag, row.excluded || []));
+      if (row.unresolved.some(item => item.slot === 'hairColor')) traits = traits.filter(tag => !/_hair$/.test(String(tag)));
+      if (row.unresolved.some(item => item.slot === 'eyeColor')) traits = traits.filter(tag => !/_eyes$/.test(String(tag)));
+      hit.traits = traits.slice(0, 14);
+      notes.push({ subjectId: row.subjectId, status: 'unresolved', unresolved: row.unresolved });
+      continue;
+    }
+    const explicitHair = (row.traits || []).filter(item => item.slot === 'hairColor' && item.source === 'explicit' && item.exception !== 'multi-color-hair');
+    const multiHair = (row.traits || []).filter(item => item.slot === 'hairColor' && item.exception === 'multi-color-hair');
+    const explicitEyes = (row.traits || []).filter(item => item.slot === 'eyeColor' && item.source === 'explicit' && item.canonicalTag !== 'heterochromia');
+    const sidedEyes = explicitEyes.filter(item => item.side);
+    const added = (row.traits || []).filter(item => item.operation === 'add');
+    const clothing = (row.traits || []).filter(item => item.slot === 'clothing' && item.source === 'explicit');
+    let traits = (hit.traits || []).filter(tag => !CharacterProfiles.traitMatchesExclusion(tag, row.excluded || []));
+    if (clothing.some(item => item.operation !== 'add')) traits = traits.filter(tag => !CharacterProfiles.isOutfitTag(tag));
+    if (explicitHair.length === 1) {
+      traits = traits.filter(tag => !/_hair$/.test(String(tag)));
+      traits.unshift(explicitHair[0].canonicalTag);
+    } else if (multiHair.length) {
+      traits = traits.filter(tag => !/_hair$/.test(String(tag)));
+      for (const item of multiHair) {
+        const values = Array.isArray(item.canonicalTag) ? item.canonicalTag : [item.canonicalTag];
+        for (const value of values) if (value && !traits.includes(value)) traits.unshift(value);
+      }
+    }
+    if (sidedEyes.length) {
+      traits = traits.filter(tag => !/_eyes$/.test(String(tag)));
+      hit.eyeSides = [];
+      for (const item of sidedEyes) {
+        if (item.canonicalTag && !traits.includes(item.canonicalTag)) traits.unshift(item.canonicalTag);
+        hit.eyeSides.push({ side: item.side, tag: item.canonicalTag, source: item.source || 'explicit' });
+      }
+    } else if (explicitEyes.length === 1) {
+      traits = traits.filter(tag => !/_eyes$/.test(String(tag)));
+      traits.unshift(explicitEyes[0].canonicalTag);
+    }
+    for (const item of added.concat(clothing)) {
+      const value = item.canonicalTag;
+      if (!value || value === 'requested-outfit' || value === 'requested-layer' || value === 'requested-exclusion') continue;
+      if (!traits.includes(value)) traits.push(value);
+    }
+    hit.traits = traits.slice(0, 14);
+    notes.push({ subjectId: row.subjectId, keptDefault: row.keptDefault === true, excluded: row.excluded || [] });
+  }
+  return notes;
+}
+
+function finishRsLayoutV2(parsed, looks, kind, request) {
+  const allowed = (looks || []).map(hit => hit.subjectId).filter(Boolean);
+  const people = parsed.people || [];
+  const got = people.map(item => item.subjectId);
+  if (got.length !== allowed.length || allowed.some(id => !got.includes(id))) {
+    return { error: 'unknown-subject-id' };
+  }
+  const assigned = CharacterProfiles.assignLooksBySubjectId(people, looks || []);
+  if (!assigned.ok) return { error: assigned.code || 'unknown-subject-id' };
+  const cleaned = assigned.buckets.map(bucket => {
+    let text = String(bucket.prompt || '');
+    if (bucket.traits && bucket.traits.length) {
+      text = PromptExtractor.stabilizeAppearance(text, bucket.traits, kind, request);
+    }
+    text = kind === 'anima' ? peelAnimaPerson(text) : tidyRsText(text);
+    return { subjectId: bucket.subjectId, prompt: text };
+  }).filter(item => item.prompt);
+  if (cleaned.length < 2) return { error: 'count' };
+  return { people: cleaned };
+}
+
+function rememberConversion(cacheKey, result) {
+  creatorConversionCache.set(cacheKey, {
+    contractValidated: true,
+    prompt: result.prompt,
+    result
+  });
 }
 
 function applyAnimaSafetyTag(prompt, safety) {
@@ -5170,7 +5664,7 @@ async function expandCreatorPrompt(payload = {}) {
   const animaProfile = PromptExtractor.animaProfile(payload.animaProfile);
   const fallback = creatorPromptFallback(kind, payload.fallback || request, animaProfile.id);
   let looks = [];
-  // via: llm(모델이 실제로 변환) | text(JSON 파싱 실패로 원문 사용) | offline | error | fallback
+  // via: llm은 계약 통과만. text/invalid/offline/error는 빈 prompt라 자동 제출하지 않는다.
   const done = (result, via) => ({
     ...result,
     conversion: {
@@ -5178,6 +5672,9 @@ async function expandCreatorPrompt(payload = {}) {
       via,
       safety,
       fidelity,
+      contractValidated: result.contractValidated === true,
+      cacheHit: result.cacheHit === true,
+      contractCode: result.contractCode || '',
       safetyLabel: PromptExtractor.safetyLevels?.[safety]?.label || safety,
       fidelityLabel: PromptExtractor.fidelityLevels?.[fidelity]?.label || fidelity,
       profile: {
@@ -5186,16 +5683,25 @@ async function expandCreatorPrompt(payload = {}) {
       },
       looks,
       appearance: PromptExtractor.appearanceBlock(looks),
+      subjectIds: Array.isArray(result.subjectIds) ? result.subjectIds : looks.map(hit => hit.subjectId).filter(Boolean),
+      dataRevision: result.dataRevision || creatorPromptDataRevision(),
       at: Date.now()
     }
   });
+  const rejected = { ...fallback, prompt: '', contractValidated: false, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) };
   if (!request) return done({ ...fallback, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) }, 'fallback');
   if (containsSexualMinorRequest(request)) throw new Error('미성년자를 성적으로 묘사하는 생성 요청은 처리할 수 없습니다.');
-  if (!(await checkServer(1800))) return done(fallback, 'offline');
+  if (!(await checkServer(1800))) return done(rejected, 'offline');
   const rsLayout = payload.rsLayout === true && (kind === 'anima' || kind === 'moss');
+  const rsPeopleV2 = rsLayout && Number(payload.rsPeopleVersion) === 2;
   const rsSceneOnly = payload.rsScene === true && (kind === 'anima' || kind === 'moss');
   if (!rsSceneOnly && payload.appearance !== false) {
-    try { looks = await findCharacterAppearance(request); } catch { looks = []; }
+    try {
+      looks = await findCharacterAppearance(request, {
+        pinPolicyVersion: payload.pinPolicyVersion,
+        limit: rsPeopleV2 ? 6 : 3
+      });
+    } catch { looks = []; }
   }
   const appearanceText = PromptExtractor.appearanceBlock(looks);
   const schemas = {
@@ -5213,6 +5719,47 @@ async function expandCreatorPrompt(payload = {}) {
     schemas.moss = 'JSON 한 줄로만 답하세요: {"prompt":"..."}. 다인 샘플러의 공통 장면만 영문 산문으로 적으세요. 배경, 조명, 공유 상황만 포함하고 특정 인물의 외모와 이름은 빼세요. 세미콜론은 쓰지 마세요.';
   }
   if (kind === 'anima') schemas.anima += PromptExtractor.animaInstruction(animaProfile.id);
+  const route = creatorConversionRoute(kind, rsLayout, rsPeopleV2, rsSceneOnly);
+  if (rsPeopleV2) {
+    const ids = looks.map(hit => hit.subjectId).filter(Boolean);
+    if (ids.length < 2 || ids.length > 6) {
+      return done({ ...rejected, rsPeople: [], rsScene: '', rsError: 'unassigned', contractCode: 'unassigned' }, 'invalid');
+    }
+    const idList = ids.join(', ');
+    schemas.anima = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"...","negativePrompt":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 subjectId의 한 사람만 담습니다. 다른 사람의 이름이나 특징은 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 공유 상황만 적고 특정 인물의 외모는 넣지 마세요.`;
+    schemas.moss = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 사람만 영문 산문으로 적습니다. scene은 배경과 공유 상황만 적습니다.`;
+    if (kind === 'anima') schemas.anima += PromptExtractor.animaInstruction(animaProfile.id);
+  }
+  let writerIdentity = '';
+  try { writerIdentity = await gs20ActiveModel(); } catch { writerIdentity = ''; }
+  const dataRevision = creatorPromptDataRevision();
+  const cacheKey = PromptContract.makeConversionKey({
+    sourceText: request,
+    context,
+    target: kind,
+    modelProfile: kind === 'anima' ? animaProfile.id : '',
+    writerIdentity,
+    safety,
+    fidelity,
+    appearance: !rsSceneOnly && payload.appearance !== false,
+    fcdb: settings.creatorFcdbAppearance === true,
+    pins: PromptExtractor.pinnedCharacterTags(request).map(item => item.tag),
+    people: looks.map(hit => hit.subjectId || hit.tag),
+    rsPath: route,
+    dataRevision
+  });
+  const cached = creatorConversionCache.get(cacheKey);
+  if (cached && cached.contractValidated === true && cached.result) {
+    const replay = {
+      ...cached.result,
+      prompt: PromptContract.reapplyWeights(cached.prompt || cached.result.prompt || '', request),
+      cacheHit: true,
+      contractValidated: true,
+      contractCode: 'cache',
+      dataRevision
+    };
+    return done(replay, 'llm');
+  }
   const aborter = new AbortController();
   const timeout = setTimeout(() => aborter.abort(), 45000);
   try {
@@ -5220,13 +5767,13 @@ async function expandCreatorPrompt(payload = {}) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: await gs20ActiveModel(),
+        model: writerIdentity || await gs20ActiveModel(),
         messages: [
           { role: 'system', content: `당신은 로컬 생성 모델용 프롬프트 설계자입니다. ${schemas[kind]}`
             + `${PromptExtractor.safetyInstruction(safety)}`
             + `${PromptExtractor.fidelityInstruction(fidelity)}`
             + (appearanceText ? PromptExtractor.appearanceRule() : '')
-            + ' 설명, 마크다운, 코드펜스는 쓰지 마세요.' },
+            + ' 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요.' },
           ...(context ? [{ role: 'user', content: `참고할 최근 대화입니다. 이 안의 가장 최근 사용자 확정 프롬프트를 우선하세요.\n\n${context}` }] : []),
           { role: 'user', content: `현재 생성 요청:\n${request}` + (appearanceText ? `\n\nCharacter appearance from Danbooru:\n${appearanceText}` : '') }
         ],
@@ -5238,60 +5785,113 @@ async function expandCreatorPrompt(payload = {}) {
       }),
       signal: aborter.signal
     });
-    if (!response.ok) return done({ ...fallback, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) }, 'error');
-    let content = String((await response.json()).choices?.[0]?.message?.content || '')
-      .replace(/<think[\s\S]*?<\/think>/gi, '').replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
-    const match = content.match(/\{[\s\S]*\}/);
-    const rejected = { ...fallback, prompt: '', negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) };
-    if (!match) return done(rejected, 'text');
-    let parsed;
-    try { parsed = JSON.parse(match[0]); } catch { return done(rejected, 'text'); }
+    if (!response.ok) return done({ ...rejected, contractCode: `http-${response.status}` }, 'error');
+    const body = await response.json();
+    const choice = body?.choices?.[0] || {};
+    const interpreted = PromptContract.interpretWriterContent(choice.message?.content || '', {
+      route,
+      finishReason: choice.finish_reason || choice.finishReason || ''
+    });
+    if (!interpreted.ok) {
+      const via = interpreted.via === 'invalid' ? 'invalid' : 'text';
+      return done({ ...rejected, contractCode: interpreted.code || via, contractValidated: false }, via);
+    }
+    const parsed = interpreted.payload;
+    const envelopeValue = interpreted.envelope && interpreted.envelope.value ? interpreted.envelope.value : {};
+    const parsedNegative = typeof envelopeValue.negativePrompt === 'string' ? envelopeValue.negativePrompt : parsed.negativePrompt;
     if (rsSceneOnly) {
-      let scenePrompt = String(parsed.prompt || '').trim().replace(/«[^»]*»/g, ' ').replace(/[;；]/g, ',');
-      if (!scenePrompt.trim()) return done(rejected, 'text');
-      if (kind === 'anima') {
-        scenePrompt = applyAnimaSafetyTag(scenePrompt, safety);
-        if (animaProfile.dropScore) scenePrompt = scenePrompt.replace(/\bscore_\d+\b/gi, ' ').replace(/\s*,\s*(?=,)/g, '').replace(/\s{2,}/g, ' ').replace(/^\s*,\s*|,\s*$/g, '').trim();
+      let scenePrompt = tidyRsText(parsed.prompt);
+      if (!scenePrompt) return done({ ...rejected, contractCode: 'empty-prompt' }, 'invalid');
+      if (kind === 'anima') scenePrompt = finishAnimaScene(scenePrompt, animaProfile, safety);
+      const result = {
+        ...fallback,
+        prompt: scenePrompt,
+        negativePrompt: recommendedNegative(kind, null, fallback.negativePrompt, animaProfile, safety),
+        contractValidated: true,
+        contractCode: 'ok',
+        dataRevision
+      };
+      rememberConversion(cacheKey, result);
+      return done(result, 'llm');
+    }
+    if (rsPeopleV2) {
+      const finished = finishRsLayoutV2(parsed, looks, kind, request);
+      if (finished.error) {
+        const via = finished.error === 'count' ? 'rs-count' : 'invalid';
+        return done({ ...rejected, rsPeople: [], rsScene: '', rsError: finished.error, contractCode: finished.error }, via);
       }
-      return done({ ...fallback, prompt: scenePrompt, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) }, 'llm');
+      const scene = kind === 'anima'
+        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety)
+        : tidyRsText(parsed.scene || '');
+      const result = {
+        ...fallback,
+        prompt: finished.people.map(item => item.prompt).join('; '),
+        rsPeople: finished.people.map(item => item.prompt),
+        rsSubjects: finished.people,
+        rsPeopleVersion: 2,
+        rsScene: scene,
+        rsError: '',
+        subjectIds: finished.people.map(item => item.subjectId),
+        negativePrompt: recommendedNegative(kind, parsedNegative, fallback.negativePrompt, animaProfile, safety),
+        contractValidated: true,
+        contractCode: 'ok',
+        dataRevision
+      };
+      rememberConversion(cacheKey, result);
+      return done(result, 'llm');
     }
     if (rsLayout) {
-      const rawPeople = Array.isArray(parsed.people) ? parsed.people.map(item => String(item || '').trim()).filter(Boolean) : [];
-      if (rawPeople.length < 2 || rawPeople.length > 6) {
-        return done({ ...fallback, prompt: '', rsPeople: rawPeople, rsScene: '', rsError: 'count' }, 'rs-count');
-      }
+      const rawPeople = parsed.people.map(item => String(item).trim());
       const buckets = assignCreatorRsLooks(rawPeople, looks);
       const cleaned = rawPeople.map((person, index) => {
         let text = PromptExtractor.stabilizeAppearance(person, buckets[index].slice(0, 1), kind, request);
-        text = text.replace(/«[^»]*»/g, ' ').replace(/[;；]/g, ',');
-        if (kind === 'anima') text = PromptExtractor.shapeAnimaPrompt(applyAnimaSafetyTag(text, safety), animaProfile.id);
-        return text.replace(/\s*,\s*(?=,)/g, '').replace(/\s{2,}/g, ' ').replace(/^\s*,\s*|,\s*$/g, '').trim();
+        return kind === 'anima' ? peelAnimaPerson(text) : tidyRsText(text);
       }).filter(Boolean);
-      if (cleaned.length < 2) return done({ ...fallback, prompt: '', rsPeople: cleaned, rsScene: '', rsError: 'count' }, 'rs-count');
-      const scene = String(parsed.scene || '').trim().replace(/«[^»]*»/g, ' ').replace(/[;；]/g, ',').replace(/\s{2,}/g, ' ').trim();
-      const negativeBase = kind === 'anima' ? PromptExtractor.animaNegative(parsed.negativePrompt || fallback.negativePrompt, animaProfile.id) : fallback.negativePrompt;
-      return done({
+      if (cleaned.length < 2) return done({ ...rejected, rsPeople: cleaned, rsScene: '', rsError: 'count', contractCode: 'count' }, 'rs-count');
+      const scene = kind === 'anima'
+        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety)
+        : tidyRsText(parsed.scene || '');
+      const result = {
         ...fallback,
         prompt: cleaned.join('; '),
         rsPeople: cleaned,
         rsScene: scene,
         rsError: '',
-        negativePrompt: PromptExtractor.safetyNegative(safety, negativeBase)
-      }, 'llm');
+        legacyPeople: true,
+        negativePrompt: recommendedNegative(kind, parsedNegative, fallback.negativePrompt, animaProfile, safety),
+        contractValidated: true,
+        contractCode: 'ok',
+        dataRevision
+      };
+      rememberConversion(cacheKey, result);
+      return done(result, 'llm');
     }
-    let prompt = PromptExtractor.stabilizeAppearance(String(parsed.prompt || fallback.prompt).trim(), looks, kind, request);
-    // Anima carries an explicit rating tag; force it to the selected level so the model
-    // cannot silently drift to a different safety tier.
-    if (kind === 'anima') prompt = PromptExtractor.shapeAnimaPrompt(applyAnimaSafetyTag(prompt, safety), animaProfile.id);
-    const negativeBase = kind === 'anima' ? PromptExtractor.animaNegative(parsed.negativePrompt || fallback.negativePrompt, animaProfile.id) : fallback.negativePrompt;
-    return done({
+    const prompt = kind === 'anima'
+      ? AnimaCompiler.assembleConvertedAnima({
+        llmText: parsed.prompt,
+        profile: animaProfile.id,
+        safety: animaSafetyTag(safety),
+        appearance: animaLooksForCompiler(looks),
+        userText: PromptParts.preservableUserFragments(request),
+        sourceText: request
+      }).text
+      : PromptExtractor.stabilizeAppearance(parsed.prompt, looks, kind, request);
+    const result = {
       ...fallback,
       prompt,
-      negativePrompt: PromptExtractor.safetyNegative(safety, negativeBase),
-      ...(kind === 'video' ? { audioPrompt: String(parsed.audioPrompt || fallback.audioPrompt).trim() } : {})
-    }, 'llm');
+      negativePrompt: recommendedNegative(kind, kind === 'anima' ? parsedNegative : null, fallback.negativePrompt, animaProfile, safety),
+      contractValidated: true,
+      contractCode: 'ok',
+      dataRevision,
+      subjectIds: looks.map(hit => hit.subjectId).filter(Boolean),
+      ...(kind === 'video'
+        ? { audioPrompt: Object.prototype.hasOwnProperty.call(parsed, 'audioPrompt') ? parsed.audioPrompt : fallback.audioPrompt }
+        : {})
+    };
+    rememberConversion(cacheKey, result);
+    return done(result, 'llm');
   } catch {
-    return done({ ...fallback, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) }, 'error');
+    return done({ ...rejected, contractCode: 'exception' }, 'error');
   } finally {
     clearTimeout(timeout);
   }
@@ -5753,6 +6353,7 @@ ipcMain.handle('creator:expand-prompt', (_, payload) => expandCreatorPrompt(payl
 ipcMain.handle('danbooru:artists', (_, query) => searchDanbooruArtists(query));
 ipcMain.handle('danbooru:tags', (_, query) => searchDanbooruTags(query));
 ipcMain.handle('danbooru:styles', (_, query) => searchDanbooruStyles(query));
+ipcMain.handle('danbooru:search-v2', (_, request) => searchDanbooruTagsV2(request || {}));
 async function analyzeWdImage(file, signal, report) {
   const assets = downloadableModels.filter(item => item.group === 'tagger');
   if (assets.length !== 2 || !assets.every(modelFileReady)) throw new Error('모델 다운로드에서 빠른 이미지 분석(WD 태거)을 설치해 주세요.');
@@ -5791,12 +6392,26 @@ ipcMain.handle('prompt:extract', async (event, payload = {}) => {
   const fidelity = PromptExtractor.fidelityLevel(payload.fidelity || settings.creatorFidelityLevel);
   const applyChatTagMatch = (result) => {
     if (!result || !result.prompt) return result;
-    if (payload.appearance === true) result.prompt = PromptExtractor.stabilizeAppearance(result.prompt, chatLooks, payload.kind, request);
     if (payload.kind === 'anima') {
       const animaProfile = PromptExtractor.animaProfile(payload.animaProfile);
-      result.prompt = PromptExtractor.shapeAnimaPrompt(applyAnimaSafetyTag(result.prompt, safety), animaProfile.id);
-      result.negativePrompt = PromptExtractor.safetyNegative(safety, PromptExtractor.animaNegative(result.negativePrompt, animaProfile.id));
+      result.prompt = AnimaCompiler.assembleConvertedAnima({
+        llmText: result.prompt,
+        profile: animaProfile.id,
+        safety: animaSafetyTag(safety),
+        appearance: payload.appearance === true ? animaLooksForCompiler(chatLooks) : [],
+        userText: PromptParts.preservableUserFragments(request),
+        sourceText: request
+      }).text;
+      const chosen = AnimaCompiler.selectNegative({
+        profile: animaProfile.id,
+        userNegative: result.negativePrompt || '',
+        convertedNegative: result.negativePrompt || '',
+        useConverted: String(result.negativePrompt || '').trim() !== ''
+      });
+      result.negativePrompt = PromptExtractor.safetyNegative(safety, chosen.text);
+      return result;
     }
+    if (payload.appearance === true) result.prompt = PromptExtractor.stabilizeAppearance(result.prompt, chatLooks, payload.kind, request);
     return result;
   };
   const controller = new AbortController();
@@ -5809,7 +6424,7 @@ ipcMain.handle('prompt:extract', async (event, payload = {}) => {
   const timeout = setTimeout(() => controller.abort(), 300000);
   try {
     if (payload.appearance === true) {
-      try { chatLooks = await findCharacterAppearance(request); } catch { chatLooks = []; }
+      try { chatLooks = await findCharacterAppearance(request, { pinPolicyVersion: payload.pinPolicyVersion, limit: 6 }); } catch { chatLooks = []; }
       const chatAppearance = PromptExtractor.appearanceBlock(chatLooks);
       if (chatAppearance) matchedRequest = `${request}\n\nCharacter appearance from Danbooru:\n${chatAppearance}`;
     }
