@@ -1,0 +1,25 @@
+# Machine connection settings. Points at a private SSH key.
+dgx-remote.json
+runtime-pids.json
+
+# Packed app copies and native binaries stay on disk, outside git.
+*.asar
+app.asar*
+*.exe
+*.dll
+*.node
+__pycache__/
+*.pyc
+
+# Logs, captures, and one-off traces.
+*.log
+*.log.out
+*.png
+spawn-trace.txt
+tunnel.log*
+
+# Old extracted trees and screenshot dumps.
+gs95-before-rs-natural-20261129-025338/
+artifacts/
+backup/
+nsis_hdr/

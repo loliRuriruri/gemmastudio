@@ -1,0 +1,196 @@
+{
+  "name": "gemma-studio",
+  "version": "0.2.0",
+  "description": "Portable local writing and research assistant powered by Gemma 4",
+  "main": "src/main.js",
+  "author": "Local",
+  "license": "MIT"
+}const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { spawn } = require('child_process');
+
+const TEXT_EXTENSIONS = new Set([
+  '.txt', '.md', '.markdown', '.json', '.jsonc', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs',
+  '.html', '.htm', '.css', '.scss', '.less', '.xml', '.yaml', '.yml', '.toml', '.ini', '.cfg',
+  '.py', '.ps1', '.bat', '.cmd', '.sh', '.cs', '.java', '.kt', '.go', '.rs', '.cpp', '.c', '.h',
+  '.hpp', '.sql', '.csv', '.tsv', '.log', '.env', '.gitignore', '.editorconfig'
+]);
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff']);
+const PREVIEW_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.svg', '.avif']);
+const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'build', 'out', '.next', '__pycache__']);
+
+function clip(value, limit = 24000) {
+  const text = String(value ?? '');
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit)}\n… (${text.length - limit}자 생략)`;
+}
+
+function resolveInside(root, requested = '.') {
+  const base = path.resolve(root);
+  const target = path.resolve(base, String(requested || '.'));
+  if (target !== base && !target.startsWith(`${base}${path.sep}`)) throw new Error('작업 폴더 밖의 경로에는 접근할 수 없습니다.');
+  const realBase = fs.realpathSync.native(base);
+  let probe = target;
+  while (!fs.existsSync(probe) && path.dirname(probe) !== probe) probe = path.dirname(probe);
+  const realProbe = fs.realpathSync.native(probe);
+  if (realProbe !== realBase && !realProbe.startsWith(`${realBase}${path.sep}`)) throw new Error('작업 폴더 밖을 가리키는 링크에는 접근할 수 없습니다.');
+  return target;
+}
+
+function relativeDisplay(root, target) {
+  return path.relative(root, target) || '.';
+}
+
+function listFiles(root, requested = '.', limit = 300) {
+  const start = resolveInside(root, requested);
+  if (!fs.existsSync(start)) throw new Error('경로를 찾을 수 없습니다.');
+  const output = [];
+  const walk = current => {
+    if (output.length >= limit) return;
+    const stat = fs.statSync(current);
+    if (stat.isFile()) {
+      output.push(`${relativeDisplay(root, current)} (${stat.size.toLocaleString()} bytes)`);
+      return;
+    }
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (IGNORED_DIRECTORIES.has(entry.name)) continue;
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) output.push(`${relativeDisplay(root, full)} (${fs.statSync(full).size.toLocaleString()} bytes)`);
+      if (output.length >= limit) break;
+    }
+  };
+  walk(start);
+  return output.join('\n') || '(파일 없음)';
+}
+
+function readWholeTextFile(root, requested) {
+  const target = resolveInside(root, requested);
+  const stat = fs.statSync(target);
+  if (!stat.isFile()) throw new Error('파일 경로가 아닙니다.');
+  if (stat.size > 2 * 1024 * 1024) throw new Error('2MB보다 큰 파일은 일부 검색 후 필요한 범위만 확인하세요.');
+  const bytes = fs.readFileSync(target);
+  if (bytes.includes(0)) throw new Error('바이너리 파일은 텍스트로 읽을 수 없습니다.');
+  return bytes.toString('utf8');
+}
+
+function readTextFile(root, requested) {
+  return clip(readWholeTextFile(root, requested), 50000);
+}
+
+function searchText(root, query, requested = '.') {
+  if (!String(query || '').trim()) throw new Error('검색어가 비어 있습니다.');
+  const start = resolveInside(root, requested);
+  const needle = String(query).toLocaleLowerCase();
+  const matches = [];
+  const walk = current => {
+    if (matches.length >= 200) return;
+    const stat = fs.statSync(current);
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        if (entry.isDirectory() && IGNORED_DIRECTORIES.has(entry.name)) continue;
+        walk(path.join(current, entry.name));
+        if (matches.length >= 200) break;
+      }
+      return;
+    }
+    if (!stat.isFile() || stat.size > 1024 * 1024) return;
+    const bytes = fs.readFileSync(current);
+    if (bytes.includes(0)) return;
+    bytes.toString('utf8').split(/\r?\n/).forEach((line, index) => {
+      if (matches.length < 200 && line.toLocaleLowerCase().includes(needle)) {
+        matches.push(`${relativeDisplay(root, current)}:${index + 1}: ${line.trim().slice(0, 500)}`);
+      }
+    });
+  };
+  walk(start);
+  return matches.join('\n') || '(일치 항목 없음)';
+}
+
+function runProcess(executable, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, { windowsHide: true, ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' });
+      else child.kill('SIGTERM');
+    }, options.timeoutMs || 60000);
+    child.stdout.on('data', chunk => { stdout = clip(stdout + chunk, 50000); });
+    child.stderr.on('data', chunk => { stderr = clip(stderr + chunk, 30000); });
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('close', code => {
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr, timedOut });
+    });
+  });
+}
+
+function parseAction(raw) {
+  const clean = String(raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
+  const match = clean.match(/\{[\s\S]*\}/);
+  if (!match) return { type: 'final', message: clean || '작업을 마쳤습니다.' };
+  try { return JSON.parse(match[0]); } catch { return { type: 'final', message: clean }; }
+}
+
+function createAgentRuntime({ modelCompletion, confirmAction, emit, ocrScript }) {
+  const active = new Map();
+
+  async function inspectAttachment(filePath) {
+    const target = path.resolve(String(filePath || ''));
+    const stat = fs.statSync(target);
+    if (!stat.isFile()) throw new Error('첨부파일을 찾을 수 없습니다.');
+    const extension = path.extname(target).toLowerCase();
+    const base = {
+      name: path.basename(target),
+      path: target,
+      size: stat.size,
+      extension: extension.slice(1),
+      previewUrl: PREVIEW_IMAGE_EXTENSIONS.has(extension) ? pathToFileURL(target).href : '',
+      kind: 'file',
+      content: ''
+    };
+    if (TEXT_EXTENSIONS.has(extension) || (!extension && stat.size <= 2 * 1024 * 1024)) {
+      if (stat.size > 2 * 1024 * 1024) return { ...base, note: '파일이 2MB보다 커서 이름과 크기만 첨부했습니다.' };
+      const bytes = fs.readFileSync(target);
+      if (!bytes.includes(0)) return { ...base, kind: 'text', content: clip(bytes.toString('utf8'), 40000) };
+    }
+    if (IMAGE_EXTENSIONS.has(extension)) {
+      try {
+        const result = await runProcess('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ocrScript, '-ImagePath', target], { timeoutMs: 30000 });
+        return { ...base, kind: 'image', content: clip(result.stdout.trim(), 12000), note: result.stdout.trim() ? 'Windows OCR로 화면의 글자를 추출했습니다.' : '이미지에서 읽을 수 있는 글자를 찾지 못했습니다.' };
+      } catch (error) {
+        return { ...base, kind: 'image', note: `이미지 OCR 실패: ${error.message}` };
+      }
+    }
+    return { ...base, note: '현재는 텍스트·코드 파일과 이미지 OCR을 분석할 수 있습니다.' };
+  }
+
+  async function inspectAttachments(paths = []) {
+    const output = [];
+    for (const filePath of paths.slice(0, 8)) {
+      try { output.push(await inspectAttachment(filePath)); }
+      catch (error) { output.push({ name: path.basename(String(filePath)), path: String(filePath), kind: 'error', content: '', note: error.message }); }
+    }
+    return output;
+  }
+
+  async function executeTool(workspace, action, signal) {
+    if (signal.aborted) throw new DOMException('Canceled', 'AbortError');
+    const args = action.args || {};
+    switch (action.tool) {
+      case 'list_files': return listFiles(workspace, args.path || '.');
+      case 'read_file': return readTextFile(workspace, args.path);
+      case 'search_text': return searchText(workspace, args.query, args.path || '.');
+      case 'replace_text': {
+        const target = resolveInside(workspace, args.path);
+        const previous = readWholeTextFile(workspace, args.path);
+        const oldText = String(args.old_text ?? '');
+        const newText = String(args.new_text ?? '');
+        if (!oldText) throw new Error('바꿀 원문(old_text)이 비어 있습니다.');
+        const count = previous.split(oldText).length - 1;
+        if (count !== 1) throw new Error(`old_text가 파일에서 ${count}번 발견되었습니다. 정확히 한 번 일치해야 합니다.`);
+        const approved 
