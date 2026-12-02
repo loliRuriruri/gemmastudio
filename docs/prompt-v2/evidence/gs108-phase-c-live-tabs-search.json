@@ -1,0 +1,399 @@
+{
+  "savedUserStatePreserved": {
+    "animaSeed": "994936568952676",
+    "animaRandomSeed": true,
+    "animaNegative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+    "animaUseLoras": false,
+    "fcdbToggle": true,
+    "charAppearanceToggle": true,
+    "findOtherNamesToggle": false,
+    "activePreset": "creatorAnimaPresetBase"
+  },
+  "v2Search": {
+    "tagKo": {
+      "version": 2,
+      "requestId": "c-tag-ko",
+      "kind": "tag",
+      "query": "카페",
+      "status": "invalid",
+      "items": [],
+      "providers": [
+        {
+          "source": "local",
+          "state": "not-used"
+        }
+      ]
+    },
+    "artistPilot": {
+      "version": 2,
+      "requestId": "c-art-p",
+      "kind": "artist",
+      "query": "mika",
+      "status": "ok",
+      "items": [
+        {
+          "canonicalTag": "mikage_takashi",
+          "category": 1,
+          "label": "mikage takashi",
+          "postCount": 1471,
+          "sourceRef": "autocomplete"
+        },
+        {
+          "canonicalTag": "mika_pikazo",
+          "category": 1,
+          "label": "mika pikazo",
+          "postCount": 1127,
+          "sourceRef": "autocomplete"
+        },
+        {
+          "canonicalTag": "mikagami_hiyori",
+          "category": 1,
+          "label": "mikagami hiyori",
+          "postCount": 1096,
+          "sourceRef": "autocomplete"
+        },
+        {
+          "canonicalTag": "mikazuki_akira!",
+          "category": 1,
+          "label": "mikazuki akira!",
+          "postCount": 894,
+          "sourceRef": "autocomplete"
+        }
+      ],
+      "providers": [
+        {
+          "source": "local",
+          "state": "empty"
+        },
+        {
+          "source": "autocomplete",
+          "state": "ok",
+          "errorCode": null,
+          "retryAt": null
+        }
+      ]
+    },
+    "styleEn": {
+      "version": 2,
+      "requestId": "c-sty-en",
+      "kind": "style",
+      "query": "genshin",
+      "status": "invalid",
+      "items": [],
+      "providers": [
+        {
+          "source": "local",
+          "state": "not-used"
+        }
+      ]
+    }
+  },
+  "representativeTabs": {
+    "qwen": {
+      "prompt": "A high-quality digital illustration depicts Ganyu seated at a wooden table beside a large window in a cozy cafe, with a warm palette of soft browns, creamy whites, and gentle blues. The background features blurred shelves lined with books and potted plants, creating a serene atmosphere. At the top, sunlight filters through sheer white curtains, casting soft highlights. To the left, a small vase with wildflowers sits on the windowsill. In the center, Ganyu sits upright, holding a white ceramic cup with both hands, her posture relaxed and elegant. To the right, a stack of books rests on the table. At the bottom, the wooden table surface shows subtle grain textures. Her light blue hair falls in long, flowing strands, framing a face with calm, focused purple eyes. She wears a distinctive outfit featuring a white and blue ceremonial apron over a black bodystocking, with detached sleeves and black gloves covering her hands. A small bell hangs around her neck, and goat horns curve gently from her head. The lighting is natural and diffused, coming from the window on the left, creating soft shadows on the right side of her face and the table. The overall composition is balanced and inviting, evoking a sense of quiet leisure and comfort. Ganyu (Genshin Impact) has goat horns, horns, purple eyes, blue hair, ahoge, sidelocks, black gloves, bare shoulders, detached sleeves, neck bell, bodystocking, black backless bodysuit, qilin horned cowl, and white and blue ceremonial apron.",
+      "negativePrompt": "nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+      "contractValidated": true,
+      "contractCode": "ok",
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "autoScores": [],
+      "subjectIds": [
+        "s1"
+      ],
+      "conversion": {
+        "kind": "qwen",
+        "via": "llm",
+        "safety": "sfw",
+        "fidelity": "balanced",
+        "contractValidated": true,
+        "cacheHit": false,
+        "contractCode": "ok",
+        "safetyLabel": "전체이용가 (SFW)",
+        "fidelityLabel": "균형",
+        "profile": {
+          "label": "Qwen Image 2.1",
+          "guidance": "관찰자 시점 장문 · 위치 표현 약 1/3 · 조명은 별도 문장"
+        },
+        "looks": [
+          {
+            "tag": "ganyu_(genshin_impact)",
+            "name": "Ganyu (Genshin Impact)",
+            "sourceName": "감우",
+            "sourceSpan": null,
+            "copyright": "genshin_impact",
+            "traits": [
+              "goat_horns",
+              "horns",
+              "purple_eyes",
+              "blue_hair",
+              "ahoge",
+              "sidelocks",
+              "black_gloves",
+              "bare_shoulders",
+              "detached_sleeves",
+              "neck_bell",
+              "bodystocking",
+              "black_backless_bodysuit",
+              "qilin_horned_cowl",
+              "white_and_blue_ceremonial_apron"
+            ],
+            "traitSources": [
+              {
+                "tag": "goat_horns",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "horns",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "purple_eyes",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "blue_hair",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "ahoge",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "sidelocks",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "black_gloves",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "bare_shoulders",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "detached_sleeves",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "neck_bell",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "bodystocking",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "black_backless_bodysuit",
+                "source": "fcdb"
+              },
+              {
+                "tag": "qilin_horned_cowl",
+                "source": "fcdb"
+              },
+              {
+                "tag": "white_and_blue_ceremonial_apron",
+                "source": "fcdb"
+              },
+              {
+                "tag": "ganyu",
+                "source": "fcdb"
+              }
+            ],
+            "cache": null,
+            "subjectId": "s1",
+            "fcdbFilled": true,
+            "fcdbExcluded": [
+              {
+                "tag": "large_breasts",
+                "reason": "body-or-framing",
+                "scope": "automatic-catalog"
+              }
+            ],
+            "constraintNotes": {
+              "keptDefault": false,
+              "excluded": [],
+              "unresolved": []
+            },
+            "explicitTraits": []
+          }
+        ],
+        "appearance": "ganyu_(genshin_impact) (Ganyu (Genshin Impact), genshin_impact): goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking, black_backless_bodysuit, qilin_horned_cowl, white_and_blue_ceremonial_apron",
+        "subjectIds": [
+          "s1"
+        ],
+        "autoScores": [],
+        "animaProfile": "",
+        "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+        "at": 1796178272365
+      }
+    },
+    "real": {
+      "prompt": "A portrait photograph of a woman drinking coffee in a sunlit cafe, natural sunlight streaming through the window, warm lighting, realistic style, high resolution",
+      "negativePrompt": "nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+      "contractValidated": true,
+      "contractCode": "ok",
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "autoScores": [],
+      "subjectIds": [],
+      "conversion": {
+        "kind": "real",
+        "via": "llm",
+        "safety": "sfw",
+        "fidelity": "balanced",
+        "contractValidated": true,
+        "cacheHit": false,
+        "contractCode": "ok",
+        "safetyLabel": "전체이용가 (SFW)",
+        "fidelityLabel": "균형",
+        "profile": {
+          "label": "Krea 2 실사",
+          "guidance": "실사 충실 서술 · 하나의 응집된 영문 단락 · 계획 태그/품질 부스터 금지"
+        },
+        "looks": [],
+        "appearance": "",
+        "subjectIds": [],
+        "autoScores": [],
+        "animaProfile": "",
+        "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+        "at": 1796178274105
+      }
+    },
+    "video": {
+      "prompt": "Ganyu, in a cozy cafe, sitting by the window. Soft natural sunlight streams through the glass, illuminating her gentle expression. She slowly turns her head towards the camera, a warm smile forming on her face, and raises a hand to wave gracefully. The background features blurred cafe interiors with warm ambient lighting. Camera movement is subtle, focusing on her upper body and facial expression, capturing the serene and friendly atmosphere. Ganyu (Genshin Impact) has goat horns, horns, purple eyes, blue hair, ahoge, sidelocks, black gloves, bare shoulders, detached sleeves, neck bell, bodystocking, black backless bodysuit, qilin horned cowl, and white and blue ceremonial apron.",
+      "audioPrompt": "Ambient cafe sounds: low chatter, clinking of cups, soft jazz music playing in the background. A gentle whoosh sound as she turns her head, followed by a soft rustle of fabric as she raises her hand to wave.",
+      "negativePrompt": "nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+      "contractValidated": true,
+      "contractCode": "ok",
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "autoScores": [],
+      "subjectIds": [
+        "s1"
+      ],
+      "conversion": {
+        "kind": "video",
+        "via": "llm",
+        "safety": "sfw",
+        "fidelity": "balanced",
+        "contractValidated": true,
+        "cacheHit": false,
+        "contractCode": "ok",
+        "safetyLabel": "전체이용가 (SFW)",
+        "fidelityLabel": "균형",
+        "profile": {
+          "label": "MiniMax H3 영상",
+          "guidance": "인물·장소·행동의 시간 흐름과 카메라 이동을 구체화하고 환경음·효과음을 audioPrompt 로 분리"
+        },
+        "looks": [
+          {
+            "tag": "ganyu_(genshin_impact)",
+            "name": "Ganyu (Genshin Impact)",
+            "sourceName": "감우",
+            "sourceSpan": null,
+            "copyright": "genshin_impact",
+            "traits": [
+              "goat_horns",
+              "horns",
+              "purple_eyes",
+              "blue_hair",
+              "ahoge",
+              "sidelocks",
+              "black_gloves",
+              "bare_shoulders",
+              "detached_sleeves",
+              "neck_bell",
+              "bodystocking",
+              "black_backless_bodysuit",
+              "qilin_horned_cowl",
+              "white_and_blue_ceremonial_apron"
+            ],
+            "traitSources": [
+              {
+                "tag": "goat_horns",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "horns",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "purple_eyes",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "blue_hair",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "ahoge",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "sidelocks",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "black_gloves",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "bare_shoulders",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "detached_sleeves",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "neck_bell",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "bodystocking",
+                "source": "csv-candidate"
+              },
+              {
+                "tag": "black_backless_bodysuit",
+                "source": "fcdb"
+              },
+              {
+                "tag": "qilin_horned_cowl",
+                "source": "fcdb"
+              },
+              {
+                "tag": "white_and_blue_ceremonial_apron",
+                "source": "fcdb"
+              },
+              {
+                "tag": "ganyu",
+                "source": "fcdb"
+              }
+            ],
+            "cache": null,
+            "subjectId": "s1",
+            "fcdbFilled": true,
+            "fcdbExcluded": [
+              {
+                "tag": "large_breasts",
+                "reason": "body-or-framing",
+                "scope": "automatic-catalog"
+              }
+            ],
+            "constraintNotes": {
+              "keptDefault": false,
+              "excluded": [],
+              "unresolved": []
+            },
+            "explicitTraits": []
+          }
+        ],
+        "appearance": "ganyu_(genshin_impact) (Ganyu (Genshin Impact), genshin_impact): goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking, black_backless_bodysuit, qilin_horned_cowl, white_and_blue_ceremonial_apron",
+        "subjectIds": [
+          "s1"
+        ],
+        "autoScores": [],
+        "animaProfile": "",
+        "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+        "at": 1796178278346
+      }
+    }
+  }
+}

@@ -1,0 +1,613 @@
+{
+  "verifiedAt": "2026-12-02T11:20:22+0900",
+  "exePath": "I:\\GemmaStudio_Deployment\\GemmaStudio.exe",
+  "installedAsarPath": "I:\\GemmaStudio_Deployment\\app\\resources\\app.asar",
+  "installedAsarBytes": 2041678,
+  "installedAsarSha256": "7776da95479ad4ba03b7b4729d5d3c5fe760f95abc270c447b72acb0c97117e7",
+  "runtimeInfo": {
+    "appInfo": {
+      "version": "0.2.0",
+      "deploymentMode": true,
+      "rootDir": "I:\\GemmaStudio_Deployment",
+      "bundleDir": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data",
+      "totalMemoryGb": 64,
+      "freeMemoryGb": 32,
+      "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor           ",
+      "cpuThreads": 16,
+      "platform": "win32 x64",
+      "modelRepo": "llmfan46/G4-MeroMero-26B-A4B-it-uncensored-heretic-GGUF"
+    },
+    "creatorStatus": {
+      "state": "ready",
+      "progress": 0,
+      "installed": true,
+      "ready": true,
+      "capabilities": {
+        "moss": true,
+        "qwen": true,
+        "video": true,
+        "realistic": true,
+        "image": true
+      },
+      "mossSupported": true,
+      "qwenSupported": true,
+      "root": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\Creator",
+      "url": "http://127.0.0.1:8313/",
+      "logs": [],
+      "detail": "MOSS-Image SFT · Qwen Image 2.1 · MiniMax H3 영상 · Krea 2 실사 · Anima 2D 준비됨"
+    },
+    "backendStatus": {
+      "state": "loading",
+      "detail": "DGX Spark 연결됨 · DevelopingDad/Qwen3.8-Flash-Next-Uncensored-NVFP4-DGX-Spark",
+      "port": 46454,
+      "endpoint": "http://127.0.0.1:46454",
+      "remote": {
+        "reachable": true,
+        "shim": true,
+        "model": "DevelopingDad/Qwen3.8-Flash-Next-Uncensored-NVFP4-DGX-Spark",
+        "endpoint": "http://127.0.0.1:46454",
+        "checkedAt": 1796178027525,
+        "error": "",
+        "probing": false
+      },
+      "remoteModel": "DevelopingDad/Qwen3.8-Flash-Next-Uncensored-NVFP4-DGX-Spark",
+      "remoteReachable": true,
+      "binary": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\runtime\\llama\\llama-server.exe",
+      "model": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\models\\G4-MeroMero-26B-A4B-it-uncensored-heretic-Q4_K_M.gguf",
+      "binaryReady": true,
+      "modelReady": true,
+      "modelName": "DevelopingDad/Qwen3.8-Flash-Next-Uncensored-NVFP4-DGX-Spark",
+      "logs": [
+        "[GS-24] picked: GLM5.3-Cluster (DevelopingDad/Qwen3.8-Flash-Next-Uncensored-NVFP4-DGX-Spark, 490ms)",
+        "Remote shim spawn: I:\\GemmaStudio_Deployment\\_dgx_work\\shim\\llama-server-shim.exe (pid 38700)",
+        "Remote tunnel spawn: a2katsu2@192.168.0.70 127.0.0.1:18040 -> 8000 (pid 43980)"
+      ]
+    },
+    "stateCreator": {
+      "state": "ready",
+      "installed": true,
+      "ready": true,
+      "progress": 0,
+      "capabilities": {
+        "moss": true,
+        "qwen": true,
+        "video": true,
+        "realistic": true,
+        "image": true
+      },
+      "mossSupported": true,
+      "qwenSupported": true,
+      "root": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\Creator",
+      "url": "http://127.0.0.1:8313/",
+      "logs": [],
+      "detail": "MOSS-Image SFT · Qwen Image 2.1 · MiniMax H3 영상 · Krea 2 실사 · Anima 2D 준비됨"
+    }
+  },
+  "preservedUserStateBefore": {
+    "hasSavedForm": true,
+    "animaSeed": "994936568952676",
+    "animaRandomSeed": true,
+    "animaNegative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+    "animaUseLoras": false,
+    "animaLorasCount": null,
+    "fcdbToggle": true,
+    "charAppearanceToggle": true,
+    "findOtherNamesToggle": false,
+    "activePreset": "creatorAnimaPresetBase"
+  },
+  "runningProcesses": [
+    {
+      "ProcessId": 57560,
+      "Name": "GemmaStudio.exe",
+      "ExecutablePath": "I:\\GemmaStudio_Deployment\\GemmaStudio.exe"
+    },
+    {
+      "ProcessId": 56140,
+      "Name": "Gemma Studio Deployment.exe",
+      "ExecutablePath": "I:\\GemmaStudio_Deployment\\app\\Gemma Studio Deployment.exe"
+    },
+    {
+      "ProcessId": 42044,
+      "Name": "Gemma Studio Deployment.exe",
+      "ExecutablePath": "I:\\GemmaStudio_Deployment\\app\\Gemma Studio Deployment.exe"
+    },
+    {
+      "ProcessId": 24584,
+      "Name": "Gemma Studio Deployment.exe",
+      "ExecutablePath": "I:\\GemmaStudio_Deployment\\app\\Gemma Studio Deployment.exe"
+    },
+    {
+      "ProcessId": 35604,
+      "Name": "Gemma Studio Deployment.exe",
+      "ExecutablePath": "I:\\GemmaStudio_Deployment\\app\\Gemma Studio Deployment.exe"
+    }
+  ],
+  "danbooruSearch": {
+    "v2Count": 0,
+    "v2Sample": [],
+    "tagsSample": [
+      {
+        "tag": "coffee",
+        "name": "coffee",
+        "count": 14129,
+        "category": 0,
+        "categoryLabel": "일반"
+      },
+      {
+        "tag": "coffee_mug",
+        "name": "coffee mug",
+        "count": 11686,
+        "category": 0,
+        "categoryLabel": "일반"
+      },
+      {
+        "tag": "disposable_coffee_cup",
+        "name": "disposable coffee cup",
+        "count": 6483,
+        "category": 0,
+        "categoryLabel": "일반"
+      }
+    ],
+    "artistsSample": [
+      {
+        "tag": "mikage_takashi",
+        "name": "mikage takashi",
+        "count": 1471
+      },
+      {
+        "tag": "mika_pikazo",
+        "name": "mika pikazo",
+        "count": 1127
+      },
+      {
+        "tag": "mikagami_hiyori",
+        "name": "mikagami hiyori",
+        "count": 1096
+      }
+    ],
+    "uiTagPicks": []
+  },
+  "liveAnimaBaseSingle": {
+    "preset": "#creatorAnimaPresetBase",
+    "inputPrompt": "감우가 카페에서 커피를 마신다",
+    "rs": false,
+    "size": "832x1248",
+    "uiParams": {
+      "steps": "40",
+      "cfg": "4.5",
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "negativeBox": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts"
+    },
+    "promptBoxAfter": "explicit, masterpiece, best quality, score_7, 1girl, ganyu_(genshin_impact), genshin_impact, cafe, indoors, sitting, holding cup, drinking coffee, steam, warm lighting, sunlight through window, wooden table, cozy atmosphere, blurred background, depth of field, realistic textures, soft shadows, ganyu \\(genshin impact\\), goat horns, horns, purple eyes, blue hair, ahoge, sidelocks, black gloves, bare shoulders, detached sleeves, neck bell, bodystocking, black backless bodysuit, qilin horned cowl, white and blue ceremonial apron",
+    "submission": {
+      "requestId": "gs-mx5i1ef1-ohlmc5",
+      "path": "anima",
+      "via": "llm",
+      "contractValidated": true,
+      "cacheHit": false,
+      "bypass": "",
+      "positive": "explicit, masterpiece, best quality, score_7, 1girl, ganyu_(genshin_impact), genshin_impact, cafe, indoors, sitting, holding cup, drinking coffee, steam, warm lighting, sunlight through window, wooden table, cozy atmosphere, blurred background, depth of field, realistic textures, soft shadows, ganyu \\(genshin impact\\), goat horns, horns, purple eyes, blue hair, ahoge, sidelocks, black gloves, bare shoulders, detached sleeves, neck bell, bodystocking, black backless bodysuit, qilin horned cowl, white and blue ceremonial apron",
+      "negative": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+      "negativeSource": "converted",
+      "userNegative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+      "convertedNegative": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+      "unet": "anima-base-v1.0.safetensors",
+      "clip": {
+        "name": "qwen_3_06b_base.safetensors",
+        "type": "stable_diffusion"
+      },
+      "vae": "qwen_image_vae.safetensors",
+      "loras": [],
+      "width": 832,
+      "height": 1248,
+      "steps": 40,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "seedMode": "fixed",
+      "seedField": "seed",
+      "submittedSeed": 42,
+      "runtimeSeed": null,
+      "runtimeSeedStatus": "unconfirmed",
+      "rsSlots": [],
+      "subjectIds": [
+        "s1"
+      ],
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "appearanceNotes": [],
+      "negativeGuidance": "cfg-applied",
+      "queueId": "847fda09-85b8-48e5-9185-d1dde591c326",
+      "submittedAt": "2026-12-02T02:20:56.529Z",
+      "submitKey": "sampling",
+      "stages": [
+        {
+          "requestId": "gs-mx5i1ef1-ohlmc5",
+          "submitKey": "sampling",
+          "status": "sent",
+          "queueId": "847fda09-85b8-48e5-9185-d1dde591c326",
+          "cacheId": null,
+          "queued": 1,
+          "consumed": null,
+          "resubmit": false
+        }
+      ]
+    },
+    "image": null,
+    "statusText": ""
+  },
+  "liveAnimaRsMulti": {
+    "preset": "#creatorAnimaPresetBase",
+    "inputPrompt": "미쿠는 흰 머리, 감우는 원래 모습",
+    "rs": true,
+    "size": "1248x832",
+    "uiParams": {
+      "steps": "40",
+      "cfg": "4.5",
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "negativeBox": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts"
+    },
+    "promptBoxAfter": "standing beside s2, smiling, hatsune_miku, white_hair, aqua_eyes, twintails, detached_sleeves; standing beside s1, gentle expression, ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking, black_backless_bodysuit, qilin_horned_cowl, white_and_blue_ceremonial_apron",
+    "submission": {
+      "requestId": "gs-mx5i1t4h-q3eh6w",
+      "path": "rs",
+      "via": "llm",
+      "contractValidated": true,
+      "cacheHit": false,
+      "bypass": "",
+      "positive": "explicit, masterpiece, best quality, score_7, bright indoor studio setting, soft natural lighting from large windows, clean background with minimal props, focus on character interaction, high contrast lighting to highlight textures",
+      "negative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+      "negativeSource": "converted",
+      "userNegative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+      "convertedNegative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+      "unet": "anima-base-v1.0.safetensors",
+      "clip": {
+        "name": "qwen_3_06b_base.safetensors",
+        "type": "stable_diffusion"
+      },
+      "vae": "qwen_image_vae.safetensors",
+      "loras": [],
+      "width": 1248,
+      "height": 832,
+      "steps": 40,
+      "cfg": 4.5,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "seedMode": "fixed",
+      "seedField": "seed",
+      "submittedSeed": 42,
+      "runtimeSeed": null,
+      "runtimeSeedStatus": "unconfirmed",
+      "rsSlots": [
+        {
+          "id": "40",
+          "text": "standing beside s2, smiling, hatsune_miku, white_hair, aqua_eyes, twintails, detached_sleeves"
+        },
+        {
+          "id": "41",
+          "text": "standing beside s1, gentle expression, ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking, black_backless_bodysuit, qilin_horned_cowl, white_and_blue_ceremonial_apron"
+        }
+      ],
+      "subjectIds": [
+        "s1",
+        "s2"
+      ],
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "appearanceNotes": [],
+      "negativeGuidance": "rs-unconfirmed",
+      "queueId": "708bf5a8-5439-4e03-a7ae-ae2984ae880b",
+      "submittedAt": "2026-12-02T02:21:15.580Z",
+      "submitKey": "sampling",
+      "stages": [
+        {
+          "requestId": "gs-mx5i1t4h-q3eh6w",
+          "submitKey": "sampling",
+          "status": "sent",
+          "queueId": "708bf5a8-5439-4e03-a7ae-ae2984ae880b",
+          "cacheId": null,
+          "queued": 1,
+          "consumed": null,
+          "resubmit": false
+        }
+      ]
+    },
+    "image": null,
+    "statusText": ""
+  },
+  "liveAnimaAesthetic": {
+    "preset": "#creatorAnimaPresetAesthetic",
+    "inputPrompt": "파란 눈의 소녀가 벤치에 앉아 있다",
+    "rs": false,
+    "size": "832x1248",
+    "uiParams": {
+      "steps": "30",
+      "cfg": "4",
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "negativeBox": "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration"
+    },
+    "promptBoxAfter": "explicit, masterpiece, best quality, 1girl, solo, blue eyes, sitting, bench, outdoors, park, day, sunlight, trees, grass, dress, skirt, looking at viewer, gentle smile, soft lighting, depth of field, cinematic lighting, realistic skin texture, detailed background",
+    "submission": {
+      "requestId": "gs-mx5i27uu-jpss1z",
+      "path": "anima",
+      "via": "llm",
+      "contractValidated": true,
+      "cacheHit": false,
+      "bypass": "",
+      "positive": "explicit, masterpiece, best quality, 1girl, solo, blue eyes, sitting, bench, outdoors, park, day, sunlight, trees, grass, dress, skirt, looking at viewer, gentle smile, soft lighting, depth of field, cinematic lighting, realistic skin texture, detailed background",
+      "negative": "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration",
+      "negativeSource": "converted",
+      "userNegative": "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration",
+      "convertedNegative": "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration",
+      "unet": "anima-aesthetic-v1.1.safetensors",
+      "clip": {
+        "name": "qwen_3_06b_base.safetensors",
+        "type": "stable_diffusion"
+      },
+      "vae": "qwen_image_vae.safetensors",
+      "loras": [],
+      "width": 832,
+      "height": 1248,
+      "steps": 30,
+      "cfg": 4,
+      "sampler": "er_sde",
+      "scheduler": "simple",
+      "seedMode": "fixed",
+      "seedField": "seed",
+      "submittedSeed": 42,
+      "runtimeSeed": null,
+      "runtimeSeedStatus": "unconfirmed",
+      "rsSlots": [],
+      "subjectIds": [],
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "appearanceNotes": [],
+      "negativeGuidance": "cfg-applied",
+      "queueId": "a080dcea-9209-4fdd-af3a-6d876cb2b81e",
+      "submittedAt": "2026-12-02T02:21:34.679Z",
+      "submitKey": "sampling",
+      "stages": [
+        {
+          "requestId": "gs-mx5i27uu-jpss1z",
+          "submitKey": "sampling",
+          "status": "sent",
+          "queueId": "a080dcea-9209-4fdd-af3a-6d876cb2b81e",
+          "cacheId": null,
+          "queued": 1,
+          "consumed": null,
+          "resubmit": false
+        }
+      ]
+    },
+    "image": null,
+    "statusText": ""
+  },
+  "liveAnimaTurbo": {
+    "preset": "#creatorAnimaPresetTurbo",
+    "inputPrompt": "은발 소녀가 창가에 서 있다",
+    "rs": false,
+    "size": "832x1248",
+    "uiParams": {
+      "steps": "10",
+      "cfg": "1",
+      "sampler": "euler",
+      "scheduler": "simple",
+      "negativeBox": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts"
+    },
+    "promptBoxAfter": "explicit, masterpiece, best quality, score_7, 1girl, silver hair, silver eyes, long hair, solo, standing, by window, sunlight, soft lighting, looking outside, gentle expression, white dress, sheer curtains, dust motes, warm atmosphere, cinematic lighting, depth of field, bokeh, highres, absurdres, newest, year 2025",
+    "submission": {
+      "requestId": "gs-mx5i2lor-z4vo2j",
+      "path": "anima",
+      "via": "llm",
+      "contractValidated": true,
+      "cacheHit": false,
+      "bypass": "",
+      "positive": "explicit, masterpiece, best quality, score_7, 1girl, silver hair, silver eyes, long hair, solo, standing, by window, sunlight, soft lighting, looking outside, gentle expression, white dress, sheer curtains, dust motes, warm atmosphere, cinematic lighting, depth of field, bokeh, highres, absurdres, newest, year 2025",
+      "negative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+      "negativeSource": "converted",
+      "userNegative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+      "convertedNegative": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts",
+      "unet": "anima-turbo-v1.1.safetensors",
+      "clip": {
+        "name": "qwen_3_06b_base.safetensors",
+        "type": "stable_diffusion"
+      },
+      "vae": "qwen_image_vae.safetensors",
+      "loras": [],
+      "width": 832,
+      "height": 1248,
+      "steps": 10,
+      "cfg": 1,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "seedMode": "fixed",
+      "seedField": "seed",
+      "submittedSeed": 42,
+      "runtimeSeed": null,
+      "runtimeSeedStatus": "unconfirmed",
+      "rsSlots": [],
+      "subjectIds": [],
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "appearanceNotes": [],
+      "negativeGuidance": "cfg1-comfy-ignores-negative",
+      "queueId": "476e28d0-89c8-4b9e-a2a1-e34e0c12ff58",
+      "submittedAt": "2026-12-02T02:21:52.605Z",
+      "submitKey": "sampling",
+      "stages": [
+        {
+          "requestId": "gs-mx5i2lor-z4vo2j",
+          "submitKey": "sampling",
+          "status": "sent",
+          "queueId": "476e28d0-89c8-4b9e-a2a1-e34e0c12ff58",
+          "cacheId": null,
+          "queued": 1,
+          "consumed": null,
+          "resubmit": false
+        }
+      ]
+    },
+    "image": null,
+    "statusText": ""
+  },
+  "liveMossRs": {
+    "uiBefore": {
+      "readiness": "MOSS-Image SFT INT8 · 준비됨",
+      "rsSplit": "2명 · 왼쪽부터 1 ganyu drinking coffee · 2 hatsune miku waving",
+      "rsStatus": "노드 준비됨"
+    },
+    "submission": {
+      "requestId": "gs-mx5i2xd6-btm2cu",
+      "path": "rs",
+      "via": "llm",
+      "contractValidated": true,
+      "cacheHit": false,
+      "bypass": "",
+      "positive": "warm cafe interior",
+      "negative": "worst quality, bad anatomy, watermark, jpeg artifact",
+      "negativeSource": "user",
+      "userNegative": "worst quality, bad anatomy, watermark, jpeg artifact",
+      "convertedNegative": "",
+      "unet": "moss_image_sft_int8_convrot.safetensors",
+      "clip": {
+        "name": "qwen3.5_9b_int8_convrot.safetensors",
+        "type": "moss_image"
+      },
+      "vae": "flux2-vae.safetensors",
+      "loras": [],
+      "width": 1024,
+      "height": 1536,
+      "steps": 50,
+      "cfg": 3,
+      "sampler": "euler",
+      "scheduler": "sgm_uniform",
+      "seedMode": "fixed",
+      "seedField": "seed",
+      "submittedSeed": 42,
+      "runtimeSeed": null,
+      "runtimeSeedStatus": "unconfirmed",
+      "rsSlots": [
+        {
+          "id": "40",
+          "text": "Ganyu sits at a rustic wooden table in a sunlit cafe, holding a delicate porcelain cup of steaming coffee with both gloved hands. Her goat horns curve gracefully above her head, and her long blue hair cascades over her shoulders, partially obscured by the detached sleeves and ceremonial apron. She gazes down at the coffee with a calm, contemplative expression, purple eyes reflecting the warm morning light filtering through the window. The background features blurred shelves of books and potted plants, creating a cozy and serene atmosphere. Soft, natural lighting highlights the texture of her bodysuit and the steam rising from the cup. Ganyu has blue hair, ahoge, purple eyes, bare shoulders, detached sleeves, gloves, goat horns, sidelocks, pantyhose, black gloves, black backless bodysuit, qilin horned cowl, white and blue ceremonial apron, and ganyu."
+        },
+        {
+          "id": "41",
+          "text": "Hatsune Miku waving her hand, long aqua twintails, detached sleeves, cheerful expression, soft natural lighting, blurred urban background, high resolution, detailed anime style. Hatsune Miku has aqua eyes, aqua hair, twintails, and detached sleeves."
+        }
+      ],
+      "subjectIds": [
+        "s1"
+      ],
+      "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+      "appearanceNotes": [],
+      "negativeGuidance": "rs-unconfirmed",
+      "queueId": "e6ff8380-3ee3-4e41-b66f-f0fd3c93ae05",
+      "submittedAt": "2026-12-02T02:22:07.740Z",
+      "submitKey": "sampling",
+      "stages": [
+        {
+          "requestId": "gs-mx5i2xd6-btm2cu",
+          "submitKey": "sampling",
+          "status": "sent",
+          "queueId": "e6ff8380-3ee3-4e41-b66f-f0fd3c93ae05",
+          "cacheId": null,
+          "queued": 1,
+          "consumed": null,
+          "resubmit": false
+        }
+      ]
+    },
+    "statusText": "",
+    "image": null
+  },
+  "representativeTabs": {
+    "qwen": {
+      "readiness": "선택한 작업의 모델 준비 완료",
+      "conv": {
+        "prompt": "",
+        "negativePrompt": "",
+        "conversion": {
+          "kind": "qwen",
+          "via": "fallback",
+          "safety": "explicit",
+          "fidelity": "creative",
+          "contractValidated": false,
+          "cacheHit": false,
+          "contractCode": "",
+          "safetyLabel": "노골적 (Explicit)",
+          "fidelityLabel": "창작 확장",
+          "profile": {
+            "label": "Qwen Image 2.1",
+            "guidance": "관찰자 시점 장문 · 위치 표현 약 1/3 · 조명은 별도 문장"
+          },
+          "looks": [],
+          "appearance": "",
+          "subjectIds": [],
+          "autoScores": [],
+          "animaProfile": "",
+          "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+          "at": 1796178189369
+        }
+      }
+    },
+    "real": {
+      "readiness": "",
+      "conv": {
+        "prompt": "",
+        "negativePrompt": "",
+        "conversion": {
+          "kind": "real",
+          "via": "fallback",
+          "safety": "explicit",
+          "fidelity": "creative",
+          "contractValidated": false,
+          "cacheHit": false,
+          "contractCode": "",
+          "safetyLabel": "노골적 (Explicit)",
+          "fidelityLabel": "창작 확장",
+          "profile": {
+            "label": "Krea 2 실사",
+            "guidance": "실사 충실 서술 · 하나의 응집된 영문 단락 · 계획 태그/품질 부스터 금지"
+          },
+          "looks": [],
+          "appearance": "",
+          "subjectIds": [],
+          "autoScores": [],
+          "animaProfile": "",
+          "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+          "at": 1796178189645
+        }
+      }
+    },
+    "video": {
+      "readiness": "",
+      "conv": {
+        "prompt": "",
+        "audioPrompt": "장면에 어울리는 자연스러운 환경음. 음악과 내레이션 없음.",
+        "negativePrompt": "",
+        "conversion": {
+          "kind": "video",
+          "via": "fallback",
+          "safety": "explicit",
+          "fidelity": "creative",
+          "contractValidated": false,
+          "cacheHit": false,
+          "contractCode": "",
+          "safetyLabel": "노골적 (Explicit)",
+          "fidelityLabel": "창작 확장",
+          "profile": {
+            "label": "MiniMax H3 영상",
+            "guidance": "인물·장소·행동의 시간 흐름과 카메라 이동을 구체화하고 환경음·효과음을 audioPrompt 로 분리"
+          },
+          "looks": [],
+          "appearance": "",
+          "subjectIds": [],
+          "autoScores": [],
+          "animaProfile": "",
+          "dataRevision": "929c972dcc8aeecde42b7cd8931afe82cd864424",
+          "at": 1796178189944
+        }
+      }
+    }
+  }
+}
