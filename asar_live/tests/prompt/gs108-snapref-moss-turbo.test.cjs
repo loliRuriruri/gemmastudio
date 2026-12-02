@@ -393,3 +393,173 @@ test('Task 4: Prompt conversion key isolation, mode-gated appearance, and Prompt
   assert.equal(rsCalls.at(-1).appearance, true);
   assert.equal(rsCalls.at(-1).snapRefMode, 'style');
 });
+
+test('Task 5: MOSS checkpoint compatibility classification, verified Base option without changing default, and SnapRef concise conversion', async () => {
+  const mainSrc = readSrc('main.js');
+  const ctx = vm.createContext({
+    path,
+    fs: {
+      readdirSync: () => [
+        { name: 'moss_image_sft_int8_convrot.safetensors', isDirectory: () => false, isFile: () => true },
+        { name: 'moss_image_base_int8_convrot.safetensors', isDirectory: () => false, isFile: () => true },
+        { name: 'moss_image_base_bf16.safetensors', isDirectory: () => false, isFile: () => true }
+      ]
+    },
+    creatorComfyRoot: '/virtual/comfy',
+    CREATOR_ANIMA_NUDE_MODEL: 'nude.safetensors',
+    Moss: { files: [['diffusion_models', 'moss_image_sft_int8_convrot.safetensors']] },
+    Qwen: { files: [['diffusion_models', 'qwen.safetensors']] },
+    FineV4: { MODEL: 'fine_v4.safetensors' },
+    OFFICIAL_KREA2_REALISTIC_MODEL: 'krea2.safetensors',
+    PERSONAL_REALISTIC_MODEL: 'personal.safetensors',
+    CREATOR_H3_REF_MODEL: 'h3ref.safetensors',
+    CREATOR_H3_POSE_DETECTOR: 'h3pose.safetensors',
+    CREATOR_H3_BETA5_MODEL: 'h3beta.safetensors',
+    CREATOR_H3_SINGULARITY_MODEL: 'h3sing.safetensors',
+    CREATOR_H3_TRIPRISM_MODEL: 'h3tri.safetensors'
+  });
+  const start = mainSrc.indexOf('// Anima picker is these three checkpoints');
+  const end = mainSrc.indexOf('function creatorDiffusionModelNames');
+  vm.runInContext(mainSrc.slice(start, end), ctx);
+  install(ctx, 'main.js', ['creatorDiffusionModelNames', 'creatorModelChoices', 'resolveCreatorModel']);
+
+  const mossChoices = ctx.creatorModelChoices('moss');
+  assert.equal(mossChoices.defaultModel, 'moss_image_sft_int8_convrot.safetensors');
+  const sftItem = mossChoices.models.find(item => item.name === 'moss_image_sft_int8_convrot.safetensors');
+  const baseInt8Item = mossChoices.models.find(item => item.name === 'moss_image_base_int8_convrot.safetensors');
+  const baseBf16Item = mossChoices.models.find(item => item.name === 'moss_image_base_bf16.safetensors');
+  assert.equal(sftItem.isDefault, true);
+  assert.equal(sftItem.verifiedOfficial, false);
+  assert.equal(sftItem.compat, 'sft-int8-experimental');
+  assert.equal(baseInt8Item.isDefault, false);
+  assert.equal(baseInt8Item.verifiedOfficial, true);
+  assert.equal(baseInt8Item.compat, 'base-int8-verified');
+  assert.equal(baseBf16Item.verifiedOfficial, true);
+  assert.equal(baseBf16Item.compat, 'base-bf16-official');
+  assert.equal(ctx.resolveCreatorModel('moss', 'moss_image_base_int8_convrot.safetensors'), 'moss_image_base_int8_convrot.safetensors');
+
+  // moss-workflow rejects all-zero SnapRef weights
+  assert.throws(() => mossWorkflow.build({
+    mode: 'text', prompt: '1girl at cafe', useSnapRef: true,
+    uploadedSnapImage: 'ref1.webp', snapRefWeight1: 0,
+    snapRefAdapter: 'snapref_moss_v1_pre1.safetensors'
+  }), /비중이 모두 0/);
+
+  // expandCreatorPrompt uses SNAPREF_CONCISE for moss SnapRef even when fidelity=creative, leaving normal moss creative untouched
+  const sentSystems = [];
+  const expCtx = vm.createContext({
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    crypto: require('node:crypto'),
+    PromptExtractor: extractor,
+    PromptContract: contract,
+    AnimaCompiler: compiler,
+    CharacterProfiles: { subjectPlan: () => ({ subjects: [] }), traitsForText: () => [] },
+    creatorPromptDataRevision: () => 'rev1',
+    creatorConversionCache: new contract.ConversionCache({ capacity: 16, ttlMs: 60000 }),
+    containsSexualMinorRequest: () => false,
+    checkServer: async () => true,
+    PROMPT_PROFILES: { moss: { label: 'MOSS', guidance: '' } },
+    gs20ActiveModel: async () => 'gemma-test',
+    applyExplicitSubjectConstraints: () => {},
+    alignRsLooks: (_p, looks) => looks,
+    SERVER_HOST: '127.0.0.1',
+    SERVER_PORT: 8080,
+    settings: { creatorPromptTranslate: true, creatorSafetyLevel: 'none', creatorFidelityLevel: 'creative', creatorFcdbAppearance: false },
+    findCharacterAppearance: async () => [],
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      sentSystems.push(body.messages[0].content);
+      return { ok: true, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ prompt: '1girl sitting at a cafe table' }) } }] }) };
+    }
+  });
+  install(expCtx, 'main.js', [
+    'creatorConversionRoute', 'tidyRsText', 'animaSafetyTag', 'creatorPromptFallback',
+    'peelAnimaPerson', 'finishAnimaScene', 'recommendedNegative', 'rememberConversion', 'animaLooksForCompiler',
+    'expandCreatorPrompt'
+  ]);
+
+  await expCtx.expandCreatorPrompt({
+    kind: 'moss', request: '카페 테이블에 앉아 있다', fidelity: 'creative',
+    useSnapRef: true, snapRefMode: 'moss', snapRefAdapter: 'snapref_moss_v1_pre1.safetensors',
+    modelName: 'moss_image_base_int8_convrot.safetensors'
+  });
+  assert.match(sentSystems[0], /FIDELITY: SNAPREF_CONCISE/);
+  assert.doesNotMatch(sentSystems[0], /FIDELITY: CREATIVE/);
+  assert.match(sentSystems[0], /MOSS SnapRef 모드/);
+
+  await expCtx.expandCreatorPrompt({
+    kind: 'moss', request: '카페 테이블에 앉아 있다', fidelity: 'creative'
+  });
+  assert.match(sentSystems[1], /FIDELITY: CREATIVE/);
+  assert.doesNotMatch(sentSystems[1], /SNAPREF_CONCISE/);
+});
+
+test('Task 6: MOSS SnapRef UI diagnostics, snapRefAdapter weightOnly invalidation, and PromptInspector compat rows', () => {
+  const uiCtx = vm.createContext({
+    creatorModelChoicesCache: {
+      moss: {
+        defaultModel: 'moss_image_sft_int8_convrot.safetensors',
+        models: [
+          { name: 'moss_image_sft_int8_convrot.safetensors', compat: 'sft-int8-experimental', verifiedOfficial: false, badge: '비공식 SFT INT8 · 일반 기본 / SnapRef 편차 가능' },
+          { name: 'moss_image_base_int8_convrot.safetensors', compat: 'base-int8-verified', verifiedOfficial: true, badge: 'Base INT8 ConvRot · SnapRef 호환 검증' }
+        ]
+      }
+    }
+  });
+  install(uiCtx, 'renderer.js', ['mossCheckpointCompatInfo', 'buildMossSnapRefDiagnostics']);
+
+  const diagSingle = uiCtx.buildMossSnapRefDiagnostics({
+    modelName: '',
+    feature: { snapRefMossIsnetis: true },
+    slots: [
+      { slot: 1, image: 'refA.webp', weight: 1.5 },
+      { slot: 2, image: 'refB.webp', weight: 0 }
+    ],
+    strength: 1,
+    fidelity: 0.5,
+    background: 'auto',
+    effectiveSteps: 28,
+    effectiveCfg: 4,
+    sampler: 'euler',
+    scheduler: 'simple',
+    slg: true
+  });
+  assert.equal(diagSingle.compat.verifiedOfficial, false);
+  assert.equal(diagSingle.activeCount, 1);
+  assert.equal(diagSingle.registeredCount, 2);
+  assert.deepEqual(Array.from(diagSingle.excludedSlots), [2]);
+  assert.match(diagSingle.refNote, /유효 1\/2장/);
+  assert.match(diagSingle.refNote, /단일 참조에서는 0보다 큰 비중값이 총 강도에 영향을 주지 않습니다/);
+  assert.match(diagSingle.summaryText, /비공식 SFT INT8/);
+  assert.match(diagSingle.summaryText, /실전송 28스텝 · CFG 4/);
+
+  const diagBaseCfgWarn = uiCtx.buildMossSnapRefDiagnostics({
+    modelName: 'moss_image_base_int8_convrot.safetensors',
+    feature: { snapRefMossIsnetis: true },
+    slots: [
+      { slot: 1, image: 'face.png', weight: 1 },
+      { slot: 2, image: 'body.png', weight: 0.25 }
+    ],
+    strength: 1,
+    fidelity: 0.6,
+    background: 'keep',
+    effectiveSteps: 28,
+    effectiveCfg: 1,
+    sampler: 'euler',
+    scheduler: 'simple',
+    slg: true
+  });
+  assert.equal(diagBaseCfgWarn.compat.verifiedOfficial, true);
+  assert.equal(diagBaseCfgWarn.activeCount, 2);
+  assert.match(diagBaseCfgWarn.maskHint, /배경 keep/);
+  assert.match(diagBaseCfgWarn.summaryText, /CFG 1은 낮음/);
+
+  const rendererSrc = readSrc('renderer.js');
+  assert.match(rendererSrc, /field\.dataset\.mirroredSnapAdapter = String\(meta\.snapRefAdapter \|\| ''\)/);
+  assert.match(rendererSrc, /mirroredSnapMode === activeSnapMode && mirroredSnapAdapter === activeSnapAdapter/);
+  assert.match(rendererSrc, /\['체크포인트 호환', mossCompat\?\.badge \|\| ''\]/);
+  assert.match(rendererSrc, /creatorMossSnapRefModelSelect/);
+  assert.match(rendererSrc, /creatorMossSnapRefDiagnostics/);
+});

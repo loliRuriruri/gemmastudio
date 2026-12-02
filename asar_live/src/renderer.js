@@ -2667,6 +2667,7 @@ function mirrorConvertedPrompt(kind, prompt, meta = {}) {
     field.dataset.mirroredProfile = String(meta.profile || '');
     field.dataset.mirroredModelName = String(meta.modelName || '');
     field.dataset.mirroredSnapMode = String(meta.snapRefMode || '');
+    field.dataset.mirroredSnapAdapter = String(meta.snapRefAdapter || '');
     field.dataset.mirroredContext = String(meta.context || '');
     field.dataset.mirroredAutoScores = JSON.stringify(Array.isArray(meta.autoScores) ? meta.autoScores : []);
   }
@@ -2719,9 +2720,10 @@ function restoreMirroredPromptMarkers() {
     const words = creatorPromptWords(base);
     if (words && creatorPromptWords(field.value) === words) {
       field.dataset.mirroredWords = words;
-      if (record?.conversion?.animaProfile) field.dataset.mirroredProfile = String(record.conversion.animaProfile);
-      if (record?.conversion?.modelName) field.dataset.mirroredModelName = String(record.conversion.modelName);
-      if (record?.conversion?.snapRefMode) field.dataset.mirroredSnapMode = String(record.conversion.snapRefMode);
+      field.dataset.mirroredProfile = String(record?.conversion?.animaProfile || '');
+      field.dataset.mirroredModelName = String(record?.conversion?.modelName || '');
+      field.dataset.mirroredSnapMode = String(record?.conversion?.snapRefMode || '');
+      field.dataset.mirroredSnapAdapter = String(record?.conversion?.snapRefAdapter || '');
       field.dataset.mirroredAutoScores = JSON.stringify(Array.isArray(record?.conversion?.autoScores) ? record.conversion.autoScores : []);
       showCreatorSourceKeep(field, record.source, field.value);
     }
@@ -2846,15 +2848,27 @@ function renderPromptInspector() {
     };
     const snapInfo = record.submission?.snapRef || record.snapRef || (conversion.snapRefMode ? { mode: conversion.snapRefMode, adapter: conversion.snapRefAdapter } : null);
     const checkpointName = record.submission?.unet || record.checkpoint || conversion.modelName || '';
-    const snapWeightsText = Array.isArray(snapInfo?.weights) && snapInfo.weights.length
-      ? snapInfo.weights.map(item => `${item.slot}번:${item.weight}`).join(', ')
+    const mossCompat = state.promptInspectorKind === 'moss' ? mossCheckpointCompatInfo(checkpointName) : null;
+    const snapWeights = Array.isArray(snapInfo?.weights) ? snapInfo.weights : [];
+    const activeWeights = snapWeights.filter(item => Number(item.weight) > 0);
+    const snapRefCountText = (() => {
+      if (!snapInfo || !Number.isFinite(snapInfo.refCount) || snapInfo.refCount <= 0) return '';
+      if (snapWeights.length && activeWeights.length !== snapInfo.refCount) {
+        return `유효 ${activeWeights.length}/${snapInfo.refCount}장 (비중 0 제외)`;
+      }
+      return `${snapInfo.refCount}장`;
+    })();
+    const snapWeightsText = snapWeights.length
+      ? snapWeights.map(item => `${item.slot}번:${item.weight}${Number(item.weight) <= 0 ? '(제외)' : ''}`).join(', ')
+        + (activeWeights.length === 1 ? ' (단일 참조 · 총 강도 무관)' : '')
       : '';
     const rows = [
       ['모델', conversion.profile?.label || PROMPT_INSPECTOR_LABELS[state.promptInspectorKind]],
       ['체크포인트', checkpointName],
+      ['체크포인트 호환', mossCompat?.badge || ''],
       ['SnapRef 어댑터', snapInfo?.adapter || conversion.snapRefAdapter || ''],
       ['SnapRef 모드', snapInfo?.mode ? (snapModeLabels[snapInfo.mode] || snapInfo.mode) : ''],
-      ['참조 이미지', snapInfo && Number.isFinite(snapInfo.refCount) && snapInfo.refCount > 0 ? `${snapInfo.refCount}장` : ''],
+      ['참조 이미지', snapRefCountText],
       ['참조 비중', snapWeightsText],
       ['참조 강도', snapInfo && snapInfo.strength != null ? String(snapInfo.strength) : ''],
       ['Fidelity', snapInfo && snapInfo.fidelity != null ? String(snapInfo.fidelity) : ''],
@@ -4789,6 +4803,99 @@ function renderCreatorFeatureTests() {
 
 let creatorLastFeatureStatus = null;
 
+function mossCheckpointCompatInfo(modelName, choices = creatorModelChoicesCache?.moss) {
+  const defaultModel = String(choices?.defaultModel || 'moss_image_sft_int8_convrot.safetensors');
+  const raw = String(modelName || '').trim() || defaultModel;
+  const base = raw.split(/[\\/]/).pop().toLowerCase();
+  const matched = Array.isArray(choices?.models)
+    ? choices.models.find(item => String(item.name || '').trim().toLowerCase() === raw.toLowerCase()
+      || String(item.name || '').split(/[\\/]/).pop().toLowerCase() === base)
+    : null;
+  if (matched && matched.badge) {
+    return {
+      name: raw,
+      compat: matched.compat || 'custom',
+      verifiedOfficial: matched.verifiedOfficial === true,
+      badge: matched.badge,
+      label: matched.label || raw
+    };
+  }
+  const presets = {
+    'moss_image_sft_int8_convrot.safetensors': {
+      compat: 'sft-int8-experimental',
+      verifiedOfficial: false,
+      badge: '비공식 SFT INT8 · 일반 기본 / SnapRef 편차 가능',
+      label: 'SFT INT8 · 기본 (일반 MOSS용 · SnapRef는 Base 권장)'
+    },
+    'moss_image_base_int8_convrot.safetensors': {
+      compat: 'base-int8-verified',
+      verifiedOfficial: true,
+      badge: 'Base INT8 ConvRot · SnapRef 호환 검증',
+      label: 'Base INT8 ConvRot · SnapRef 호환 검증 (12~24GB 권장)'
+    },
+    'moss_image_base_bf16.safetensors': {
+      compat: 'base-bf16-official',
+      verifiedOfficial: true,
+      badge: '공식 Base BF16 · SnapRef 공식 권장',
+      label: 'Base BF16 · 공식 권장'
+    },
+    'moss_image_sft_bf16.safetensors': {
+      compat: 'sft-bf16-experimental',
+      verifiedOfficial: false,
+      badge: '비공식 SFT BF16 · SnapRef 편차 가능',
+      label: 'SFT BF16 · SnapRef 비공식(편차 가능)'
+    }
+  };
+  if (presets[base]) return { name: raw, ...presets[base] };
+  const looksBase = /(?:^|[_-])base(?:[_.-]|$)/i.test(base);
+  const looksSft = /(?:^|[_-])sft(?:[_.-]|$)/i.test(base);
+  return {
+    name: raw,
+    compat: looksBase ? 'custom-base' : (looksSft ? 'custom-sft' : 'custom'),
+    verifiedOfficial: looksBase,
+    badge: looksBase ? 'Base 계열 사용자 체크포인트' : (looksSft ? 'SFT 계열 · SnapRef 편차 가능' : '사용자 체크포인트 · 호환 확인 필요'),
+    label: raw
+  };
+}
+
+function buildMossSnapRefDiagnostics(input = {}) {
+  const compat = mossCheckpointCompatInfo(input.modelName, input.choices);
+  const slots = Array.isArray(input.slots) ? input.slots : [];
+  const registered = slots.filter(item => String(item?.image || '').trim());
+  const active = registered.filter(item => Number(item.weight) > 0);
+  const excluded = registered.filter(item => Number(item.weight) <= 0);
+  const bg = ['auto', 'remove', 'keep'].includes(input.background) ? input.background : 'auto';
+  const hasIsnetis = input.feature?.snapRefMossIsnetis === true;
+  const firstImage = String(registered[0]?.image || '').toLowerCase();
+  const maskHint = bg === 'keep'
+    ? '배경 keep(원본 전체 유지)'
+    : bg === 'remove'
+      ? (hasIsnetis ? 'isnetis 전경 분리' : 'isnetis.onnx 없음')
+      : firstImage.endsWith('.png') || firstImage.endsWith('.webp')
+        ? (hasIsnetis ? '자동(투명 알파 우선 · 불투명 시 isnetis)' : '자동(투명 알파 우선 · 불투명 시 isnetis 없음)')
+        : (hasIsnetis ? '자동(불투명 이미지 · isnetis 분리 예상)' : '자동(불투명 이미지 · isnetis 없음)');
+  const refNote = !registered.length
+    ? '유효 참조 0장'
+    : active.length === 1
+      ? `유효 1/${registered.length}장 · 단일 참조에서는 0보다 큰 비중값이 총 강도에 영향을 주지 않습니다${excluded.length ? ` (제외 ${excluded.map(s => `${s.slot}번`).join(',')})` : ''}`
+      : `유효 ${active.length}/${registered.length}장 (비중 ${active.map(s => `${s.slot}번=${s.weight}`).join(', ')}${excluded.length ? ` · 제외 ${excluded.map(s => `${s.slot}번`).join(',')}` : ''})`;
+  const steps = Number(input.effectiveSteps);
+  const cfg = Number(input.effectiveCfg);
+  const strength = Number.isFinite(Number(input.strength)) ? Number(input.strength) : 1;
+  const fidelity = Number.isFinite(Number(input.fidelity)) ? Number(input.fidelity) : 1;
+  const sampler = String(input.sampler || 'euler');
+  const scheduler = String(input.scheduler || 'simple');
+  const slgNote = input.slg === false ? 'SLG 꺼짐' : 'SLG(22)';
+  const cfgWarn = Number.isFinite(cfg) && cfg < 2 ? ` · 주의: CFG ${cfg}은 낮음(권장 4)` : '';
+  const summaryText = [
+    compat.badge,
+    `실전송 ${Number.isFinite(steps) ? steps : 28}스텝 · CFG ${Number.isFinite(cfg) ? cfg : 4} · ${sampler}/${scheduler} · ${slgNote}${cfgWarn}`,
+    `강도 ${strength} · Fidelity ${fidelity} · ${maskHint}`,
+    refNote
+  ].join(' | ');
+  return { compat, registeredCount: registered.length, activeCount: active.length, excludedSlots: excluded.map(s => s.slot), maskHint, refNote, summaryText };
+}
+
 function renderCreatorMossFeatureTests() {
   const textMode = creatorInputValue('creatorMossMode') === 'text';
   const snapRefOn = textMode && creatorChecked('creatorMossUseSnapRef');
@@ -4822,18 +4929,55 @@ function renderCreatorMossFeatureTests() {
       extrasSummary.hidden = extrasOpen || !extraLabels.length;
       extrasSummary.textContent = extraLabels.length ? `${extraLabels.join(' · ')} · 접혀 있어도 생성에 사용됩니다.` : '';
     }
-    const snapPhotos = [snap1, state.creatorMossSnapRefImage2, state.creatorMossSnapRefImage3, state.creatorMossSnapRefImage4].filter(Boolean).length;
+    const snapWeights = [
+      { slot: 1, image: snap1, weight: creatorInputValue('creatorMossSnapRefWeight1') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight1')) },
+      { slot: 2, image: state.creatorMossSnapRefImage2 || '', weight: creatorInputValue('creatorMossSnapRefWeight2') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight2')) },
+      { slot: 3, image: state.creatorMossSnapRefImage3 || '', weight: creatorInputValue('creatorMossSnapRefWeight3') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight3')) },
+      { slot: 4, image: state.creatorMossSnapRefImage4 || '', weight: creatorInputValue('creatorMossSnapRefWeight4') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight4')) }
+    ];
+    const snapPhotos = snapWeights.filter(item => item.image).length;
+    const activePhotos = snapWeights.filter(item => item.image && Number(item.weight) > 0).length;
     const mossStrength = creatorInputValue('creatorMossSnapRefStrength');
     const mossFidelity = creatorInputValue('creatorMossSnapRefFidelity');
     const mossBg = creatorInputValue('creatorMossSnapRefBackground') || 'auto';
+    const photoSummary = activePhotos !== snapPhotos ? `유효 ${activePhotos}/${snapPhotos}장` : `${snapPhotos}장`;
     applyCreatorFold(
       'creatorMossUseSnapRef',
       'creatorMossSnapRefSettings',
       'creatorMossSnapRefFold',
       'creatorMossSnapRefSummary',
       state.creatorMossSnapRefFolded === true,
-      `${creatorFileLabel(snap1)} · ${snapPhotos}장 · 강도 ${mossStrength === '' ? '1' : mossStrength} · F ${mossFidelity === '' ? '1' : mossFidelity} · 배경 ${mossBg}`
+      `${creatorFileLabel(snap1)} · ${photoSummary} · 강도 ${mossStrength === '' ? '1' : mossStrength} · F ${mossFidelity === '' ? '1' : mossFidelity} · 배경 ${mossBg}`
     );
+    const recSampler = applyCreatorSamplerRecommendation({
+      kind: 'moss',
+      mode: 'text',
+      useSnapRef: true,
+      steps: Number(creatorInputValue('creatorMossSteps')) || 28,
+      cfg: Number(creatorInputValue('creatorMossCfg')) || 4
+    });
+    const diag = buildMossSnapRefDiagnostics({
+      modelName: creatorModelSelection.moss,
+      choices: creatorModelChoicesCache?.moss,
+      feature: creatorLastFeatureStatus,
+      slots: snapWeights,
+      strength: mossStrength === '' ? 1 : Number(mossStrength),
+      fidelity: mossFidelity === '' ? 1 : Number(mossFidelity),
+      background: mossBg,
+      effectiveSteps: recSampler?.steps ?? 28,
+      effectiveCfg: recSampler?.cfg ?? 4,
+      sampler: creatorInputValue('creatorMossSampler') || 'euler',
+      scheduler: creatorInputValue('creatorMossScheduler') || 'simple',
+      slg: creatorChecked('creatorMossSlg')
+    });
+    const modelSelectSnap = document.getElementById('creatorMossSnapRefModelSelect');
+    if (modelSelectSnap && modelSelectSnap.value !== creatorModelSelection.moss) {
+      modelSelectSnap.value = creatorModelSelection.moss;
+    }
+    const modelBadgeSnap = document.getElementById('creatorMossSnapRefModelBadge');
+    if (modelBadgeSnap) modelBadgeSnap.textContent = `${diag.compat.name} · ${diag.compat.badge}`;
+    const diagEl = document.getElementById('creatorMossSnapRefDiagnostics');
+    if (diagEl) diagEl.textContent = diag.summaryText;
   }
   applyCreatorFold('creatorMossUseRsSampler', 'creatorMossRsSettings', 'creatorMossRsFold', 'creatorMossRsSummary', state.creatorMossRsFolded === true, creatorRsSummary('moss'));
   const cameraSummary = creatorCameraAngleLabel('creatorMossCamera');
@@ -4859,6 +5003,38 @@ function renderCreatorMossFeatureTests() {
         snapMossStatus.textContent = '어댑터 없음 · models/snapref_moss/snapref_moss_v1_pre1.safetensors를 넣어 주세요.';
       } else {
         snapMossStatus.textContent = `준비됨 · ${feature.snapRefMossAdapter}${feature.snapRefMossIsnetis ? ' · 배경 분리(isnetis) 준비됨' : ' · isnetis.onnx 없음'}`;
+      }
+      const diagEl = document.getElementById('creatorMossSnapRefDiagnostics');
+      if (diagEl) {
+        const mossStrength = creatorInputValue('creatorMossSnapRefStrength');
+        const mossFidelity = creatorInputValue('creatorMossSnapRefFidelity');
+        const mossBg = creatorInputValue('creatorMossSnapRefBackground') || 'auto';
+        const recSampler = applyCreatorSamplerRecommendation({
+          kind: 'moss',
+          mode: 'text',
+          useSnapRef: true,
+          steps: Number(creatorInputValue('creatorMossSteps')) || 28,
+          cfg: Number(creatorInputValue('creatorMossCfg')) || 4
+        });
+        diagEl.textContent = buildMossSnapRefDiagnostics({
+          modelName: creatorModelSelection.moss,
+          choices: creatorModelChoicesCache?.moss,
+          feature,
+          slots: [
+            { slot: 1, image: state.creatorMossSnapRefImage || '', weight: creatorInputValue('creatorMossSnapRefWeight1') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight1')) },
+            { slot: 2, image: state.creatorMossSnapRefImage2 || '', weight: creatorInputValue('creatorMossSnapRefWeight2') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight2')) },
+            { slot: 3, image: state.creatorMossSnapRefImage3 || '', weight: creatorInputValue('creatorMossSnapRefWeight3') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight3')) },
+            { slot: 4, image: state.creatorMossSnapRefImage4 || '', weight: creatorInputValue('creatorMossSnapRefWeight4') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight4')) }
+          ],
+          strength: mossStrength === '' ? 1 : Number(mossStrength),
+          fidelity: mossFidelity === '' ? 1 : Number(mossFidelity),
+          background: mossBg,
+          effectiveSteps: recSampler?.steps ?? 28,
+          effectiveCfg: recSampler?.cfg ?? 4,
+          sampler: creatorInputValue('creatorMossSampler') || 'euler',
+          scheduler: creatorInputValue('creatorMossScheduler') || 'simple',
+          slg: creatorChecked('creatorMossSlg')
+        }).summaryText;
       }
     }
     if (rsOn) rsStatus.textContent = feature?.rsNode ? '노드 준비됨' : '다인 샘플러 노드 폴더가 없습니다.';
@@ -5146,29 +5322,34 @@ async function loadCreatorModelChoices() {
 }
 
 function renderCreatorModelPicker(tab) {
-  const select = creatorModelSelect(tab);
-  const choices = creatorModelChoicesCache?.[tab];
-  const saved = creatorModelSelection[tab];
-  select.replaceChildren();
-  const builtIn = document.createElement('option');
-  builtIn.value = '';
-  builtIn.textContent = choices?.defaultLabel ? `기본 · ${choices.defaultLabel}` : `기본 · ${choices?.defaultModel || '내장 모델'}`;
-  select.append(builtIn);
-  for (const item of choices?.models || []) {
-    if (item.isDefault) continue;
-    const option = document.createElement('option');
-    option.value = item.name;
-    option.textContent = item.label || item.name;
-    select.append(option);
-  }
-  if (saved && ![...select.options].some(option => option.value === saved)) {
-    const missing = document.createElement('option');
-    missing.value = saved;
-    missing.textContent = `${saved} · 찾을 수 없음`;
-    select.append(missing);
-  }
-  select.value = saved;
+  const populateSelect = select => {
+    if (!select) return;
+    const choices = creatorModelChoicesCache?.[tab];
+    const saved = creatorModelSelection[tab];
+    select.replaceChildren();
+    const builtIn = document.createElement('option');
+    builtIn.value = '';
+    builtIn.textContent = choices?.defaultLabel ? `기본 · ${choices.defaultLabel}` : `기본 · ${choices?.defaultModel || '내장 모델'}`;
+    select.append(builtIn);
+    for (const item of choices?.models || []) {
+      if (item.isDefault) continue;
+      const option = document.createElement('option');
+      option.value = item.name;
+      option.textContent = item.label || item.name;
+      select.append(option);
+    }
+    if (saved && ![...select.options].some(option => option.value === saved)) {
+      const missing = document.createElement('option');
+      missing.value = saved;
+      missing.textContent = `${saved} · 찾을 수 없음`;
+      select.append(missing);
+    }
+    select.value = saved;
+  };
+  populateSelect(creatorModelSelect(tab));
+  if (tab === 'moss') populateSelect(document.getElementById('creatorMossSnapRefModelSelect'));
   syncCreatorModelNote(tab);
+  if (tab === 'moss') renderCreatorMossFeatureTests();
 }
 
 function syncAnimaPresetButtons() {
@@ -5189,6 +5370,15 @@ function syncCreatorModelNote(tab) {
     noteEl.textContent = `${profile.label} · ${profile.steps}스텝 · CFG ${cfgText} · ${profile.samplerLabel} · ${profile.schedulerLabel}`;
     syncAnimaPresetButtons();
     if (state.creatorTab === 'anima') syncCreatorSamplerRecommend();
+    return;
+  }
+  if (tab === 'moss' && noteEl) {
+    const selected = creatorModelSelection.moss;
+    noteEl.hidden = !selected;
+    if (selected) {
+      const compat = mossCheckpointCompatInfo(selected);
+      noteEl.textContent = `${compat.name} · ${compat.badge}`;
+    }
     return;
   }
   if (noteEl) noteEl.hidden = !creatorModelSelection[tab];
@@ -5214,6 +5404,11 @@ for (const tab of ['real', 'anima', 'qwen', 'moss']) {
   creatorModelSelect(tab).addEventListener('change', event => {
     creatorModelSelection[tab] = event.target.value;
     syncCreatorModelNote(tab);
+    if (tab === 'moss') {
+      const snapSelect = document.getElementById('creatorMossSnapRefModelSelect');
+      if (snapSelect) snapSelect.value = event.target.value;
+      renderCreatorMossFeatureTests();
+    }
     saveCreatorForm();
   });
 }
@@ -5581,6 +5776,7 @@ function restoreCreatorForm() {
   renderCreatorAnimaLoras();
   renderCreatorTabLoras('real');
   renderCreatorTabLoras('video');
+  renderCreatorModelPicker('moss');
   syncVideoQualityNote();
   calculatedVideoSize();
   if (state.creatorSourceImage) elements.creatorVideoSourceName.textContent = state.creatorSourceImage.split(/[\\/]/).pop();
@@ -6162,6 +6358,7 @@ async function startCreatorGeneration() {
         const mirroredProfile = field?.dataset.mirroredProfile || '';
         const mirroredModelName = field?.dataset.mirroredModelName || '';
         const mirroredSnapMode = field?.dataset.mirroredSnapMode || '';
+        const mirroredSnapAdapter = field?.dataset.mirroredSnapAdapter || '';
         const mirroredContext = field?.dataset.mirroredContext || '';
         const currentProfile = options.kind === 'anima' ? String(creatorAnimaProfileId() || '') : '';
         const currentContext = String(recentCreatorContext(activeConversation()) || '');
@@ -6181,7 +6378,8 @@ async function startCreatorGeneration() {
         // 변환 결과를 칸에 복사한 뒤 가중치만 바꾼 경우에는 다시 번역하지 않습니다.
         const weightOnly = Boolean(mirroredWords) && creatorPromptWords(request) === mirroredWords
           && mirroredProfile === currentProfile && mirroredModelName === currentModelName
-          && mirroredSnapMode === activeSnapMode && mirroredContext === currentContext;
+          && mirroredSnapMode === activeSnapMode && mirroredSnapAdapter === activeSnapAdapter
+          && mirroredContext === currentContext;
         if (!weightOnly) {
         const rsParts = creatorRsSegments(request);
         const rsOn = options.useRsSampler === true && (options.kind === 'anima' || options.kind === 'moss');
@@ -7209,6 +7407,22 @@ document.getElementById('creatorMossSnapRefBackground').addEventListener('change
   renderCreatorMossFeatureTests();
   saveCreatorForm();
 });
+document.getElementById('creatorMossSnapRefModelSelect')?.addEventListener('change', event => {
+  creatorModelSelection.moss = event.target.value;
+  const mainSelect = creatorModelSelect('moss');
+  if (mainSelect) mainSelect.value = event.target.value;
+  syncCreatorModelNote('moss');
+  renderCreatorMossFeatureTests();
+  saveCreatorForm();
+});
+for (const id of ['creatorMossSteps', 'creatorMossCfg', 'creatorMossSampler', 'creatorMossScheduler', 'creatorMossSlg']) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener(el.tagName === 'INPUT' && el.type === 'number' ? 'input' : 'change', () => {
+      if (creatorChecked('creatorMossUseSnapRef')) renderCreatorMossFeatureTests();
+    });
+  }
+}
 document.getElementById('creatorMossSnapRefRecommended').addEventListener('click', () => {
   document.getElementById('creatorMossSampler').value = 'euler';
   document.getElementById('creatorMossScheduler').value = 'simple';

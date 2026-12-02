@@ -124,17 +124,21 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
       background,
       weight_1: number(options.snapRefWeight1, 1, 0, 2)
     };
+    let activeSnapCount = 0;
     snapImages.forEach((img, index) => {
       if (!img) return;
+      const slot = index + 1;
+      const weight = number(options[`snapRefWeight${slot}`], 1, 0, 2);
+      if (weight > 0) activeSnapCount += 1;
       const loadId = String(71 + index);
       graph[loadId] = node('LoadImage', { image: img });
       if (index > 0) {
-        const slot = index + 1;
         snapInputs[`image_${slot}`] = [loadId, 0];
         snapInputs[`mask_${slot}`] = [loadId, 1];
-        snapInputs[`weight_${slot}`] = number(options[`snapRefWeight${slot}`], 1, 0, 2);
+        snapInputs[`weight_${slot}`] = weight;
       }
     });
+    if (!activeSnapCount) throw new Error('MOSS SnapRef 참조 사진의 비중이 모두 0입니다. 한 장은 0보다 커야 합니다.');
     graph['70'] = node('SnapRefMossAdvanced', snapInputs);
     graph['10'].inputs.model = ['70', 0];
     graph['7'].inputs.model = ['11', 0];

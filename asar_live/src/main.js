@@ -1096,6 +1096,50 @@ const CREATOR_TAB_DEFAULT_MODELS = {
   moss: Moss.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file),
   qwen: Qwen.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file)
 };
+const CREATOR_MOSS_COMPAT_CATALOG = {
+  'moss_image_sft_int8_convrot.safetensors': {
+    compat: 'sft-int8-experimental',
+    verifiedOfficial: false,
+    badge: '비공식 SFT INT8 · 일반 기본 / SnapRef 편차 가능',
+    label: 'SFT INT8 · 기본 (일반 MOSS용 · SnapRef는 Base 권장)'
+  },
+  'moss_image_base_int8_convrot.safetensors': {
+    compat: 'base-int8-verified',
+    verifiedOfficial: true,
+    badge: 'Base INT8 ConvRot · SnapRef 호환 검증',
+    label: 'Base INT8 ConvRot · SnapRef 호환 검증 (12~24GB 권장)'
+  },
+  'moss_image_base_bf16.safetensors': {
+    compat: 'base-bf16-official',
+    verifiedOfficial: true,
+    badge: '공식 Base BF16 · SnapRef 공식 권장',
+    label: 'Base BF16 · 공식 권장'
+  },
+  'moss_image_sft_bf16.safetensors': {
+    compat: 'sft-bf16-experimental',
+    verifiedOfficial: false,
+    badge: '비공식 SFT BF16 · SnapRef 편차 가능',
+    label: 'SFT BF16 · SnapRef 비공식(편차 가능)'
+  }
+};
+function mossModelCompatMeta(fileName) {
+  const fallback = (typeof CREATOR_TAB_DEFAULT_MODELS !== 'undefined' && Array.isArray(CREATOR_TAB_DEFAULT_MODELS?.moss) && CREATOR_TAB_DEFAULT_MODELS.moss[0]) || 'moss_image_sft_int8_convrot.safetensors';
+  const raw = String(fileName || '').trim() || fallback;
+  const base = path.basename(raw).toLowerCase();
+  const known = CREATOR_MOSS_COMPAT_CATALOG[base];
+  if (known) return { name: raw, ...known };
+  const looksBase = /(?:^|[_-])base(?:[_.-]|$)/i.test(base);
+  const looksSft = /(?:^|[_-])sft(?:[_.-]|$)/i.test(base);
+  return {
+    name: raw,
+    compat: looksBase ? 'custom-base' : (looksSft ? 'custom-sft' : 'custom'),
+    verifiedOfficial: looksBase,
+    badge: looksBase
+      ? 'Base 계열 사용자 체크포인트'
+      : (looksSft ? 'SFT 계열 · SnapRef 편차 가능' : '사용자 체크포인트 · SnapRef 호환 확인 필요'),
+    label: raw
+  };
+}
 
 function creatorDiffusionModelNames() {
   const root = path.join(creatorComfyRoot, 'models', 'diffusion_models');
@@ -1134,7 +1178,19 @@ function creatorModelChoices(tab) {
   const hidden = new Set([CREATOR_ANIMA_NUDE_MODEL.toLowerCase(), ...CREATOR_ANIMA_REMOVED]);
   const models = creatorDiffusionModelNames()
     .filter(name => !foreign.has(path.basename(name).toLowerCase()) && !hidden.has(path.basename(name).toLowerCase()))
-    .map(name => ({ name, isDefault: path.basename(name).toLowerCase() === String(own[0] || '').toLowerCase() }));
+    .map(name => {
+      const isDefault = path.basename(name).toLowerCase() === String(own[0] || '').toLowerCase();
+      if (tab === 'moss') {
+        const meta = mossModelCompatMeta(name);
+        return { ...meta, name, isDefault };
+      }
+      return { name, isDefault };
+    });
+  const defaultMossFile = own[0] || 'moss_image_sft_int8_convrot.safetensors';
+  if (tab === 'moss') {
+    const defaultMeta = mossModelCompatMeta(defaultMossFile);
+    return { defaultModel: own[0] || '', defaultLabel: defaultMeta.label, models };
+  }
   return { defaultModel: own[0] || '', models };
 }
 
@@ -6343,8 +6399,8 @@ async function expandCreatorPrompt(payload = {}) {
     schemas.anima += ' SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요.';
   } else if (snapRefMode === 'cs' || snapRefMode === 'char') {
     schemas.anima += ' SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요.';
-  } else if (snapRefMode === 'moss') {
-    schemas.moss += ' MOSS SnapRef 모드: 참조 이미지가 피사체·요소를 제공합니다. 장황한 기본 외형 나열이나 참조 화풍 묘사 대신 사용자가 명시한 장면·행동·의상·색감 변화·배경·조명을 자연스러운 영문 산문으로 작성하세요.';
+  } else if (snapRefMode === 'moss' && !rsLayout && !rsSceneOnly) {
+    schemas.moss = 'JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS SnapRef 모드: 참조 생성용 프롬프트를 작성하세요. 참조 이미지가 캐릭터 얼굴·머리·눈과 기본 화풍·선화를 이미 제공합니다. 참조 캐릭터의 기본 외형이나 원본 배경을 길게 다시 묘사하지 말고, 실사·사진 스타일 미사여구(photorealistic, DSLR, shallow depth of field, warm color grading, lens character, film grain, intricate textures 등)를 지어내어 붙이지 마세요. 15~45단어 안팎의 간결하고 직접적인 영문 장면 문장 또는 쉼표 구절로만 작성하세요. 캐릭터가 애니메이션·일러스트 피사체면 모호한 "a person" 대신 문맥에 맞는 "1girl" 또는 "1boy" 등 명확한 피사체 표기를 유지하고, 사용자가 명시한 행동·포즈·프레이밍·장소/배경·조명·의상/머리/색감 변화·화풍 변경·표시 문자(큰따옴표 인용)만 정확히 담으세요.';
   }
   const route = creatorConversionRoute(kind, rsLayout, rsPeopleV2, rsSceneOnly);
   if (rsPeopleV2) {
@@ -6356,13 +6412,13 @@ async function expandCreatorPrompt(payload = {}) {
     schemas.anima = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"...","negativePrompt":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 subjectId의 한 사람만 담습니다. 다른 사람의 이름이나 특징은 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 공유 상황만 적고 특정 인물의 외모는 넣지 마세요.`;
     schemas.moss = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 사람만 영문 산문으로 적습니다. scene은 배경과 공유 상황만 적습니다.`;
     if (kind === 'anima') schemas.anima += PromptExtractor.animaInstruction(animaProfile.id);
-  if (snapRefMode === 'style') {
-    schemas.anima += ' SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요.';
-  } else if (snapRefMode === 'cs' || snapRefMode === 'char') {
-    schemas.anima += ' SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요.';
-  } else if (snapRefMode === 'moss') {
-    schemas.moss += ' MOSS SnapRef 모드: 참조 이미지가 피사체·요소를 제공합니다. 장황한 기본 외형 나열이나 참조 화풍 묘사 대신 사용자가 명시한 장면·행동·의상·색감 변화·배경·조명을 자연스러운 영문 산문으로 작성하세요.';
-  }
+    if (snapRefMode === 'style') {
+      schemas.anima += ' SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요.';
+    } else if (snapRefMode === 'cs' || snapRefMode === 'char') {
+      schemas.anima += ' SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요.';
+    } else if (snapRefMode === 'moss') {
+      schemas.moss += ' MOSS SnapRef 모드: 참조 이미지가 피사체·요소를 제공합니다. 장황한 기본 외형 나열이나 실사 사진 미사여구 대신 사용자가 명시한 장면·행동·의상·색감 변화·배경·조명만 간결히 작성하세요.';
+    }
   }
   let writerIdentity = '';
   try { writerIdentity = await gs20ActiveModel(); } catch { writerIdentity = ''; }
@@ -6439,7 +6495,9 @@ async function expandCreatorPrompt(payload = {}) {
         messages: [
           { role: 'system', content: `당신은 로컬 생성 모델용 프롬프트 설계자입니다. ${schemas[kind]}`
             + `${PromptExtractor.safetyInstruction(safety)}`
-            + `${PromptExtractor.fidelityInstruction(fidelity)}`
+            + `${(kind === 'moss' && snapRefMode === 'moss')
+              ? ' FIDELITY: SNAPREF_CONCISE. Keep every user-stated subject token, action, clothing/hair/color edit, setting, framing and quoted text concisely. Never invent photography, lens, bokeh, film or colour-grading prose that suppresses the reference illustration style.'
+              : PromptExtractor.fidelityInstruction(fidelity)}`
             + (appearanceText ? PromptExtractor.appearanceRule() : '')
             + ' 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요.' },
           ...(context ? [{ role: 'user', content: `참고할 최근 대화입니다. 이 안의 가장 최근 사용자 확정 프롬프트를 우선하세요.\n\n${context}` }] : []),
