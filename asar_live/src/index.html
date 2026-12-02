@@ -1259,6 +1259,42 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                                   </section>
   <label class="creator-field"><span>프롬프트</span><textarea id="creatorMossPrompt" rows="8" placeholder="장면, 피사체, 스타일과 표시할 문자를 입력하세요. 영어 묘사를 권장합니다. JSON 레이아웃도 입력할 수 있습니다."></textarea><div class="creator-prompt-assist" data-assist="prose"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
   <label class="creator-field"><span>네거티브 프롬프트</span><textarea id="creatorMossNegative" rows="3" placeholder="제외할 요소 (선택)"></textarea></label>
+  <section class="creator-anima-lora creator-feature-test" id="creatorMossSnapRefPanel">
+    <div class="creator-lora-head">
+      <label class="creator-lora-master"><input id="creatorMossUseSnapRef" type="checkbox" aria-controls="creatorMossSnapRefSettings" aria-expanded="false"><span><strong>SnapRef MOSS 참조</strong><small id="creatorMossSnapRefIntro">끄면 기존 MOSS 생성 그대로입니다. 1~4장 참조 이미지를 넣어 피사체·요소를 반영합니다. 다인 샘플러·카메라·i2i·인페인트와는 함께 쓰지 않습니다.</small></span></label>
+      <button class="creator-fold" id="creatorMossSnapRefFold" type="button" hidden>접기</button>
+    </div>
+    <small class="creator-fold-summary" id="creatorMossSnapRefSummary" hidden></small>
+    <div class="creator-lora-settings" id="creatorMossSnapRefSettings" hidden>
+      <div class="creator-source-row" id="creatorMossSnapRefSourceRow"><div><strong id="creatorMossSnapRefSlotTitle">1번 · 필수 참조</strong><small id="creatorMossSnapRefName">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickMossSnapRef" type="button">이미지 선택</button><button id="creatorClearMossSnapRef" type="button">제거</button></div>
+      <img id="creatorMossSnapRefPreview" class="creator-anima-reference-preview" alt="MOSS SnapRef 1번 참조 이미지 미리보기" hidden>
+      <label class="creator-field"><span>1번 비중 (0~2 · 1이 기준)</span><input id="creatorMossSnapRefWeight1" type="number" min="0" max="2" step="0.05" value="1"><small>1.0이 기본 비중입니다. 0이면 이 이미지를 반영하지 않습니다.</small></label>
+      <div class="creator-extra-head">
+        <button class="creator-fold" id="creatorMossSnapRefExtrasFold" type="button" aria-controls="creatorMossSnapRefExtras" aria-expanded="false">추가 참조 2~4번 펼치기</button>
+        <small class="creator-fold-summary" id="creatorMossSnapRefExtrasSummary" hidden></small>
+      </div>
+      <div id="creatorMossSnapRefExtras" hidden>
+        <div class="creator-source-row" id="creatorMossSnapRefSourceRow2"><div><strong>2번 · 선택 참조</strong><small id="creatorMossSnapRefName2">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickMossSnapRef2" type="button">이미지 선택</button><button id="creatorClearMossSnapRef2" type="button">제거</button></div>
+        <img id="creatorMossSnapRefPreview2" class="creator-anima-reference-preview" alt="MOSS SnapRef 2번 참조 이미지 미리보기" hidden>
+        <label class="creator-field"><span>2번 비중 (0~2 · 1이 기준)</span><input id="creatorMossSnapRefWeight2" type="number" min="0" max="2" step="0.05" value="1"></label>
+        <div class="creator-source-row" id="creatorMossSnapRefSourceRow3"><div><strong>3번 · 선택 참조</strong><small id="creatorMossSnapRefName3">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickMossSnapRef3" type="button">이미지 선택</button><button id="creatorClearMossSnapRef3" type="button">제거</button></div>
+        <img id="creatorMossSnapRefPreview3" class="creator-anima-reference-preview" alt="MOSS SnapRef 3번 참조 이미지 미리보기" hidden>
+        <label class="creator-field"><span>3번 비중 (0~2 · 1이 기준)</span><input id="creatorMossSnapRefWeight3" type="number" min="0" max="2" step="0.05" value="1"></label>
+        <div class="creator-source-row" id="creatorMossSnapRefSourceRow4"><div><strong>4번 · 선택 참조</strong><small id="creatorMossSnapRefName4">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickMossSnapRef4" type="button">이미지 선택</button><button id="creatorClearMossSnapRef4" type="button">제거</button></div>
+        <img id="creatorMossSnapRefPreview4" class="creator-anima-reference-preview" alt="MOSS SnapRef 4번 참조 이미지 미리보기" hidden>
+        <label class="creator-field"><span>4번 비중 (0~2 · 1이 기준)</span><input id="creatorMossSnapRefWeight4" type="number" min="0" max="2" step="0.05" value="1"></label>
+        <small>접혀 있어도 등록된 참조 이미지와 비중은 생성에 사용됩니다.</small>
+      </div>
+      <div class="creator-field-grid four">
+        <label class="creator-field"><span>참조 강도 (0~2 · 기본 1)</span><input id="creatorMossSnapRefStrength" type="number" min="0" max="2" step="0.05" value="1"></label>
+        <label class="creator-field"><span>원본 유지도 · Fidelity (0~1 · 기본 1)</span><input id="creatorMossSnapRefFidelity" type="number" min="0" max="1" step="0.05" value="1"></label>
+        <label class="creator-field"><span>배경 처리</span><select id="creatorMossSnapRefBackground"><option value="auto" selected>자동 · 투명 마스크 유지 / 불투명 자동 분리</option><option value="remove">remove · 배경 자동 제거</option><option value="keep">keep · 원본 전체 유지</option></select></label>
+      </div>
+      <button class="creator-lora-add" id="creatorMossSnapRefRecommended" type="button">MOSS SnapRef 권장값 적용</button>
+      <small>MOSS SnapRef 권장값: 28스텝 · CFG 4 · Euler · Simple · SLG(22블록) 켜짐 · 참조 강도 1 · Fidelity 1 · 배경 자동. 꺼져 있을 때의 기존 기본값(50스텝 · CFG 3)은 유지됩니다.</small>
+      <small id="creatorMossSnapRefStatus" role="status">MOSS SnapRef 상태 확인 중</small>
+    </div>
+  </section>
   <section class="creator-anima-lora creator-feature-test" id="creatorMossRsPanel">
     <div class="creator-lora-head">
       <label class="creator-lora-master"><input id="creatorMossUseRsSampler" type="checkbox" aria-controls="creatorMossRsSettings" aria-expanded="false"><span><strong>다인 샘플러 테스트</strong><small>끄면 기존 KSampler입니다. 켜면 세미콜론으로 나눈 인물마다 화면 왼쪽부터 영역을 나눠 샘플링합니다.</small></span></label>
@@ -1654,8 +1690,9 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                       </div>
                       <label class="creator-field"><span>참조 범위</span><select id="creatorAnimaSnapRefMode"><option value="cs">캐릭터와 화풍</option><option value="char">캐릭터만 · 화풍은 프롬프트</option><option value="style">화풍만 · 인물은 프롬프트</option></select></label>
                       <label class="creator-field"><span>참조 강도 (−3~3 · 0이 학습값)</span><input id="creatorAnimaSnapRefStrength" type="number" min="-3" max="3" step="0.1" value="0"><small id="creatorAnimaSnapRefStrengthHint">0보다 크면 참조 전체를 더 따르고, 0보다 작으면 프롬프트를 더 따릅니다. 장마다 비중과는 다른 조절입니다.</small></label>
+                      <label class="creator-field"><span>원본 유지도 · Fidelity (0~1 · 기본 1)</span><input id="creatorAnimaSnapRefFidelity" type="number" min="0" max="1" step="0.05" value="1"><small>1.0이면 참조 특징을 충실히 반영하고, 값을 낮추면 프롬프트 변화 여지를 더 줍니다.</small></label>
                       <button class="creator-lora-add" id="creatorAnimaSnapRefRecommended" type="button">SnapRef 권장값 적용</button>
-                      <small>예제와 같은 시작값입니다. Euler · Simple · 28스텝 · CFG 4.5 · 참조 강도 0 · 장 비중 1. 아래 생성 설정의 샘플러도 같이 바뀝니다. 하단 추천이 켜져 있으면 스텝과 CFG만 30스텝 · CFG 4로 생성됩니다.</small>
+                      <small>예제와 같은 시작값입니다. Euler · Simple · 28스텝 · CFG 4.5 · 참조 강도 0 · Fidelity 1 · 장 비중 1. 아래 생성 설정의 샘플러도 같이 바뀝니다. 하단 추천이 켜져 있으면 스텝과 CFG만 30스텝 · CFG 4로 생성됩니다.</small>
                       <label class="creator-field"><span>인원 태그 자동 삽입</span><select id="creatorAnimaSnapRefCount"><option value="">넣지 않음</option><option value="2girls">2girls</option><option value="2boys">2boys</option><option value="1boy, 1girl">1boy, 1girl</option></select><small>프롬프트에 같은 태그가 있으면 다시 넣지 않습니다. 기본은 넣지 않음입니다.</small></label>
                       <small id="creatorAnimaSnapRefStatus" role="status">가중치 확인 중</small>
                       <button class="creator-lora-add" id="creatorOpenSnapRefWeights" type="button" hidden>SnapRef 가중치 페이지 열기</button>
@@ -1743,7 +1780,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <div class="creator-recommend-row" id="creatorAnimaPresetRow">
                       <button class="creator-lora-add" id="creatorAnimaPresetAesthetic" type="button" data-anima-preset="aesthetic" title="30스텝 · CFG 4 · ER-SDE · Simple. 포지티브는 masterpiece, best quality. score 태그는 빼니다.">Aesthetic v1.1 기본값</button>
                       <button class="creator-lora-add is-active" id="creatorAnimaPresetBase" type="button" data-anima-preset="base" title="40스텝 · CFG 4.5 · ER-SDE · Simple. 포지티브는 masterpiece, best quality, score_7.">Base v1.0 기본값</button>
-                      <button class="creator-lora-add" id="creatorAnimaPresetTurbo" type="button" data-anima-preset="turbo" title="10스텝 · CFG 1 · Euler · Simple. 포지티브는 masterpiece, best quality, score_7. 네거티브는 worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts.">Turbo v1.1 기본값</button>
+                      <button class="creator-lora-add" id="creatorAnimaPresetTurbo" type="button" data-anima-preset="turbo" title="10스텝 · CFG 1 · Euler · Simple. 포지티브는 masterpiece, best quality, score_7. 네거티브는 worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts.">Turbo v1.2 기본값</button>
                     </div>
                     <label class="creator-field"><span>생성 모델 · models/diffusion_models</span><select id="creatorAnimaModel" data-model-tab="anima"><option value="">기본 모델</option></select></label>
                     <small class="creator-model-note" id="creatorAnimaModelNote">Base v1.0 · 40스텝 · CFG 4.5 · ER-SDE · Simple</small>

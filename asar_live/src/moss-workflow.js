@@ -99,6 +99,47 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
   });
   const useRs = mode === 'text' && options.useRsSampler === true;
   const useCamera = mode === 'text' && options.useCamera === true;
+  const useSnapRef = options.useSnapRef === true;
+  if (useSnapRef) {
+    if (mode !== 'text') throw new Error('MOSS SnapRef는 텍스트 생성에서만 사용할 수 있습니다.');
+    if (useRs || useCamera) throw new Error('MOSS SnapRef는 다인 샘플러·카메라 테스트와 함께 사용할 수 없습니다.');
+    const snapImages = [
+      options.uploadedSnapImage,
+      options.uploadedSnapImage2,
+      options.uploadedSnapImage3,
+      options.uploadedSnapImage4
+    ].map(value => String(value || '').trim());
+    if (!snapImages[0]) throw new Error('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
+    const adapter = String(options.snapRefAdapter || '').trim();
+    if (!adapter) throw new Error('MOSS SnapRef 어댑터 파일이 필요합니다.');
+    const background = ['auto', 'remove', 'keep'].includes(options.snapRefBackground) ? options.snapRefBackground : 'auto';
+    const snapInputs = {
+      model: modelRef,
+      vae: ['3', 0],
+      adapter,
+      image_1: ['71', 0],
+      mask_1: ['71', 1],
+      strength: number(options.snapRefStrength, 1, 0, 2),
+      fidelity: number(options.snapRefFidelity, 1, 0, 1),
+      background,
+      weight_1: number(options.snapRefWeight1, 1, 0, 2)
+    };
+    snapImages.forEach((img, index) => {
+      if (!img) return;
+      const loadId = String(71 + index);
+      graph[loadId] = node('LoadImage', { image: img });
+      if (index > 0) {
+        const slot = index + 1;
+        snapInputs[`image_${slot}`] = [loadId, 0];
+        snapInputs[`mask_${slot}`] = [loadId, 1];
+        snapInputs[`weight_${slot}`] = number(options[`snapRefWeight${slot}`], 1, 0, 2);
+      }
+    });
+    graph['70'] = node('SnapRefMossAdvanced', snapInputs);
+    graph['10'].inputs.model = ['70', 0];
+    graph['7'].inputs.model = ['11', 0];
+    return {graph, seed, width, height};
+  }
   if (!useRs && !useCamera) {
     graph['7'].inputs.model = modelRef;
     return {graph, seed, width, height};

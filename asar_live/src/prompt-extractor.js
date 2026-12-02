@@ -43,7 +43,7 @@
         'When a tag differs between Danbooru and Gelbooru, use the Gelbooru spelling.',
         'If a character is named, briefly describe hair, eyes and outfit too, otherwise multi-character prompts get confused.',
         'Do not invent artist names or characters the user did not mention.',
-        'Negative prompt: keep the active checkpoint default (see negativePrompt) and only add user-specific defects. Aesthetic v1.1 must not use score_* tags. Turbo v1.1 uses the same score negative as Base v1.0.'
+        'Negative prompt: keep the active checkpoint default (see negativePrompt) and only add user-specific defects. Aesthetic v1.1 must not use score_* tags. Turbo v1.2 uses the same score negative as Base v1.0.'
       ].join(' '),
       negative: 'worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts'
     },
@@ -330,8 +330,8 @@
     },
     turbo: {
       id: 'turbo',
-      label: 'Turbo v1.1',
-      file: 'anima-turbo-v1.1.safetensors',
+      label: 'Turbo v1.2',
+      file: 'anima-turbo-v1.2.safetensors',
       steps: 10,
       cfg: 1,
       sampler: 'euler',
@@ -355,7 +355,7 @@
   function animaInstruction(profileId) {
     const profile = animaProfile(profileId);
     if (profile.id === 'aesthetic') return ' Active checkpoint: Anima Aesthetic v1.1. Start the positive prompt with "masterpiece, best quality". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration".';
-    if (profile.id === 'turbo') return ' Active checkpoint: Anima Turbo v1.1. Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
+    if (profile.id === 'turbo') return ' Active checkpoint: Anima Turbo v1.2. Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
     return ' Active checkpoint: Anima Base v1.0. Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
   }
 

@@ -56,7 +56,7 @@ test('CFG 1 on a normal KSampler is recorded separately from an RS sampler', () 
   assert.equal(normal.negativeGuidance, 'cfg1-comfy-ignores-negative');
   assert.equal(normal.submittedSeed, 99);
   const rsGraph = {
-    1: { class_type: 'UNETLoader', inputs: { unet_name: 'anima-turbo-v1.1.safetensors' } },
+    1: { class_type: 'UNETLoader', inputs: { unet_name: 'anima-turbo-v1.2.safetensors' } },
     2: { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen_3_06b_base.safetensors', type: 'stable_diffusion' } },
     3: { class_type: 'VAELoader', inputs: { vae_name: 'qwen_image_vae.safetensors' } },
     40: { class_type: 'PrimitiveStringMultiline', inputs: { value: 'miku' } },

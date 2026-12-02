@@ -1425,7 +1425,7 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 }
 
 .creator-anima-reference-preview { width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; background: rgba(0,0,0,.12); }
-#creatorAnimaReferenceSettings:not([hidden]), #creatorAnimaSnapRefSettings:not([hidden]), #creatorAnimaSnapRefExtras:not([hidden]) { display: grid; gap: 12px; }
+#creatorAnimaReferenceSettings:not([hidden]), #creatorAnimaSnapRefSettings:not([hidden]), #creatorAnimaSnapRefExtras:not([hidden]), #creatorMossSnapRefSettings:not([hidden]), #creatorMossSnapRefExtras:not([hidden]) { display: grid; gap: 12px; }
 .creator-extra-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .creator-camera-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .creator-camera-presets button { padding: 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-soft); font-size: 11px; cursor: pointer; }
@@ -1451,7 +1451,7 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 .creator-camera-tick.tick-right { right: 10px; top: 50%; transform: translateY(-50%); }
 .creator-camera-readout { margin: 8px 0 0; color: var(--text); font-size: 12.5px; font-weight: 650; }
 .creator-extra-head .creator-fold-summary { margin-top: 0; }
-#creatorAnimaReferenceSettings > small, #creatorAnimaSnapRefSettings > small { display: block; font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--text-soft); }
+#creatorAnimaReferenceSettings > small, #creatorAnimaSnapRefSettings > small, #creatorMossSnapRefSettings > small { display: block; font-size: 12px; line-height: 1.5; font-weight: 400; color: var(--text-soft); }
 
 /* FineV4 removes legacy real-image controls from the live workflow. */
 #creatorRealImagePromptField, #creatorRealEditMethodField, #creatorRealGroundingField, #creatorRealFidelityField, #creatorRealHiresPanel, #creatorHiresFixButton, [data-creator-panel="real"] .creator-hires-settings,

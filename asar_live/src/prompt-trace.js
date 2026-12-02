@@ -37,8 +37,35 @@
     const encodes = allOf(nodes, 'CLIPTextEncode');
     const ksampler = firstOf(nodes, 'KSampler') || firstOf(nodes, 'KSamplerAdvanced');
     const rs = firstOf(nodes, 'RSMultiCharacterSampler');
-    const latent = firstOf(nodes, 'EmptyLatentImage');
+    const latent = firstOf(nodes, 'EmptyLatentImage') || firstOf(nodes, 'EmptySD3LatentImage') || firstOf(nodes, 'EmptyFlux2LatentImage');
     const rsPrompts = allOf(nodes, 'PrimitiveStringMultiline');
+    const snapAnima = firstOf(nodes, 'SnapRef');
+    const snapMoss = firstOf(nodes, 'SnapRefMossAdvanced');
+    const snapNode = snapAnima || snapMoss;
+    let snapRef = null;
+    if (snapNode) {
+      const snapInputs = snapNode.inputs || {};
+      const weights = [];
+      if (snapAnima) {
+        if (snapInputs.image != null) weights.push({ slot: 1, weight: snapInputs.weight_1 != null ? Number(snapInputs.weight_1) : 1 });
+        if (snapInputs.image_2 != null) weights.push({ slot: 2, weight: snapInputs.weight_2 != null ? Number(snapInputs.weight_2) : 1 });
+        if (snapInputs.image_3 != null) weights.push({ slot: 3, weight: snapInputs.weight_3 != null ? Number(snapInputs.weight_3) : 1 });
+      } else {
+        for (let slot = 1; slot <= 4; slot += 1) {
+          if (snapInputs[`image_${slot}`] != null) weights.push({ slot, weight: snapInputs[`weight_${slot}`] != null ? Number(snapInputs[`weight_${slot}`]) : 1 });
+        }
+      }
+      snapRef = {
+        nodeClass: snapNode.classType,
+        adapter: textOf(snapInputs.adapter),
+        mode: snapAnima ? textOf(snapInputs.mode || 'cs') : 'moss',
+        refCount: weights.length,
+        weights,
+        strength: snapInputs.strength != null ? Number(snapInputs.strength) : null,
+        fidelity: snapInputs.fidelity != null ? Number(snapInputs.fidelity) : null,
+        background: snapMoss ? textOf(snapInputs.background || 'auto') : ''
+      };
+    }
     let positive = '';
     let negative = '';
     let width = null;
@@ -112,6 +139,7 @@
       clip: clip ? { name: textOf(clip.inputs.clip_name), type: textOf(clip.inputs.type) } : null,
       vae: vae ? textOf(vae.inputs.vae_name) : '',
       loras,
+      snapRef,
       width,
       height,
       steps,
