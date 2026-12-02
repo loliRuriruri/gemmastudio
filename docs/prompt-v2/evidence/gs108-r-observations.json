@@ -240,10 +240,10 @@
         "extraGatePiece": "(Gate:1.9)"
       },
       "after": {
-        "echoReq1Id": "gs-mx5hptvt-sycu9i",
-        "echoReq2Id": "gs-mx5hptw7-ppi6ei",
+        "echoReq1Id": "gs-mx5hvght-p0blxh",
+        "echoReq2Id": "gs-mx5hvgid-cm4ivz",
         "echoPositive": "safe, masterpiece, best quality, score_7, \"(Gate:1.9)\", 1girl",
-        "noQuoteReq2Id": "gs-mx5hptxa-sgvokf",
+        "noQuoteReq2Id": "gs-mx5hvgkb-2vxp8u",
         "noQuotePositive": "safe, masterpiece, best quality, score_7, \"(Gate:1.9)\", 1girl",
         "outOfQuoteWeightHit": true
       }
@@ -267,7 +267,7 @@
       },
       "after": {
         "status": "submission-unknown",
-        "requestId": "gs-mx5hpu1r-bbid4l",
+        "requestId": "gs-mx5hvgrz-691w54",
         "rendered": true,
         "posts": 1
       }

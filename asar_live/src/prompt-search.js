@@ -19,7 +19,7 @@
   };
 
   function normalizeAlias(value) {
-    return String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+    return String(value || '').normalize('NFKC').replace(/^@+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
   function localAliasHits(query, kind) {
@@ -109,6 +109,15 @@
       return response(query, 'cancelled', [], [{ source: 'local', state: 'cancelled' }]);
     }
     const mode = query.mode === 'refresh' ? 'refresh' : 'on-miss';
+    const allowed = KIND_CATEGORIES[query.kind];
+    const canonical = ALIASES.find(item => item.canonicalTag === String(query.query || '').trim() && allowed.has(item.category));
+    if (mode === 'on-miss' && canonical) {
+      return response(query, 'ok', [itemFromAlias(canonical)], [
+        { source: 'local', state: 'ok' },
+        { source: 'autocomplete', state: 'not-used' },
+        { source: 'tag-index', state: 'not-used' }
+      ]);
+    }
     const local = localAliasHits(query.query, query.kind);
     const ambiguous = local.some(item => item.ambiguousWith && item.ambiguousWith.length);
     const localItems = local.map(itemFromAlias);
@@ -130,7 +139,8 @@
       return item && allowed.has(item.category) && item.canonicalTag;
     }));
     let status = 'ok';
-    if (!items.length && onlineState === 'ok') status = 'empty';
+    if (!items.length && online && online.errorCode === 'structure') status = 'structure';
+    else if (!items.length && onlineState === 'ok') status = 'empty';
     else if (!items.length && onlineState !== 'ok' && onlineState !== 'not-used') status = 'unavailable';
     else if (!items.length) status = 'unmapped';
     return response(query, status, items, [

@@ -7,16 +7,55 @@
   const CACHE_POLICY_VERSION = 1;
   const DEFAULT_CACHE_CAPACITY = 64;
   const DEFAULT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-  // Recognized emphasis only: (text:1.2). Case, quotes, and the inner text stay.
-  const WEIGHT_SPAN = /\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/g;
+  // Recognized emphasis only: (text:1.2). Numbers inside quotes are literal text.
+  const WEIGHT_TOKEN = /^\(([^()\n]+):(-?\d+(?:\.\d+)?)\)$/;
 
   function digest(text) {
     const crypto = require('crypto');
     return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
   }
 
+  function weightSpans(text) {
+    const source = String(text == null ? '' : text);
+    const found = [];
+    let quoteChar = '';
+    let escape = false;
+    for (let i = 0; i < source.length; i += 1) {
+      const ch = source[i];
+      if (quoteChar) {
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === quoteChar) quoteChar = '';
+        continue;
+      }
+      if (ch === '"' || ch === '“') {
+        quoteChar = ch === '“' ? '”' : '"';
+        continue;
+      }
+      if (ch === '\'' && !(i > 0 && /[A-Za-z0-9]/.test(source[i - 1]))) {
+        const close = source.indexOf('\'', i + 1);
+        if (close > i) { quoteChar = '\''; continue; }
+      }
+      if (ch !== '(') continue;
+      const match = /^\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/.exec(source.slice(i));
+      if (!match) continue;
+      found.push({ inner: match[1], num: match[2], full: match[0], index: i });
+      i += match[0].length - 1;
+    }
+    return found;
+  }
+
   function weightNormalize(text) {
-    return String(text == null ? '' : text).replace(WEIGHT_SPAN, '($1:W)');
+    const source = String(text == null ? '' : text);
+    const spans = weightSpans(source);
+    if (!spans.length) return source;
+    let out = '';
+    let cursor = 0;
+    for (const span of spans) {
+      out += source.slice(cursor, span.index) + '(' + span.inner + ':W)';
+      cursor = span.index + span.full.length;
+    }
+    return out + source.slice(cursor);
   }
 
   function isWeightOnlyChange(before, after) {
@@ -27,23 +66,30 @@
   }
 
   function extractWeights(text) {
-    const found = [];
-    String(text == null ? '' : text).replace(WEIGHT_SPAN, (full, inner, num) => {
-      found.push({ inner, num, full });
-      return full;
-    });
-    return found;
+    return weightSpans(text).map(span => ({ inner: span.inner, num: span.num, full: span.full }));
   }
 
   // Reapply recognized weights from the edited text onto a cached conversion.
-  // Spans that are not the same inner text are left untouched.
+  // Spans that are not the same inner text are left untouched. Quoted numbers stay.
   function reapplyWeights(cachedText, editedText) {
-    const weights = new Map();
-    for (const span of extractWeights(editedText)) weights.set(span.inner, span.num);
-    return String(cachedText == null ? '' : cachedText).replace(WEIGHT_SPAN, (full, inner) => {
-      if (!weights.has(inner)) return full;
-      return `(${inner}:${weights.get(inner)})`;
-    });
+    const source = String(cachedText == null ? '' : cachedText);
+    const edited = extractWeights(editedText);
+    const used = new Set();
+    const spans = weightSpans(source);
+    if (!spans.length) return source;
+    let out = '';
+    let cursor = 0;
+    for (const span of spans) {
+      const at = edited.findIndex((item, index) => !used.has(index) && item.inner === span.inner);
+      out += source.slice(cursor, span.index);
+      if (at < 0) out += span.full;
+      else {
+        used.add(at);
+        out += '(' + span.inner + ':' + edited[at].num + ')';
+      }
+      cursor = span.index + span.full.length;
+    }
+    return out + source.slice(cursor);
   }
 
   function scanBalanced(text, start, open, close) {
@@ -425,7 +471,12 @@
       pins: source.pins || [],
       people: source.people || [],
       rsPath: String(source.rsPath || source.path || ''),
-      dataRevision: String(source.dataRevision || '')
+      dataRevision: String(source.dataRevision || ''),
+      appearanceDigest: String(source.appearanceDigest || ''),
+      aliasDigest: String(source.aliasDigest || ''),
+      pinPolicy: source.pinPolicy == null ? '' : String(source.pinPolicy),
+      subjectPlan: source.subjectPlan || [],
+      ...(Array.isArray(source.mirroredAutoScores) && source.mirroredAutoScores.length ? { mirroredAutoScores: source.mirroredAutoScores } : {})
     };
     if (source.writerUsesSampler === true) {
       material.seed = source.seedInput;
@@ -638,6 +689,17 @@
       row.resubmit = false;
       this.stageAttempts.set(id, row);
       return { ok: true, status: 'submission-unknown', resubmit: false, requestId: row.requestId, submitKey: row.submitKey, queued: 0 };
+    }
+
+    markStageCanceledUnsent(requestId, submitKey) {
+      const id = this.stageId(requestId, submitKey);
+      const row = this.stageAttempts.get(id) || { requestId: String(requestId), submitKey: String(submitKey), queued: 0 };
+      row.status = 'canceled-unsent';
+      row.queueId = null;
+      row.queued = 0;
+      row.resubmit = false;
+      this.stageAttempts.set(id, row);
+      return { ok: true, status: 'canceled-unsent', resubmit: true, requestId: row.requestId, submitKey: row.submitKey, queued: 0 };
     }
 
     releaseStage(requestId, submitKey) {

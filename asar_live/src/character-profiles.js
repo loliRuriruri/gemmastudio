@@ -209,9 +209,12 @@
     const dated = Number.isFinite(stored);
     const ageMs = dated ? Math.max(0, now - stored) : null;
     const stale = record.stale === true || !dated || ageMs > validMs;
+    const filtered = filterAutomaticTraits(appearanceTagList(record.traits));
+    const tags = filtered.traits.map(item => item.canonicalTag);
+    if (!tags.length) return null;
     return {
       source: stale ? 'stale-success-cache' : 'success-cache',
-      tags: appearanceTagList(record.traits),
+      tags,
       ageMs,
       stale
     };
@@ -334,21 +337,68 @@
     if (missing.length) return { ok: false, code: 'bad-manifest', missing, activeDir };
     const stagingManifest = path.join(stagingDir, 'manifest.json');
     if (!fs.existsSync(stagingDir)) return { ok: false, code: 'missing-staging', activeDir };
+    const verified = verifyStagedCatalog(stagingDir, manifest);
+    if (!verified.ok) return Object.assign({ ok: false, activeDir }, verified);
     fs.writeFileSync(stagingManifest, JSON.stringify(manifest, null, 2));
     const next = path.join(path.dirname(activeDir), `${path.basename(activeDir)}-next`);
+    let backup = '';
     try {
       fs.rmSync(next, { recursive: true, force: true });
       fs.cpSync(stagingDir, next, { recursive: true });
       if (fs.existsSync(activeDir)) {
-        const backup = path.join(path.dirname(activeDir), `${path.basename(activeDir)}-previous`);
+        backup = path.join(path.dirname(activeDir), `${path.basename(activeDir)}-previous`);
         fs.rmSync(backup, { recursive: true, force: true });
         fs.renameSync(activeDir, backup);
       }
       fs.renameSync(next, activeDir);
       return { ok: true, activeDir };
     } catch (error) {
+      if (backup && !fs.existsSync(activeDir) && fs.existsSync(backup)) {
+        try { fs.renameSync(backup, activeDir); } catch { /* the previous tree stays beside the failed replacement */ }
+      }
       return { ok: false, code: 'replace-failed', message: String(error && error.message || error), activeDir, previousKept: fs.existsSync(activeDir) };
     }
+  }
+
+  const PILOT_SOURCE_REVISION = '929c972dcc8aeecde42b7cd8931afe82cd864424';
+
+  function countMatches(declared, actual) {
+    if (declared == null || declared === '') return true;
+    return Number(declared) === actual;
+  }
+
+  function verifyPilotFiles(manifest, characterBytes, artistBytes) {
+    if (!manifest || typeof manifest !== 'object') return { ok: false, code: 'bad-manifest' };
+    if (String(manifest.sourceRevision || '') !== PILOT_SOURCE_REVISION) {
+      return { ok: false, code: 'revision', sourceRevision: String(manifest.sourceRevision || '') };
+    }
+    const characterBuffer = Buffer.isBuffer(characterBytes) ? characterBytes : Buffer.from(String(characterBytes || ''), 'utf8');
+    const artistBuffer = Buffer.isBuffer(artistBytes) ? artistBytes : Buffer.from(String(artistBytes || ''), 'utf8');
+    const localSha256 = crypto.createHash('sha256').update(Buffer.concat([characterBuffer, artistBuffer])).digest('hex');
+    if (String(manifest.localSha256 || '').toLowerCase() !== localSha256) return { ok: false, code: 'hash-mismatch', localSha256 };
+    const characters = readCharacterCsv(characterBuffer.toString('utf8'));
+    const artists = readArtistCsv(artistBuffer.toString('utf8'));
+    if (!characters.ok || !artists.ok) return { ok: false, code: characters.ok ? artists.code : characters.code, errors: (characters.errors || []).concat(artists.errors || []) };
+    const counts = manifest.rowCounts || {};
+    if (!countMatches(counts.character, characters.rows.length) || !countMatches(counts['danbooru_character.csv'], characters.rows.length)) {
+      return { ok: false, code: 'row-count', kind: 'character' };
+    }
+    if (!countMatches(counts.artist, artists.rows.length) || !countMatches(counts['danbooru_artist.csv'], artists.rows.length)) {
+      return { ok: false, code: 'row-count', kind: 'artist' };
+    }
+    const categories = manifest.categories || {};
+    if (categories.character != null && Number(categories.character) !== 4) return { ok: false, code: 'category', kind: 'character' };
+    if (categories.artist != null && Number(categories.artist) !== 1) return { ok: false, code: 'category', kind: 'artist' };
+    return { ok: true, localSha256, characters: characters.rows.length, artists: artists.rows.length };
+  }
+
+  function verifyStagedCatalog(stagingDir, manifest) {
+    const characterName = 'danbooru_character.pilot.csv';
+    const artistName = 'danbooru_artist.pilot.csv';
+    const characterPath = path.join(stagingDir, characterName);
+    const artistPath = path.join(stagingDir, artistName);
+    if (!fs.existsSync(characterPath) || !fs.existsSync(artistPath)) return { ok: false, code: 'missing-csv' };
+    return verifyPilotFiles(manifest, fs.readFileSync(characterPath), fs.readFileSync(artistPath));
   }
 
   function planSubjects(entries) {
@@ -408,11 +458,12 @@
     const text = String(span || '');
     if (!/눈/.test(text) || !/왼쪽|오른쪽|좌안|우안/.test(text)) return null;
     const leftMatch = text.match(/(?:왼쪽|좌안)([\s\S]{0,16}?)(?:오른쪽|우안|$)/);
-    const rightMatch = text.match(/(?:오른쪽|우안)([\s\S]{0,16})/);
+    const rightMatch = text.match(/(?:오른쪽|우안)([\s\S]{0,16}?)(?:왼쪽|좌안|$)/);
     const left = leftMatch ? colorsIn(leftMatch[0], 'eyeColor')[0] : '';
     const right = rightMatch ? colorsIn(rightMatch[0], 'eyeColor')[0] : '';
     if (!left || !right || left === right) return null;
-    return { left, right };
+    const perspective = /화면\s*기준|화면상|보는\s*(?:쪽|사람\s*기준)/.test(text) ? 'viewer' : 'subject';
+    return { left, right, perspective };
   }
 
   function clauseFor(text, subject) {
@@ -421,15 +472,100 @@
     return chunks.find(chunk => names.some(name => name && chunk.includes(name))) || '';
   }
 
+  function splitClauses(text) {
+    const source = String(text || '');
+    const chunks = [];
+    let current = '';
+    let quote = '';
+    let escape = false;
+    const push = () => {
+      chunks.push(current);
+      current = '';
+    };
+    for (let i = 0; i < source.length; i += 1) {
+      const ch = source[i];
+      if (quote) {
+        current += ch;
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '“') {
+        quote = ch === '“' ? '”' : ch;
+        current += ch;
+        continue;
+      }
+      if (ch === ',' || ch === '，') {
+        push();
+        continue;
+      }
+      if (source.startsWith('그리고', i)) {
+        push();
+        i += '그리고'.length - 1;
+        continue;
+      }
+      current += ch;
+    }
+    push();
+    return chunks;
+  }
+
   function clausesBySubject(text, subjects) {
     const people = Array.isArray(subjects) ? subjects : [];
-    const chunks = String(text || '').split(/,|，|그리고/);
+    const source = String(text || '');
+    const chunks = splitClauses(source);
     const map = new Map(people.map(subject => [subject.subjectId, []]));
     let current = people.length === 1 ? people[0] : null;
+    let cursor = 0;
+    const namesOf = subject => [subject.name, subject.sourceName, subject.tag].filter(Boolean);
     for (const chunk of chunks) {
-      const owner = people.find(subject => [subject.name, subject.tag].filter(Boolean).some(name => chunk.includes(name)));
-      if (owner) current = owner;
-      if (current) map.get(current.subjectId).push(chunk);
+      const at = source.indexOf(chunk, cursor);
+      const start = at < 0 ? cursor : at;
+      const end = start + chunk.length;
+      cursor = end + 1;
+      const owners = people.filter(subject => {
+        const span = subject.sourceSpan;
+        return span && typeof span === 'object' && Number.isFinite(Number(span.start)) && Number(span.start) >= start && Number(span.start) < end;
+      });
+      if (owners.length === 1) {
+        current = owners[0];
+        map.get(current.subjectId).push(chunk);
+        continue;
+      }
+      if (owners.length > 1) {
+        const ordered = owners.slice().sort((a, b) => Number(a.sourceSpan.start) - Number(b.sourceSpan.start));
+        for (let i = 0; i < ordered.length; i += 1) {
+          const from = Math.max(0, Number(ordered[i].sourceSpan.start) - start);
+          const to = i + 1 < ordered.length ? Math.max(from, Number(ordered[i + 1].sourceSpan.start) - start) : chunk.length;
+          map.get(ordered[i].subjectId).push(chunk.slice(from, to));
+        }
+        current = ordered[ordered.length - 1];
+        continue;
+      }
+      const marks = [];
+      for (const subject of people) {
+        for (const name of namesOf(subject)) {
+          const found = chunk.indexOf(name);
+          if (found >= 0) marks.push({ subject, found });
+        }
+      }
+      marks.sort((a, b) => a.found - b.found);
+      const unique = [];
+      for (const mark of marks) {
+        if (!unique.some(item => item.subject.subjectId === mark.subject.subjectId)) unique.push(mark);
+      }
+      if (unique.length >= 2) {
+        for (let i = 0; i < unique.length; i += 1) {
+          const from = unique[i].found;
+          const to = i + 1 < unique.length ? unique[i + 1].found : chunk.length;
+          map.get(unique[i].subject.subjectId).push(chunk.slice(from, to));
+        }
+        current = unique[unique.length - 1].subject;
+        continue;
+      }
+      if (unique.length === 1) current = unique[0].subject;
+      if (current && map.has(current.subjectId)) map.get(current.subjectId).push(chunk);
     }
     return map;
   }
@@ -442,7 +578,6 @@
       for (const span of spans) {
       if (/원래\s*모습|기본\s*모습|그대로/.test(span)) {
         constraints.push({ subjectId: subject.subjectId, slot: 'identity', operation: 'keep', value: 'catalog-default', sourceSpan: span });
-        continue;
       }
       const sided = sidedEyeColors(span);
       if (sided) {
@@ -504,12 +639,27 @@
           unresolved.push({ slot, values: conflict.map(item => item.value) });
           continue;
         }
+        const replaces = relevant.filter(item => item.operation === 'replace' && !item.exception && !item.sides);
+        const distinctReplaces = [];
+        for (const item of replaces) {
+          const key = Array.isArray(item.value) ? JSON.stringify(item.value) : String(item.value);
+          if (!distinctReplaces.some(kept => kept.key === key)) distinctReplaces.push({ key, item });
+        }
+        if (distinctReplaces.length > 1) {
+          unresolved.push({
+            slot,
+            values: distinctReplaces.map(entry => entry.item.value),
+            sourceSpans: distinctReplaces.map(entry => entry.item.sourceSpan).filter(Boolean)
+          });
+          continue;
+        }
         const replace = relevant.find(item => item.operation === 'replace');
         const add = relevant.filter(item => item.operation === 'add');
         const exclude = relevant.filter(item => item.operation === 'exclude');
         if (replace && replace.sides && replace.sides.left && replace.sides.right) {
-          traits.push({ slot, canonicalTag: replace.sides.left, source: 'explicit', side: 'left', exception: 'heterochromia' });
-          traits.push({ slot, canonicalTag: replace.sides.right, source: 'explicit', side: 'right', exception: 'heterochromia' });
+          const perspective = replace.sides.perspective || 'subject';
+          traits.push({ slot, canonicalTag: replace.sides.left, source: 'explicit', side: 'left', perspective, exception: 'heterochromia' });
+          traits.push({ slot, canonicalTag: replace.sides.right, source: 'explicit', side: 'right', perspective, exception: 'heterochromia' });
         } else if (replace) {
           const values = Array.isArray(replace.value) ? replace.value : [replace.value];
           for (const value of values) traits.push({ slot, canonicalTag: value, source: 'explicit', exception: replace.exception || '' });
@@ -539,6 +689,7 @@
     const filtered = filterAutomaticTraits(fcdbTags || []);
     const extra = filtered.traits.map(item => item.canonicalTag);
     const merged = base.slice();
+    const added = [];
     const hasHair = merged.some(tag => /_hair$/.test(String(tag)));
     const hasEyes = merged.some(tag => /_eyes$/.test(String(tag)));
     for (const tag of extra) {
@@ -546,8 +697,9 @@
       if (hasHair && /_hair$/.test(tag)) continue;
       if (hasEyes && /_eyes$/.test(tag)) continue;
       merged.push(tag);
+      added.push(tag);
     }
-    return { traits: merged.slice(0, 14), fcdbApplied: extra.length > 0, excluded: filtered.excluded };
+    return { traits: merged.slice(0, 14), fcdbApplied: extra.length > 0, excluded: filtered.excluded, added };
   }
 
   function assignLooksBySubjectId(people, looks) {
@@ -584,7 +736,10 @@
     AppearanceStore,
     sha256File,
     activateDataset,
+    verifyPilotFiles,
+    verifyStagedCatalog,
     planSubjects,
+    clausesBySubject,
     parseSubjectConstraints,
     applySubjectConstraints,
     traitMatchesExclusion,

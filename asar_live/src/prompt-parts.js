@@ -101,7 +101,8 @@
         const span = { start: start + lead, end: start + lead + trimmed.length, quote: trimmed };
         const weighted = splitWeighted(trimmed);
         const probe = weighted ? weighted.inner : trimmed;
-        const known = lookupKnown(probe, knownTags);
+        const known = lookupKnown(probe, knownTags)
+          || (/^score_\d+$/i.test(probe) ? { canonicalTag: probe.toLowerCase(), category: 5, sourceRef: 'score-tag' } : null);
         if (known) {
           out.push(part({
             kind: 'tag',
@@ -205,20 +206,32 @@
   }
 
   // Keep manual quotes, weights, and score tokens. A score the source tells us to leave out is not restored.
-  function preservableUserFragments(text) {
+  function preservableUserFragments(text, options) {
     const input = String(text || '');
     const excluded = new Set(excludedScoreTokens(input));
+    const ignored = new Set(
+      (options && Array.isArray(options.ignoreBareScores) ? options.ignoreBareScores : [])
+        .map(item => String(item || '').trim().toLowerCase().replace(/ /g, '_'))
+        .filter(Boolean)
+    );
     const found = [];
     const take = (full) => {
       if (full && !found.includes(full)) found.push(full);
     };
-    input.replace(/"[^"\n]*"|'[^'\n]*'|“[^”\n]*”/g, (full) => { take(full); return full; });
-    input.replace(/\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/g, (full) => { take(full); return full; });
-    input.replace(/(?:^|[\s,])(score_\d+)(?=$|[\s,)])/gi, (full, token) => {
-      if (excluded.has(String(token).toLowerCase())) return full;
-      if (!found.some(item => item.toLowerCase().includes(String(token).toLowerCase()))) take(token);
-      return full;
-    });
+    const hasUnquotedScore = (lower) => found.some(item => !/^["'“”]/.test(item) && item.toLowerCase().includes(lower));
+    for (const chunk of maskedPieces(input)) {
+      if (chunk.quoted) {
+        if (!chunk.text.includes('\n')) take(chunk.text);
+        continue;
+      }
+      chunk.text.replace(/\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/g, (full) => { take(full); return full; });
+      chunk.text.replace(/(?:^|[\s,])(score_\d+)(?=$|[\s,)])/gi, (full, token) => {
+        const lower = String(token).toLowerCase();
+        if (excluded.has(lower) || ignored.has(lower)) return full;
+        if (!hasUnquotedScore(lower)) take(token);
+        return full;
+      });
+    }
     return found.join(', ');
   }
 

@@ -1860,18 +1860,20 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     const position = { character_count: parts.length, mask_transforms: '{}' };
     const lora = { character_count: parts.length, building_pipe: creatorRef(50), lora_application_mode: 'precision' };
     const promptNode = { character_count: parts.length, building_pipe: creatorRef(51) };
-    parts.forEach((_, index) => {
-      const slot = index + 1;
+    for (let slot = 1; slot <= 10; slot += 1) {
+      const active = slot <= parts.length;
       position[`character${slot}_geometry`] = 'point';
-      position[`character${slot}_x`] = Number(((index + 0.5) / parts.length).toFixed(2));
-      position[`character${slot}_y`] = 0.6;
+      position[`character${slot}_x`] = active ? Number(((slot - 0.5) / parts.length).toFixed(2)) : 0.5;
+      position[`character${slot}_y`] = active ? 0.6 : 0.5;
+      position[`character${slot}_width`] = 0.4;
+      position[`character${slot}_height`] = 0.8;
       lora[`character${slot}_lora`] = 'None';
       lora[`character${slot}_lora_strength`] = 1;
       lora[`character${slot}_lora_clip_strength`] = 1;
-      promptNode[`character${slot}_enable`] = true;
+      promptNode[`character${slot}_enable`] = active;
       promptNode[`character${slot}_kind`] = 'character';
-      promptNode[`character${slot}`] = creatorRef(40 + index);
-    });
+      if (active) promptNode[`character${slot}`] = creatorRef(40 + slot - 1);
+    }
     graph['50'] = creatorNode('RSMultiCharacterPosition', position);
     graph['51'] = creatorNode('RSMultiCharacterLoRA', lora);
     graph['52'] = creatorNode('RSMultiCharacterPrompt', promptNode);
@@ -1901,6 +1903,8 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       sampler_name: samplerName,
       scheduler: creatorFlowScheduler(options.scheduler, creatorRsScheduler(samplerName)),
       autosave: false,
+      save_format: 'PNG',
+      webp_quality: 90,
       prompt_syntax: 'ComfyUI',
       layout_method: 'regional'
     });
@@ -2013,7 +2017,7 @@ function creatorVideoConditioningSpec(options, uploadedImage = '', uploadedVideo
   const signature = JSON.stringify({ version: 7, r2v, identityCrop, identityPriority, mode: controlnet ? 'controlnet-fit-timing-v5' : v2v ? 'ref2va-edit-timing-v5' : uploadedImage ? 'image' : 'text', prompt, width, height, length, uploadedImage, uploadedVideo, includeReferenceAudio });
   const cacheId = crypto.createHash('sha256').update(signature).digest('hex');
   const audioSource = !generateAudio ? 'none' : (ambientChoice.audioFromDefault ? 'default-ambience' : (ambient ? 'audioPrompt' : 'empty'));
-  return { width, height, seconds, length, prompt, r2v, v2v, identityCrop, identityPriority, controlnet, controlStrength: clampNumber(options.controlStrength ?? 1, 0.1, 2), poseFile: `gemma-h3-v2-${cacheId}.pose.pt`, includeReferenceAudio, generateAudio, uploadedImage, uploadedVideo, cacheName: `gemma-h3-v2-${cacheId}`, cacheFile: `gemma-h3-v2-${cacheId}.cond.pt`, consumedAudio: generateAudio ? ambient : (includeReferenceAudio ? '<Audio 1>, synchronized to the visible action.' : ''), audioSource };
+  return { width, height, seconds, length, prompt, r2v, v2v, identityCrop, identityPriority, controlnet, controlStrength: clampNumber(options.controlStrength ?? 1, 0.1, 2), poseFile: `gemma-h3-v2-${cacheId}.pose.pt`, includeReferenceAudio, generateAudio, uploadedImage, uploadedVideo, cacheName: `gemma-h3-v2-${cacheId}`, cacheFile: `gemma-h3-v2-${cacheId}.cond.pt`, consumedAudio: generateAudio ? ambient : '', audioSource };
 }
 
 function buildCreatorVideoConditioningGraph(spec) {
@@ -2126,6 +2130,13 @@ async function creatorFetch(route, options = {}) {
   return response;
 }
 
+function noteLostQueueResponse(error) {
+  if (!error || error.name === 'AbortError') return;
+  const message = String(error.message || '');
+  if (message.indexOf('작업 번호를 반환하지 않았습니다') !== -1) return;
+  error.submissionStatus = 'submission-unknown';
+}
+
 async function queueCreatorGraph(graph, signal, clientId = '') {
   const response = await creatorFetch('prompt', {
     method: 'POST',
@@ -2145,13 +2156,27 @@ function creatorStagePlan(trace) {
   return {
     requestId: String(source.requestId || ''),
     formRevision: source.formRevision,
+    currentFormRevision: source.currentFormRevision != null ? source.currentFormRevision : source.formRevision,
+    canceled: source.canceled === true,
     conditioningKey: `conditioning${suffix}`,
     samplingKey: `sampling${suffix}`
   };
 }
 
 function conditioningConsumed(spec, source) {
-  if (!spec || !spec.prompt) return { source: 'unconfirmed', textStatus: '미확인', audioStatus: '미확인', positive: '', audio: '' };
+  if (!spec || !spec.prompt) return { source: 'unconfirmed', textStatus: '미확인', audioStatus: '미확인', positive: '', audio: '', metadata: null };
+  if (source === 'conditioning-cache' && spec.metadataVerified !== true) {
+    return {
+      source,
+      cacheId: spec.cacheFile || '',
+      positive: '',
+      audio: '',
+      audioSource: spec.audioSource || 'none',
+      textStatus: '미확인',
+      audioStatus: '미확인',
+      metadata: null
+    };
+  }
   return {
     source,
     cacheId: spec.cacheFile || '',
@@ -2159,7 +2184,8 @@ function conditioningConsumed(spec, source) {
     audio: spec.consumedAudio == null ? '' : String(spec.consumedAudio),
     audioSource: spec.audioSource || 'none',
     textStatus: 'read',
-    audioStatus: spec.audioSource === 'empty' ? 'empty' : (spec.audioSource === 'default-ambience' ? 'default' : (spec.consumedAudio ? 'read' : 'none'))
+    audioStatus: spec.audioSource === 'empty' ? 'empty' : (spec.audioSource === 'default-ambience' ? 'default' : (spec.consumedAudio ? 'read' : 'none')),
+    metadata: spec.metadataVerified === true ? (spec.metadata || {}) : null
   };
 }
 
@@ -2169,8 +2195,8 @@ function claimCreatorStage(plan, submitKey, extra) {
     requestId: plan.requestId,
     submitKey,
     formRevision: plan.formRevision,
-    currentFormRevision: plan.formRevision,
-    canceled: extra && extra.canceled === true,
+    currentFormRevision: plan.currentFormRevision,
+    canceled: (extra && extra.canceled === true) || plan.canceled === true,
     dependsOn: extra && extra.dependsOn || ''
   });
   if (!gate.ok) {
@@ -2548,9 +2574,16 @@ async function generateCreator(options = {}) {
     const info = await (await creatorFetch('object_info/GemmaH3PreparedControlNet')).json();
     if (!info.GemmaH3PreparedControlNet) throw new Error('메모리 최적화 ControlNet 구성요소가 없습니다. 업데이트된 실행 폴더에서 Creator 엔진을 다시 시작해 주세요.');
   }
-  if (creatorState !== 'running' || !(await checkCreatorServer())) throw new Error('Creator 엔진이 아직 준비되지 않았습니다.');
   if (creatorGeneration) throw new Error('이미 생성 작업이 진행 중입니다.');
-  const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(options.kind) ? options.kind : 'real';
+  const controller = new AbortController();
+  let kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(options.kind) ? options.kind : 'real';
+  creatorGeneration = { controller, promptId: '', kind, requestId: String(options.trace && options.trace.requestId || '') };
+  let timingRun;
+  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+  const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : 'Anima'}_${stamp}`;
+  try {
+  if (creatorState !== 'running' || !(await checkCreatorServer())) throw new Error('Creator 엔진이 아직 준비되지 않았습니다.');
+  if (controller.signal.aborted) return { ok: false, canceled: true };
   const capabilityKey = kind === 'moss' ? 'moss' : kind === 'qwen' ? 'qwen' : kind === 'real' ? 'realistic' : kind === 'anima' ? 'image' : 'video';
   if (!creatorStatus().capabilities[capabilityKey]) throw new Error('이 기능의 모델 다운로드를 먼저 완료해 주세요.');
   if (kind === 'moss') {
@@ -2639,13 +2672,7 @@ async function generateCreator(options = {}) {
     if (!downloadableModels.filter(item => item.features.includes('anima-reference')).every(modelFileReady)) throw new Error('레퍼런스 모델 다운로드를 먼저 완료해 주세요.');
   }
   clearCreatorModelUnloadTimer();
-  const controller = new AbortController();
-  creatorGeneration = { controller, promptId: '', kind };
-  let timingRun;
-  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
-  const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : 'Anima'}_${stamp}`;
   emit('creator:generation', { state: 'preparing', kind, message: '워크플로를 준비하는 중', percent: 2 });
-  try {
     timingRun = await creatorEstimates.begin({ ...options, kind });
     let built;
     const stagePlan = creatorStagePlan(options.trace);
@@ -2676,6 +2703,11 @@ async function generateCreator(options = {}) {
         }, [7, 24]);
         let conditioningPromptId = '';
         try {
+          if (controller.signal.aborted) {
+            const abortError = new Error('취소됨');
+            abortError.name = 'AbortError';
+            throw abortError;
+          }
           conditioningPromptId = await queueCreatorGraph(conditioningGraph, controller.signal, conditioningTracker.clientId);
           creatorGeneration.promptId = conditioningPromptId;
           if (stagePlan.requestId) creatorStageLedger.markStageSent(stagePlan.requestId, stagePlan.conditioningKey, conditioningPromptId, conditioningConsumed(conditioning, 'conditioning-graph'));
@@ -2684,7 +2716,15 @@ async function generateCreator(options = {}) {
             emit('creator:generation', { state: 'preparing', kind, message: progress.message, percent: Math.min(24, Math.max(7, progress.percent)), seed: options.seed });
           });
         } catch (error) {
-          if (stagePlan.requestId && !conditioningPromptId) creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.conditioningKey);
+          if (stagePlan.requestId && !conditioningPromptId) {
+            if (error && error.name === 'AbortError') creatorStageLedger.markStageCanceledUnsent(stagePlan.requestId, stagePlan.conditioningKey);
+            else {
+              creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.conditioningKey);
+              noteLostQueueResponse(error);
+              error.requestId = stagePlan.requestId;
+              error.submitKey = stagePlan.conditioningKey;
+            }
+          }
           throw error;
         } finally {
           conditioningTracker.close();
@@ -2786,6 +2826,11 @@ async function generateCreator(options = {}) {
     let result = null;
     let promptId = '';
     try {
+      if (controller.signal.aborted) {
+        const abortError = new Error('취소됨');
+        abortError.name = 'AbortError';
+        throw abortError;
+      }
       promptId = await queueCreatorGraph(built.graph, controller.signal, progressTracker.clientId);
       creatorGeneration.promptId = promptId;
       if (stagePlan.requestId) creatorStageLedger.markStageSent(stagePlan.requestId, stagePlan.samplingKey, promptId, null);
@@ -2817,7 +2862,15 @@ async function generateCreator(options = {}) {
         }
       }
     } catch (error) {
-      if (stagePlan.requestId && !promptId) creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.samplingKey);
+      if (stagePlan.requestId && !promptId) {
+        if (error && error.name === 'AbortError') creatorStageLedger.markStageCanceledUnsent(stagePlan.requestId, stagePlan.samplingKey);
+        else {
+          creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.samplingKey);
+          noteLostQueueResponse(error);
+          error.requestId = stagePlan.requestId;
+          error.submitKey = stagePlan.samplingKey;
+        }
+      }
       throw error;
     } finally {
       progressTracker.close();
@@ -2848,10 +2901,18 @@ async function generateCreator(options = {}) {
     if (canceled) return { ok: false, canceled: true };
     throw error;
   } finally {
-    creatorGeneration = null;
+    if (creatorGeneration && creatorGeneration.controller === controller) creatorGeneration = null;
     if (kind === 'video' && !options.keepVideoModelLoaded) await releaseCreatorMemory();
     else scheduleCreatorModelUnload();
   }
+}
+
+function invalidateCreatorRequest(requestId) {
+  const generation = creatorGeneration;
+  const id = String(requestId || '');
+  if (!generation || generation.promptId || !id || String(generation.requestId || '') !== id) return { ok: true, matched: false };
+  generation.controller.abort();
+  return { ok: true, matched: true };
 }
 
 async function cancelCreatorGeneration() {
@@ -5217,16 +5278,25 @@ async function searchDanbooruStyles(query) {
   }
 }
 
-function danbooruV2Item(row) {
-  if (!row || row.name == null) return null;
-  const category = Number(row.category);
+function danbooruV2Item(row, sourceKind) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const category = Number(row.category != null ? row.category : (row.tag && typeof row.tag === 'object' ? row.tag.category : undefined));
   if (!Number.isInteger(category)) return null;
+  const tagObjectName = row.tag && typeof row.tag === 'object' && row.tag.name != null ? String(row.tag.name) : '';
+  const tagString = typeof row.tag === 'string' ? String(row.tag) : '';
+  let canonical = '';
+  if (sourceKind === 'tag-index') canonical = row.name != null ? String(row.name) : '';
+  else canonical = [row.value, tagString, tagObjectName, row.name, row.label].filter(item => item != null && String(item).trim()).map(item => String(item).trim())[0] || '';
+  canonical = canonical.trim();
+  if (!canonical) return null;
+  if (sourceKind === 'autocomplete' && row.value == null && row.name == null && !tagString && !tagObjectName && row.label == null) return null;
+  if (sourceKind === 'tag-index' && row.name == null) return null;
   return {
-    canonicalTag: String(row.name),
+    canonicalTag: canonical,
     category,
-    label: String(row.name).replace(/_/g, ' '),
-    postCount: Number(row.post_count) || 0,
-    sourceRef: 'danbooru'
+    label: String(row.label || canonical).replace(/_/g, ' '),
+    postCount: Number(row.post_count != null ? row.post_count : (row.tag && row.tag.post_count)) || 0,
+    sourceRef: sourceKind || 'danbooru'
   };
 }
 
@@ -5274,7 +5344,9 @@ async function searchDanbooruTagsV2(request) {
         if (type.includes('text/html')) return { source: 'autocomplete', state: 'unavailable', errorCode: 'html', items: [] };
         let body;
         try { body = await response.json(); } catch { return { source: 'autocomplete', state: 'unavailable', errorCode: 'bad-json', items: [] }; }
-        const items = (Array.isArray(body) ? body : []).map(danbooruV2Item).filter(Boolean);
+        if (!Array.isArray(body)) return { source: 'autocomplete', state: 'unavailable', errorCode: 'structure', items: [] };
+        const items = body.map(row => danbooruV2Item(row, 'autocomplete')).filter(Boolean);
+        if (body.length && !items.length) return { source: 'autocomplete', state: 'unavailable', errorCode: 'structure', items: [] };
         return { source: 'autocomplete', state: 'ok', items };
       } catch (error) {
         const aborted = error && error.name === 'AbortError';
@@ -5284,7 +5356,7 @@ async function searchDanbooruTagsV2(request) {
       }
     }
   });
-  const pilotExtra = pilotArtistItems(request);
+  const pilotExtra = found && found.status === 'cancelled' ? [] : pilotArtistItems(request);
   if (pilotExtra.length) {
     const seen = new Set((found.items || []).map(item => item.canonicalTag));
     const extra = pilotExtra.filter(item => !seen.has(item.canonicalTag));
@@ -5314,23 +5386,294 @@ function getAppearanceSuccessStore() {
 function getPilotCatalog() {
   if (pilotCatalogCache) return pilotCatalogCache;
   const empty = { characters: new Map(), artists: [] };
-  try {
-    const dir = path.join(bundleDir, 'prompt-v2', 'noob-wiki', 'active');
-    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-    if (manifest.coverage !== 'pilot' || manifest.sourceRevision !== '929c972dcc8aeecde42b7cd8931afe82cd864424') {
-      pilotCatalogCache = empty;
-      return empty;
-    }
-    const characters = CharacterProfiles.readCharacterCsv(fs.readFileSync(path.join(dir, 'danbooru_character.pilot.csv'), 'utf8'));
-    const artists = CharacterProfiles.readArtistCsv(fs.readFileSync(path.join(dir, 'danbooru_artist.pilot.csv'), 'utf8'));
+  const loadVerifiedPilotDir = dir => {
+    const manifestPath = path.join(dir, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) return null;
+    let manifest;
+    try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); }
+    catch { return { bad: true }; }
+    if (!manifest || manifest.coverage !== 'pilot') return { bad: true };
+    const characterPath = path.join(dir, 'danbooru_character.pilot.csv');
+    const artistPath = path.join(dir, 'danbooru_artist.pilot.csv');
+    if (!fs.existsSync(characterPath) || !fs.existsSync(artistPath)) return { bad: true };
+    const characterBytes = fs.readFileSync(characterPath);
+    const artistBytes = fs.readFileSync(artistPath);
+    const verified = CharacterProfiles.verifyPilotFiles(manifest, characterBytes, artistBytes);
+    if (!verified || verified.ok !== true) return { bad: true };
+    const characters = CharacterProfiles.readCharacterCsv(characterBytes.toString('utf8'));
+    const artists = CharacterProfiles.readArtistCsv(artistBytes.toString('utf8'));
+    if (!characters.ok || !artists.ok) return { bad: true };
     const map = new Map();
     for (const row of characters.rows || []) map.set(row.character, CharacterProfiles.profileFromCharacter(row));
-    pilotCatalogCache = { characters: map, artists: artists.rows || [], revision: manifest.sourceRevision };
+    return { ok: true, characters: map, artists: artists.rows || [], revision: manifest.sourceRevision };
+  };
+  try {
+    const dir = path.join(bundleDir, 'prompt-v2', 'noob-wiki', 'active');
+    if (fs.existsSync(path.join(dir, 'manifest.json'))) {
+      const active = loadVerifiedPilotDir(dir);
+      pilotCatalogCache = active && active.ok ? active : empty;
+      return pilotCatalogCache;
+    }
+    const previousDir = path.join(path.dirname(dir), path.basename(dir) + '-previous');
+    const previous = loadVerifiedPilotDir(previousDir);
+    pilotCatalogCache = previous && previous.ok ? previous : empty;
   } catch {
     pilotCatalogCache = empty;
   }
   return pilotCatalogCache;
 }
+function mergeAliasCharacterMentions(korean, named) {
+  const found = Array.isArray(named) ? named.slice() : [];
+  const hay = String(korean || '').toLowerCase();
+  const aliases = (typeof PromptSearch !== 'undefined' && PromptSearch && Array.isArray(PromptSearch.ALIASES))
+    ? PromptSearch.ALIASES.filter(item => item && item.category === 4 && item.alias)
+    : [];
+  const ranked = aliases.slice().sort((a, b) => String(b.alias).length - String(a.alias).length);
+  const taken = [];
+  for (const alias of ranked) {
+    const needle = String(alias.alias).toLowerCase();
+    if (needle.length < 2) continue;
+    const at = hay.indexOf(needle);
+    if (at < 0) continue;
+    const end = at + needle.length;
+    if (taken.some(span => at >= span.at && end <= span.end)) continue;
+    taken.push({ at, end });
+    if (found.some(item => item && item.tag === alias.canonicalTag)) continue;
+    if (found.length >= 6) break;
+    found.push({
+      tag: alias.canonicalTag,
+      name: alias.label || alias.canonicalTag,
+      sourceName: alias.alias,
+      at,
+      end
+    });
+  }
+  return found;
+}
+
+function referenceZonesForPrompt(text) {
+  const input = String(text || '');
+  const zones = [];
+  const quoteRe = /"[^"\n]*"|'[^'\n]*'|“[^”\n]*”|‘[^’\n]*’/g;
+  let match;
+  while ((match = quoteRe.exec(input))) {
+    zones.push({ start: match.index, end: match.index + match[0].length });
+  }
+  const posterRe = /(?:가|이)\s+([\s\S]{1,80}?)(?:을|를)\s*(?:그린|그려진)/g;
+  while ((match = posterRe.exec(input))) {
+    const start = match.index + match[0].indexOf(match[1]);
+    zones.push({ start, end: start + match[1].length });
+  }
+  const signRe = /([가-힣A-Za-z0-9_]{1,24})(?:라는|이라고)/g;
+  while ((match = signRe.exec(input))) {
+    zones.push({ start: match.index, end: match.index + match[1].length });
+  }
+  const mediaNounRe = /(?:^|[\s,.'“"(])([가-힣A-Za-z0-9_]{1,24}(?:\s+[가-힣A-Za-z0-9_]{1,16})?)\s*(?:의\s+)?(?:포스터|초상화|액자|간판|스티커|브로마이드|태피스트리|배너|벽화)/g;
+  while ((match = mediaNounRe.exec(input))) {
+    const captured = String(match[1] || '').trim();
+    if (!captured) continue;
+    const words = captured.split(/\s+/);
+    let target = captured;
+    if (words.length === 2 && /(?:에는|에|은|는|이|가|와|과|들|랑|하고)$/.test(words[0])) {
+      target = words[1];
+    }
+    if (!target || /(?:에는|에|은|는|이|가|와|과|들)$/.test(target)) continue;
+    const matchStart = match.index + match[0].indexOf(captured);
+    const start = target === captured ? matchStart : matchStart + captured.lastIndexOf(target);
+    zones.push({ start, end: start + target.length });
+  }
+  const insideMediaClauseRe = /(?:포스터|그림|사진|액자|간판|화면|배너|벽화)\s*(?:안|속|위)?(?:에|에는|에서)?\s*([\s\S]{1,40}?)(?:가|이)\s*(?:그려져|그려진|담겨|묘사|나와|보이|적혀|쓰여)/g;
+  while ((match = insideMediaClauseRe.exec(input))) {
+    const start = match.index + match[0].indexOf(match[1]);
+    zones.push({ start, end: start + match[1].length });
+  }
+  const insideMediaModifierRe = /(?:포스터|그림|사진|액자|간판|화면|배너|벽화)\s*(?:안|속|위)(?:의|에|에는|에서)?\s*([가-힣A-Za-z0-9_]{1,24}(?:\s+[가-힣A-Za-z0-9_]{1,16})?)/g;
+  while ((match = insideMediaModifierRe.exec(input))) {
+    const captured = String(match[1] || '').trim();
+    if (!captured) continue;
+    const start = match.index + match[0].indexOf(captured);
+    zones.push({ start, end: start + captured.length });
+  }
+  return zones;
+}
+
+function planAutomaticRsSubjects(korean, index) {
+  const text = String(korean || '');
+  const hay = text.toLowerCase();
+  const mentions = [];
+  const referenceZones = referenceZonesForPrompt(text);
+  const mentionBoundaryOk = (at, end) => {
+    const before = at > 0 ? text[at - 1] : '';
+    if (before && /[가-힣A-Za-z0-9_]/.test(before)) return false;
+    const after = text.slice(end);
+    if (!after || !/^[가-힣]/.test(after)) return true;
+    return /^(?:에서|에게|으로|하고|은|는|이|가|을|를|와|과|도|의|로|랑)(?![가-힣])/.test(after);
+  };
+  const pushMention = (item, checkBound) => {
+    if (!item || item.at == null || item.at < 0) return;
+    const end = item.end != null ? item.end : item.at + String(item.key || item.sourceName || '').length;
+    if (referenceZones.some(zone => item.at >= zone.start && item.at < zone.end)) return;
+    if (checkBound && !mentionBoundaryOk(item.at, end)) return;
+    if (mentions.some(kept => item.at < kept.end && end > kept.at)) return;
+    mentions.push({
+      at: item.at,
+      end,
+      tag: item.tag || '',
+      name: item.name || item.sourceName || item.tag || '',
+      sourceName: item.sourceName || item.key || item.name || '',
+      key: item.key || item.sourceName || ''
+    });
+  };
+  const occurrences = index && PromptExtractor.matchCharacterOccurrences ? PromptExtractor.matchCharacterOccurrences(text, index) : [];
+  for (const hit of occurrences) pushMention(hit, true);
+  const aliases = (typeof PromptSearch !== 'undefined' && PromptSearch && Array.isArray(PromptSearch.ALIASES))
+    ? PromptSearch.ALIASES.filter(item => item && item.category === 4 && item.alias)
+    : [];
+  const aliasHits = [];
+  for (const alias of aliases) {
+    const needle = String(alias.alias).toLowerCase();
+    if (needle.length < 2) continue;
+    let from = 0;
+    while (from < hay.length) {
+      const at = hay.indexOf(needle, from);
+      if (at < 0) break;
+      aliasHits.push({
+        at,
+        end: at + needle.length,
+        tag: alias.canonicalTag,
+        name: alias.label || alias.canonicalTag,
+        sourceName: alias.alias,
+        key: alias.alias,
+        length: needle.length
+      });
+      from = at + needle.length;
+    }
+  }
+  aliasHits.sort((a, b) => b.length - a.length || a.at - b.at);
+  for (const hit of aliasHits) pushMention(hit, true);
+  const unregistered = [];
+  const ocRe = /미등록\s*OC(?:\s+([가-힣A-Za-z0-9_]{1,24}))?/gi;
+  let ocMatch;
+  while ((ocMatch = ocRe.exec(text))) {
+    unregistered.push({
+      at: ocMatch.index,
+      end: ocMatch.index + ocMatch[0].length,
+      tag: '',
+      name: ocMatch[1] || '미등록 OC',
+      sourceName: String(ocMatch[0] || '').trim(),
+      key: ocMatch[0]
+    });
+  }
+  const plainOcRe = /(?<![가-힣A-Za-z0-9_])OC\s+([가-힣A-Za-z0-9_]{1,24})/gi;
+  let plainOc;
+  while ((plainOc = plainOcRe.exec(text))) {
+    const prefix = text.slice(Math.max(0, plainOc.index - 4), plainOc.index);
+    if (/미등록\s*$/.test(prefix)) continue;
+    unregistered.push({
+      at: plainOc.index,
+      end: plainOc.index + plainOc[0].length,
+      tag: '',
+      name: plainOc[1] || 'OC',
+      sourceName: String(plainOc[0] || '').trim(),
+      key: plainOc[0]
+    });
+  }
+  const unnamedRe = /이름\s*(?:모를|없는)\s*([가-힣A-Za-z0-9_]{1,24}?)(?=(?:에서|에게|으로|하고|은|는|이|가|을|를|와|과|도|의|로|랑)(?![가-힣])|(?![가-힣A-Za-z0-9_]))/gi;
+  let unnamed;
+  while ((unnamed = unnamedRe.exec(text))) {
+    unregistered.push({
+      at: unnamed.index,
+      end: unnamed.index + unnamed[0].length,
+      tag: '',
+      name: unnamed[1] || '이름 모를 사람',
+      sourceName: String(unnamed[0] || '').trim(),
+      key: unnamed[0]
+    });
+  }
+  const originalRe = /([가-힣A-Za-z0-9_]{1,24})\s*오리지널\s*캐릭터/gi;
+  let originalMatch;
+  while ((originalMatch = originalRe.exec(text))) {
+    unregistered.push({
+      at: originalMatch.index,
+      end: originalMatch.index + originalMatch[0].length,
+      tag: '',
+      name: originalMatch[1],
+      sourceName: String(originalMatch[0] || '').trim(),
+      key: originalMatch[0]
+    });
+  }
+  for (const hit of unregistered) pushMention(hit);
+  const pinRe = /«\s*([^»]{2,90}?)\s*»/g;
+  let pinMatch;
+  while ((pinMatch = pinRe.exec(text))) {
+    const tag = PromptExtractor.toDanbooruTag(pinMatch[1]);
+    if (!/^[a-z0-9_()]{2,80}$/.test(tag)) continue;
+    pushMention({
+      at: pinMatch.index,
+      end: pinMatch.index + pinMatch[0].length,
+      tag,
+      name: PromptExtractor.displayName(tag),
+      sourceName: pinMatch[1],
+      key: pinMatch[0]
+    }, false);
+  }
+  mentions.sort((a, b) => a.at - b.at || b.end - b.at - (a.end - a.at));
+  const subjects = [];
+  const addSubject = mention => {
+    if (subjects.length >= 7) return;
+    subjects.push({
+      subjectId: `s${subjects.length + 1}`,
+      tag: mention.tag || '',
+      name: mention.name || mention.sourceName || '',
+      sourceName: mention.sourceName || mention.name || '',
+      sourceSpan: { start: mention.at, end: mention.end },
+      unresolvedAppearance: !mention.tag
+    });
+  };
+  for (const mention of mentions) {
+    const before = hay.slice(Math.max(0, mention.at - 12), mention.at);
+    const after = hay.slice(mention.end, mention.end + 2);
+    const positional = /(왼쪽|오른쪽|좌측|우측)의\s*$/.test(before);
+    const coordinator = /와|과|,|，|그리고/.test(before);
+    const topic = /^(?:는|은|이|가)/.test(after);
+    const objectOnly = /^(?:을|를)/.test(after);
+    const same = subjects.find(item => (item.tag && item.tag === mention.tag) || (!item.tag && item.sourceName && item.sourceName === mention.sourceName));
+    if (!subjects.length) {
+      addSubject(mention);
+      continue;
+    }
+    if (objectOnly && !positional && !coordinator && !topic) continue;
+    if (same && !positional) continue;
+    if (positional || coordinator || topic || !same) addSubject(mention);
+  }
+  return subjects;
+}
+
+function alignRsLooks(plan, looks) {
+  const found = Array.isArray(looks) ? looks : [];
+  return (Array.isArray(plan) ? plan : []).map(subject => {
+    const hit = found.find(item => item && item.subjectId === subject.subjectId)
+      || found.find(item => item && subject.tag && item.tag === subject.tag);
+    if (!hit) {
+      return {
+        subjectId: subject.subjectId,
+        tag: subject.tag || '',
+        name: subject.name || subject.sourceName || '',
+        sourceName: subject.sourceName || '',
+        sourceSpan: subject.sourceSpan || null,
+        traits: [],
+        unresolvedAppearance: !subject.tag
+      };
+    }
+    return Object.assign({}, hit, {
+      subjectId: subject.subjectId,
+      sourceName: subject.sourceName || hit.sourceName || '',
+      sourceSpan: hit.sourceSpan || subject.sourceSpan || null,
+      unresolvedAppearance: hit.unresolvedAppearance === true || !subject.tag
+    });
+  });
+}
+
 async function findCharacterAppearance(korean, appearanceOptions = {}) {
   const index = getCharacterAppearanceIndex();
   const pinVersion = Number(appearanceOptions.pinPolicyVersion) === 2 ? 2 : 1;
@@ -5339,24 +5682,81 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
   // 버전 2는 그 인물만 고정하고 나머지 이름을 계속 찾는다.
   const pinned = PromptExtractor.pinnedCharacterTags(korean);
   let named;
-  if (pinned.length && pinVersion !== 2) {
+  if (Array.isArray(appearanceOptions.subjects) && appearanceOptions.subjects.length) {
+    const pinnedTags = new Set(pinned.map(item => item && item.tag).filter(Boolean));
+    const pinOnly = pinned.length > 0 && pinVersion !== 2;
+    named = appearanceOptions.subjects.map(item => {
+      const tag = item.tag || '';
+      return {
+        tag,
+        name: item.name || item.sourceName || '',
+        sourceName: item.sourceName || item.name || '',
+        subjectId: item.subjectId,
+        sourceSpan: item.sourceSpan || null,
+        unresolvedAppearance: item.unresolvedAppearance === true || !tag,
+        skipCatalog: pinOnly && Boolean(tag) && !pinnedTags.has(tag)
+      };
+    });
+  } else if (pinned.length && pinVersion !== 2) {
     named = pinned;
   } else {
-    named = PromptExtractor.matchCharacterNames(korean, index);
+    let lookupText = korean;
+    if (typeof referenceZonesForPrompt === 'function') {
+      const zones = referenceZonesForPrompt(korean);
+      if (zones.length) {
+        const raw = String(korean || '');
+        const chars = raw.split('');
+        for (const zone of zones) {
+          for (let idx = Math.max(0, zone.start); idx < Math.min(chars.length, zone.end); idx += 1) {
+            chars[idx] = ' ';
+          }
+        }
+        lookupText = chars.join('');
+      }
+    }
+    named = PromptExtractor.matchCharacterNames(lookupText, index);
+    named = mergeAliasCharacterMentions(lookupText, named);
     if (pinVersion === 2 && pinned.length) named = PromptExtractor.mergeCharacterNames(pinned, named);
     // Short quoted names such as 감우 are in the dictionary. Qwen runs only when
     // nothing matched, so one known character does not add another model call.
     if (!named.length) {
-      named = PromptExtractor.mergeCharacterNames([], await extractAppearanceNames(korean));
+      named = PromptExtractor.mergeCharacterNames([], await extractAppearanceNames(lookupText));
     }
   }
-  const planned = CharacterProfiles.planSubjects(named.map(item => ({ name: item.name, tag: item.tag, sourceSpan: item.sourceSpan })));
-  named = named.map((item, index) => ({ ...item, subjectId: planned[index] ? planned[index].subjectId : `s${index + 1}` }));
+  if (!named.some(item => item && item.subjectId)) {
+    const planned = CharacterProfiles.planSubjects(named.map(item => ({ name: item.sourceName || item.name, tag: item.tag, sourceSpan: item.sourceSpan })));
+    named = named.map((item, index) => ({ ...item, subjectId: planned[index] ? planned[index].subjectId : `s${index + 1}` }));
+  }
   const looks = [];
   // GS-48: fcdb 보강이 켜져 있으면 로컬 DB 도 함께 쓴다.
   const useFcdb = settings.creatorFcdbAppearance === true;
   const fcdb = useFcdb ? getFcdbAppearanceIndex() : null;
   for (const character of named.slice(0, Math.max(0, limit))) {
+    if (!character.tag) {
+      looks.push({
+        tag: '',
+        subjectId: character.subjectId,
+        name: character.name || character.sourceName || '',
+        sourceName: character.sourceName || character.name || '',
+        sourceSpan: character.sourceSpan || null,
+        traits: [],
+        unresolvedAppearance: true
+      });
+      continue;
+    }
+    if (character.skipCatalog) {
+      looks.push({
+        tag: character.tag,
+        subjectId: character.subjectId,
+        name: character.name || character.sourceName || '',
+        sourceName: character.sourceName || '',
+        sourceSpan: character.sourceSpan || null,
+        traits: [],
+        unresolvedAppearance: false,
+        skipCatalog: true
+      });
+      continue;
+    }
     const known = index.byTag[character.tag];
     const store = getAppearanceSuccessStore();
     const saved = store.readSuccess(character.tag);
@@ -5394,6 +5794,8 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
       hit = {
         tag: character.tag,
         name: known?.name || character.name,
+        sourceName: character.sourceName || '',
+        sourceSpan: character.sourceSpan || null,
         copyright: (csvProfile && (csvProfile.works || [])[0]) || (saved && saved.copyright) || (onlineHit && onlineHit.copyright) || '',
         traits: resolved.traits,
         traitSources: resolved.sources,
@@ -5412,6 +5814,7 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
           hit.traits = merged.traits;
           hit.fcdbFilled = true;
           hit.fcdbExcluded = merged.excluded;
+          hit.traitSources = (hit.traitSources || []).concat((merged.added || []).map(tag => ({ tag, source: 'fcdb' })));
         }
       }
       looks.push(hit);
@@ -5423,12 +5826,35 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
           tag: character.tag,
           subjectId: character.subjectId,
           name: known?.name || character.name,
+          sourceName: character.sourceName || '',
+          sourceSpan: character.sourceSpan || null,
           copyright: '',
           traits: only.traits,
+          traitSources: (only.added || []).map(tag => ({ tag, source: 'fcdb' })),
           fcdbExcluded: only.excluded,
           fcdbOnly: true
         });
+      } else if (Array.isArray(appearanceOptions.subjects) && appearanceOptions.subjects.length) {
+        looks.push({
+          tag: character.tag,
+          subjectId: character.subjectId,
+          name: character.name || character.sourceName || '',
+          sourceName: character.sourceName || '',
+          sourceSpan: character.sourceSpan || null,
+          traits: [],
+          unresolvedAppearance: true
+        });
       }
+    } else if (Array.isArray(appearanceOptions.subjects) && appearanceOptions.subjects.length) {
+      looks.push({
+        tag: character.tag,
+        subjectId: character.subjectId,
+        name: character.name || character.sourceName || '',
+        sourceName: character.sourceName || '',
+        sourceSpan: character.sourceSpan || null,
+        traits: [],
+        unresolvedAppearance: true
+      });
     }
   }
   applyExplicitSubjectConstraints(korean, looks);
@@ -5481,12 +5907,13 @@ function peelAnimaPerson(text) {
   return tidyRsText(AnimaCompiler.peelAutomaticPrefix(text).rest);
 }
 
-function finishAnimaScene(scene, animaProfile, safety) {
+function finishAnimaScene(scene, animaProfile, safety, request) {
   return AnimaCompiler.assembleConvertedAnima({
     llmText: scene,
     profile: animaProfile.id,
     safety: animaSafetyTag(safety),
-    userText: ''
+    userText: '',
+    sourceText: request || ''
   }).text;
 }
 
@@ -5508,8 +5935,10 @@ function recommendedNegative(kind, parsedNegative, fallbackNegative, animaProfil
 function applyExplicitSubjectConstraints(korean, looks) {
   const subjects = (looks || []).map(hit => ({
     subjectId: hit.subjectId || hit.tag,
-    name: hit.name || '',
-    tag: hit.tag || ''
+    name: hit.sourceName || hit.name || '',
+    tag: hit.tag || '',
+    sourceName: hit.sourceName || hit.name || '',
+    sourceSpan: hit.sourceSpan && typeof hit.sourceSpan === 'object' ? hit.sourceSpan : null
   }));
   if (!subjects.length) return [];
   const constraints = CharacterProfiles.parseSubjectConstraints(korean, subjects);
@@ -5536,6 +5965,15 @@ function applyExplicitSubjectConstraints(korean, looks) {
       excluded: row.excluded || [],
       unresolved: row.unresolved || []
     };
+    const explicitValues = [];
+    for (const item of row.traits || []) {
+      if (item.source !== 'explicit') continue;
+      const values = Array.isArray(item.canonicalTag) ? item.canonicalTag : [item.canonicalTag];
+      for (const value of values) if (value) explicitValues.push(value);
+    }
+    hit.explicitTraits = explicitValues;
+    const spans = (constraints || []).filter(item => item.subjectId === row.subjectId).map(item => item.sourceSpan).filter(Boolean);
+    if (spans.length) hit.sourceSpan = spans.join(', ');
     if (row.unresolved && row.unresolved.length) {
       let traits = (hit.traits || []).filter(tag => !CharacterProfiles.traitMatchesExclusion(tag, row.excluded || []));
       if (row.unresolved.some(item => item.slot === 'hairColor')) traits = traits.filter(tag => !/_hair$/.test(String(tag)));
@@ -5550,6 +5988,8 @@ function applyExplicitSubjectConstraints(korean, looks) {
     const sidedEyes = explicitEyes.filter(item => item.side);
     const added = (row.traits || []).filter(item => item.operation === 'add');
     const clothing = (row.traits || []).filter(item => item.slot === 'clothing' && item.source === 'explicit');
+    if (clothing.some(item => item.operation !== 'add')) hit.clothingMode = 'replace';
+    else if (clothing.length) hit.clothingMode = 'add';
     let traits = (hit.traits || []).filter(tag => !CharacterProfiles.traitMatchesExclusion(tag, row.excluded || []));
     if (clothing.some(item => item.operation !== 'add')) traits = traits.filter(tag => !CharacterProfiles.isOutfitTag(tag));
     if (explicitHair.length === 1) {
@@ -5567,7 +6007,12 @@ function applyExplicitSubjectConstraints(korean, looks) {
       hit.eyeSides = [];
       for (const item of sidedEyes) {
         if (item.canonicalTag && !traits.includes(item.canonicalTag)) traits.unshift(item.canonicalTag);
-        hit.eyeSides.push({ side: item.side, tag: item.canonicalTag, source: item.source || 'explicit' });
+        hit.eyeSides.push({
+          side: item.side,
+          tag: item.canonicalTag,
+          perspective: item.perspective || 'subject',
+          source: item.source || 'explicit'
+        });
       }
     } else if (explicitEyes.length === 1) {
       traits = traits.filter(tag => !/_eyes$/.test(String(tag)));
@@ -5588,17 +6033,81 @@ function finishRsLayoutV2(parsed, looks, kind, request) {
   const allowed = (looks || []).map(hit => hit.subjectId).filter(Boolean);
   const people = parsed.people || [];
   const got = people.map(item => item.subjectId);
-  if (got.length !== allowed.length || allowed.some(id => !got.includes(id))) {
+  if (got.length !== allowed.length || allowed.some(id => !got.includes(id)) || got.some(id => !id)) {
     return { error: 'unknown-subject-id' };
   }
-  const assigned = CharacterProfiles.assignLooksBySubjectId(people, looks || []);
+  const byId = new Map(people.map(item => [item.subjectId, item]));
+  const ordered = allowed.map(id => byId.get(id));
+  const assigned = CharacterProfiles.assignLooksBySubjectId(ordered, looks || []);
   if (!assigned.ok) return { error: assigned.code || 'unknown-subject-id' };
+  const excludedScores = PromptParts.excludedScoreTokens(request || '');
+  const cleanRsSlot = (text, bucket) => {
+    const hit = (bucket.traits || [])[0] || {};
+    const excluded = (hit.constraintNotes && hit.constraintNotes.excluded) || [];
+    const explicit = Array.isArray(hit.explicitTraits) ? hit.explicitTraits : [];
+    const explicitHair = explicit.filter(tag => /_hair$/.test(String(tag)));
+    const explicitEyes = (hit.eyeSides || []).map(item => item.tag).concat(explicit.filter(tag => /_eyes$/.test(String(tag))));
+    const ownTag = String(hit.tag || '').toLowerCase();
+    const foreign = new Set();
+    for (const other of looks || []) {
+      if (!other || other.subjectId === bucket.subjectId || !other.tag) continue;
+      const tag = String(other.tag).toLowerCase();
+      if (tag && tag !== ownTag) foreign.add(tag);
+    }
+    const keepOutfit = new Set(explicit.filter(tag => CharacterProfiles.isOutfitTag(tag)));
+    let parts = String(text || '').split(',').map(part => part.trim()).filter(Boolean);
+    parts = parts.filter(part => {
+      const tag = part.toLowerCase().replace(/\s+/g, '_').split(':')[0];
+      if (foreign.has(tag)) return false;
+      if (CharacterProfiles.traitMatchesExclusion(tag, excluded)) return false;
+      if (explicitHair.length && /_hair$/.test(tag) && explicitHair.indexOf(tag) < 0) return false;
+      if (explicitEyes.length && /_eyes$/.test(tag) && explicitEyes.indexOf(tag) < 0) return false;
+      if (hit.clothingMode === 'replace' && CharacterProfiles.isOutfitTag(tag) && !keepOutfit.has(tag)) return false;
+      return true;
+    });
+    const eyeSides = Array.isArray(hit.eyeSides) ? hit.eyeSides : [];
+    const leftEye = eyeSides.find(item => item && item.side === 'left' && item.tag);
+    const rightEye = eyeSides.find(item => item && item.side === 'right' && item.tag);
+    if (leftEye && rightEye) {
+      const eyeTagSet = new Set(eyeSides.map(item => String(item.tag || '').toLowerCase()).filter(Boolean));
+      parts = parts.filter(part => {
+        const base = part.toLowerCase().replace(/\s+/g, '_').split(':')[0];
+        return !eyeTagSet.has(base);
+      });
+      const colorWord = tag => String(tag || '').replace(/_eyes$/i, '').replace(/_/g, ' ').trim();
+      const male = parts.some(part => /^1boy$/i.test(part.trim()));
+      const possessive = male ? 'his' : 'her';
+      const possessiveCap = male ? 'His' : 'Her';
+      const perspective = leftEye.perspective === 'viewer' || rightEye.perspective === 'viewer' ? 'viewer' : 'subject';
+      const sentence = perspective === 'viewer'
+        ? `From the viewer's perspective, ${possessive} left eye is ${colorWord(leftEye.tag)} and ${possessive} right eye is ${colorWord(rightEye.tag)}.`
+        : `${possessiveCap} left eye is ${colorWord(leftEye.tag)} and ${possessive} right eye is ${colorWord(rightEye.tag)}.`;
+      if (!parts.some(part => part.toLowerCase() === sentence.toLowerCase())) parts.push(sentence);
+    } else {
+      for (const eye of eyeSides) {
+        if (!eye || !eye.tag || !eye.side) continue;
+        const sided = String(eye.tag) + ':' + eye.side;
+        let replaced = false;
+        parts = parts.map(part => {
+          const tag = part.toLowerCase().replace(/\s+/g, '_');
+          if (tag === String(eye.tag).toLowerCase()) {
+            replaced = true;
+            return sided;
+          }
+          return part;
+        });
+        if (!replaced && !parts.some(part => part.toLowerCase() === sided.toLowerCase())) parts.push(sided);
+      }
+    }
+    return AnimaCompiler.dropExcludedScoreTokens(parts.join(', '), excludedScores);
+  };
   const cleaned = assigned.buckets.map(bucket => {
     let text = String(bucket.prompt || '');
     if (bucket.traits && bucket.traits.length) {
       text = PromptExtractor.stabilizeAppearance(text, bucket.traits, kind, request);
     }
     text = kind === 'anima' ? peelAnimaPerson(text) : tidyRsText(text);
+    text = cleanRsSlot(text, bucket);
     return { subjectId: bucket.subjectId, prompt: text };
   }).filter(item => item.prompt);
   if (cleaned.length < 2) return { error: 'count' };
@@ -5647,7 +6156,9 @@ function assignCreatorRsLooks(people, looks) {
     if (empty >= 0) buckets[empty].push(hit);
   };
   list.forEach((hit, index) => {
-    if (!used.has(index)) placeLeftover(hit);
+    if (used.has(index)) return;
+    if (!people.some(person => rsLookMentioned(person, hit))) return;
+    placeLeftover(hit);
   });
   buckets.forEach(bucket => {
     while (bucket.length > 1) placeLeftover(bucket.pop());
@@ -5684,6 +6195,8 @@ async function expandCreatorPrompt(payload = {}) {
       looks,
       appearance: PromptExtractor.appearanceBlock(looks),
       subjectIds: Array.isArray(result.subjectIds) ? result.subjectIds : looks.map(hit => hit.subjectId).filter(Boolean),
+      autoScores: Array.isArray(result.autoScores) ? result.autoScores : [],
+      animaProfile: kind === 'anima' ? animaProfile.id : '',
       dataRevision: result.dataRevision || creatorPromptDataRevision(),
       at: Date.now()
     }
@@ -5695,14 +6208,38 @@ async function expandCreatorPrompt(payload = {}) {
   const rsLayout = payload.rsLayout === true && (kind === 'anima' || kind === 'moss');
   const rsPeopleV2 = rsLayout && Number(payload.rsPeopleVersion) === 2;
   const rsSceneOnly = payload.rsScene === true && (kind === 'anima' || kind === 'moss');
+  let rsPlan = [];
+  if (rsPeopleV2) {
+    let appearanceIndex = null;
+    try { appearanceIndex = getCharacterAppearanceIndex(); } catch { appearanceIndex = null; }
+    try { rsPlan = planAutomaticRsSubjects(request, appearanceIndex); } catch { rsPlan = []; }
+    const plannedIds = rsPlan.map(item => item && item.subjectId).filter(Boolean);
+    const uniqueIds = new Set(plannedIds);
+    if (plannedIds.length > 6 || plannedIds.length !== uniqueIds.size || plannedIds.some(id => !/^s[1-9][0-9]*$/.test(id))) {
+      return done({ ...rejected, rsPeople: [], rsScene: '', rsError: 'unassigned', contractCode: 'unassigned', subjectIds: plannedIds }, 'invalid');
+    }
+  }
   if (!rsSceneOnly && payload.appearance !== false) {
     try {
       looks = await findCharacterAppearance(request, {
         pinPolicyVersion: payload.pinPolicyVersion,
-        limit: rsPeopleV2 ? 6 : 3
+        limit: rsPeopleV2 ? 6 : 3,
+        subjects: rsPlan.length >= 2 ? rsPlan : undefined
       });
     } catch { looks = []; }
+  } else if (rsPeopleV2 && rsPlan.length >= 2) {
+    looks = rsPlan.map(subject => ({
+      subjectId: subject.subjectId,
+      tag: subject.tag || '',
+      name: subject.name || subject.sourceName || '',
+      sourceName: subject.sourceName || '',
+      sourceSpan: subject.sourceSpan || null,
+      traits: [],
+      unresolvedAppearance: !subject.tag
+    }));
+    try { applyExplicitSubjectConstraints(request, looks); } catch { /* explicit notes stay off when the helper is absent */ }
   }
+  if (rsPeopleV2 && rsPlan.length >= 2) looks = alignRsLooks(rsPlan, looks);
   const appearanceText = PromptExtractor.appearanceBlock(looks);
   const schemas = {
     moss: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS-Image 프롬프트를 작성하세요. 기본은 캡션(자연스러운 영문 산문, 공간 관계는 문장으로, 화면에 보일 문자는 정확히 인용)입니다. 사용자가 포스터·다중 패널·문자/객체 배치를 명시한 경우에만 같은 줄에 Layout JSON({"summary":{...},"items":[{"type":"text"|"image","text":"...","bbox":[x_min,y_min,x_max,y_max]}],"width":1024,"height":1024})을 출력하고, bbox는 좌상단 기준 실제 픽셀 xyxy로 적으세요. 캡션에는 좌표나 layout 필드를 절대 넣지 마세요. 품질 태그(masterpiece 등)를 남발하지 말고, 사용자의 피사체·개수·관계·매체·스타일·제외 조건·표시 문구를 보존하세요.',
@@ -5721,9 +6258,9 @@ async function expandCreatorPrompt(payload = {}) {
   if (kind === 'anima') schemas.anima += PromptExtractor.animaInstruction(animaProfile.id);
   const route = creatorConversionRoute(kind, rsLayout, rsPeopleV2, rsSceneOnly);
   if (rsPeopleV2) {
-    const ids = looks.map(hit => hit.subjectId).filter(Boolean);
+    const ids = (rsPlan.length >= 2 ? rsPlan : looks).map(item => item.subjectId).filter(Boolean);
     if (ids.length < 2 || ids.length > 6) {
-      return done({ ...rejected, rsPeople: [], rsScene: '', rsError: 'unassigned', contractCode: 'unassigned' }, 'invalid');
+      return done({ ...rejected, rsPeople: [], rsScene: '', rsError: 'unassigned', contractCode: 'unassigned', subjectIds: ids }, 'invalid');
     }
     const idList = ids.join(', ');
     schemas.anima = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"...","negativePrompt":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 subjectId의 한 사람만 담습니다. 다른 사람의 이름이나 특징은 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 공유 상황만 적고 특정 인물의 외모는 넣지 마세요.`;
@@ -5746,13 +6283,44 @@ async function expandCreatorPrompt(payload = {}) {
     pins: PromptExtractor.pinnedCharacterTags(request).map(item => item.tag),
     people: looks.map(hit => hit.subjectId || hit.tag),
     rsPath: route,
-    dataRevision
+    dataRevision,
+    appearanceDigest: crypto.createHash('sha256').update(JSON.stringify((looks || []).map(hit => ({
+      id: hit.subjectId || '',
+      tag: hit.tag || '',
+      traits: hit.traits || []
+    })))).digest('hex'),
+    aliasDigest: crypto.createHash('sha256').update(JSON.stringify((looks || []).map(hit => hit.sourceName || ''))).digest('hex'),
+    pinPolicy: payload.pinPolicyVersion == null ? '' : String(payload.pinPolicyVersion),
+    subjectPlan: (rsPlan.length ? rsPlan : looks).map(item => item.subjectId || ''),
+    mirroredAutoScores: Array.isArray(payload.mirroredAutoScores) ? payload.mirroredAutoScores : []
   });
   const cached = creatorConversionCache.get(cacheKey);
   if (cached && cached.contractValidated === true && cached.result) {
+    let replayPrompt = PromptContract.reapplyWeights(cached.prompt || cached.result.prompt || '', request);
+    let rsPeople = Array.isArray(cached.result.rsPeople) ? cached.result.rsPeople.slice() : null;
+    if (rsPeople && rsPeople.length) {
+      const storedSubjects = Array.isArray(cached.result.rsSubjects) && cached.result.rsSubjects.length === rsPeople.length
+        ? cached.result.rsSubjects
+        : rsPeople.map((prompt, index) => ({ subjectId: 's' + (index + 1), prompt }));
+      const clauseSubjects = (rsPlan.length ? rsPlan : looks).map(item => ({
+        subjectId: item.subjectId,
+        name: item.sourceName || item.name || '',
+        tag: item.tag || '',
+        sourceName: item.sourceName || item.name || '',
+        sourceSpan: item.sourceSpan && typeof item.sourceSpan === 'object' ? item.sourceSpan : null
+      }));
+      const grouped = CharacterProfiles.clausesBySubject(request, clauseSubjects);
+      rsPeople = storedSubjects.map(item => {
+        const prompt = typeof item === 'string' ? item : item.prompt;
+        const edited = (grouped.get(item.subjectId) || []).join(', ');
+        return PromptContract.reapplyWeights(prompt, edited);
+      });
+      replayPrompt = rsPeople.join('; ');
+    }
     const replay = {
       ...cached.result,
-      prompt: PromptContract.reapplyWeights(cached.prompt || cached.result.prompt || '', request),
+      prompt: replayPrompt,
+      ...(rsPeople ? { rsPeople } : {}),
       cacheHit: true,
       contractValidated: true,
       contractCode: 'cache',
@@ -5799,10 +6367,26 @@ async function expandCreatorPrompt(payload = {}) {
     const parsed = interpreted.payload;
     const envelopeValue = interpreted.envelope && interpreted.envelope.value ? interpreted.envelope.value : {};
     const parsedNegative = typeof envelopeValue.negativePrompt === 'string' ? envelopeValue.negativePrompt : parsed.negativePrompt;
+    const personalScene = text => {
+      const banned = new Set();
+      for (const hit of looks || []) {
+        if (hit && hit.tag) banned.add(String(hit.tag).toLowerCase());
+        for (const trait of (hit && hit.traits) || []) banned.add(String(trait).toLowerCase().replace(/ /g, '_'));
+        for (const trait of (hit && hit.explicitTraits) || []) banned.add(String(trait).toLowerCase().replace(/ /g, '_'));
+      }
+      return String(text || '').split(',').map(part => part.trim()).filter(part => {
+        const tag = part.toLowerCase().replace(/ /g, '_');
+        if (!tag) return false;
+        if (banned.has(tag)) return false;
+        if (/_(?:hair|eyes|bell)$/.test(tag)) return false;
+        return true;
+      }).join(', ');
+    };
     if (rsSceneOnly) {
       let scenePrompt = tidyRsText(parsed.prompt);
       if (!scenePrompt) return done({ ...rejected, contractCode: 'empty-prompt' }, 'invalid');
-      if (kind === 'anima') scenePrompt = finishAnimaScene(scenePrompt, animaProfile, safety);
+      if (kind === 'anima') scenePrompt = finishAnimaScene(scenePrompt, animaProfile, safety, request);
+      scenePrompt = personalScene(scenePrompt);
       const result = {
         ...fallback,
         prompt: scenePrompt,
@@ -5820,9 +6404,9 @@ async function expandCreatorPrompt(payload = {}) {
         const via = finished.error === 'count' ? 'rs-count' : 'invalid';
         return done({ ...rejected, rsPeople: [], rsScene: '', rsError: finished.error, contractCode: finished.error }, via);
       }
-      const scene = kind === 'anima'
-        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety)
-        : tidyRsText(parsed.scene || '');
+      const scene = personalScene(kind === 'anima'
+        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety, request)
+        : tidyRsText(parsed.scene || ''));
       const result = {
         ...fallback,
         prompt: finished.people.map(item => item.prompt).join('; '),
@@ -5848,9 +6432,9 @@ async function expandCreatorPrompt(payload = {}) {
         return kind === 'anima' ? peelAnimaPerson(text) : tidyRsText(text);
       }).filter(Boolean);
       if (cleaned.length < 2) return done({ ...rejected, rsPeople: cleaned, rsScene: '', rsError: 'count', contractCode: 'count' }, 'rs-count');
-      const scene = kind === 'anima'
-        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety)
-        : tidyRsText(parsed.scene || '');
+      const scene = personalScene(kind === 'anima'
+        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety, request)
+        : tidyRsText(parsed.scene || ''));
       const result = {
         ...fallback,
         prompt: cleaned.join('; '),
@@ -5866,16 +6450,28 @@ async function expandCreatorPrompt(payload = {}) {
       rememberConversion(cacheKey, result);
       return done(result, 'llm');
     }
-    const prompt = kind === 'anima'
+    const compiledAnima = kind === 'anima'
       ? AnimaCompiler.assembleConvertedAnima({
         llmText: parsed.prompt,
         profile: animaProfile.id,
         safety: animaSafetyTag(safety),
         appearance: animaLooksForCompiler(looks),
-        userText: PromptParts.preservableUserFragments(request),
+        userText: PromptParts.preservableUserFragments(request, { ignoreBareScores: payload.mirroredAutoScores }),
         sourceText: request
-      }).text
+      })
+      : null;
+    const prompt = compiledAnima
+      ? compiledAnima.text
       : PromptExtractor.stabilizeAppearance(parsed.prompt, looks, kind, request);
+    const autoOrigins = new Set(['llm', 'profile', 'appearance']);
+    const autoScores = compiledAnima
+      ? [...new Set(
+        (compiledAnima.parts || [])
+          .filter(item => item && item.kind === 'tag' && autoOrigins.has(item.origin) && !item.weightText)
+          .map(item => String(item.canonicalTag || item.text || '').toLowerCase().replace(/ /g, '_'))
+          .filter(tag => /^score_\d+$/.test(tag))
+      )]
+      : [];
     const result = {
       ...fallback,
       prompt,
@@ -5883,6 +6479,7 @@ async function expandCreatorPrompt(payload = {}) {
       contractValidated: true,
       contractCode: 'ok',
       dataRevision,
+      autoScores,
       subjectIds: looks.map(hit => hit.subjectId).filter(Boolean),
       ...(kind === 'video'
         ? { audioPrompt: Object.prototype.hasOwnProperty.call(parsed, 'audioPrompt') ? parsed.audioPrompt : fallback.audioPrompt }
@@ -6482,7 +7079,8 @@ ipcMain.handle('prompt:extract', async (event, payload = {}) => {
     promptProgressReporter = null;
   }
 });
-ipcMain.handle('creator:generate', (_, options) => generateCreator(options || {}));
+ipcMain.handle('creator:generate', async (_, options) => { try { return await generateCreator(options || {}); } catch (error) { if (error && error.submissionStatus === 'submission-unknown') return { ok: false, submissionStatus: 'submission-unknown', requestId: String(error.requestId || (options && options.trace && options.trace.requestId) || ''), submitKey: String(error.submitKey || 'sampling'), message: String(error && error.message || '') }; throw error; } });
+ipcMain.handle('creator:invalidate', (_, requestId) => invalidateCreatorRequest(requestId));
 ipcMain.handle('creator:hires-fix', () => { throw new Error('FineV4 제공 워크플로에는 Hires.fix가 없습니다.'); });
 ipcMain.handle('creator:cancel', () => cancelCreatorGeneration());
 ipcMain.handle('creator:gallery', (_, directories) => listCreatorGallery(directories));

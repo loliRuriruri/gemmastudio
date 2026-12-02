@@ -116,18 +116,20 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
     const position = { character_count: parts.length, mask_transforms: '{}' };
     const lora = { character_count: parts.length, building_pipe: ['50', 0], lora_application_mode: 'precision' };
     const promptNode = { character_count: parts.length, building_pipe: ['51', 0] };
-    parts.forEach((_, index) => {
-      const slot = index + 1;
+    for (let slot = 1; slot <= 10; slot += 1) {
+      const active = slot <= parts.length;
       position[`character${slot}_geometry`] = 'point';
-      position[`character${slot}_x`] = Number(((index + 0.5) / parts.length).toFixed(2));
-      position[`character${slot}_y`] = 0.6;
+      position[`character${slot}_x`] = active ? Number(((slot - 0.5) / parts.length).toFixed(2)) : 0.5;
+      position[`character${slot}_y`] = active ? 0.6 : 0.5;
+      position[`character${slot}_width`] = 0.4;
+      position[`character${slot}_height`] = 0.8;
       lora[`character${slot}_lora`] = 'None';
       lora[`character${slot}_lora_strength`] = 1;
       lora[`character${slot}_lora_clip_strength`] = 1;
-      promptNode[`character${slot}_enable`] = true;
+      promptNode[`character${slot}_enable`] = active;
       promptNode[`character${slot}_kind`] = 'character';
-      promptNode[`character${slot}`] = [String(40 + index), 0];
-    });
+      if (active) promptNode[`character${slot}`] = [String(40 + slot - 1), 0];
+    }
     graph['50'] = node('RSMultiCharacterPosition', position);
     graph['51'] = node('RSMultiCharacterLoRA', lora);
     graph['52'] = node('RSMultiCharacterPrompt', promptNode);
@@ -155,6 +157,8 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
       sampler_name: sampler,
       scheduler,
       autosave: false,
+      save_format: 'PNG',
+      webp_quality: 90,
       prompt_syntax: 'ComfyUI',
       layout_method: 'regional'
     });

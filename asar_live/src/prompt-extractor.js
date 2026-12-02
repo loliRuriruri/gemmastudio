@@ -673,13 +673,47 @@
       chosen.push({
         key: hit.key,
         at: hit.at,
+        end: end,
         tag: hit.tag,
         name: known.name || displayName(hit.tag),
         count: hit.count
       });
       if (chosen.length === 3) break;
     }
-    return chosen.map(item => ({ tag: item.tag, name: item.name, count: item.count }));
+    return chosen.map(item => ({ tag: item.tag, name: item.name, sourceName: item.key, at: item.at, count: item.count }));
+  }
+
+  function matchCharacterOccurrences(prompt, index) {
+    const haystack = String(prompt || '').toLowerCase();
+    const buckets = index && index.buckets;
+    if (!haystack || !buckets) return [];
+    const hits = [];
+    for (let i = 0; i < haystack.length; i++) {
+      const list = buckets.get(haystack.slice(i, i + 2));
+      if (!list) continue;
+      for (const entry of list) {
+        if (!haystack.startsWith(entry.key, i)) continue;
+        if (!nameBoundaryOk(haystack, i, entry.key)) continue;
+        hits.push({ key: entry.key, tag: entry.tag, count: entry.count, at: i });
+      }
+    }
+    hits.sort((a, b) => (b.key.length - a.key.length) || a.at - b.at || b.count - a.count);
+    const chosen = [];
+    for (const hit of hits) {
+      const end = hit.at + hit.key.length;
+      if (chosen.some(item => hit.at < item.end && end > item.at)) continue;
+      const known = index.byTag[hit.tag] || {};
+      chosen.push({
+        tag: hit.tag,
+        name: known.name || displayName(hit.tag),
+        sourceName: hit.key,
+        at: hit.at,
+        end,
+        count: hit.count
+      });
+    }
+    chosen.sort((a, b) => a.at - b.at);
+    return chosen;
   }
 
   function mergeCharacterNames(primary, extra) {
@@ -764,8 +798,10 @@
     return (Array.isArray(hit.traits) ? hit.traits : []).filter(trait => {
       if (slots && slots.nude && appearanceIsClothing(trait)) return false;
       const slot = appearanceColorSlot(trait);
-      if (slots.hair && slot === 'hair') return false;
-      if (slots.eyes && slot === 'eyes') return false;
+      const explicit = hit && Array.isArray(hit.explicitTraits) && hit.explicitTraits.indexOf(trait) !== -1;
+      if (explicit) return true;
+      if (slots && slots.hair && slot === 'hair') return false;
+      if (slots && slots.eyes && slot === 'eyes') return false;
       return !!trait;
     });
   }
@@ -806,8 +842,7 @@
       base = base.split(',').map(part => part.trim()).filter(part => part && !partIsClothing(part)).join(', ');
     }
     if (!list.length) return base;
-    const slots = explicitAppearanceSlots(korean);
-    const clauses = list.map(hit => appearanceClause(hit, kind, slots)).filter(Boolean);
+    const clauses = list.map(hit => appearanceClause(hit, kind, explicitAppearanceSlots(hit && hit.sourceSpan ? hit.sourceSpan : korean))).filter(Boolean);
     if (!clauses.length) return base;
     if (kind === 'anima') {
       const traits = new Set();
@@ -939,7 +974,9 @@
     const weight = artistWeight(item && item.weight);
     const weighted = Math.abs(weight - 1) >= 0.001;
     if (kind === 'anima') {
-      const tag = '@' + name;
+      const plain = name.replace(/\\([()])/g, '$1');
+      const visible = plain.replace(/[()]/g, mark => '\\' + mark);
+      const tag = '@' + visible;
       return weighted ? '(' + tag + ':' + weight.toFixed(1) + ')' : tag;
     }
     return weighted ? '(' + name + ':' + weight.toFixed(1) + ')' : name;
@@ -1017,7 +1054,32 @@
     const base = String(prompt || '').trim();
     if (!tokens.length || ['real', 'anima', 'qwen', 'moss'].indexOf(kind) === -1) return base;
     if (kind === 'anima') {
-      const missing = tokens.filter(token => base.toLowerCase().indexOf(token.toLowerCase()) === -1);
+      const canon = value => String(value || '').toLowerCase().replace(/\\/g, '').replace(/_/g, ' ');
+      const maskQuotes = value => {
+        const source = String(value || '');
+        let out = '';
+        let quoted = false;
+        let escape = false;
+        for (let i = 0; i < source.length; i += 1) {
+          const ch = source[i];
+          if (quoted) {
+            out += ' ';
+            if (escape) escape = false;
+            else if (ch === '\\') escape = true;
+            else if (ch === '"') quoted = false;
+            continue;
+          }
+          if (ch === '"') {
+            quoted = true;
+            out += ' ';
+            continue;
+          }
+          out += ch;
+        }
+        return out;
+      };
+      const baseCanon = canon(maskQuotes(base));
+      const missing = tokens.filter(token => baseCanon.indexOf(canon(token)) === -1);
       if (!missing.length) return base;
       const suffix = missing.join(', ');
       return base ? base.replace(/[,\s]+$/, '') + ', ' + suffix : suffix;
@@ -1121,7 +1183,7 @@
     appearanceExtractPrompt: APPEARANCE_EXTRACT_PROMPT,
     appearanceRule, parseCharacterList, traitsFromRelated, appearanceBlock,
     requestsNoClothing, appearanceIsClothing, omitClothingTraits,
-    buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, mergeCharacterNames, stabilizeAppearance, toDanbooruTag, displayName,
+    buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, matchCharacterOccurrences, mergeCharacterNames, stabilizeAppearance, toDanbooruTag, displayName,
     adjustEmphasis, emphasisWeight, emphasisPhrase, promptWords, tokenBounds, artistSpan, emphasisBounds, artistQuery, artistInsert, artistWeight, artistSuggestions, appendArtists,
     tagQuery, tagSuggestions, appendTags, styleSuggestions, appendStyles
   };
