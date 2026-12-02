@@ -1748,6 +1748,31 @@ dialog[open]::backdrop { animation: ui-fade-in .2s var(--ease); }
 .creator-image-mode-bar select, .creator-image-mode-bar input { height: 36px; font-size: 12.5px; }
 /* Keep the mode picker wide enough for the longest mode names next to the time estimate. */
 .creator-image-mode-bar:not(.image-mode):has(.creator-time-estimate) { grid-template-columns: minmax(250px, 1fr) minmax(0, 1.5fr); }
+#creatorAnimaModeBar {
+  grid-template-columns: minmax(140px, .95fr) minmax(150px, 1.05fr) minmax(180px, 1.35fr);
+  align-items: end;
+}
+#creatorAnimaModeBar.image-mode {
+  grid-template-columns: minmax(140px, .95fr) minmax(150px, 1.05fr) minmax(180px, 1.35fr);
+  align-items: end;
+}
+#creatorAnimaModeBar.image-mode:has(#creatorAnimaDenoiseField:not([hidden])) {
+  grid-template-columns: minmax(120px, .95fr) minmax(135px, 1fr) minmax(82px, .55fr) minmax(150px, 1.25fr);
+  align-items: end;
+}
+#creatorAnimaModeBar > .creator-time-estimate {
+  order: 4;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  align-items: center;
+}
+#creatorAnimaModeBar > #creatorAnimaDenoiseHint { order: 10; grid-column: 1 / -1; margin: -4px 0 0; }
+@media (max-width: 720px) {
+  #creatorAnimaModeBar,
+  #creatorAnimaModeBar.image-mode,
+  #creatorAnimaModeBar.image-mode:has(#creatorAnimaDenoiseField:not([hidden])) { grid-template-columns: 1fr; }
+}
 .creator-form-panel .creator-field-grid { margin-top: 12px; }
 .creator-check { min-height: 26px; }
 .creator-webp { margin-bottom: 4px; }

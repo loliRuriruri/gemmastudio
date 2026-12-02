@@ -12595,6 +12595,10 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   });
 
   window.addEventListener('resize', placeChevrons);
+  document.addEventListener('change', function () {
+    window.requestAnimationFrame(placeChevrons);
+    window.setTimeout(placeChevrons, 60);
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installChevrons);
   else installChevrons();
   window.setTimeout(placeChevrons, 300);
