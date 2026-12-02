@@ -1364,6 +1364,9 @@ async function releaseCreatorMemory() {
 function appendCreatorLog(chunk) {
   const lines = String(chunk).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   creatorLogs.push(...lines);
+  if (creatorGeneration && creatorGeneration.captureMossLogs && Array.isArray(creatorGeneration.mossLogs)) {
+    creatorGeneration.mossLogs.push(...lines);
+  }
   fs.appendFileSync(path.join(creatorRoot, 'Settings', 'engine.log'), lines.join('\n') + '\n');
   if (creatorLogs.length > 500) creatorLogs = creatorLogs.slice(-500);
   const significant = [...lines].reverse().find(line => /VRAM|Device:|DynamicVRAM|Starting server|error|failed/i.test(line));
@@ -1786,6 +1789,109 @@ function findCreatorSnapRefMossAdapter() {
   const names = creatorSnapRefMossFiles();
   names.sort((left, right) => Number(/fp8/i.test(left)) - Number(/fp8/i.test(right)) || left.localeCompare(right));
   return names[0] || '';
+}
+
+function parseMossSnapRefRuntimeLogs(logs, graph = {}, context = {}) {
+  const lines = (Array.isArray(logs) ? logs : []).map(line => String(line || '').trim()).filter(Boolean);
+  const refs = [];
+  let applyMatched = false;
+  let encodeSeconds = null;
+  let kvMb = null;
+  let kvBreakdown = '';
+  let passthroughUnchanged = false;
+  let passthroughReason = '';
+  const warnings = [];
+  for (const line of lines) {
+    if (!line.includes('[SnapRef Moss]')) continue;
+    const applyMatch = line.match(/\[SnapRef Moss\]\s+([^:(]+?)\s+\(([^)]+)\):\s+(\d+)\s+picture\(s\)\s+\[(.*)\],\s+strength\s+([0-9.eE+-]+),\s+fidelity\s+([0-9.eE+-]+)/);
+    if (applyMatch) {
+      applyMatched = true;
+      refs.length = 0;
+      for (const piece of applyMatch[4].split(/\s*;\s*/).filter(Boolean)) {
+        const refMatch = piece.match(/^(\S+)\s+(\d+)x(\d+),\s+keys\s+(\d+)\/(\d+)\s+\(([^)]+)\),\s+weight\s+([0-9.eE+-]+)$/);
+        if (refMatch) {
+          refs.push({
+            label: refMatch[1],
+            width: Number(refMatch[2]),
+            height: Number(refMatch[3]),
+            validKeys: Number(refMatch[4]),
+            totalKeys: Number(refMatch[5]),
+            maskSource: refMatch[6],
+            weight: Number(refMatch[7])
+          });
+        }
+      }
+      continue;
+    }
+    const encodeMatch = line.match(/\[SnapRef Moss\]\s+([^:]+?):\s+(\d+)\s+reference\(s\)\s+encoded\s+in\s+([0-9.]+)\s+s,\s+([0-9+]+)\s+keys,\s+K\/V\s+([0-9.]+)\s+MB/);
+    if (encodeMatch) {
+      encodeSeconds = Number(encodeMatch[3]);
+      kvBreakdown = encodeMatch[4];
+      kvMb = Number(encodeMatch[5]);
+      continue;
+    }
+    const passMatch = line.match(/\[SnapRef Moss\]\s+(strength 0|no picture):\s+the model is passed through unchanged/);
+    if (passMatch) {
+      passthroughUnchanged = true;
+      passthroughReason = passMatch[1];
+      continue;
+    }
+    if (/background not removed|found nothing|no foreground|error|warning/i.test(line)) {
+      warnings.push(line);
+    }
+  }
+  const snapNode = graph?.['70']?.inputs || {};
+  const unetNode = graph?.['1']?.inputs || {};
+  const positiveNode = graph?.['4']?.inputs || {};
+  const registeredCount = Number.isFinite(Number(context.registeredCount))
+    ? Number(context.registeredCount)
+    : Object.keys(snapNode).filter(k => /^image_\d+$/.test(k)).length;
+  const activeSlotCount = Number.isFinite(Number(context.activeSlotCount))
+    ? Number(context.activeSlotCount)
+    : Object.keys(snapNode).filter(k => /^image_\d+$/.test(k) && Number(snapNode[`weight_${k.slice(6)}`] ?? 1) > 0).length;
+  const keyEnsuredRefCount = applyMatched
+    ? refs.filter(r => r.validKeys > 0).length
+    : passthroughUnchanged
+      ? 0
+      : null;
+  const maskSources = [...new Set(refs.map(r => r.maskSource).filter(Boolean))];
+  const emptyMaskFallback = refs.some(r => /found nothing/i.test(r.maskSource));
+  let emptyRefTokenWarning = '';
+  if (passthroughUnchanged) {
+    emptyRefTokenWarning = passthroughReason === 'strength 0'
+      ? '참조 강도(Strength)가 0이어서 SnapRef가 모델을 변경 없이 통과시켰습니다(참조 미적용).'
+      : '활성 참조 이미지가 없어 SnapRef가 모델을 변경 없이 통과시켰습니다(참조 미적용).';
+  } else if (applyMatched && keyEnsuredRefCount === 0) {
+    emptyRefTokenWarning = '유효한 SnapRef Attention Key가 0개여서 참조 이미지가 생성에 반영되지 않았습니다.';
+  } else if (emptyMaskFallback) {
+    emptyRefTokenWarning = '전경 마스크에서 유효한 참조 토큰을 찾지 못해 전체 이미지 키(every key)로 대체되었습니다.';
+  }
+  return {
+    checkpoint: String(unetNode.unet_name || ''),
+    adapter: String(snapNode.adapter || ''),
+    strength: snapNode.strength != null ? Number(snapNode.strength) : null,
+    fidelity: snapNode.fidelity != null ? Number(snapNode.fidelity) : null,
+    backgroundRequested: String(snapNode.background || ''),
+    positivePrompt: typeof positiveNode.text === 'string' ? positiveNode.text : '',
+    registeredCount,
+    activeSlotCount,
+    keyEnsuredRefCount,
+    keyEnsuredMeasured: applyMatched || passthroughUnchanged,
+    perRefKeys: refs,
+    backgroundActual: maskSources.length ? maskSources.join(' + ') : null,
+    kvMb,
+    kvMbMeasured: kvMb !== null,
+    encodeSeconds,
+    kvBreakdown,
+    passthroughUnchanged,
+    emptyRefTokenWarning,
+    runtimeStatus: applyMatched
+      ? (kvMb !== null ? 'measured' : 'partial-cache-hit')
+      : passthroughUnchanged
+        ? 'passthrough-unchanged'
+        : 'unmeasured-cache-hit',
+    warnings
+  };
 }
 
 function creatorSnapRefMode(value) {
@@ -2680,7 +2786,7 @@ async function generateCreator(options = {}) {
   if (creatorGeneration) throw new Error('이미 생성 작업이 진행 중입니다.');
   const controller = new AbortController();
   let kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(options.kind) ? options.kind : 'real';
-  creatorGeneration = { controller, promptId: '', kind, requestId: String(options.trace && options.trace.requestId || '') };
+  creatorGeneration = { controller, promptId: '', kind, requestId: String(options.trace && options.trace.requestId || ''), mossLogs: [], captureMossLogs: false };
   let timingRun;
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
   const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : 'Anima'}_${stamp}`;
@@ -2973,6 +3079,8 @@ async function generateCreator(options = {}) {
         abortError.name = 'AbortError';
         throw abortError;
       }
+      creatorGeneration.mossLogs = [];
+      creatorGeneration.captureMossLogs = useMossSnapRef;
       promptId = await queueCreatorGraph(built.graph, controller.signal, progressTracker.clientId);
       creatorGeneration.promptId = promptId;
       if (stagePlan.requestId) creatorStageLedger.markStageSent(stagePlan.requestId, stagePlan.samplingKey, promptId, null);
@@ -3018,6 +3126,17 @@ async function generateCreator(options = {}) {
       progressTracker.close();
     }
     emit('creator:generation', { state: 'finishing', kind, message: '완성 결과를 정리하는 중', percent: 99 });
+    if (useMossSnapRef && submission) {
+      const mossRegistered = [options.snapRefImage, options.snapRefImage2, options.snapRefImage3, options.snapRefImage4].filter(Boolean).length;
+      const mossActiveCount = (options.snapRefWeight1 > 0 ? 1 : 0)
+        + (options.snapRefImage2 && options.snapRefWeight2 > 0 ? 1 : 0)
+        + (options.snapRefImage3 && options.snapRefWeight3 > 0 ? 1 : 0)
+        + (options.snapRefImage4 && options.snapRefWeight4 > 0 ? 1 : 0);
+      submission.snapRefRuntime = parseMossSnapRefRuntimeLogs(creatorGeneration.mossLogs, built.graph, {
+        registeredCount: mossRegistered,
+        activeSlotCount: mossActiveCount
+      });
+    }
     let item = { ...(await copyCreatorResult(result, kind, options.outputDir)), prompt: String(options.prompt || '').trim() };
       // GS-10: PNG 에 프롬프트 정보를 기록한다
       if (typeof globalThis.GemmaAttachMeta === 'function') {

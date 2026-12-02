@@ -1290,11 +1290,12 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
         <label class="creator-field"><span>원본 유지도 · Fidelity (0~1 · 기본 1)</span><input id="creatorMossSnapRefFidelity" type="number" min="0" max="1" step="0.05" value="1"></label>
         <label class="creator-field"><span>배경 처리</span><select id="creatorMossSnapRefBackground"><option value="auto" selected>자동 · 투명 마스크 유지 / 불투명 자동 분리</option><option value="remove">remove · 배경 자동 제거</option><option value="keep">keep · 원본 전체 유지</option></select></label>
       </div>
-      <label class="creator-field"><span>MOSS SnapRef 체크포인트 (하단 생성 모델과 동기화)</span><select id="creatorMossSnapRefModelSelect"><option value="">기본 · 내장 모델</option></select><small id="creatorMossSnapRefModelBadge"></small></label>
+      <label class="creator-field"><span>MOSS SnapRef 체크포인트 · 권장 기본 Base INT8 (일반 생성 SFT 기본과 별도 저장)</span><select id="creatorMossSnapRefModelSelect"><option value="">기본 · 내장 모델</option></select><small id="creatorMossSnapRefModelBadge"></small></label>
       <button class="creator-lora-add" id="creatorMossSnapRefRecommended" type="button">MOSS SnapRef 권장값 적용</button>
       <small>MOSS SnapRef 권장값: 28스텝 · CFG 4 · Euler · Simple · SLG(22블록) 켜짐 · 참조 강도 1 · Fidelity 1 · 배경 자동. 꺼져 있을 때의 기존 기본값(50스텝 · CFG 3)은 유지됩니다.</small>
       <small id="creatorMossSnapRefStatus" role="status">MOSS SnapRef 상태 확인 중</small>
       <small id="creatorMossSnapRefDiagnostics" class="creator-model-note" role="status"></small>
+      <small id="creatorMossSnapRefWarning" class="creator-model-note" role="alert" hidden></small>
     </div>
   </section>
   <section class="creator-anima-lora creator-feature-test" id="creatorMossRsPanel">

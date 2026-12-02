@@ -566,7 +566,7 @@ test('Task 6: MOSS SnapRef UI diagnostics, snapRefAdapter weightOnly invalidatio
   assert.equal(diagSingle.activeCount, 1);
   assert.equal(diagSingle.registeredCount, 2);
   assert.deepEqual(Array.from(diagSingle.excludedSlots), [2]);
-  assert.match(diagSingle.refNote, /유효 1\/2장/);
+  assert.match(diagSingle.refNote, /등록 2장 · 활성\(Weight>0\) 1장/);
   assert.match(diagSingle.refNote, /단일 참조에서는 0보다 큰 비중값이 총 강도에 영향을 주지 않습니다/);
   assert.match(diagSingle.summaryText, /비공식 SFT INT8/);
   assert.match(diagSingle.summaryText, /실전송 28스텝 · CFG 4/);
@@ -598,4 +598,133 @@ test('Task 6: MOSS SnapRef UI diagnostics, snapRefAdapter weightOnly invalidatio
   assert.match(rendererSrc, /\['체크포인트 호환', mossCompat\?\.badge \|\| ''\]/);
   assert.match(rendererSrc, /creatorMossSnapRefModelSelect/);
   assert.match(rendererSrc, /creatorMossSnapRefDiagnostics/);
+});
+
+test('Task 7: Per-mode MOSS checkpoint selection, legacy form migration, active-slot mask hint, and recommend toggle sync', () => {
+  const modeCtx = vm.createContext({
+    creatorModelChoicesCache: {
+      moss: {
+        defaultModel: 'moss_image_sft_int8_convrot.safetensors',
+        models: [
+          { name: 'moss_image_sft_int8_convrot.safetensors', compat: 'sft-int8-experimental', verifiedOfficial: false, badge: '비공식 SFT INT8' },
+          { name: 'moss_image_base_int8_convrot.safetensors', compat: 'base-int8-verified', verifiedOfficial: true, badge: 'Base INT8 ConvRot · SnapRef 호환 검증' },
+          { name: 'moss_image_base_bf16.safetensors', compat: 'base-bf16-official', verifiedOfficial: true, badge: '공식 Base BF16' }
+        ]
+      }
+    },
+    creatorMossModeModels: { normal: '', snapRef: null }
+  });
+  install(modeCtx, 'renderer.js', [
+    'defaultMossSnapRefModel', 'resolveMossModeModelSelection', 'migrateMossModeModels',
+    'mossCheckpointCompatInfo', 'buildMossSnapRefDiagnostics'
+  ]);
+
+  // 1) Normal mode defaults to '' (SFT INT8), SnapRef defaults to Base INT8 ConvRot when snapRef selection is unset (null)
+  assert.equal(modeCtx.defaultMossSnapRefModel(), 'moss_image_base_int8_convrot.safetensors');
+  const normalRes = modeCtx.resolveMossModeModelSelection(false);
+  assert.equal(normalRes.modelName, '');
+  const snapAutoRes = modeCtx.resolveMossModeModelSelection(true);
+  assert.equal(snapAutoRes.modelName, 'moss_image_base_int8_convrot.safetensors');
+  assert.equal(snapAutoRes.autoSwitched, true);
+
+  // 2) Explicit manual SnapRef override (even '' SFT or BF16) stays separate from normal mode
+  const snapManualSft = modeCtx.resolveMossModeModelSelection(true, modeCtx.creatorModelChoicesCache.moss, { normal: 'moss_image_base_bf16.safetensors', snapRef: '' });
+  assert.equal(snapManualSft.modelName, '');
+  assert.equal(snapManualSft.autoSwitched, false);
+  const normalRestored = modeCtx.resolveMossModeModelSelection(false, modeCtx.creatorModelChoicesCache.moss, { normal: 'moss_image_base_bf16.safetensors', snapRef: '' });
+  assert.equal(normalRestored.modelName, 'moss_image_base_bf16.safetensors');
+
+  // 3) Legacy saved form migration
+  const migratedOldNormal = modeCtx.migrateMossModeModels({ creatorMossUseSnapRef: false, creatorMossModelName: '' });
+  assert.equal(migratedOldNormal.normal, '');
+  assert.equal(migratedOldNormal.snapRef, null);
+  const migratedOldSnapExplicit = modeCtx.migrateMossModeModels({ creatorMossUseSnapRef: true, creatorMossModelName: 'moss_image_base_bf16.safetensors' });
+  assert.equal(migratedOldSnapExplicit.normal, '');
+  assert.equal(migratedOldSnapExplicit.snapRef, 'moss_image_base_bf16.safetensors');
+  const migratedNewExplicit = modeCtx.migrateMossModeModels({ creatorMossNormalModelName: '', creatorMossSnapRefModelName: '' });
+  assert.equal(migratedNewExplicit.normal, '');
+  assert.equal(migratedNewExplicit.snapRef, '');
+
+  // 4) QA fixes: slot 1 weight=0 uses active slot count and never asserts mask success solely from extension
+  const diagActiveOnly = modeCtx.buildMossSnapRefDiagnostics({
+    modelName: 'moss_image_base_int8_convrot.safetensors',
+    feature: { snapRefMossIsnetis: true },
+    slots: [
+      { slot: 1, image: 'opaque.jpg', weight: 0 },
+      { slot: 2, image: 'char.webp', weight: 1 }
+    ],
+    strength: 1,
+    fidelity: 1,
+    background: 'auto',
+    effectiveSteps: 28,
+    effectiveCfg: 4
+  });
+  assert.equal(diagActiveOnly.activeCount, 1);
+  assert.match(diagActiveOnly.maskHint, /확장자로 미확정/);
+  assert.doesNotMatch(diagActiveOnly.maskHint, /투명 알파 우선/);
+
+  // 5) QA fix: syncCreatorSamplerRecommend invokes renderCreatorMossFeatureTests
+  const rendererSrc = readSrc('renderer.js');
+  assert.match(rendererSrc, /function syncCreatorSamplerRecommend\(\)[\s\S]*?renderCreatorMossFeatureTests\(\)/);
+});
+
+test('Task 8: SnapRef runtime log parser measures real keys/KV, avoids fake numbers on cache hit, and warns on empty ref tokens', () => {
+  const mainCtx = vm.createContext({});
+  install(mainCtx, 'main.js', ['parseMossSnapRefRuntimeLogs']);
+
+  const graph = {
+    '1': { class_type: 'UNETLoader', inputs: { unet_name: 'moss_image_base_int8_convrot.safetensors' } },
+    '4': { class_type: 'CLIPTextEncode', inputs: { text: '1girl sitting at a cafe' } },
+    '70': { class_type: 'SnapRefMossAdvanced', inputs: { adapter: 'snapref_moss_v1_pre1.safetensors', strength: 1, fidelity: 0.75, background: 'auto', image_1: ['71', 0] } }
+  };
+
+  // 1) Measured apply + encode logs
+  const rtMeasured = mainCtx.parseMossSnapRefRuntimeLogs([
+    '[SnapRef Moss] snapref_moss_v1_pre1.safetensors (ta): 2 picture(s) [image_1 544x944, keys 762/2006 (alpha), weight 1; image_2 624x800, keys 1281/1998 (isnetis), weight 0.25], strength 1, fidelity 0.75',
+    '[SnapRef Moss] snapref_moss_v1_pre1.safetensors: 2 reference(s) encoded in 0.42 s, 762+1281 keys, K/V 375 MB'
+  ], graph, { registeredCount: 3, activeSlotCount: 2 });
+  assert.equal(rtMeasured.registeredCount, 3);
+  assert.equal(rtMeasured.activeSlotCount, 2);
+  assert.equal(rtMeasured.keyEnsuredRefCount, 2);
+  assert.equal(rtMeasured.keyEnsuredMeasured, true);
+  assert.equal(rtMeasured.perRefKeys.length, 2);
+  assert.equal(rtMeasured.perRefKeys[0].validKeys, 762);
+  assert.equal(rtMeasured.perRefKeys[1].maskSource, 'isnetis');
+  assert.equal(rtMeasured.kvMb, 375);
+  assert.equal(rtMeasured.kvMbMeasured, true);
+  assert.equal(rtMeasured.backgroundActual, 'alpha + isnetis');
+  assert.equal(rtMeasured.emptyRefTokenWarning, '');
+
+  // 2) Cache hit (ComfyUI reused node/store without logging encode/apply) -> unmeasured, never fabricated
+  const rtCacheHit = mainCtx.parseMossSnapRefRuntimeLogs([], graph, { registeredCount: 2, activeSlotCount: 2 });
+  assert.equal(rtCacheHit.kvMb, null);
+  assert.equal(rtCacheHit.kvMbMeasured, false);
+  assert.equal(rtCacheHit.keyEnsuredRefCount, null);
+  assert.equal(rtCacheHit.keyEnsuredMeasured, false);
+  assert.equal(rtCacheHit.runtimeStatus, 'unmeasured-cache-hit');
+
+  // 3) Empty foreground token fallback or strength 0 -> warning set
+  const rtEmptyMask = mainCtx.parseMossSnapRefRuntimeLogs([
+    '[SnapRef Moss] snapref_moss_v1_pre1.safetensors (ta): 1 picture(s) [image_1 512x512, keys 1024/1024 (alpha found nothing, every key), weight 1], strength 1, fidelity 1'
+  ], graph, { registeredCount: 1, activeSlotCount: 1 });
+  assert.match(rtEmptyMask.emptyRefTokenWarning, /every key/);
+
+  const rtStrength0 = mainCtx.parseMossSnapRefRuntimeLogs([
+    '[SnapRef Moss] strength 0: the model is passed through unchanged'
+  ], graph, { registeredCount: 1, activeSlotCount: 1 });
+  assert.equal(rtStrength0.passthroughUnchanged, true);
+  assert.equal(rtStrength0.keyEnsuredRefCount, 0);
+  assert.match(rtStrength0.emptyRefTokenWarning, /Strength.*0/);
+
+  // 4) PromptInspector renders unmeasured cache text honestly and surfaces empty token warning
+  const inspCtx = vm.createContext({});
+  install(inspCtx, 'renderer.js', ['buildMossInspectorRows']);
+  const rowsCache = inspCtx.buildMossInspectorRows({ submission: { snapRefRuntime: rtCacheHit } });
+  const rowMap = Object.fromEntries(rowsCache);
+  assert.match(rowMap['Reference K/V 메모리'], /미측정 \(캐시 재사용/);
+  assert.match(rowMap['유효 Key 확보 참조'], /미측정 \(캐시 재사용\)/);
+
+  const rowsWarn = inspCtx.buildMossInspectorRows({ submission: { snapRefRuntime: rtStrength0 } });
+  const warnMap = Object.fromEntries(rowsWarn);
+  assert.match(warnMap['SnapRef 경고'], /Strength.*0/);
 });
