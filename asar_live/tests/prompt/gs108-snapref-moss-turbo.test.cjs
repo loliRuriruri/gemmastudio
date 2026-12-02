@@ -239,6 +239,42 @@ test('Task 3: MOSS SnapRef builds SnapRefMossAdvanced graph with mask wiring, SL
   }, 'p'), /함께 사용할 수 없습니다/);
 });
 
+test('Anima Lanczos only changes the final image and reports its requested and saved dimensions', () => {
+  const ctx = vm.createContext({ resolveCreatorModel: (_kind, name) => name });
+  install(ctx, 'main.js', [
+    'clampInt', 'clampNumber', 'creatorNode', 'creatorRef', 'parseCreatorSize',
+    'alignCreatorSize', 'creatorSeed', 'creatorRsParts', 'creatorRsScheduler',
+    'creatorFlowScheduler', 'creatorSnapRefMode', 'buildCreatorImageGraph'
+  ]);
+  const base = {
+    kind: 'anima', mode: 'text', modelName: 'anima-turbo-v1.2.safetensors',
+    size: '768x1024', seed: 123, steps: 10, cfg: 1, sampler: 'euler',
+    scheduler: 'simple', prompt: 'lantern'
+  };
+  const copy = value => JSON.parse(JSON.stringify(value));
+  for (const path of [
+    {},
+    { useSnapRef: true, uploadedSnapImage: 'ref.png', snapRefAdapter: 'snapref_v2s_pre1_fp8.safetensors' },
+    { useRsSampler: true, prompt: 'adult with red coat; adult with blue coat' },
+  ]) {
+    const options = { ...base, ...path };
+    const original = ctx.buildCreatorImageGraph(options, 'test');
+    const off = ctx.buildCreatorImageGraph({ ...options, animaPostprocess: 'none' }, 'test');
+    assert.deepEqual(copy(off), copy(original));
+    const result = ctx.buildCreatorImageGraph({ ...options, animaPostprocess: 'upscale' }, 'test');
+    assert.deepEqual([result.generationWidth, result.generationHeight, result.width, result.height], [768, 1024, 1152, 1536]);
+    const { pp_scale: scale, ...rest } = copy(result.graph);
+    assert.equal(scale.class_type, 'ImageScale');
+    assert.equal(scale.inputs.upscale_method, 'lanczos');
+    assert.deepEqual(scale.inputs.image, copy(original.graph['10'].inputs.images));
+    assert.deepEqual(rest['10'].inputs.images, ['pp_scale', 0]);
+    rest['10'].inputs.images = scale.inputs.image;
+    assert.deepEqual(rest, copy(original.graph));
+  }
+  const wide = ctx.buildCreatorImageGraph({ ...base, size: '1024x768', animaPostprocess: 'upscale' }, 'test');
+  assert.deepEqual([wide.width, wide.height], [1536, 1152]);
+});
+
 test('Task 4: Prompt conversion key isolation, mode-gated appearance, and PromptTrace SnapRef capture', async () => {
   const baseKey = contract.makeConversionKey({ sourceText: '미쿠가 웃고 있다', target: 'anima', modelProfile: 'base' });
   const v12Key = contract.makeConversionKey({ sourceText: '미쿠가 웃고 있다', target: 'anima', modelProfile: 'turbo', modelName: 'anima-turbo-v1.2.safetensors' });

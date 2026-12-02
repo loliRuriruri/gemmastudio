@@ -5539,6 +5539,7 @@ function creatorGenerationOptions() {
   return {
     kind: 'anima', size: `${creatorInputValue('creatorAnimaWidth')}x${creatorInputValue('creatorAnimaHeight')}`, steps: Number(creatorInputValue('creatorAnimaSteps')),
     cfg: Number(creatorInputValue('creatorAnimaCfg')), ...creatorSeedChoice('creatorAnimaSeed', 'creatorAnimaRandomSeed'),
+    animaPostprocess: elements.creatorAnimaMode.value === 'nude' ? 'none' : creatorInputValue('creatorAnimaPostprocess') || 'none',
     mode: elements.creatorAnimaMode.value === 'random' ? 'text' : creatorInputValue('creatorAnimaMode'), sourceImage: state.creatorAnimaSourceImage, denoise: Number(creatorInputValue('creatorAnimaDenoise')),
     prompt: elements.creatorAnimaMode.value === 'random' ? currentAnimaRandomPrompt() : creatorInputValue(elements.creatorAnimaMode.value === 'image' ? 'creatorAnimaImagePrompt' : elements.creatorAnimaMode.value === 'nude' ? 'creatorAnimaNudePrompt' : 'creatorAnimaPrompt'), negativePrompt: creatorInputValue(elements.creatorAnimaMode.value === 'random' ? 'creatorAnimaRandomNegative' : 'creatorAnimaNegative'), sampler: creatorInputValue('creatorAnimaSampler'), scheduler: creatorInputValue('creatorAnimaScheduler'),
     useLoras: elements.creatorAnimaMode.value !== 'nude' && elements.creatorAnimaUseLoras.checked,
@@ -5578,7 +5579,7 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
   'creatorVideoMode', 'creatorVideoQuality', 'creatorVideoAspect', 'creatorVideoMegapixels', 'creatorVideoDuration', 'creatorVideoSeed', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAudioPrompt',
   'creatorDialogue', 'creatorVideoOutput', 'creatorRealMode', 'fineEditFidelity', 'fineEditGrounding', 'fineEditTask', 'fineEditPlacement', 'fineInpaintDenoise', 'fineInpaintInner', 'fineInpaintPromptMode', 'fineReferenceStrength', 'fineReferenceMethod', 'fineCropX', 'fineCropY', 'fineCropW', 'fineCropH', 'creatorRealSize', 'creatorRealWidth', 'creatorRealHeight', 'creatorRealSteps', 'creatorRealCfg', 'creatorRealSampler', 'creatorRealScheduler', 'creatorRealSeed', 'creatorRealPrompt', 'creatorRealMemo', 'creatorRealTextFusionStrength', 'creatorRealHiresUpscaler', 'creatorRealHiresDenoise', 'creatorRealHiresScale', 'creatorRealOutput',
   'creatorAnimaMode', 'creatorAnimaDenoise', 'creatorAnimaSize', 'creatorAnimaWidth', 'creatorAnimaHeight', 'creatorAnimaSteps', 'creatorAnimaCfg', 'creatorAnimaSampler', 'creatorAnimaScheduler', 'creatorAnimaSeed', 'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNudePrompt', 'creatorAnimaNegative', 'creatorAnimaMemo', 'creatorAnimaOutput', 'creatorAnimaSnapRefMode', 'creatorAnimaSnapRefStrength', 'creatorAnimaSnapRefFidelity', 'creatorAnimaSnapRefCount', 'creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3', 'creatorAnimaRsCommon', 'creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorMossSnapRefStrength', 'creatorMossSnapRefFidelity', 'creatorMossSnapRefBackground', 'creatorMossSnapRefWeight1', 'creatorMossSnapRefWeight2', 'creatorMossSnapRefWeight3', 'creatorMossSnapRefWeight4', 'creatorMossRsCommon', 'creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora',
-  'creatorGenerateCount'
+  'creatorGenerateCount', 'creatorAnimaPostprocess'
 ];
 
 const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras'];
@@ -5863,6 +5864,12 @@ function showCreatorPreview(item) {
   elements.creatorResultPath.textContent = item.path || '';
   syncCreatorHiresFixButton();
 }
+
+elements.creatorPreviewImage.addEventListener('load', ({ currentTarget: image }) => {
+  if (state.creatorLatestItem?.kind === 'anima' && !image.hidden && image.naturalWidth && image.naturalHeight) {
+    elements.creatorPreviewKind.textContent = `Anima 2D 이미지 · ${image.naturalWidth}×${image.naturalHeight}`;
+  }
+});
 
 const creatorLightboxView = {
   scale: 1,

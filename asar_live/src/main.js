@@ -1857,6 +1857,22 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   const graph = {};
   let animaModelRef = creatorRef(1);
   let animaClipRef = creatorRef(2);
+  function saveImage(image, mode, outputDenoise) {
+    const upscale = options.kind === 'anima' && options.animaPostprocess === 'upscale';
+    const output = { width, height };
+    if (upscale) {
+      output.generationWidth = width;
+      output.generationHeight = height;
+      output.width = Math.round(width * 1.5);
+      output.height = Math.round(height * 1.5);
+      graph.pp_scale = creatorNode('ImageScale', {
+        image, width: output.width, height: output.height, upscale_method: 'lanczos', crop: 'disabled'
+      });
+      image = creatorRef('pp_scale');
+    }
+    graph['10'] = creatorNode('SaveImage', { filename_prefix: prefix, images: image });
+    return { graph, seed, ...output, mode, denoise: outputDenoise };
+  }
   const useSnapRef = !real && options.useSnapRef === true && options.mode !== 'image';
   const useRsSampler = !real && options.useRsSampler === true && options.mode !== 'image';
   const useCamera = !real && options.useCamera === true && options.mode !== 'image';
@@ -2002,8 +2018,7 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       graph['11'] = creatorNode('ImageCrop', { width, height, x: Math.floor((internalWidth - width) / 2), y: Math.floor((internalHeight - height) / 2), image });
       image = creatorRef(11);
     }
-    graph['10'] = creatorNode('SaveImage', { filename_prefix: prefix, images: image });
-    return { graph, seed, width, height, mode: 'text', denoise: 1 };
+    return saveImage(image, 'text', 1);
   }
   let latentImage;
   if (i2i) {
@@ -2026,8 +2041,7 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     graph['11'] = creatorNode('ImageCrop', { width, height, x: Math.floor((internalWidth - width) / 2), y: Math.floor((internalHeight - height) / 2), image });
     image = creatorRef(11);
   }
-  graph['10'] = creatorNode('SaveImage', { filename_prefix: prefix, images: image });
-  return { graph, seed, width, height, mode: i2i ? 'image' : 'text', denoise };
+  return saveImage(image, i2i ? 'image' : 'text', denoise);
 }
 
 function creatorH3Length(seconds) {
@@ -3007,7 +3021,11 @@ async function generateCreator(options = {}) {
     let item = { ...(await copyCreatorResult(result, kind, options.outputDir)), prompt: String(options.prompt || '').trim() };
       // GS-10: PNG 에 프롬프트 정보를 기록한다
       if (typeof globalThis.GemmaAttachMeta === 'function') {
-        try { globalThis.GemmaAttachMeta(item, options); } catch (attachError) {}
+        const outputOptions = built.generationWidth ? {
+          ...options, width: built.width, height: built.height,
+          generationSize: built.generationWidth + 'x' + built.generationHeight
+        } : options;
+        try { globalThis.GemmaAttachMeta(item, outputOptions); } catch (attachError) {}
       }
     let originalAudio = null;
     if (kind === 'video' && ['v2v', 'controlnet'].includes(options.mode) && options.includeReferenceAudio) {
@@ -7530,6 +7548,7 @@ ipcMain.handle('theme:apply', (_, theme) => {
     add('cfg', meta.cfg);
     add('seed', meta.seed);
     add('size', meta.size);
+    add('generation size', meta.generationSize);
     if (meta.positive) {
       summary.push('');
       summary.push('[prompt]');
@@ -8019,6 +8038,7 @@ const meta = (payload && payload.meta) || {};
         seed: opt.resolvedSeed !== undefined ? opt.resolvedSeed
               : (opt.seed !== undefined ? opt.seed : ''),
         size: (opt.width && opt.height) ? (opt.width + 'x' + opt.height) : '',
+        generationSize: opt.generationSize,
         positive: String(opt.prompt || '').trim(),
         negative: String(opt.negativePrompt || opt.negative || '').trim(),
         memo: String(opt.memo || '').trim(),

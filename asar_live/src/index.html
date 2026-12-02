@@ -1628,6 +1628,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <div class="creator-section-heading"><div><h3>Anima Base v1 · 2D</h3><p>애니메이션과 비실사 일러스트 전용 로컬 이미지 모델입니다.</p></div><span class="creator-badge anima">2D ART</span></div>
                   <div class="creator-image-mode-bar" id="creatorAnimaModeBar">
                     <label><span>생성 방식</span><select id="creatorAnimaMode"><option value="text">텍스트 → 이미지</option><option value="image">이미지 → 이미지</option><option value="nude">누드 필터</option><option value="random">전체 태그 랜덤</option></select></label>
+                    <label><span>출력 후처리</span><select id="creatorAnimaPostprocess"><option value="none">원본 해상도</option><option value="upscale">1.5배 확대 · Lanczos</option></select></label>
                     <label id="creatorAnimaDenoiseField" hidden><span>변형 강도</span><input id="creatorAnimaDenoise" type="number" min="0.1" max="1" step="0.05" value="0.55" title="낮을수록 원본을 유지하고, 높을수록 프롬프트의 변화를 강하게 반영합니다."></label>
                     <small id="creatorAnimaDenoiseHint" hidden>낮을수록 원본을 유지하고, 높을수록 프롬프트의 변화를 강하게 반영합니다.</small>
                   </div>
