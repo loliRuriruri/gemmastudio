@@ -1880,10 +1880,11 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <input type="checkbox" id="creatorConvertedNegativeToggle">
                 <span>변환 네거티브 적용</span>
               </label>
-              <label class="creator-prompt-translate" id="creatorSamplerRecommendField" title="켜면 입력칸은 그대로 두고, 이번 생성에 ComfyUI 추천 스텝과 CFG를 사용합니다.">
+              <label class="creator-prompt-translate" id="creatorSamplerRecommendField" title="켜면 입력칸은 그대로 두고, 이번 생성에 모델·모드별 권장 수치를 사용합니다.">
                 <input type="checkbox" id="creatorSamplerRecommendToggle">
                 <span id="creatorSamplerRecommendText">추천 수치</span>
               </label>
+              <button type="button" class="creator-preset-open-btn" id="creatorOpenPresetManager" title="모델·체크포인트·생성 모드별 권장값을 수정·저장·복원합니다.">권장값 설정</button>
               <label class="creator-prompt-translate" id="creatorCharacterAppearanceField" title="프롬프트에서 캐릭터 이름을 찾아 단부루 외형 태그(머리·눈·의상)를 자동으로 붙입니다. Krea 2, Qwen Image 2.1, MOSS, 영상에 적용되고 Anima는 항상 반영됩니다. 실사 인물이 캐릭터로 오인되는 게 싫으면 끄세요.">
                 <input type="checkbox" id="creatorCharacterAppearanceToggle">
                 <span>단부루 외형 자동</span>
@@ -2369,6 +2370,59 @@ spellcheck="false" autocomplete="off">
     </form>
   </dialog>
 
+  <dialog class="settings-dialog creator-preset-dialog" id="creatorPresetDialog" aria-labelledby="creatorPresetTitle">
+    <form method="dialog" id="creatorPresetForm">
+      <header>
+        <div>
+          <h2 id="creatorPresetTitle">모델별 권장값 관리</h2>
+          <p>모델·체크포인트·생성 모드별 기본 권장값을 확인하고 사용자 권장값으로 수정·저장·복원합니다.</p>
+        </div>
+        <button type="button" class="icon-button close-dialog" id="creatorPresetCloseTop" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="settings-dialog-body creator-preset-body">
+        <section class="settings-section">
+          <h3>자동 추천 적용 범위</h3>
+          <div class="creator-preset-policy-row">
+            <label><input type="radio" name="creatorPresetApplyMode" value="steps_cfg" checked> <span><strong>스텝 · CFG만 (기본)</strong><small>입력칸을 바꾸지 않고 스텝과 CFG만 권장값으로 생성합니다.</small></span></label>
+            <label><input type="radio" name="creatorPresetApplyMode" value="full"> <span><strong>지원 파라미터 전체</strong><small>스텝·CFG·샘플러·스케줄러·Denoise·Shift·SnapRef 강도까지 권장값으로 생성합니다.</small></span></label>
+          </div>
+        </section>
+        <section class="settings-section">
+          <h3>모델 및 생성 모드</h3>
+          <div class="creator-preset-selectors">
+            <label><span>모델 · 체크포인트</span><select id="creatorPresetModelSelect"></select></label>
+            <label><span>생성 모드</span><select id="creatorPresetModeSelect"></select></label>
+          </div>
+          <div class="creator-preset-meta" id="creatorPresetMetaCard">
+            <div class="creator-preset-badges">
+              <span class="creator-preset-badge" id="creatorPresetProvenanceBadge">공식</span>
+              <span class="creator-preset-badge source" id="creatorPresetSourceBadge">기본 권장값</span>
+            </div>
+            <p class="creator-preset-basis" id="creatorPresetBasis"></p>
+            <p class="creator-preset-notice" id="creatorPresetNotice" hidden></p>
+          </div>
+        </section>
+        <section class="settings-section">
+          <h3>수정 가능한 권장 파라미터</h3>
+          <div class="creator-preset-fields" id="creatorPresetFields"></div>
+          <div class="creator-preset-fixed" id="creatorPresetFixed" hidden></div>
+          <div class="creator-preset-errors" id="creatorPresetErrors" role="alert" hidden></div>
+          <div class="creator-preset-preview" id="creatorPresetPreview"></div>
+        </section>
+        <section class="settings-section creator-preset-quick-actions">
+          <button type="button" class="secondary" id="creatorPresetCaptureForm">현재 생성 설정을 권장값으로 저장</button>
+          <button type="button" class="secondary" id="creatorPresetApplyToForm">현재 생성 폼에 적용</button>
+          <button type="button" class="secondary" id="creatorPresetResetModel">선택 모델 기본값 복원</button>
+          <button type="button" class="secondary danger-text" id="creatorPresetResetAll">전체 기본값 복원</button>
+        </section>
+      </div>
+      <footer>
+        <button type="button" class="secondary" id="creatorPresetCloseFooter">닫기</button>
+        <button type="button" class="primary" id="creatorPresetSave">권장값 저장</button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogMessage">
     <form method="dialog">
       <div class="confirm-dialog-copy">
@@ -2409,6 +2463,7 @@ spellcheck="false" autocomplete="off">
   <script src="creator-random-tags.js"></script>
   <script src="moss-inpaint-ui.js"></script>
   <script src="metadata-parse.js"></script>
+  <script src="model-presets.js"></script>
   <script src="renderer.js"></script>
   <script src="prompt-extractor.js"></script>
   <script src="prompt-contract.js"></script>

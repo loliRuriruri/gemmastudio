@@ -1212,7 +1212,81 @@ function creatorAnimaProfile() {
   };
 }
 
-function creatorSamplerRecommendation(kind = state.creatorTab) {
+function creatorPresetContext(kind = state.creatorTab, overrides = {}) {
+  const cleanKind = String(kind || state.creatorTab || 'anima').toLowerCase();
+  if (cleanKind === 'real') {
+    const mode = overrides.mode ?? (elements.creatorRealMode?.value === 'random' ? 'text' : creatorInputValue('creatorRealMode'));
+    return { kind: 'real', modelName: overrides.modelName ?? creatorModelSelection.real, mode };
+  }
+  if (cleanKind === 'anima') {
+    const mode = overrides.mode ?? (elements.creatorAnimaMode?.value === 'random' ? 'text' : creatorInputValue('creatorAnimaMode'));
+    const useSnapRef = overrides.useSnapRef ?? (mode === 'text' && creatorChecked('creatorAnimaUseSnapRef'));
+    const snapRefMode = overrides.snapRefMode ?? creatorInputValue('creatorAnimaSnapRefMode');
+    return { kind: 'anima', modelName: overrides.modelName ?? creatorModelSelection.anima, mode, useSnapRef, snapRefMode };
+  }
+  if (cleanKind === 'qwen') {
+    return {
+      kind: 'qwen',
+      modelName: overrides.modelName ?? creatorModelSelection.qwen,
+      mode: overrides.mode ?? creatorInputValue('creatorQwenMode')
+    };
+  }
+  if (cleanKind === 'moss') {
+    const mode = overrides.mode ?? creatorInputValue('creatorMossMode');
+    const useSnapRef = overrides.useSnapRef ?? (mode === 'text' && creatorChecked('creatorMossUseSnapRef'));
+    return { kind: 'moss', modelName: overrides.modelName ?? creatorModelSelection.moss, mode, useSnapRef };
+  }
+  if (cleanKind === 'video') {
+    return {
+      kind: 'video',
+      videoModel: overrides.videoModel ?? creatorVideoModel(),
+      mode: overrides.mode ?? creatorVideoBaseMode(),
+      motionBoosterMode: overrides.motionBoosterMode ?? Boolean(elements.creatorVideoMode?.value?.endsWith('_booster')),
+      useReference: overrides.useReference ?? creatorVideoReferenceEnabled(),
+      quality: overrides.quality ?? creatorVideoQuality()
+    };
+  }
+  return { kind: cleanKind };
+}
+
+function creatorRecommendationApplyMode() {
+  return state.settings?.creatorRecommendationApplyMode === 'full' ? 'full' : 'steps_cfg';
+}
+
+function syncRealRawConstraintUi() {
+  const stepsEl = document.getElementById('creatorRealSteps');
+  const cfgEl = document.getElementById('creatorRealCfg');
+  if (!stepsEl || !cfgEl || !window.ModelPresets) return;
+  const resolved = window.ModelPresets.resolveModelKey('real', creatorModelSelection.real);
+  const isRaw = resolved?.baseModelKey === 'real:raw';
+  if (isRaw) {
+    stepsEl.min = '20';
+    stepsEl.max = '80';
+    cfgEl.readOnly = false;
+    cfgEl.min = '2';
+    cfgEl.max = '8';
+    cfgEl.step = '0.1';
+  } else {
+    stepsEl.min = '8';
+    stepsEl.max = '12';
+    cfgEl.readOnly = true;
+    cfgEl.min = '0';
+    cfgEl.max = '1';
+    cfgEl.step = '1';
+    if (Number(cfgEl.value) > 1) cfgEl.value = '1';
+  }
+}
+
+function creatorSamplerRecommendation(kind = state.creatorTab, overrides = {}) {
+  const ctx = creatorPresetContext(kind, overrides);
+  if (window.ModelPresets && typeof window.ModelPresets.getEffectiveRecommendation === 'function') {
+    const rec = window.ModelPresets.getEffectiveRecommendation(
+      ctx,
+      state.settings?.creatorModelRecommendations || {},
+      creatorRecommendationApplyMode()
+    );
+    if (rec) return rec;
+  }
   if (kind === 'real') return { steps: 8, cfg: 1, text: '8스텝 · CFG 1', detail: 'Krea 2 Turbo 템플릿 추천' };
   if (kind === 'anima') {
     const profile = creatorAnimaProfile();
@@ -1234,7 +1308,7 @@ function creatorSamplerRecommendation(kind = state.creatorTab) {
 }
 
 function applyCreatorSamplerRecommendation(options) {
-  const recommended = options ? creatorSamplerRecommendation(options.kind) : null;
+  const recommended = options ? creatorSamplerRecommendation(options.kind, options) : null;
   if (window.PromptContract && typeof window.PromptContract.applySamplerRecommendation === 'function') {
     return window.PromptContract.applySamplerRecommendation(options, creatorUsesRecommendedSampler(), recommended);
   }
@@ -1246,23 +1320,66 @@ function applyCreatorSamplerRecommendation(options) {
   return next;
 }
 
+function buildCreatorRecommendationMeta(appliedOptions) {
+  const enabled = creatorUsesRecommendedSampler();
+  const rec = creatorSamplerRecommendation(appliedOptions?.kind, appliedOptions || {});
+  const appliedFields = window.ModelPresets && typeof window.ModelPresets.appliedFieldNames === 'function'
+    ? window.ModelPresets.appliedFieldNames(rec, enabled)
+    : (enabled && rec ? ['steps', ...(rec.cfg != null ? ['cfg'] : [])] : []);
+  return {
+    enabled,
+    applyMode: rec?.applyMode || creatorRecommendationApplyMode(),
+    source: enabled ? (rec?.source || 'default') : 'manual',
+    modelKey: rec?.modelKey || '',
+    modelLabel: rec?.modelLabel || '',
+    modeKey: rec?.modeKey || '',
+    modeLabel: rec?.modeLabel || '',
+    provenance: rec?.provenance || '',
+    provenanceLabel: rec?.provenanceLabel || '',
+    isUnknownCustom: rec?.isUnknownCustom === true,
+    appliedFields,
+    appliedValues: {
+      steps: appliedOptions?.steps,
+      cfg: appliedOptions?.cfg,
+      sampler: appliedOptions?.sampler,
+      scheduler: appliedOptions?.scheduler,
+      snapRefStrength: appliedOptions?.snapRefStrength
+    }
+  };
+}
+
 function syncCreatorSamplerRecommend() {
+  syncRealRawConstraintUi();
   const recommended = creatorSamplerRecommendation();
   const field = document.getElementById('creatorSamplerRecommendField');
   const text = document.getElementById('creatorSamplerRecommendText');
   const toggle = document.getElementById('creatorSamplerRecommendToggle');
   const settingsBox = document.getElementById('creatorSamplerRecommendInput');
   const enabled = creatorUsesRecommendedSampler();
+  const fullMode = creatorRecommendationApplyMode() === 'full';
   if (toggle) toggle.checked = enabled;
   if (settingsBox) settingsBox.checked = enabled;
-  if (field) field.hidden = !recommended;
-  if (text && recommended) text.textContent = enabled ? `추천 ${recommended.text} 적용 중` : `추천 ${recommended.text}`;
+  if (field) {
+    field.hidden = !recommended;
+    if (recommended) {
+      field.title = `${recommended.detail || ''}${recommended.basis ? ` — ${recommended.basis}` : ''}`;
+    }
+  }
+  if (text && recommended) {
+    const prefix = recommended.source === 'user' ? '사용자 추천' : '추천';
+    text.textContent = enabled
+      ? `${prefix} ${recommended.text}${fullMode ? ' · 전체' : ''} 적용 중`
+      : `${prefix} ${recommended.text}`;
+  }
   const notes = { real: 'creatorRealSamplerNote', anima: 'creatorAnimaSamplerNote', qwen: 'creatorQwenSamplerNote', moss: 'creatorMossSamplerNote' };
   for (const [tab, id] of Object.entries(notes)) {
     const note = document.getElementById(id);
     const item = creatorSamplerRecommendation(tab);
     if (!note || !item) continue;
-    note.textContent = enabled ? `${item.text} 적용 중` : `추천 ${item.text}`;
+    const tag = item.source === 'user' ? ' · 사용자 수정' : '';
+    note.textContent = enabled
+      ? `${fullMode ? item.fullSummary : item.text} 적용 중${tag}`
+      : `추천 ${item.text}${tag}`;
     note.title = enabled
       ? `${item.detail}. 생성에는 이 값을 쓰고 입력칸은 그대로입니다.`
       : `${item.detail}. 하단 추천을 켜면 입력칸 대신 이 값으로 생성합니다.`;
@@ -2748,6 +2865,7 @@ function recordPromptConversion(kind, record) {
       conversion: record.conversion || null,
       checkpoint: String(record.checkpoint || record.conversion?.modelName || ''),
       snapRef: record.snapRef || null,
+      recommendation: record.recommendation || null,
       at: Date.now()
     }
   };
@@ -2891,10 +3009,31 @@ function renderPromptInspector() {
       ? snapWeights.map(item => `${item.slot}번:${item.weight}${Number(item.weight) <= 0 ? '(제외)' : ''}`).join(', ')
         + (activeWeights.length === 1 ? ' (단일 참조 · 총 강도 무관)' : '')
       : '';
+    const recInfo = record.submission?.recommendation || record.recommendation || null;
+    const recAppliedText = recInfo
+      ? (recInfo.enabled
+        ? `켜짐 · ${recInfo.applyMode === 'full' ? '전체 파라미터' : '스텝·CFG만'}${recInfo.appliedFields?.length ? ` (${recInfo.appliedFields.join(', ')})` : ''}`
+        : '꺼짐 · 수동 입력 사용')
+      : '';
+    const recSourceText = recInfo
+      ? `${recInfo.source === 'user' ? '사용자 수정' : recInfo.source === 'manual' ? '수동 입력' : (recInfo.provenanceLabel || '기본')}${recInfo.modelLabel ? ` · ${recInfo.modelLabel}` : ''}${recInfo.modeLabel ? ` · ${recInfo.modeLabel}` : ''}`
+      : '';
+    const sentParamParts = [];
+    if (record.submission?.steps != null) sentParamParts.push(`${record.submission.steps}스텝`);
+    else if (recInfo?.appliedValues?.steps != null) sentParamParts.push(`${recInfo.appliedValues.steps}스텝`);
+    if (record.submission?.cfg != null) sentParamParts.push(`CFG ${record.submission.cfg}`);
+    else if (recInfo?.appliedValues?.cfg != null) sentParamParts.push(`CFG ${recInfo.appliedValues.cfg}`);
+    if (record.submission?.sampler) sentParamParts.push(record.submission.sampler);
+    else if (recInfo?.appliedValues?.sampler) sentParamParts.push(recInfo.appliedValues.sampler);
+    if (record.submission?.scheduler) sentParamParts.push(record.submission.scheduler);
+    else if (recInfo?.appliedValues?.scheduler) sentParamParts.push(recInfo.appliedValues.scheduler);
     const rows = [
       ['모델', conversion.profile?.label || PROMPT_INSPECTOR_LABELS[state.promptInspectorKind]],
       ['체크포인트', checkpointName],
       ['체크포인트 호환', mossCompat?.badge || ''],
+      ['권장값 적용', recAppliedText],
+      ['권장 출처', recSourceText],
+      ['적용 파라미터', sentParamParts.join(' · ')],
       ['SnapRef 어댑터', snapInfo?.adapter || conversion.snapRefAdapter || ''],
       ['SnapRef 모드', snapInfo?.mode ? (snapModeLabels[snapInfo.mode] || snapInfo.mode) : ''],
       ['참조 이미지', snapRefCountText],
@@ -4532,21 +4671,26 @@ function syncCreatorImageModeFields(kind) {
     FineV4Crop.render(imageMode);
     FineV4Inpaint.render(inpaint);
     elements.creatorRealSourceRow.querySelector('strong').textContent = edit || inpaint ? '원본 이미지' : '레퍼런스 이미지';
+    syncRealRawConstraintUi();
     const realSamplerName = { euler: 'Euler', er_sde: 'ER-SDE', res_multistep: 'Res Multistep' }[creatorInputValue('creatorRealSampler')] || 'Euler';
     const realSchedulerName = { beta: 'Beta', simple: 'Simple', sgm_uniform: 'SGM Uniform', normal: 'Normal', linear_quadratic: 'Linear Quadratic' }[creatorInputValue('creatorRealScheduler')] || 'Beta';
-    document.getElementById('creatorRealWorkflowNote').textContent = `Krea 2 Turbo INT8 · ${creatorInputValue('creatorRealSteps')}스텝 · CFG 1 · ${realSamplerName} + ${realSchedulerName} · LoRA 없음`;
+    const realModelInfo = window.ModelPresets?.resolveModelKey?.('real', creatorModelSelection.real);
+    const realVariant = realModelInfo?.baseModelKey === 'real:raw' ? 'Krea 2 Raw' : 'Krea 2 Turbo INT8';
+    const realCfgValue = realModelInfo?.baseModelKey === 'real:raw' ? (creatorInputValue('creatorRealCfg') || '3.5') : (creatorInputValue('creatorRealCfg') === '0' ? '0' : '1');
+    document.getElementById('creatorRealWorkflowNote').textContent = `${realVariant} · ${creatorInputValue('creatorRealSteps')}스텝 · CFG ${realCfgValue} · ${realSamplerName} + ${realSchedulerName} · LoRA 없음`;
     if (edit) {
       const editTask = creatorInputValue('fineEditTask') === 'general' ? 'general' : 'identity';
       const editPlace = creatorInputValue('fineEditPlacement');
       const editPlaceName = editPlace.startsWith('beside') ? '옆 배치' : editPlace.startsWith('bag') ? '특징만' : '학습 위치';
       const editLoraName = editTask === 'general' ? 'General Edit V2' : 'Identity Edit V2';
-      const editNote = `Krea 2 · ${editLoraName} LoRA 1.0 · ${editPlaceName} · Euler + Simple · CFG 1 · 8~12스텝 · 2MP 이하`;
+      const editNote = `Krea 2 · ${editLoraName} LoRA 1.0 · ${editPlaceName} · Euler + Simple · CFG ${realCfgValue} · ${realModelInfo?.baseModelKey === 'real:raw' ? '20~80스텝' : '8~12스텝'} · 2MP 이하`;
       document.getElementById('creatorRealWorkflowNote').textContent = `${editNote} · 단일 참조`;
       const editFoot = document.getElementById('fineEditFoot');
       if (editFoot) editFoot.textContent = editNote;
     }
     if (inpaint) document.getElementById('creatorRealWorkflowNote').textContent = 'Krea 2 · LanPaint · Euler + Normal · 마스크 밖 원본 유지';
     syncCreatorRealExtrasNote();
+    syncCreatorSamplerRecommend();
     return;
   }
   const imageMode = elements.creatorAnimaMode.value === 'image';
@@ -4578,6 +4722,7 @@ function syncCreatorImageModeFields(kind) {
   elements.creatorAnimaModeBar.classList.toggle('image-mode', imageMode || nudeMode);
   syncCreatorSourcePreviews();
   renderCreatorAnimaReference();
+  if (state.creatorTab === 'anima') syncCreatorSamplerRecommend();
 }
 
 function creatorFileLabel(filePath) {
@@ -5003,8 +5148,15 @@ function renderCreatorMossFeatureTests() {
       kind: 'moss',
       mode: 'text',
       useSnapRef: true,
+      modelName: creatorModelSelection.moss,
       steps: Number(creatorInputValue('creatorMossSteps')) || 28,
-      cfg: Number(creatorInputValue('creatorMossCfg')) || 4
+      cfg: Number(creatorInputValue('creatorMossCfg')) || 4,
+      sampler: creatorInputValue('creatorMossSampler') || 'euler',
+      scheduler: creatorInputValue('creatorMossScheduler') || 'simple',
+      slg: creatorChecked('creatorMossSlg'),
+      snapRefStrength: mossStrength === '' ? 1 : Number(mossStrength),
+      snapRefFidelity: mossFidelity === '' ? 1 : Number(mossFidelity),
+      snapRefBackground: mossBg
     });
     const diag = buildMossSnapRefDiagnostics({
       modelName: creatorModelSelection.moss,
@@ -5013,14 +5165,14 @@ function renderCreatorMossFeatureTests() {
       runtime: lastMossSnapRefRuntime,
       autoSwitchNotice: typeof creatorMossAutoSwitchNotice === 'string' ? creatorMossAutoSwitchNotice : '',
       slots: snapWeights,
-      strength: mossStrength === '' ? 1 : Number(mossStrength),
-      fidelity: mossFidelity === '' ? 1 : Number(mossFidelity),
-      background: mossBg,
+      strength: recSampler?.snapRefStrength ?? (mossStrength === '' ? 1 : Number(mossStrength)),
+      fidelity: recSampler?.snapRefFidelity ?? (mossFidelity === '' ? 1 : Number(mossFidelity)),
+      background: recSampler?.snapRefBackground || mossBg,
       effectiveSteps: recSampler?.steps ?? 28,
       effectiveCfg: recSampler?.cfg ?? 4,
-      sampler: creatorInputValue('creatorMossSampler') || 'euler',
-      scheduler: creatorInputValue('creatorMossScheduler') || 'simple',
-      slg: creatorChecked('creatorMossSlg')
+      sampler: recSampler?.sampler || creatorInputValue('creatorMossSampler') || 'euler',
+      scheduler: recSampler?.scheduler || creatorInputValue('creatorMossScheduler') || 'simple',
+      slg: recSampler?.slg !== undefined ? recSampler.slg : creatorChecked('creatorMossSlg')
     });
     const modelSelectSnap = document.getElementById('creatorMossSnapRefModelSelect');
     if (modelSelectSnap && modelSelectSnap.value !== creatorModelSelection.moss) {
@@ -5073,8 +5225,15 @@ function renderCreatorMossFeatureTests() {
           kind: 'moss',
           mode: 'text',
           useSnapRef: true,
+          modelName: creatorModelSelection.moss,
           steps: Number(creatorInputValue('creatorMossSteps')) || 28,
-          cfg: Number(creatorInputValue('creatorMossCfg')) || 4
+          cfg: Number(creatorInputValue('creatorMossCfg')) || 4,
+          sampler: creatorInputValue('creatorMossSampler') || 'euler',
+          scheduler: creatorInputValue('creatorMossScheduler') || 'simple',
+          slg: creatorChecked('creatorMossSlg'),
+          snapRefStrength: mossStrength === '' ? 1 : Number(mossStrength),
+          snapRefFidelity: mossFidelity === '' ? 1 : Number(mossFidelity),
+          snapRefBackground: mossBg
         });
         const diagResult = buildMossSnapRefDiagnostics({
           modelName: creatorModelSelection.moss,
@@ -5088,14 +5247,14 @@ function renderCreatorMossFeatureTests() {
             { slot: 3, image: state.creatorMossSnapRefImage3 || '', weight: creatorInputValue('creatorMossSnapRefWeight3') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight3')) },
             { slot: 4, image: state.creatorMossSnapRefImage4 || '', weight: creatorInputValue('creatorMossSnapRefWeight4') === '' ? 1 : Number(creatorInputValue('creatorMossSnapRefWeight4')) }
           ],
-          strength: mossStrength === '' ? 1 : Number(mossStrength),
-          fidelity: mossFidelity === '' ? 1 : Number(mossFidelity),
-          background: mossBg,
+          strength: recSampler?.snapRefStrength ?? (mossStrength === '' ? 1 : Number(mossStrength)),
+          fidelity: recSampler?.snapRefFidelity ?? (mossFidelity === '' ? 1 : Number(mossFidelity)),
+          background: recSampler?.snapRefBackground || mossBg,
           effectiveSteps: recSampler?.steps ?? 28,
           effectiveCfg: recSampler?.cfg ?? 4,
-          sampler: creatorInputValue('creatorMossSampler') || 'euler',
-          scheduler: creatorInputValue('creatorMossScheduler') || 'simple',
-          slg: creatorChecked('creatorMossSlg')
+          sampler: recSampler?.sampler || creatorInputValue('creatorMossSampler') || 'euler',
+          scheduler: recSampler?.scheduler || creatorInputValue('creatorMossScheduler') || 'simple',
+          slg: recSampler?.slg !== undefined ? recSampler.slg : creatorChecked('creatorMossSlg')
         });
         diagEl.textContent = diagResult.summaryText;
         const warnEl = document.getElementById('creatorMossSnapRefWarning');
@@ -5538,7 +5697,10 @@ function syncCreatorModelNote(tab) {
     return;
   }
   if (noteEl) noteEl.hidden = !creatorModelSelection[tab];
-  if (tab === 'real') syncCreatorRealExtrasNote();
+  if (tab === 'real') {
+    syncRealRawConstraintUi();
+    syncCreatorRealExtrasNote();
+  }
 }
 
 function syncCreatorRealExtrasNote() {
@@ -5568,6 +5730,7 @@ for (const tab of ['real', 'anima', 'qwen', 'moss']) {
     }
     syncCreatorModelNote(tab);
     if (tab === 'moss') renderCreatorMossFeatureTests();
+    syncCreatorSamplerRecommend();
     saveCreatorForm();
   });
 }
@@ -5694,7 +5857,14 @@ function creatorGenerationOptions() {
     };
   }
   if (state.creatorTab === 'qwen') return {kind:'qwen', useLoras: creatorChecked('creatorQwenUseLoras'), loras: creatorTabLoraSlots.qwen.filter(slot => slot.enabled && slot.name).map(slot => ({name: slot.name, strength: slot.strength})), sourceImages:[...(state.creatorQwenCompositeImages || [])], mode:creatorInputValue('creatorQwenMode'), sourceImage:state.creatorQwenSourceImage || '', prompt:creatorInputValue('creatorQwenPrompt'), size:creatorInputValue('creatorQwenSize'), steps:Number(creatorInputValue('creatorQwenSteps')), scheduler:creatorInputValue('creatorQwenScheduler'), ...creatorSeedChoice('creatorQwenSeed', 'creatorQwenRandomSeed')};
-  if (state.creatorTab === 'real') return { mode:elements.creatorRealMode.value === 'random' ? 'text' : creatorInputValue('creatorRealMode'),sourceImage:state.creatorRealSourceImage,referenceStrength:Number(creatorInputValue('fineReferenceStrength')),referenceMethod:creatorInputValue('fineReferenceMethod'),referenceCrop:FineV4Crop.crop(),...FineV4Inpaint.options(),editFidelity:Number(creatorInputValue('fineEditFidelity')),editGrounding:Number(creatorInputValue('fineEditGrounding')),editTask:creatorInputValue('fineEditTask') === 'general' ? 'general' : 'identity',editPlacement:creatorInputValue('fineEditPlacement'),kind:'real',size:`${creatorInputValue('creatorRealWidth')}x${creatorInputValue('creatorRealHeight')}`,steps:Number(creatorInputValue('creatorRealSteps')),cfg:1,...creatorSeedChoice('creatorRealSeed', 'creatorRealRandomSeed'),sampler:creatorInputValue('creatorRealSampler'),scheduler:creatorInputValue('creatorRealScheduler'),prompt:elements.creatorRealMode.value === 'random' ? currentCreatorRandomPrompt('real') : creatorInputValue('creatorRealPrompt'),negativePrompt:creatorInputValue(elements.creatorRealMode.value === 'random' ? 'creatorRealRandomNegative' : 'fineNegativePrompt'),useTextFusionLora:creatorChecked('creatorRealUseTextFusionLora'),textFusionStrength:Number(creatorInputValue('creatorRealTextFusionStrength')),...creatorTabLoraOptions('real'),modelName:creatorModelSelection.real,outputDir:creatorInputValue('creatorRealOutput')};
+  if (state.creatorTab === 'real') {
+    const isRealRaw = window.ModelPresets?.resolveModelKey?.('real', creatorModelSelection.real)?.baseModelKey === 'real:raw';
+    const rawCfgValue = Number(creatorInputValue('creatorRealCfg'));
+    const realCfg = isRealRaw
+      ? (Number.isFinite(rawCfgValue) && rawCfgValue >= 2 ? rawCfgValue : 3.5)
+      : (rawCfgValue === 0 ? 0 : 1);
+    return { mode:elements.creatorRealMode.value === 'random' ? 'text' : creatorInputValue('creatorRealMode'),sourceImage:state.creatorRealSourceImage,referenceStrength:Number(creatorInputValue('fineReferenceStrength')),referenceMethod:creatorInputValue('fineReferenceMethod'),referenceCrop:FineV4Crop.crop(),...FineV4Inpaint.options(),editFidelity:Number(creatorInputValue('fineEditFidelity')),editGrounding:Number(creatorInputValue('fineEditGrounding')),editTask:creatorInputValue('fineEditTask') === 'general' ? 'general' : 'identity',editPlacement:creatorInputValue('fineEditPlacement'),kind:'real',size:`${creatorInputValue('creatorRealWidth')}x${creatorInputValue('creatorRealHeight')}`,steps:Number(creatorInputValue('creatorRealSteps')),cfg:realCfg,promptStrength:isRealRaw,...creatorSeedChoice('creatorRealSeed', 'creatorRealRandomSeed'),sampler:creatorInputValue('creatorRealSampler'),scheduler:creatorInputValue('creatorRealScheduler'),prompt:elements.creatorRealMode.value === 'random' ? currentCreatorRandomPrompt('real') : creatorInputValue('creatorRealPrompt'),negativePrompt:creatorInputValue(elements.creatorRealMode.value === 'random' ? 'creatorRealRandomNegative' : 'fineNegativePrompt'),useTextFusionLora:creatorChecked('creatorRealUseTextFusionLora'),textFusionStrength:Number(creatorInputValue('creatorRealTextFusionStrength')),...creatorTabLoraOptions('real'),modelName:creatorModelSelection.real,outputDir:creatorInputValue('creatorRealOutput')};
+  }
   return {
     kind: 'anima', size: `${creatorInputValue('creatorAnimaWidth')}x${creatorInputValue('creatorAnimaHeight')}`, steps: Number(creatorInputValue('creatorAnimaSteps')),
     cfg: Number(creatorInputValue('creatorAnimaCfg')), ...creatorSeedChoice('creatorAnimaSeed', 'creatorAnimaRandomSeed'),
@@ -6472,6 +6642,9 @@ async function startCreatorGeneration() {
   try {
     options = applyCreatorSamplerRecommendation(creatorGenerationOptions());
   } catch (error) { return showToast(error.message); }
+  const recommendationMeta = typeof buildCreatorRecommendationMeta === 'function'
+    ? buildCreatorRecommendationMeta(options)
+    : null;
   const promptOptional = options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
   if (!promptOptional && !String(options.prompt || '').trim()) return showToast(creatorRandomMode(options.kind) ? '태그 새로 뽑기를 누르거나 고정 태그를 입력해 주세요.' : '프롬프트를 입력해 주세요.');
   if (options.kind === 'video' && options.useReference && !options.sourceImage) return showToast('레퍼런스 이미지를 선택해 주세요.');
@@ -6680,6 +6853,7 @@ async function startCreatorGeneration() {
           conversion: people ? people.conversion : expanded?.conversion || null,
           checkpoint: currentModelName || expanded?.conversion?.modelName || '',
           snapRef: activeSnapSummary,
+          recommendation: recommendationMeta,
           via: people ? people.via : (expanded?.conversion?.via || 'fallback')
         });
         options.promptSource = request;
@@ -6743,6 +6917,7 @@ async function startCreatorGeneration() {
       appearance: manualAppearance,
       checkpoint: currentModelName,
       snapRef: activeSnapSummary,
+      recommendation: recommendationMeta,
       via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : 'manual')
     });
     options.promptSource = manualSource;
@@ -6799,7 +6974,8 @@ async function startCreatorGeneration() {
     dataRevision: mirroredRecord?.conversion?.dataRevision || '',
     negativeSource: negativeChoiceSource,
     userNegative: storedUserNegative,
-    convertedNegative: mirroredRecord?.negativePrompt || ''
+    convertedNegative: mirroredRecord?.negativePrompt || '',
+    recommendation: recommendationMeta
   };
   hideCreatorConversionRecovery();
   const randomMode = creatorRandomMode(options.kind);
@@ -6853,9 +7029,11 @@ async function startCreatorGeneration() {
         }
       }
       if (result?.submission) {
+        if (!result.submission.recommendation && recommendationMeta) result.submission.recommendation = recommendationMeta;
         const current = state.promptConversions?.[options.kind];
         if (current) {
           current.submission = result.submission;
+          if (recommendationMeta) current.recommendation = recommendationMeta;
           renderPromptInspector();
         }
         if (options.kind === 'moss') {
@@ -7438,6 +7616,7 @@ document.getElementById('creatorAnimaUseReference').addEventListener('change', e
 document.getElementById('creatorAnimaUseSnapRef').addEventListener('change', event => {
   if (event.target.checked) state.creatorAnimaSnapRefFolded = false;
   renderCreatorAnimaReference();
+  syncCreatorSamplerRecommend();
   saveCreatorForm();
 });
 document.getElementById('creatorAnimaUseRsSampler').addEventListener('change', event => {
@@ -7690,7 +7869,7 @@ for (const cameraId of ['creatorMossCameraAzimuth', 'creatorMossCameraElevation'
 }
 document.getElementById('creatorOpenMossCameraWeights').addEventListener('click', () => window.gemma.openExternal('https://huggingface.co/raspie/RS-CAMERA-CONTROL-MOSS'));
 document.getElementById('creatorMossRsCommon').addEventListener('input', scheduleCreatorFormSave);
-document.getElementById('creatorAnimaSnapRefMode').addEventListener('change', () => { renderCreatorFeatureTests(); saveCreatorForm(); });
+document.getElementById('creatorAnimaSnapRefMode').addEventListener('change', () => { renderCreatorFeatureTests(); syncCreatorSamplerRecommend(); saveCreatorForm(); });
 document.getElementById('creatorAnimaSnapRefStrength').addEventListener('input', scheduleCreatorFormSave);
 document.getElementById('creatorAnimaSnapRefFidelity').addEventListener('input', () => { renderCreatorFeatureTests(); scheduleCreatorFormSave(); });
 document.getElementById('creatorAnimaSnapRefRecommended').addEventListener('click', () => {
@@ -8789,6 +8968,7 @@ function syncQwenFields() {
   syncCreatorSourcePreviews();
   syncQwenReadiness();
   syncMossReadiness();
+  if (state.creatorTab === 'qwen') syncCreatorSamplerRecommend();
 }
 $('#creatorQwenMode').addEventListener('change', syncQwenFields);
 $('#creatorPickQwenImageButton').addEventListener('click', async () => {
@@ -12420,3 +12600,554 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   window.setTimeout(placeChevrons, 300);
 })();
 /* ===== GS-97 끝 ===== */
+
+/* ===== GS108 모델별 권장값 관리 UI ===== */
+(function initCreatorPresetManager() {
+  const dialog = document.getElementById('creatorPresetDialog');
+  const openBtn = document.getElementById('creatorOpenPresetManager');
+  if (!dialog || !openBtn || !window.ModelPresets) return;
+
+  const modelSelect = document.getElementById('creatorPresetModelSelect');
+  const modeSelect = document.getElementById('creatorPresetModeSelect');
+  const provBadge = document.getElementById('creatorPresetProvenanceBadge');
+  const sourceBadge = document.getElementById('creatorPresetSourceBadge');
+  const basisEl = document.getElementById('creatorPresetBasis');
+  const noticeEl = document.getElementById('creatorPresetNotice');
+  const fieldsEl = document.getElementById('creatorPresetFields');
+  const fixedEl = document.getElementById('creatorPresetFixed');
+  const errorsEl = document.getElementById('creatorPresetErrors');
+  const previewEl = document.getElementById('creatorPresetPreview');
+  const saveBtn = document.getElementById('creatorPresetSave');
+  const captureBtn = document.getElementById('creatorPresetCaptureForm');
+  const applyFormBtn = document.getElementById('creatorPresetApplyToForm');
+  const resetModelBtn = document.getElementById('creatorPresetResetModel');
+  const resetAllBtn = document.getElementById('creatorPresetResetAll');
+
+  const TAB_LABELS = {
+    anima: 'Anima (일러스트)',
+    moss: 'MOSS-Image',
+    real: 'Krea 2 (실사)',
+    qwen: 'Qwen Image 2.1',
+    video: 'MiniMax H3 (영상)'
+  };
+
+  function currentTarget() {
+    return window.ModelPresets.resolveTarget({
+      modelKey: modelSelect.value,
+      modeKey: modeSelect.value
+    });
+  }
+
+  function currentPolicy() {
+    const checked = dialog.querySelector('input[name="creatorPresetApplyMode"]:checked');
+    return checked?.value === 'full' ? 'full' : 'steps_cfg';
+  }
+
+  function populateModels(preferredKey = '') {
+    const models = window.ModelPresets.listCatalogModels(creatorModelChoicesCache || {});
+    const prev = preferredKey || modelSelect.value;
+    modelSelect.replaceChildren();
+    for (const tab of ['anima', 'moss', 'real', 'qwen', 'video']) {
+      const groupModels = models.filter(m => m.tab === tab);
+      if (!groupModels.length) continue;
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = TAB_LABELS[tab] || tab;
+      for (const m of groupModels) {
+        const option = document.createElement('option');
+        option.value = m.modelKey;
+        option.textContent = m.label;
+        optgroup.append(option);
+      }
+      modelSelect.append(optgroup);
+    }
+    if (prev && [...modelSelect.options].some(o => o.value === prev)) {
+      modelSelect.value = prev;
+    }
+  }
+
+  function populateModes(preferredMode = '') {
+    const target = window.ModelPresets.resolveTarget({ modelKey: modelSelect.value });
+    const base = window.ModelPresets.MODEL_CATALOG[target?.baseModelKey || 'anima:base'];
+    const prev = preferredMode || modeSelect.value;
+    modeSelect.replaceChildren();
+    for (const m of Object.values(base?.modes || {})) {
+      const option = document.createElement('option');
+      option.value = m.modeKey;
+      option.textContent = m.label;
+      modeSelect.append(option);
+    }
+    if (prev && [...modeSelect.options].some(o => o.value === prev)) {
+      modeSelect.value = prev;
+    }
+  }
+
+  function readDraftValues(target) {
+    const draft = {};
+    for (const field of target?.editableFields || []) {
+      const input = fieldsEl.querySelector(`[data-preset-field="${field}"]`);
+      if (!input) continue;
+      const spec = window.ModelPresets.fieldSpecFor(target, field);
+      if (spec.type === 'boolean') draft[field] = input.checked;
+      else if (spec.type === 'select') {
+        const sample = target.defaults?.[field];
+        draft[field] = typeof sample === 'number' ? Number(input.value) : input.value;
+      } else {
+        draft[field] = input.value === '' ? '' : Number(input.value);
+      }
+    }
+    return draft;
+  }
+
+  function renderValidationAndPreview(target) {
+    if (!target) return;
+    const draft = readDraftValues(target);
+    const checked = window.ModelPresets.validatePreset(target, draft);
+    if (!checked.ok) {
+      errorsEl.hidden = false;
+      errorsEl.textContent = checked.errors.join(' · ');
+    } else {
+      errorsEl.hidden = true;
+      errorsEl.textContent = '';
+    }
+    if (!target.editableFields.length) {
+      previewEl.textContent = `고정 파이프라인: ${Object.entries(target.fixedFields).map(([k, v]) => `${k}=${v}`).join(' · ')}`;
+      return;
+    }
+    const previewValues = { ...target.defaults, ...checked.normalized };
+    const policy = currentPolicy();
+    const parts = Object.entries(previewValues).map(([k, v]) => `${window.ModelPresets.fieldSpecFor(target, k).label}: ${v}`);
+    previewEl.textContent = `유효 권장값 (${policy === 'full' ? '전체 파라미터 적용' : '스텝·CFG만 적용'}): ${parts.join(' · ')}`;
+  }
+
+  function renderFields() {
+    const target = currentTarget();
+    if (!target) return;
+    const rec = window.ModelPresets.getEffectiveRecommendation(
+      target,
+      state.settings?.creatorModelRecommendations || {},
+      currentPolicy()
+    );
+    const hasModelOverrides = Boolean(
+      state.settings?.creatorModelRecommendations?.[target.modelKey]
+      && Object.keys(state.settings.creatorModelRecommendations[target.modelKey]).length
+    );
+    provBadge.textContent = target.provenanceLabel;
+    provBadge.dataset.provenance = target.provenance;
+    sourceBadge.textContent = rec.source === 'user' ? '사용자 수정값' : '기본 권장값';
+    sourceBadge.dataset.source = rec.source;
+    basisEl.textContent = target.basis;
+
+    const notices = [];
+    if (target.tab === 'anima' && target.modeKey.startsWith('snapref_')) {
+      notices.push('Anima SnapRef 강도는 −3~3 로그 스케일이며 0이 학습 기본값입니다 (MOSS SnapRef 0~2 선형/기본 1과 별도 관리).');
+    } else if (target.tab === 'moss' && target.modeKey === 'snapref') {
+      notices.push('MOSS SnapRef 강도는 0~2 선형 스케일이며 1이 기본값입니다. 공식 기준은 Base INT8 ConvRot입니다.');
+    }
+    if (target.baseModelKey === 'real:turbo') {
+      notices.push('Krea 2 Turbo는 스텝 8~12, CFG 0 또는 1만 허용됩니다 (Raw 20~80스텝/CFG 2~8과 엄격 분리).');
+    } else if (target.baseModelKey === 'real:raw') {
+      notices.push('Krea 2 Raw는 스텝 20~80, CFG 2~8 범위입니다. Raw 체크포인트 파일이 설치되어 있어야 생성에 사용할 수 있습니다.');
+    }
+    if (target.tab === 'qwen') {
+      notices.push('Qwen Image 2.1 워크플로는 CFG=1 · Euler · denoise=1이 고정되어 스텝과 스케줄러만 수정할 수 있습니다.');
+    }
+    if (target.isUnknownCustom) {
+      notices.push('설치 폴더의 미인식 커스텀 모델입니다. 호환 탭 기본값을 임시 적용하므로 필요시 수치를 직접 저장하세요.');
+    }
+    if (!target.editableFields.length) {
+      notices.push('이 모드는 워크플로 고정 파이프라인으로 수정·저장이 제한됩니다.');
+    }
+    noticeEl.hidden = notices.length === 0;
+    noticeEl.textContent = notices.join(' ');
+
+    fieldsEl.replaceChildren();
+    for (const field of target.editableFields) {
+      const spec = window.ModelPresets.fieldSpecFor(target, field);
+      const val = rec.values[field];
+      const defVal = target.defaults[field];
+      const label = document.createElement('label');
+      if (spec.type === 'boolean') {
+        label.className = 'creator-preset-check';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.dataset.presetField = field;
+        input.checked = Boolean(val);
+        const span = document.createElement('span');
+        span.textContent = `${spec.label} (기본: ${defVal ? '켜짐' : '꺼짐'})`;
+        input.addEventListener('change', () => renderValidationAndPreview(target));
+        label.append(input, span);
+      } else if (spec.type === 'select') {
+        const title = document.createElement('span');
+        title.textContent = spec.label;
+        const select = document.createElement('select');
+        select.dataset.presetField = field;
+        for (const opt of spec.options || []) {
+          const option = document.createElement('option');
+          option.value = String(opt.value);
+          option.textContent = opt.label;
+          select.append(option);
+        }
+        select.value = String(val);
+        const hint = document.createElement('small');
+        hint.textContent = `기본값: ${defVal}`;
+        select.addEventListener('change', () => renderValidationAndPreview(target));
+        label.append(title, select, hint);
+      } else {
+        const title = document.createElement('span');
+        title.textContent = spec.label;
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.dataset.presetField = field;
+        if (spec.min != null) input.min = String(spec.min);
+        if (spec.max != null) input.max = String(spec.max);
+        if (spec.step != null) input.step = String(spec.step);
+        input.value = String(val ?? defVal ?? '');
+        const hint = document.createElement('small');
+        const rangeText = spec.allowedValues
+          ? `허용: ${spec.allowedValues.join(', ')}`
+          : `범위: ${spec.min ?? '—'}~${spec.max ?? '—'}`;
+        hint.textContent = `${rangeText} · 기본: ${defVal}`;
+        input.addEventListener('input', () => renderValidationAndPreview(target));
+        label.append(title, input, hint);
+      }
+      fieldsEl.append(label);
+    }
+
+    const fixedEntries = Object.entries(target.fixedFields || {});
+    fixedEl.hidden = fixedEntries.length === 0;
+    fixedEl.replaceChildren();
+    if (fixedEntries.length) {
+      const lead = document.createElement('span');
+      lead.innerHTML = '<strong>고정 파라미터(읽기 전용):</strong>';
+      fixedEl.append(lead);
+      for (const [k, v] of fixedEntries) {
+        const item = document.createElement('span');
+        item.textContent = `${k}: ${v}`;
+        fixedEl.append(item);
+      }
+    }
+
+    saveBtn.disabled = target.editableFields.length === 0;
+    captureBtn.disabled = target.editableFields.length === 0;
+    resetModelBtn.disabled = !hasModelOverrides;
+    renderValidationAndPreview(target);
+  }
+
+  function readCreatorFormForTarget(target) {
+    const out = {};
+    if (target.tab === 'anima') {
+      out.steps = Number(creatorInputValue('creatorAnimaSteps'));
+      out.cfg = Number(creatorInputValue('creatorAnimaCfg'));
+      out.sampler = creatorInputValue('creatorAnimaSampler');
+      out.scheduler = creatorInputValue('creatorAnimaScheduler');
+      out.denoise = Number(creatorInputValue('creatorAnimaDenoise'));
+      out.snapRefStrength = Number(creatorInputValue('creatorAnimaSnapRefStrength'));
+      out.snapRefFidelity = Number(creatorInputValue('creatorAnimaSnapRefFidelity'));
+    } else if (target.tab === 'moss') {
+      out.steps = Number(creatorInputValue('creatorMossSteps'));
+      out.cfg = Number(creatorInputValue('creatorMossCfg'));
+      out.sampler = creatorInputValue('creatorMossSampler');
+      out.scheduler = creatorInputValue('creatorMossScheduler');
+      out.denoise = Number(creatorInputValue('creatorMossDenoise'));
+      out.shift = Number(creatorInputValue('creatorMossShift'));
+      out.slg = creatorChecked('creatorMossSlg');
+      out.snapRefStrength = Number(creatorInputValue('creatorMossSnapRefStrength'));
+      out.snapRefFidelity = Number(creatorInputValue('creatorMossSnapRefFidelity'));
+      out.snapRefBackground = creatorInputValue('creatorMossSnapRefBackground');
+    } else if (target.tab === 'real') {
+      out.steps = Number(creatorInputValue('creatorRealSteps'));
+      out.cfg = Number(creatorInputValue('creatorRealCfg'));
+      out.sampler = creatorInputValue('creatorRealSampler');
+      out.scheduler = creatorInputValue('creatorRealScheduler');
+      out.referenceStrength = Number(creatorInputValue('fineReferenceStrength'));
+      out.editFidelity = Number(creatorInputValue('fineEditFidelity'));
+      out.editGrounding = Number(creatorInputValue('fineEditGrounding'));
+    } else if (target.tab === 'qwen') {
+      out.steps = Number(creatorInputValue('creatorQwenSteps'));
+      out.scheduler = creatorInputValue('creatorQwenScheduler');
+    } else if (target.tab === 'video') {
+      out.steps = currentCreatorVideoSteps();
+      out.controlStrength = Number(creatorInputValue('creatorControlStrength'));
+      out.motionBoosterStrength = Number(creatorInputValue('creatorVideoMotionBoosterStrength'));
+    }
+    const filtered = {};
+    for (const f of target.editableFields || []) {
+      if (out[f] !== undefined && !(typeof out[f] === 'number' && Number.isNaN(out[f]))) {
+        filtered[f] = out[f];
+      }
+    }
+    return filtered;
+  }
+
+  function applyValuesToCreatorForm(target, values) {
+    if (!target || !values) return false;
+    if (typeof setCreatorTab === 'function' && state.creatorTab !== target.tab) {
+      setCreatorTab(target.tab);
+    }
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (!el || v === undefined || v === null) return;
+      if (el.type === 'checkbox') el.checked = Boolean(v);
+      else el.value = String(v);
+    };
+    const choices = creatorModelChoicesCache?.[target.tab]?.models || [];
+    const findDiskCheckpoint = candidates => {
+      const lowers = candidates.map(c => c.toLowerCase());
+      const hit = choices.find(m => lowers.includes(String(m?.name || '').split(/[\\/]/).pop().toLowerCase()));
+      return hit ? hit.name : null;
+    };
+
+    if (target.tab === 'anima') {
+      if (target.baseModelKey === 'anima:base') creatorModelSelection.anima = '';
+      else if (target.baseModelKey === 'anima:aesthetic') creatorModelSelection.anima = findDiskCheckpoint(['anima-aesthetic-v1.1.safetensors']) ?? creatorModelSelection.anima;
+      else if (target.baseModelKey === 'anima:turbo') creatorModelSelection.anima = findDiskCheckpoint(['anima-turbo-v1.2.safetensors']) ?? creatorModelSelection.anima;
+      if (target.modeKey === 'image') {
+        setVal('creatorAnimaMode', 'image');
+        setVal('creatorAnimaUseSnapRef', false);
+      } else if (target.modeKey === 'nude') {
+        setVal('creatorAnimaMode', 'nude');
+        setVal('creatorAnimaUseSnapRef', false);
+      } else {
+        setVal('creatorAnimaMode', 'text');
+        if (target.modeKey.startsWith('snapref_')) {
+          setVal('creatorAnimaUseSnapRef', true);
+          setVal('creatorAnimaSnapRefMode', target.modeKey.replace('snapref_', ''));
+        } else {
+          setVal('creatorAnimaUseSnapRef', false);
+        }
+      }
+      renderCreatorModelPicker('anima');
+      syncCreatorImageModeFields('anima');
+      setVal('creatorAnimaSteps', values.steps);
+      setVal('creatorAnimaCfg', values.cfg);
+      setVal('creatorAnimaSampler', values.sampler);
+      setVal('creatorAnimaScheduler', values.scheduler);
+      setVal('creatorAnimaDenoise', values.denoise);
+      setVal('creatorAnimaSnapRefStrength', values.snapRefStrength);
+      setVal('creatorAnimaSnapRefFidelity', values.snapRefFidelity);
+      renderCreatorFeatureTests();
+    } else if (target.tab === 'moss') {
+      const isSnap = target.modeKey === 'snapref';
+      setVal('creatorMossMode', isSnap ? 'text' : target.modeKey);
+      setVal('creatorMossUseSnapRef', isSnap);
+      const defFile = window.ModelPresets.MODEL_CATALOG[target.baseModelKey]?.checkpoints?.[0];
+      const diskFile = target.isUnknownCustom
+        ? (findDiskCheckpoint([target.checkpointFile]) || target.checkpointFile)
+        : (target.baseModelKey === 'moss:sft_int8' ? '' : (defFile && findDiskCheckpoint([defFile])));
+      if (diskFile !== null && diskFile !== undefined) {
+        creatorMossModeModels[isSnap ? 'snapRef' : 'normal'] = diskFile;
+        creatorModelSelection.moss = diskFile;
+      } else if (!isSnap && target.baseModelKey === 'moss:sft_int8') {
+        creatorMossModeModels.normal = '';
+        creatorModelSelection.moss = '';
+      }
+      renderCreatorModelPicker('moss');
+      syncMossFields();
+      setVal('creatorMossSteps', values.steps);
+      setVal('creatorMossCfg', values.cfg);
+      setVal('creatorMossSampler', values.sampler);
+      setVal('creatorMossScheduler', values.scheduler);
+      setVal('creatorMossDenoise', values.denoise);
+      setVal('creatorMossShift', values.shift);
+      if (values.slg !== undefined) setVal('creatorMossSlg', values.slg);
+      setVal('creatorMossSnapRefStrength', values.snapRefStrength);
+      setVal('creatorMossSnapRefFidelity', values.snapRefFidelity);
+      setVal('creatorMossSnapRefBackground', values.snapRefBackground);
+      syncMossFields();
+    } else if (target.tab === 'real') {
+      if (target.baseModelKey === 'real:raw') {
+        const rawDisk = findDiskCheckpoint(['krea2_raw_int8_convrot.safetensors']);
+        if (!rawDisk) {
+          showToast('krea2_raw_int8_convrot.safetensors 파일이 설치되어 있지 않아 체크포인트는 변경하지 못했습니다.');
+        } else {
+          creatorModelSelection.real = rawDisk;
+        }
+      } else if (target.isUnknownCustom) {
+        creatorModelSelection.real = findDiskCheckpoint([target.checkpointFile]) || target.checkpointFile;
+      } else {
+        creatorModelSelection.real = '';
+      }
+      setVal('creatorRealMode', target.modeKey);
+      renderCreatorModelPicker('real');
+      syncCreatorImageModeFields('real');
+      setVal('creatorRealSteps', values.steps);
+      setVal('creatorRealCfg', values.cfg);
+      setVal('creatorRealSampler', values.sampler);
+      setVal('creatorRealScheduler', values.scheduler);
+      setVal('fineReferenceStrength', values.referenceStrength);
+      setVal('fineEditFidelity', values.editFidelity);
+      setVal('fineEditGrounding', values.editGrounding);
+      syncCreatorImageModeFields('real');
+    } else if (target.tab === 'qwen') {
+      setVal('creatorQwenMode', target.modeKey);
+      setVal('creatorQwenSteps', values.steps);
+      setVal('creatorQwenScheduler', values.scheduler);
+      syncQwenFields();
+    } else if (target.tab === 'video') {
+      const videoModelId = target.modelKey.replace(/^video:/, '');
+      const booster = target.modeKey.includes('_booster');
+      const baseMode = target.modeKey.replace(/_(quality|turbo)$/, '').replace(/_booster$/, '');
+      if (baseMode === 'r2v') {
+        setVal('creatorVideoMode', 'text');
+        setVal('creatorVideoUseReference', true);
+      } else {
+        setVal('creatorVideoMode', booster ? `${baseMode}_booster` : baseMode);
+        if (baseMode === 'text') setVal('creatorVideoUseReference', false);
+      }
+      const videoPicker = document.getElementById('creatorVideoModel');
+      if (videoPicker) {
+        for (const opt of videoPicker.options) opt.disabled = false;
+      }
+      setVal('creatorVideoModel', videoModelId);
+      setVal('creatorVideoQuality', target.modeKey.endsWith('_turbo') ? 'turbo' : 'quality');
+      syncVideoModeFields();
+      const stepEl = document.getElementById(currentCreatorVideoStepsId());
+      if (stepEl && values.steps != null) stepEl.value = String(values.steps);
+      setVal('creatorControlStrength', values.controlStrength);
+      setVal('creatorVideoMotionBoosterStrength', values.motionBoosterStrength);
+      syncVideoQualityNote();
+    }
+    syncCreatorSamplerRecommend();
+    saveCreatorForm();
+    return true;
+  }
+
+  async function persistPresetSettings(nextStore, nextPolicy = currentPolicy()) {
+    state.settings = await window.gemma.saveSettings({
+      ...state.settings,
+      creatorRecommendationApplyMode: nextPolicy,
+      creatorModelRecommendations: nextStore
+    });
+    syncCreatorSamplerRecommend();
+  }
+
+  function openManager() {
+    const activeCtx = creatorPresetContext(state.creatorTab);
+    const activeTarget = window.ModelPresets.resolveTarget(activeCtx);
+    populateModels(activeTarget?.modelKey || '');
+    populateModes(activeTarget?.modeKey || '');
+    const policy = creatorRecommendationApplyMode();
+    const radio = dialog.querySelector(`input[name="creatorPresetApplyMode"][value="${policy}"]`);
+    if (radio) radio.checked = true;
+    renderFields();
+    if (typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+  }
+
+  openBtn.addEventListener('click', openManager);
+  document.getElementById('creatorPresetCloseTop').addEventListener('click', () => dialog.close());
+  document.getElementById('creatorPresetCloseFooter').addEventListener('click', () => dialog.close());
+  modelSelect.addEventListener('change', () => { populateModes(); renderFields(); });
+  modeSelect.addEventListener('change', renderFields);
+
+  dialog.querySelectorAll('input[name="creatorPresetApplyMode"]').forEach(input => {
+    input.addEventListener('change', async () => {
+      renderValidationAndPreview(currentTarget());
+      try {
+        await persistPresetSettings(state.settings?.creatorModelRecommendations || {}, currentPolicy());
+      } catch (error) { showToast(error.message); }
+    });
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    const target = currentTarget();
+    if (!target) return;
+    const draft = readDraftValues(target);
+    const result = window.ModelPresets.saveUserOverride(
+      state.settings?.creatorModelRecommendations || {},
+      target,
+      draft
+    );
+    if (!result.ok) {
+      errorsEl.hidden = false;
+      errorsEl.textContent = result.errors.join(' · ');
+      return;
+    }
+    try {
+      await persistPresetSettings(result.store, currentPolicy());
+      renderFields();
+      showToast(`${target.modelLabel} · ${target.modeLabel} 권장값을 저장했습니다.`);
+    } catch (error) { showToast(error.message); }
+  });
+
+  captureBtn.addEventListener('click', async () => {
+    const target = currentTarget();
+    if (!target) return;
+    if (state.creatorTab !== target.tab) {
+      showToast(`"${TAB_LABELS[target.tab] || target.tab}" 탭의 현재 폼 값을 가져와 저장하려면 먼저 해당 탭에서 값을 입력하거나 탭이 선택된 상태에서 눌러 주세요.`);
+      return;
+    }
+    const captured = readCreatorFormForTarget(target);
+    for (const [k, v] of Object.entries(captured)) {
+      const input = fieldsEl.querySelector(`[data-preset-field="${k}"]`);
+      if (!input) continue;
+      if (input.type === 'checkbox') input.checked = Boolean(v);
+      else input.value = String(v);
+    }
+    const result = window.ModelPresets.saveUserOverride(
+      state.settings?.creatorModelRecommendations || {},
+      target,
+      captured
+    );
+    if (!result.ok) {
+      errorsEl.hidden = false;
+      errorsEl.textContent = result.errors.join(' · ');
+      return;
+    }
+    try {
+      await persistPresetSettings(result.store, currentPolicy());
+      renderFields();
+      showToast(`현재 생성 설정을 ${target.modelLabel} 권장값으로 저장했습니다.`);
+    } catch (error) { showToast(error.message); }
+  });
+
+  applyFormBtn.addEventListener('click', () => {
+    const target = currentTarget();
+    if (!target) return;
+    const draft = readDraftValues(target);
+    const checked = window.ModelPresets.validatePreset(target, draft);
+    if (!checked.ok) {
+      errorsEl.hidden = false;
+      errorsEl.textContent = checked.errors.join(' · ');
+      return;
+    }
+    const merged = { ...target.defaults, ...checked.normalized };
+    applyValuesToCreatorForm(target, merged);
+    showToast(`${target.modelLabel} · ${target.modeLabel} 설정을 생성 폼에 적용했습니다 (프롬프트·참조 이미지·시드 유지).`);
+  });
+
+  resetModelBtn.addEventListener('click', async () => {
+    const target = currentTarget();
+    if (!target) return;
+    const confirmed = await showConfirmDialog(
+      `${target.modelLabel}의 사용자 수정 권장값을 모두 기본 권장값으로 되돌릴까요?`,
+      { title: '선택 모델 기본값 복원', confirmLabel: '복원' }
+    );
+    if (!confirmed) return;
+    try {
+      const nextStore = window.ModelPresets.resetModelOverrides(
+        state.settings?.creatorModelRecommendations || {},
+        target.modelKey
+      );
+      await persistPresetSettings(nextStore, currentPolicy());
+      renderFields();
+      showToast(`${target.modelLabel} 권장값을 기본값으로 복원했습니다.`);
+    } catch (error) { showToast(error.message); }
+  });
+
+  resetAllBtn.addEventListener('click', async () => {
+    const confirmed = await showConfirmDialog(
+      '모든 모델·모드의 사용자 권장값 수정과 적용 정책을 초기 기본값으로 되돌릴까요?',
+      { title: '전체 기본값 복원', confirmLabel: '모두 복원' }
+    );
+    if (!confirmed) return;
+    try {
+      const nextStore = window.ModelPresets.resetAllOverrides();
+      const radio = dialog.querySelector('input[name="creatorPresetApplyMode"][value="steps_cfg"]');
+      if (radio) radio.checked = true;
+      await persistPresetSettings(nextStore, 'steps_cfg');
+      renderFields();
+      showToast('모든 모델의 권장값을 기본값으로 복원했습니다.');
+    } catch (error) { showToast(error.message); }
+  });
+})();
+/* ===== GS108 모델별 권장값 관리 UI 끝 ===== */

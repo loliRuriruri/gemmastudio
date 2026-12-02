@@ -545,8 +545,22 @@
   function applySamplerRecommendation(options, enabled, recommended) {
     if (enabled !== true || !options || !recommended) return options;
     if (options.kind === 'anima' && options.mode === 'nude') return options;
-    const next = Object.assign({}, options, { steps: recommended.steps });
-    if (recommended.cfg != null) next.cfg = recommended.cfg;
+    const presets = root.ModelPresets || (typeof require === 'function' ? (() => {
+      try { return require('./model-presets'); } catch { return null; }
+    })() : null);
+    if (presets && typeof presets.applyToOptions === 'function') {
+      return presets.applyToOptions(options, recommended, enabled);
+    }
+    const values = recommended.values || recommended;
+    const next = Object.assign({}, options);
+    if (values.steps != null) next.steps = values.steps;
+    if (values.cfg != null) next.cfg = values.cfg;
+    if (recommended.applyMode === 'full' && Array.isArray(recommended.editableFields)) {
+      for (const field of recommended.editableFields) {
+        if (field === 'steps' || field === 'cfg' || values[field] === undefined) continue;
+        next[field] = values[field];
+      }
+    }
     return next;
   }
 

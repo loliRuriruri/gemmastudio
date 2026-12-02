@@ -103,6 +103,14 @@
       }
       width = latent && latent.inputs.width;
       height = latent && latent.inputs.height;
+    } else {
+      const ksel = firstOf(nodes, 'KSamplerSelect');
+      const bsched = firstOf(nodes, 'BasicScheduler');
+      if (ksel) sampler = textOf(ksel.inputs.sampler_name);
+      if (bsched) {
+        if (bsched.inputs.steps != null) steps = bsched.inputs.steps;
+        if (bsched.inputs.scheduler != null) scheduler = textOf(bsched.inputs.scheduler);
+      }
     }
     if (!positive) {
       const qwen = firstOf(nodes, 'TextEncodeQwenImage21');
@@ -156,6 +164,7 @@
       dataRevision: String(source.dataRevision || ''),
       appearanceNotes: Array.isArray(source.appearanceNotes) ? source.appearanceNotes.slice() : [],
       negativeGuidance,
+      recommendation: source.recommendation || null,
       queueId: source.queueId || null,
       submittedAt: source.submittedAt || null
     };

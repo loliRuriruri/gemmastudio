@@ -13,6 +13,7 @@ const { createAgentRuntime } = require('./agent');
 const PromptExtractor = require('./prompt-extractor');
 const PromptContract = require('./prompt-contract');
 const PromptTrace = require('./prompt-trace');
+const ModelPresets = require('./model-presets');
 const AnimaCompiler = require('./anima-compiler');
 const CharacterProfiles = require('./character-profiles');
 const PromptSearch = require('./prompt-search');
@@ -300,6 +301,8 @@ const defaults = {
   // When true, image and video generation use the ComfyUI template steps and CFG.
   // The form fields stay as the user left them.
   creatorUseRecommendedSampler: false,
+  creatorRecommendationApplyMode: 'steps_cfg',
+  creatorModelRecommendations: {},
   // When true, Krea 2, Qwen, MOSS, and video prompt conversion may add Danbooru
   // character appearance. Anima always does. Default off so a real person is not
   // rewritten as a matched character.
@@ -681,6 +684,14 @@ function saveSettings(next) {
     const candidate = path.resolve(String(next.workspacePath || rootDir));
     clean.workspacePath = fs.existsSync(candidate) && fs.statSync(candidate).isDirectory() ? candidate : settings.workspacePath || rootDir;
   }
+  const applyModeCandidate = next.creatorRecommendationApplyMode !== undefined
+    ? next.creatorRecommendationApplyMode
+    : settings.creatorRecommendationApplyMode;
+  clean.creatorRecommendationApplyMode = applyModeCandidate === 'full' ? 'full' : 'steps_cfg';
+  const recStoreCandidate = next.creatorModelRecommendations !== undefined
+    ? next.creatorModelRecommendations
+    : settings.creatorModelRecommendations;
+  clean.creatorModelRecommendations = ModelPresets.sanitizeUserStore(recStoreCandidate);
   settings = clean;
   fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), 'utf8');
   return settings;
@@ -1926,7 +1937,14 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   if (options.kind === 'moss') return Moss.build(options, prefix, uploadedImage, uploadedReference);
   if (options.kind === 'qwen') return Qwen.build(options, prefix, uploadedImage);
   if (options.kind === 'real') {
-    const built = FineV4.build(options, prefix, uploadedImage, uploadedReference);
+    const realTarget = ModelPresets.resolveTarget({ kind: 'real', modelName: options.modelName, mode: options.mode });
+    if (realTarget && realTarget.baseModelKey === 'real:turbo' && Number(options.cfg ?? 1) > 1) {
+      throw new Error('Krea 2 Turbo 모델은 CFG 0 또는 1만 지원합니다. Raw 체크포인트를 선택하거나 CFG를 1 이하로 맞춰 주세요.');
+    }
+    const fineOptions = realTarget && realTarget.baseModelKey === 'real:raw'
+      ? { ...options, promptStrength: true }
+      : { ...options, promptStrength: false };
+    const built = FineV4.build(fineOptions, prefix, uploadedImage, uploadedReference);
     // FineV4 may route the sampler through a LoRA node (id '20'); patch whichever
     // UNETLoader feeds the sampling chain so the user's model choice takes effect.
     if (options.modelName) {
