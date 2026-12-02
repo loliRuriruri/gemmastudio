@@ -1,0 +1,161 @@
+{
+  "gs107Asar": {
+    "path": "I:/GemmaStudio_Deployment/app/resources/app.asar",
+    "bytes": 1857557,
+    "sha256": "3b3f25638348e58955f9015e53955ece8c1196dc810adde080956f25e2ceed37",
+    "entries": 56
+  },
+  "inputAsar": {
+    "path": "app.asar.gs108-prompt-v2-fix-candidate",
+    "bytes": 2009986,
+    "sha256": "8ad45810d8b473bb2216fb5da2eeddeb8af8e935ff004668b44ef2d9134ba1ab",
+    "entries": 62
+  },
+  "candidateAsar": {
+    "path": "app.asar.gs108-r7-handoff-candidate",
+    "bytes": 2041678,
+    "sha256": "7776da95479ad4ba03b7b4729d5d3c5fe760f95abc270c447b72acb0c97117e7",
+    "entries": 62
+  },
+  "packer": "repack-asar.js",
+  "added": [],
+  "removed": [],
+  "unpackedCount": 58,
+  "unchangedCount": 52,
+  "changed": [
+    {
+      "entry": "src/anima-compiler.js",
+      "afBytes": 10948,
+      "afSha256": "525b7959b6d08e3e8063f456b509e3f56d9050a6972b5e30cba33a75a2be41bc",
+      "r7Bytes": 12977,
+      "r7Sha256": "d0a179baa2bd54484cba2c66d8f167adcf0a2657f4f0223f901d42b7aa3a8071",
+      "srcMatch": {
+        "bytes": 12977,
+        "sha256": "d0a179baa2bd54484cba2c66d8f167adcf0a2657f4f0223f901d42b7aa3a8071",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/character-profiles.js",
+      "afBytes": 27262,
+      "afSha256": "74ee93f9b83666bfc0c5d0503d217412b7f4ee330fab65243af0eb8adca0a5ad",
+      "r7Bytes": 31782,
+      "r7Sha256": "3ff26c5ae82fdfcce4799be1a7536996a619fed63a7ba5ed47e27b9235df4dbf",
+      "srcMatch": {
+        "bytes": 31782,
+        "sha256": "3ff26c5ae82fdfcce4799be1a7536996a619fed63a7ba5ed47e27b9235df4dbf",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/main.js",
+      "afBytes": 432357,
+      "afSha256": "e224eed26bb5cde4fd227fc28ed0d12027be2f81dc5352707f8467592c3e8913",
+      "r7Bytes": 446998,
+      "r7Sha256": "5925451a9d8c676576b1bbc03e986547818db1caa54723748c259ce43f4a065f",
+      "srcMatch": {
+        "bytes": 446998,
+        "sha256": "5925451a9d8c676576b1bbc03e986547818db1caa54723748c259ce43f4a065f",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/moss-workflow.js",
+      "afBytes": 9541,
+      "afSha256": "0e84b35d9719aebdc1497e2f1840c8f0fc556dc4839c92281cef21c943738402",
+      "r7Bytes": 9938,
+      "r7Sha256": "291afdb7d3b72bfaa74606d49e49f680a82add24d96f253948defb56ea833aa5",
+      "srcMatch": {
+        "bytes": 9938,
+        "sha256": "291afdb7d3b72bfaa74606d49e49f680a82add24d96f253948defb56ea833aa5",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/preload.js",
+      "afBytes": 7446,
+      "afSha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0",
+      "r7Bytes": 7541,
+      "r7Sha256": "213c222a11cf12b483547745b4d509192fe9d9a1c715b9df0d8bfe6606f5e11a",
+      "srcMatch": {
+        "bytes": 7541,
+        "sha256": "213c222a11cf12b483547745b4d509192fe9d9a1c715b9df0d8bfe6606f5e11a",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/prompt-contract.js",
+      "afBytes": 31431,
+      "afSha256": "2f2c20c6130d7696f074e68cce712370156b9ddb25c9b2ac5251b55cd0776198",
+      "r7Bytes": 33611,
+      "r7Sha256": "fd6ae2f995cb36fe249ae42dc221ef3a9fcd6c9875a95a8e290ffb417f86be0c",
+      "srcMatch": {
+        "bytes": 33611,
+        "sha256": "fd6ae2f995cb36fe249ae42dc221ef3a9fcd6c9875a95a8e290ffb417f86be0c",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/prompt-extractor.js",
+      "afBytes": 60998,
+      "afSha256": "c4dde38764452e6ba9cb9676b2fd926972189268e07566264923f665ffa15552",
+      "r7Bytes": 61646,
+      "r7Sha256": "44c8ddac4e412ae8c0741632a81c0dac4b20d54c5991eb329e2c04972abfa489",
+      "srcMatch": {
+        "bytes": 61646,
+        "sha256": "44c8ddac4e412ae8c0741632a81c0dac4b20d54c5991eb329e2c04972abfa489",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/prompt-parts.js",
+      "afBytes": 7875,
+      "afSha256": "2ffeeeeaa32053e7dd1527799be209dece63bc0f6b6d36193d611c3f44e31628",
+      "r7Bytes": 8452,
+      "r7Sha256": "6a2d22e6aef94f23c3e348e52a72a1d266575ea8e1a38664b9d3c6f7fc83cc18",
+      "srcMatch": {
+        "bytes": 8452,
+        "sha256": "6a2d22e6aef94f23c3e348e52a72a1d266575ea8e1a38664b9d3c6f7fc83cc18",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/prompt-search.js",
+      "afBytes": 6716,
+      "afSha256": "d5b80a5c9312ca9b555ad27ba0fff7a7f3b2b37663e28b81bcc865b4dab7e9c0",
+      "r7Bytes": 6735,
+      "r7Sha256": "15617f21423ada979ae75f59e013e597ffca2c0f194a1591981b2471443e49cd",
+      "srcMatch": {
+        "bytes": 6735,
+        "sha256": "15617f21423ada979ae75f59e013e597ffca2c0f194a1591981b2471443e49cd",
+        "exactEqual": true
+      }
+    },
+    {
+      "entry": "src/renderer.js",
+      "afBytes": 560392,
+      "afSha256": "fa265712442fb02bc70effc61adefd51d8711432110add003bb95c445f113178",
+      "r7Bytes": 566978,
+      "r7Sha256": "a99213fe1006de1dddc544ffbf15cfc065f3627e46f1e99170d12c9cdf899f63",
+      "srcMatch": {
+        "bytes": 566978,
+        "sha256": "a99213fe1006de1dddc544ffbf15cfc065f3627e46f1e99170d12c9cdf899f63",
+        "exactEqual": true
+      }
+    }
+  ],
+  "vsGs107ChangedEntries": [
+    "src/index.html",
+    "src/main.js",
+    "src/moss-workflow.js",
+    "src/preload.js",
+    "src/prompt-extractor.js",
+    "src/renderer.js",
+    "src/prompt-contract.js",
+    "src/prompt-trace.js",
+    "src/prompt-parts.js",
+    "src/anima-compiler.js",
+    "src/character-profiles.js",
+    "src/prompt-search.js"
+  ]
+}

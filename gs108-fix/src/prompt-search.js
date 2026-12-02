@@ -19,7 +19,7 @@
   };
 
   function normalizeAlias(value) {
-    return String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+    return String(value || '').normalize('NFKC').replace(/^@+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
   function localAliasHits(query, kind) {

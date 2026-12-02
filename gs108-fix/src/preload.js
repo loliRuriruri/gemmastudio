@@ -60,6 +60,7 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
   extractPrompt: payload => ipcRenderer.invoke('prompt:extract', payload),
   cancelPromptExtraction: () => ipcRenderer.invoke('prompt:cancel'),
   generateCreator: options => ipcRenderer.invoke('creator:generate', options),
+  invalidateCreatorRequest: requestId => ipcRenderer.invoke('creator:invalidate', requestId),
   hiresFixCreator: options => ipcRenderer.invoke('creator:hires-fix', options),
   cancelCreator: () => ipcRenderer.invoke('creator:cancel'),
   getCreatorGallery: directories => ipcRenderer.invoke('creator:gallery', directories),

@@ -1055,7 +1055,30 @@
     if (!tokens.length || ['real', 'anima', 'qwen', 'moss'].indexOf(kind) === -1) return base;
     if (kind === 'anima') {
       const canon = value => String(value || '').toLowerCase().replace(/\\/g, '').replace(/_/g, ' ');
-      const baseCanon = canon(base);
+      const maskQuotes = value => {
+        const source = String(value || '');
+        let out = '';
+        let quoted = false;
+        let escape = false;
+        for (let i = 0; i < source.length; i += 1) {
+          const ch = source[i];
+          if (quoted) {
+            out += ' ';
+            if (escape) escape = false;
+            else if (ch === '\\') escape = true;
+            else if (ch === '"') quoted = false;
+            continue;
+          }
+          if (ch === '"') {
+            quoted = true;
+            out += ' ';
+            continue;
+          }
+          out += ch;
+        }
+        return out;
+      };
+      const baseCanon = canon(maskQuotes(base));
       const missing = tokens.filter(token => baseCanon.indexOf(canon(token)) === -1);
       if (!missing.length) return base;
       const suffix = missing.join(', ');

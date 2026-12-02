@@ -119,7 +119,17 @@
         reasons.push({ action: 'add-safety', text: policy.safety });
       }
     }
-    const ordered = head.concat(kept);
+    const llmText = kept.filter(item => item.origin === 'llm').map(item => String(item.text || '')).join('\n');
+    const visible = llmText
+      ? kept.filter(item => {
+        if (item.origin === 'user' && item.kind === 'opaque' && item.text && llmText.includes(item.text)) {
+          reasons.push({ action: 'drop-duplicate-user-fragment', text: item.text });
+          return false;
+        }
+        return true;
+      })
+      : kept;
+    const ordered = head.concat(visible);
     const text = ordered.map(item => (item.kind === 'tag' ? renderTag(item, policy) : item.text)).filter(Boolean).join(', ');
     const notices = [];
     if (profile.dropAutoScore) {
@@ -181,35 +191,84 @@
     const take = (full) => {
       if (full && !found.includes(full)) found.push(full);
     };
-    input.replace(/"[^"\n]*"|'[^'\n]*'|“[^”\n]*”/g, (full) => { take(full); return full; });
-    input.replace(/\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/g, (full) => { take(full); return full; });
-    input.replace(/(?:^|[\s,])(score_\d+)(?=$|[\s,)])/gi, (full, token) => { take(token); return full; });
+    const pieces = [];
+    let cursor = 0;
+    let i = 0;
+    while (i < input.length) {
+      const ch = input[i];
+      if (ch === '"' || ch === "'" || ch === '“' || ch === '”') {
+        const closer = ch === '“' ? '”' : (ch === '”' ? '“' : ch);
+        const end = input.indexOf(closer, i + 1);
+        if (end > i && !input.slice(i, end + 1).includes('\n')) {
+          if (i > cursor) pieces.push({ text: input.slice(cursor, i), quoted: false });
+          pieces.push({ text: input.slice(i, end + 1), quoted: true });
+          cursor = end + 1;
+          i = end + 1;
+          continue;
+        }
+      }
+      i += 1;
+    }
+    if (cursor < input.length) pieces.push({ text: input.slice(cursor), quoted: false });
+    for (const chunk of pieces) {
+      if (chunk.quoted) {
+        take(chunk.text);
+        continue;
+      }
+      chunk.text.replace(/\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/g, (full) => { take(full); return full; });
+      chunk.text.replace(/(?:^|[\s,])(score_\d+)(?=$|[\s,)])/gi, (full, token) => { take(token); return full; });
+    }
     if (!found.length && input.trim()) found.push(input.trim());
     return found;
   }
 
-  // A fragment already copied into the model text stays once, as the structured user part.
-  function dropPreservedFragments(rest, userText) {
-    let text = String(rest || '');
-    for (const fragment of preservedFragments(userText)) {
-      let guard = 0;
-      while (text.includes(fragment) && guard < 8) {
-        const at = text.indexOf(fragment);
-        const beforeOk = at === 0 || /[\s,]/.test(text[at - 1]);
-        const afterAt = at + fragment.length;
-        const afterOk = afterAt >= text.length || /[\s,.]/.test(text[afterAt]);
-        if (!beforeOk || !afterOk) break;
-        text = `${text.slice(0, at)} ${text.slice(afterAt)}`;
-        guard += 1;
+  function splitCommaOutsideQuotes(text) {
+    const source = String(text || '');
+    const parts = [];
+    let current = '';
+    let quote = '';
+    let escape = false;
+    for (let i = 0; i < source.length; i += 1) {
+      const ch = source[i];
+      if (quote) {
+        current += ch;
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === quote) quote = '';
+        continue;
       }
+      if (ch === '"' || ch === '“') {
+        quote = ch === '“' ? '”' : ch;
+        current += ch;
+        continue;
+      }
+      if (ch === '\'' && !(i > 0 && /[A-Za-z0-9]/.test(source[i - 1])) && source.indexOf('\'', i + 1) > i) {
+        quote = '\'';
+        current += ch;
+        continue;
+      }
+      if (ch === ',') {
+        parts.push(current);
+        current = '';
+        continue;
+      }
+      current += ch;
     }
-    return text.replace(/[ \t]*,[ \t]*/g, ', ').replace(/(?:,\s*){2,}/g, ', ').replace(/^\s*,\s*|\s*,\s*$/g, '').replace(/[ \t]{2,}/g, ' ').trim();
+    parts.push(current);
+    return parts;
+  }
+
+  // Drop a comma-piece only when it is exactly the preserved fragment.
+  // A longer writer sentence that contains the quote stays intact.
+  function dropPreservedFragments(rest, userText) {
+    const exact = new Set(preservedFragments(userText).map(item => String(item).trim()).filter(Boolean));
+    return splitCommaOutsideQuotes(rest).map(part => part.trim()).filter(part => part && !exact.has(part)).join(', ');
   }
 
   function dropExcludedScoreTokens(text, excluded) {
     const banned = new Set((excluded || []).map(item => String(item).toLowerCase().replace(/ /g, '_')));
     if (!banned.size) return String(text || '');
-    return String(text || '').split(',').map(part => part.trim()).filter(part => {
+    return splitCommaOutsideQuotes(text).map(part => part.trim()).filter(part => {
       if (!part || /["“”']/.test(part) || part.includes(':')) return true;
       return !banned.has(part.toLowerCase().replace(/ /g, '_'));
     }).join(', ');
@@ -217,14 +276,18 @@
 
   function assembleConvertedAnima(input) {
     const source = input || {};
+    const profile = profileOf(source);
     const partsApi = root.PromptParts || require('./prompt-parts');
     const excludedScores = partsApi.excludedScoreTokens(source.sourceText || '');
     const peeled = peelAutomaticPrefix(source.llmText || '');
     const withoutScores = dropExcludedScoreTokens(peeled.rest, excludedScores);
-    const rest = dropPreservedFragments(withoutScores, source.userText || '');
+    const withoutProfileAutoScores = profile.dropAutoScore
+      ? splitCommaOutsideQuotes(withoutScores).map(part => part.trim()).filter(part => part && !/^score_\d+$/i.test(part)).join(', ')
+      : withoutScores;
+    const rest = dropPreservedFragments(withoutProfileAutoScores, source.userText || '');
     const llmParts = rest ? [{ kind: 'opaque', scope: 'scene', text: rest }] : [];
     const parts = partsApi.collectPromptParts({
-      profile: profileOf(source),
+      profile,
       llmParts,
       appearance: source.appearance,
       chips: source.chips,
@@ -244,6 +307,8 @@
     PROFILES,
     compileAnimaParts,
     peelAutomaticPrefix,
+    dropExcludedScoreTokens,
+    dropPreservedFragments,
     assembleConvertedAnima,
     selectNegative,
     compileAppearanceOnly,

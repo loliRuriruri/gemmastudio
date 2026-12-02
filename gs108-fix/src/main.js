@@ -1860,18 +1860,20 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     const position = { character_count: parts.length, mask_transforms: '{}' };
     const lora = { character_count: parts.length, building_pipe: creatorRef(50), lora_application_mode: 'precision' };
     const promptNode = { character_count: parts.length, building_pipe: creatorRef(51) };
-    parts.forEach((_, index) => {
-      const slot = index + 1;
+    for (let slot = 1; slot <= 10; slot += 1) {
+      const active = slot <= parts.length;
       position[`character${slot}_geometry`] = 'point';
-      position[`character${slot}_x`] = Number(((index + 0.5) / parts.length).toFixed(2));
-      position[`character${slot}_y`] = 0.6;
+      position[`character${slot}_x`] = active ? Number(((slot - 0.5) / parts.length).toFixed(2)) : 0.5;
+      position[`character${slot}_y`] = active ? 0.6 : 0.5;
+      position[`character${slot}_width`] = 0.4;
+      position[`character${slot}_height`] = 0.8;
       lora[`character${slot}_lora`] = 'None';
       lora[`character${slot}_lora_strength`] = 1;
       lora[`character${slot}_lora_clip_strength`] = 1;
-      promptNode[`character${slot}_enable`] = true;
+      promptNode[`character${slot}_enable`] = active;
       promptNode[`character${slot}_kind`] = 'character';
-      promptNode[`character${slot}`] = creatorRef(40 + index);
-    });
+      if (active) promptNode[`character${slot}`] = creatorRef(40 + slot - 1);
+    }
     graph['50'] = creatorNode('RSMultiCharacterPosition', position);
     graph['51'] = creatorNode('RSMultiCharacterLoRA', lora);
     graph['52'] = creatorNode('RSMultiCharacterPrompt', promptNode);
@@ -1901,6 +1903,8 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       sampler_name: samplerName,
       scheduler: creatorFlowScheduler(options.scheduler, creatorRsScheduler(samplerName)),
       autosave: false,
+      save_format: 'PNG',
+      webp_quality: 90,
       prompt_syntax: 'ComfyUI',
       layout_method: 'regional'
     });
@@ -2160,7 +2164,19 @@ function creatorStagePlan(trace) {
 }
 
 function conditioningConsumed(spec, source) {
-  if (!spec || !spec.prompt) return { source: 'unconfirmed', textStatus: '미확인', audioStatus: '미확인', positive: '', audio: '' };
+  if (!spec || !spec.prompt) return { source: 'unconfirmed', textStatus: '미확인', audioStatus: '미확인', positive: '', audio: '', metadata: null };
+  if (source === 'conditioning-cache' && spec.metadataVerified !== true) {
+    return {
+      source,
+      cacheId: spec.cacheFile || '',
+      positive: '',
+      audio: '',
+      audioSource: spec.audioSource || 'none',
+      textStatus: '미확인',
+      audioStatus: '미확인',
+      metadata: null
+    };
+  }
   return {
     source,
     cacheId: spec.cacheFile || '',
@@ -2168,7 +2184,8 @@ function conditioningConsumed(spec, source) {
     audio: spec.consumedAudio == null ? '' : String(spec.consumedAudio),
     audioSource: spec.audioSource || 'none',
     textStatus: 'read',
-    audioStatus: spec.audioSource === 'empty' ? 'empty' : (spec.audioSource === 'default-ambience' ? 'default' : (spec.consumedAudio ? 'read' : 'none'))
+    audioStatus: spec.audioSource === 'empty' ? 'empty' : (spec.audioSource === 'default-ambience' ? 'default' : (spec.consumedAudio ? 'read' : 'none')),
+    metadata: spec.metadataVerified === true ? (spec.metadata || {}) : null
   };
 }
 
@@ -2557,9 +2574,16 @@ async function generateCreator(options = {}) {
     const info = await (await creatorFetch('object_info/GemmaH3PreparedControlNet')).json();
     if (!info.GemmaH3PreparedControlNet) throw new Error('메모리 최적화 ControlNet 구성요소가 없습니다. 업데이트된 실행 폴더에서 Creator 엔진을 다시 시작해 주세요.');
   }
-  if (creatorState !== 'running' || !(await checkCreatorServer())) throw new Error('Creator 엔진이 아직 준비되지 않았습니다.');
   if (creatorGeneration) throw new Error('이미 생성 작업이 진행 중입니다.');
-  const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(options.kind) ? options.kind : 'real';
+  const controller = new AbortController();
+  let kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(options.kind) ? options.kind : 'real';
+  creatorGeneration = { controller, promptId: '', kind, requestId: String(options.trace && options.trace.requestId || '') };
+  let timingRun;
+  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+  const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : 'Anima'}_${stamp}`;
+  try {
+  if (creatorState !== 'running' || !(await checkCreatorServer())) throw new Error('Creator 엔진이 아직 준비되지 않았습니다.');
+  if (controller.signal.aborted) return { ok: false, canceled: true };
   const capabilityKey = kind === 'moss' ? 'moss' : kind === 'qwen' ? 'qwen' : kind === 'real' ? 'realistic' : kind === 'anima' ? 'image' : 'video';
   if (!creatorStatus().capabilities[capabilityKey]) throw new Error('이 기능의 모델 다운로드를 먼저 완료해 주세요.');
   if (kind === 'moss') {
@@ -2648,13 +2672,7 @@ async function generateCreator(options = {}) {
     if (!downloadableModels.filter(item => item.features.includes('anima-reference')).every(modelFileReady)) throw new Error('레퍼런스 모델 다운로드를 먼저 완료해 주세요.');
   }
   clearCreatorModelUnloadTimer();
-  const controller = new AbortController();
-  creatorGeneration = { controller, promptId: '', kind };
-  let timingRun;
-  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
-  const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : 'Anima'}_${stamp}`;
   emit('creator:generation', { state: 'preparing', kind, message: '워크플로를 준비하는 중', percent: 2 });
-  try {
     timingRun = await creatorEstimates.begin({ ...options, kind });
     let built;
     const stagePlan = creatorStagePlan(options.trace);
@@ -2699,8 +2717,13 @@ async function generateCreator(options = {}) {
           });
         } catch (error) {
           if (stagePlan.requestId && !conditioningPromptId) {
-            creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.conditioningKey);
-            noteLostQueueResponse(error);
+            if (error && error.name === 'AbortError') creatorStageLedger.markStageCanceledUnsent(stagePlan.requestId, stagePlan.conditioningKey);
+            else {
+              creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.conditioningKey);
+              noteLostQueueResponse(error);
+              error.requestId = stagePlan.requestId;
+              error.submitKey = stagePlan.conditioningKey;
+            }
           }
           throw error;
         } finally {
@@ -2840,8 +2863,13 @@ async function generateCreator(options = {}) {
       }
     } catch (error) {
       if (stagePlan.requestId && !promptId) {
-        creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.samplingKey);
-        noteLostQueueResponse(error);
+        if (error && error.name === 'AbortError') creatorStageLedger.markStageCanceledUnsent(stagePlan.requestId, stagePlan.samplingKey);
+        else {
+          creatorStageLedger.markStageUnknown(stagePlan.requestId, stagePlan.samplingKey);
+          noteLostQueueResponse(error);
+          error.requestId = stagePlan.requestId;
+          error.submitKey = stagePlan.samplingKey;
+        }
       }
       throw error;
     } finally {
@@ -2873,10 +2901,18 @@ async function generateCreator(options = {}) {
     if (canceled) return { ok: false, canceled: true };
     throw error;
   } finally {
-    creatorGeneration = null;
+    if (creatorGeneration && creatorGeneration.controller === controller) creatorGeneration = null;
     if (kind === 'video' && !options.keepVideoModelLoaded) await releaseCreatorMemory();
     else scheduleCreatorModelUnload();
   }
+}
+
+function invalidateCreatorRequest(requestId) {
+  const generation = creatorGeneration;
+  const id = String(requestId || '');
+  if (!generation || generation.promptId || !id || String(generation.requestId || '') !== id) return { ok: true, matched: false };
+  generation.controller.abort();
+  return { ok: true, matched: true };
 }
 
 async function cancelCreatorGeneration() {
@@ -5310,9 +5346,7 @@ async function searchDanbooruTagsV2(request) {
         try { body = await response.json(); } catch { return { source: 'autocomplete', state: 'unavailable', errorCode: 'bad-json', items: [] }; }
         if (!Array.isArray(body)) return { source: 'autocomplete', state: 'unavailable', errorCode: 'structure', items: [] };
         const items = body.map(row => danbooruV2Item(row, 'autocomplete')).filter(Boolean);
-        if (body.length && items.length !== body.filter(row => row && typeof row === 'object').length && !items.length) {
-          return { source: 'autocomplete', state: 'unavailable', errorCode: 'structure', items: [] };
-        }
+        if (body.length && !items.length) return { source: 'autocomplete', state: 'unavailable', errorCode: 'structure', items: [] };
         return { source: 'autocomplete', state: 'ok', items };
       } catch (error) {
         const aborted = error && error.name === 'AbortError';
@@ -5352,29 +5386,37 @@ function getAppearanceSuccessStore() {
 function getPilotCatalog() {
   if (pilotCatalogCache) return pilotCatalogCache;
   const empty = { characters: new Map(), artists: [] };
-  try {
-    const dir = path.join(bundleDir, 'prompt-v2', 'noob-wiki', 'active');
-    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-    if (manifest.coverage !== 'pilot' || manifest.sourceRevision !== '929c972dcc8aeecde42b7cd8931afe82cd864424') {
-      pilotCatalogCache = empty;
-      return empty;
-    }
-    const characterBytes = fs.readFileSync(path.join(dir, 'danbooru_character.pilot.csv'));
-    const artistBytes = fs.readFileSync(path.join(dir, 'danbooru_artist.pilot.csv'));
-    const localSha256 = crypto.createHash('sha256').update(Buffer.concat([characterBytes, artistBytes])).digest('hex');
-    if (String(manifest.localSha256 || '').toLowerCase() !== localSha256) {
-      pilotCatalogCache = empty;
-      return empty;
-    }
+  const loadVerifiedPilotDir = dir => {
+    const manifestPath = path.join(dir, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) return null;
+    let manifest;
+    try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); }
+    catch { return { bad: true }; }
+    if (!manifest || manifest.coverage !== 'pilot') return { bad: true };
+    const characterPath = path.join(dir, 'danbooru_character.pilot.csv');
+    const artistPath = path.join(dir, 'danbooru_artist.pilot.csv');
+    if (!fs.existsSync(characterPath) || !fs.existsSync(artistPath)) return { bad: true };
+    const characterBytes = fs.readFileSync(characterPath);
+    const artistBytes = fs.readFileSync(artistPath);
+    const verified = CharacterProfiles.verifyPilotFiles(manifest, characterBytes, artistBytes);
+    if (!verified || verified.ok !== true) return { bad: true };
     const characters = CharacterProfiles.readCharacterCsv(characterBytes.toString('utf8'));
     const artists = CharacterProfiles.readArtistCsv(artistBytes.toString('utf8'));
-    if (!characters.ok || !artists.ok) {
-      pilotCatalogCache = empty;
-      return empty;
-    }
+    if (!characters.ok || !artists.ok) return { bad: true };
     const map = new Map();
     for (const row of characters.rows || []) map.set(row.character, CharacterProfiles.profileFromCharacter(row));
-    pilotCatalogCache = { characters: map, artists: artists.rows || [], revision: manifest.sourceRevision };
+    return { ok: true, characters: map, artists: artists.rows || [], revision: manifest.sourceRevision };
+  };
+  try {
+    const dir = path.join(bundleDir, 'prompt-v2', 'noob-wiki', 'active');
+    if (fs.existsSync(path.join(dir, 'manifest.json'))) {
+      const active = loadVerifiedPilotDir(dir);
+      pilotCatalogCache = active && active.ok ? active : empty;
+      return pilotCatalogCache;
+    }
+    const previousDir = path.join(path.dirname(dir), path.basename(dir) + '-previous');
+    const previous = loadVerifiedPilotDir(previousDir);
+    pilotCatalogCache = previous && previous.ok ? previous : empty;
   } catch {
     pilotCatalogCache = empty;
   }
@@ -5409,13 +5451,69 @@ function mergeAliasCharacterMentions(korean, named) {
   return found;
 }
 
+function referenceZonesForPrompt(text) {
+  const input = String(text || '');
+  const zones = [];
+  const quoteRe = /"[^"\n]*"|'[^'\n]*'|“[^”\n]*”|‘[^’\n]*’/g;
+  let match;
+  while ((match = quoteRe.exec(input))) {
+    zones.push({ start: match.index, end: match.index + match[0].length });
+  }
+  const posterRe = /(?:가|이)\s+([\s\S]{1,80}?)(?:을|를)\s*(?:그린|그려진)/g;
+  while ((match = posterRe.exec(input))) {
+    const start = match.index + match[0].indexOf(match[1]);
+    zones.push({ start, end: start + match[1].length });
+  }
+  const signRe = /([가-힣A-Za-z0-9_]{1,24})(?:라는|이라고)/g;
+  while ((match = signRe.exec(input))) {
+    zones.push({ start: match.index, end: match.index + match[1].length });
+  }
+  const mediaNounRe = /(?:^|[\s,.'“"(])([가-힣A-Za-z0-9_]{1,24}(?:\s+[가-힣A-Za-z0-9_]{1,16})?)\s*(?:의\s+)?(?:포스터|초상화|액자|간판|스티커|브로마이드|태피스트리|배너|벽화)/g;
+  while ((match = mediaNounRe.exec(input))) {
+    const captured = String(match[1] || '').trim();
+    if (!captured) continue;
+    const words = captured.split(/\s+/);
+    let target = captured;
+    if (words.length === 2 && /(?:에는|에|은|는|이|가|와|과|들|랑|하고)$/.test(words[0])) {
+      target = words[1];
+    }
+    if (!target || /(?:에는|에|은|는|이|가|와|과|들)$/.test(target)) continue;
+    const matchStart = match.index + match[0].indexOf(captured);
+    const start = target === captured ? matchStart : matchStart + captured.lastIndexOf(target);
+    zones.push({ start, end: start + target.length });
+  }
+  const insideMediaClauseRe = /(?:포스터|그림|사진|액자|간판|화면|배너|벽화)\s*(?:안|속|위)?(?:에|에는|에서)?\s*([\s\S]{1,40}?)(?:가|이)\s*(?:그려져|그려진|담겨|묘사|나와|보이|적혀|쓰여)/g;
+  while ((match = insideMediaClauseRe.exec(input))) {
+    const start = match.index + match[0].indexOf(match[1]);
+    zones.push({ start, end: start + match[1].length });
+  }
+  const insideMediaModifierRe = /(?:포스터|그림|사진|액자|간판|화면|배너|벽화)\s*(?:안|속|위)(?:의|에|에는|에서)?\s*([가-힣A-Za-z0-9_]{1,24}(?:\s+[가-힣A-Za-z0-9_]{1,16})?)/g;
+  while ((match = insideMediaModifierRe.exec(input))) {
+    const captured = String(match[1] || '').trim();
+    if (!captured) continue;
+    const start = match.index + match[0].indexOf(captured);
+    zones.push({ start, end: start + captured.length });
+  }
+  return zones;
+}
+
 function planAutomaticRsSubjects(korean, index) {
   const text = String(korean || '');
   const hay = text.toLowerCase();
   const mentions = [];
-  const pushMention = item => {
+  const referenceZones = referenceZonesForPrompt(text);
+  const mentionBoundaryOk = (at, end) => {
+    const before = at > 0 ? text[at - 1] : '';
+    if (before && /[가-힣A-Za-z0-9_]/.test(before)) return false;
+    const after = text.slice(end);
+    if (!after || !/^[가-힣]/.test(after)) return true;
+    return /^(?:에서|에게|으로|하고|은|는|이|가|을|를|와|과|도|의|로|랑)(?![가-힣])/.test(after);
+  };
+  const pushMention = (item, checkBound) => {
     if (!item || item.at == null || item.at < 0) return;
     const end = item.end != null ? item.end : item.at + String(item.key || item.sourceName || '').length;
+    if (referenceZones.some(zone => item.at >= zone.start && item.at < zone.end)) return;
+    if (checkBound && !mentionBoundaryOk(item.at, end)) return;
     if (mentions.some(kept => item.at < kept.end && end > kept.at)) return;
     mentions.push({
       at: item.at,
@@ -5427,7 +5525,7 @@ function planAutomaticRsSubjects(korean, index) {
     });
   };
   const occurrences = index && PromptExtractor.matchCharacterOccurrences ? PromptExtractor.matchCharacterOccurrences(text, index) : [];
-  for (const hit of occurrences) pushMention(hit);
+  for (const hit of occurrences) pushMention(hit, true);
   const aliases = (typeof PromptSearch !== 'undefined' && PromptSearch && Array.isArray(PromptSearch.ALIASES))
     ? PromptSearch.ALIASES.filter(item => item && item.category === 4 && item.alias)
     : [];
@@ -5452,7 +5550,7 @@ function planAutomaticRsSubjects(korean, index) {
     }
   }
   aliasHits.sort((a, b) => b.length - a.length || a.at - b.at);
-  for (const hit of aliasHits) pushMention(hit);
+  for (const hit of aliasHits) pushMention(hit, true);
   const unregistered = [];
   const ocRe = /미등록\s*OC(?:\s+([가-힣A-Za-z0-9_]{1,24}))?/gi;
   let ocMatch;
@@ -5464,6 +5562,32 @@ function planAutomaticRsSubjects(korean, index) {
       name: ocMatch[1] || '미등록 OC',
       sourceName: String(ocMatch[0] || '').trim(),
       key: ocMatch[0]
+    });
+  }
+  const plainOcRe = /(?<![가-힣A-Za-z0-9_])OC\s+([가-힣A-Za-z0-9_]{1,24})/gi;
+  let plainOc;
+  while ((plainOc = plainOcRe.exec(text))) {
+    const prefix = text.slice(Math.max(0, plainOc.index - 4), plainOc.index);
+    if (/미등록\s*$/.test(prefix)) continue;
+    unregistered.push({
+      at: plainOc.index,
+      end: plainOc.index + plainOc[0].length,
+      tag: '',
+      name: plainOc[1] || 'OC',
+      sourceName: String(plainOc[0] || '').trim(),
+      key: plainOc[0]
+    });
+  }
+  const unnamedRe = /이름\s*(?:모를|없는)\s*([가-힣A-Za-z0-9_]{1,24}?)(?=(?:에서|에게|으로|하고|은|는|이|가|을|를|와|과|도|의|로|랑)(?![가-힣])|(?![가-힣A-Za-z0-9_]))/gi;
+  let unnamed;
+  while ((unnamed = unnamedRe.exec(text))) {
+    unregistered.push({
+      at: unnamed.index,
+      end: unnamed.index + unnamed[0].length,
+      tag: '',
+      name: unnamed[1] || '이름 모를 사람',
+      sourceName: String(unnamed[0] || '').trim(),
+      key: unnamed[0]
     });
   }
   const originalRe = /([가-힣A-Za-z0-9_]{1,24})\s*오리지널\s*캐릭터/gi;
@@ -5491,7 +5615,7 @@ function planAutomaticRsSubjects(korean, index) {
       name: PromptExtractor.displayName(tag),
       sourceName: pinMatch[1],
       key: pinMatch[0]
-    });
+    }, false);
   }
   mentions.sort((a, b) => a.at - b.at || b.end - b.at - (a.end - a.at));
   const subjects = [];
@@ -5509,7 +5633,7 @@ function planAutomaticRsSubjects(korean, index) {
   for (const mention of mentions) {
     const before = hay.slice(Math.max(0, mention.at - 12), mention.at);
     const after = hay.slice(mention.end, mention.end + 2);
-    const positional = /왼쪽|오른쪽|좌측|우측/.test(before);
+    const positional = /(왼쪽|오른쪽|좌측|우측)의\s*$/.test(before);
     const coordinator = /와|과|,|，|그리고/.test(before);
     const topic = /^(?:는|은|이|가)/.test(after);
     const objectOnly = /^(?:을|를)/.test(after);
@@ -5559,24 +5683,44 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
   const pinned = PromptExtractor.pinnedCharacterTags(korean);
   let named;
   if (Array.isArray(appearanceOptions.subjects) && appearanceOptions.subjects.length) {
-    named = appearanceOptions.subjects.map(item => ({
-      tag: item.tag || '',
-      name: item.name || item.sourceName || '',
-      sourceName: item.sourceName || item.name || '',
-      subjectId: item.subjectId,
-      sourceSpan: item.sourceSpan || null,
-      unresolvedAppearance: item.unresolvedAppearance === true || !item.tag
-    }));
+    const pinnedTags = new Set(pinned.map(item => item && item.tag).filter(Boolean));
+    const pinOnly = pinned.length > 0 && pinVersion !== 2;
+    named = appearanceOptions.subjects.map(item => {
+      const tag = item.tag || '';
+      return {
+        tag,
+        name: item.name || item.sourceName || '',
+        sourceName: item.sourceName || item.name || '',
+        subjectId: item.subjectId,
+        sourceSpan: item.sourceSpan || null,
+        unresolvedAppearance: item.unresolvedAppearance === true || !tag,
+        skipCatalog: pinOnly && Boolean(tag) && !pinnedTags.has(tag)
+      };
+    });
   } else if (pinned.length && pinVersion !== 2) {
     named = pinned;
   } else {
-    named = PromptExtractor.matchCharacterNames(korean, index);
-    named = mergeAliasCharacterMentions(korean, named);
+    let lookupText = korean;
+    if (typeof referenceZonesForPrompt === 'function') {
+      const zones = referenceZonesForPrompt(korean);
+      if (zones.length) {
+        const raw = String(korean || '');
+        const chars = raw.split('');
+        for (const zone of zones) {
+          for (let idx = Math.max(0, zone.start); idx < Math.min(chars.length, zone.end); idx += 1) {
+            chars[idx] = ' ';
+          }
+        }
+        lookupText = chars.join('');
+      }
+    }
+    named = PromptExtractor.matchCharacterNames(lookupText, index);
+    named = mergeAliasCharacterMentions(lookupText, named);
     if (pinVersion === 2 && pinned.length) named = PromptExtractor.mergeCharacterNames(pinned, named);
     // Short quoted names such as 감우 are in the dictionary. Qwen runs only when
     // nothing matched, so one known character does not add another model call.
     if (!named.length) {
-      named = PromptExtractor.mergeCharacterNames([], await extractAppearanceNames(korean));
+      named = PromptExtractor.mergeCharacterNames([], await extractAppearanceNames(lookupText));
     }
   }
   if (!named.some(item => item && item.subjectId)) {
@@ -5597,6 +5741,19 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
         sourceSpan: character.sourceSpan || null,
         traits: [],
         unresolvedAppearance: true
+      });
+      continue;
+    }
+    if (character.skipCatalog) {
+      looks.push({
+        tag: character.tag,
+        subjectId: character.subjectId,
+        name: character.name || character.sourceName || '',
+        sourceName: character.sourceName || '',
+        sourceSpan: character.sourceSpan || null,
+        traits: [],
+        unresolvedAppearance: false,
+        skipCatalog: true
       });
       continue;
     }
@@ -5750,12 +5907,13 @@ function peelAnimaPerson(text) {
   return tidyRsText(AnimaCompiler.peelAutomaticPrefix(text).rest);
 }
 
-function finishAnimaScene(scene, animaProfile, safety) {
+function finishAnimaScene(scene, animaProfile, safety, request) {
   return AnimaCompiler.assembleConvertedAnima({
     llmText: scene,
     profile: animaProfile.id,
     safety: animaSafetyTag(safety),
-    userText: ''
+    userText: '',
+    sourceText: request || ''
   }).text;
 }
 
@@ -5778,7 +5936,9 @@ function applyExplicitSubjectConstraints(korean, looks) {
   const subjects = (looks || []).map(hit => ({
     subjectId: hit.subjectId || hit.tag,
     name: hit.sourceName || hit.name || '',
-    tag: hit.tag || ''
+    tag: hit.tag || '',
+    sourceName: hit.sourceName || hit.name || '',
+    sourceSpan: hit.sourceSpan && typeof hit.sourceSpan === 'object' ? hit.sourceSpan : null
   }));
   if (!subjects.length) return [];
   const constraints = CharacterProfiles.parseSubjectConstraints(korean, subjects);
@@ -5828,6 +5988,8 @@ function applyExplicitSubjectConstraints(korean, looks) {
     const sidedEyes = explicitEyes.filter(item => item.side);
     const added = (row.traits || []).filter(item => item.operation === 'add');
     const clothing = (row.traits || []).filter(item => item.slot === 'clothing' && item.source === 'explicit');
+    if (clothing.some(item => item.operation !== 'add')) hit.clothingMode = 'replace';
+    else if (clothing.length) hit.clothingMode = 'add';
     let traits = (hit.traits || []).filter(tag => !CharacterProfiles.traitMatchesExclusion(tag, row.excluded || []));
     if (clothing.some(item => item.operation !== 'add')) traits = traits.filter(tag => !CharacterProfiles.isOutfitTag(tag));
     if (explicitHair.length === 1) {
@@ -5845,7 +6007,12 @@ function applyExplicitSubjectConstraints(korean, looks) {
       hit.eyeSides = [];
       for (const item of sidedEyes) {
         if (item.canonicalTag && !traits.includes(item.canonicalTag)) traits.unshift(item.canonicalTag);
-        hit.eyeSides.push({ side: item.side, tag: item.canonicalTag, source: item.source || 'explicit' });
+        hit.eyeSides.push({
+          side: item.side,
+          tag: item.canonicalTag,
+          perspective: item.perspective || 'subject',
+          source: item.source || 'explicit'
+        });
       }
     } else if (explicitEyes.length === 1) {
       traits = traits.filter(tag => !/_eyes$/.test(String(tag)));
@@ -5873,12 +6040,74 @@ function finishRsLayoutV2(parsed, looks, kind, request) {
   const ordered = allowed.map(id => byId.get(id));
   const assigned = CharacterProfiles.assignLooksBySubjectId(ordered, looks || []);
   if (!assigned.ok) return { error: assigned.code || 'unknown-subject-id' };
+  const excludedScores = PromptParts.excludedScoreTokens(request || '');
+  const cleanRsSlot = (text, bucket) => {
+    const hit = (bucket.traits || [])[0] || {};
+    const excluded = (hit.constraintNotes && hit.constraintNotes.excluded) || [];
+    const explicit = Array.isArray(hit.explicitTraits) ? hit.explicitTraits : [];
+    const explicitHair = explicit.filter(tag => /_hair$/.test(String(tag)));
+    const explicitEyes = (hit.eyeSides || []).map(item => item.tag).concat(explicit.filter(tag => /_eyes$/.test(String(tag))));
+    const ownTag = String(hit.tag || '').toLowerCase();
+    const foreign = new Set();
+    for (const other of looks || []) {
+      if (!other || other.subjectId === bucket.subjectId || !other.tag) continue;
+      const tag = String(other.tag).toLowerCase();
+      if (tag && tag !== ownTag) foreign.add(tag);
+    }
+    const keepOutfit = new Set(explicit.filter(tag => CharacterProfiles.isOutfitTag(tag)));
+    let parts = String(text || '').split(',').map(part => part.trim()).filter(Boolean);
+    parts = parts.filter(part => {
+      const tag = part.toLowerCase().replace(/\s+/g, '_').split(':')[0];
+      if (foreign.has(tag)) return false;
+      if (CharacterProfiles.traitMatchesExclusion(tag, excluded)) return false;
+      if (explicitHair.length && /_hair$/.test(tag) && explicitHair.indexOf(tag) < 0) return false;
+      if (explicitEyes.length && /_eyes$/.test(tag) && explicitEyes.indexOf(tag) < 0) return false;
+      if (hit.clothingMode === 'replace' && CharacterProfiles.isOutfitTag(tag) && !keepOutfit.has(tag)) return false;
+      return true;
+    });
+    const eyeSides = Array.isArray(hit.eyeSides) ? hit.eyeSides : [];
+    const leftEye = eyeSides.find(item => item && item.side === 'left' && item.tag);
+    const rightEye = eyeSides.find(item => item && item.side === 'right' && item.tag);
+    if (leftEye && rightEye) {
+      const eyeTagSet = new Set(eyeSides.map(item => String(item.tag || '').toLowerCase()).filter(Boolean));
+      parts = parts.filter(part => {
+        const base = part.toLowerCase().replace(/\s+/g, '_').split(':')[0];
+        return !eyeTagSet.has(base);
+      });
+      const colorWord = tag => String(tag || '').replace(/_eyes$/i, '').replace(/_/g, ' ').trim();
+      const male = parts.some(part => /^1boy$/i.test(part.trim()));
+      const possessive = male ? 'his' : 'her';
+      const possessiveCap = male ? 'His' : 'Her';
+      const perspective = leftEye.perspective === 'viewer' || rightEye.perspective === 'viewer' ? 'viewer' : 'subject';
+      const sentence = perspective === 'viewer'
+        ? `From the viewer's perspective, ${possessive} left eye is ${colorWord(leftEye.tag)} and ${possessive} right eye is ${colorWord(rightEye.tag)}.`
+        : `${possessiveCap} left eye is ${colorWord(leftEye.tag)} and ${possessive} right eye is ${colorWord(rightEye.tag)}.`;
+      if (!parts.some(part => part.toLowerCase() === sentence.toLowerCase())) parts.push(sentence);
+    } else {
+      for (const eye of eyeSides) {
+        if (!eye || !eye.tag || !eye.side) continue;
+        const sided = String(eye.tag) + ':' + eye.side;
+        let replaced = false;
+        parts = parts.map(part => {
+          const tag = part.toLowerCase().replace(/\s+/g, '_');
+          if (tag === String(eye.tag).toLowerCase()) {
+            replaced = true;
+            return sided;
+          }
+          return part;
+        });
+        if (!replaced && !parts.some(part => part.toLowerCase() === sided.toLowerCase())) parts.push(sided);
+      }
+    }
+    return AnimaCompiler.dropExcludedScoreTokens(parts.join(', '), excludedScores);
+  };
   const cleaned = assigned.buckets.map(bucket => {
     let text = String(bucket.prompt || '');
     if (bucket.traits && bucket.traits.length) {
       text = PromptExtractor.stabilizeAppearance(text, bucket.traits, kind, request);
     }
     text = kind === 'anima' ? peelAnimaPerson(text) : tidyRsText(text);
+    text = cleanRsSlot(text, bucket);
     return { subjectId: bucket.subjectId, prompt: text };
   }).filter(item => item.prompt);
   if (cleaned.length < 2) return { error: 'count' };
@@ -5966,6 +6195,8 @@ async function expandCreatorPrompt(payload = {}) {
       looks,
       appearance: PromptExtractor.appearanceBlock(looks),
       subjectIds: Array.isArray(result.subjectIds) ? result.subjectIds : looks.map(hit => hit.subjectId).filter(Boolean),
+      autoScores: Array.isArray(result.autoScores) ? result.autoScores : [],
+      animaProfile: kind === 'anima' ? animaProfile.id : '',
       dataRevision: result.dataRevision || creatorPromptDataRevision(),
       at: Date.now()
     }
@@ -6060,19 +6291,31 @@ async function expandCreatorPrompt(payload = {}) {
     })))).digest('hex'),
     aliasDigest: crypto.createHash('sha256').update(JSON.stringify((looks || []).map(hit => hit.sourceName || ''))).digest('hex'),
     pinPolicy: payload.pinPolicyVersion == null ? '' : String(payload.pinPolicyVersion),
-    subjectPlan: (rsPlan.length ? rsPlan : looks).map(item => item.subjectId || '')
+    subjectPlan: (rsPlan.length ? rsPlan : looks).map(item => item.subjectId || ''),
+    mirroredAutoScores: Array.isArray(payload.mirroredAutoScores) ? payload.mirroredAutoScores : []
   });
   const cached = creatorConversionCache.get(cacheKey);
   if (cached && cached.contractValidated === true && cached.result) {
     let replayPrompt = PromptContract.reapplyWeights(cached.prompt || cached.result.prompt || '', request);
     let rsPeople = Array.isArray(cached.result.rsPeople) ? cached.result.rsPeople.slice() : null;
     if (rsPeople && rsPeople.length) {
-      const joined = PromptContract.reapplyWeights(rsPeople.join('; '), request);
-      const split = joined.split(/\s*;\s*/).map(item => item.trim()).filter(Boolean);
-      if (split.length === rsPeople.length) {
-        rsPeople = split;
-        replayPrompt = rsPeople.join('; ');
-      }
+      const storedSubjects = Array.isArray(cached.result.rsSubjects) && cached.result.rsSubjects.length === rsPeople.length
+        ? cached.result.rsSubjects
+        : rsPeople.map((prompt, index) => ({ subjectId: 's' + (index + 1), prompt }));
+      const clauseSubjects = (rsPlan.length ? rsPlan : looks).map(item => ({
+        subjectId: item.subjectId,
+        name: item.sourceName || item.name || '',
+        tag: item.tag || '',
+        sourceName: item.sourceName || item.name || '',
+        sourceSpan: item.sourceSpan && typeof item.sourceSpan === 'object' ? item.sourceSpan : null
+      }));
+      const grouped = CharacterProfiles.clausesBySubject(request, clauseSubjects);
+      rsPeople = storedSubjects.map(item => {
+        const prompt = typeof item === 'string' ? item : item.prompt;
+        const edited = (grouped.get(item.subjectId) || []).join(', ');
+        return PromptContract.reapplyWeights(prompt, edited);
+      });
+      replayPrompt = rsPeople.join('; ');
     }
     const replay = {
       ...cached.result,
@@ -6124,10 +6367,26 @@ async function expandCreatorPrompt(payload = {}) {
     const parsed = interpreted.payload;
     const envelopeValue = interpreted.envelope && interpreted.envelope.value ? interpreted.envelope.value : {};
     const parsedNegative = typeof envelopeValue.negativePrompt === 'string' ? envelopeValue.negativePrompt : parsed.negativePrompt;
+    const personalScene = text => {
+      const banned = new Set();
+      for (const hit of looks || []) {
+        if (hit && hit.tag) banned.add(String(hit.tag).toLowerCase());
+        for (const trait of (hit && hit.traits) || []) banned.add(String(trait).toLowerCase().replace(/ /g, '_'));
+        for (const trait of (hit && hit.explicitTraits) || []) banned.add(String(trait).toLowerCase().replace(/ /g, '_'));
+      }
+      return String(text || '').split(',').map(part => part.trim()).filter(part => {
+        const tag = part.toLowerCase().replace(/ /g, '_');
+        if (!tag) return false;
+        if (banned.has(tag)) return false;
+        if (/_(?:hair|eyes|bell)$/.test(tag)) return false;
+        return true;
+      }).join(', ');
+    };
     if (rsSceneOnly) {
       let scenePrompt = tidyRsText(parsed.prompt);
       if (!scenePrompt) return done({ ...rejected, contractCode: 'empty-prompt' }, 'invalid');
-      if (kind === 'anima') scenePrompt = finishAnimaScene(scenePrompt, animaProfile, safety);
+      if (kind === 'anima') scenePrompt = finishAnimaScene(scenePrompt, animaProfile, safety, request);
+      scenePrompt = personalScene(scenePrompt);
       const result = {
         ...fallback,
         prompt: scenePrompt,
@@ -6145,9 +6404,9 @@ async function expandCreatorPrompt(payload = {}) {
         const via = finished.error === 'count' ? 'rs-count' : 'invalid';
         return done({ ...rejected, rsPeople: [], rsScene: '', rsError: finished.error, contractCode: finished.error }, via);
       }
-      const scene = kind === 'anima'
-        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety)
-        : tidyRsText(parsed.scene || '');
+      const scene = personalScene(kind === 'anima'
+        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety, request)
+        : tidyRsText(parsed.scene || ''));
       const result = {
         ...fallback,
         prompt: finished.people.map(item => item.prompt).join('; '),
@@ -6173,9 +6432,9 @@ async function expandCreatorPrompt(payload = {}) {
         return kind === 'anima' ? peelAnimaPerson(text) : tidyRsText(text);
       }).filter(Boolean);
       if (cleaned.length < 2) return done({ ...rejected, rsPeople: cleaned, rsScene: '', rsError: 'count', contractCode: 'count' }, 'rs-count');
-      const scene = kind === 'anima'
-        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety)
-        : tidyRsText(parsed.scene || '');
+      const scene = personalScene(kind === 'anima'
+        ? finishAnimaScene(tidyRsText(parsed.scene || ''), animaProfile, safety, request)
+        : tidyRsText(parsed.scene || ''));
       const result = {
         ...fallback,
         prompt: cleaned.join('; '),
@@ -6191,16 +6450,28 @@ async function expandCreatorPrompt(payload = {}) {
       rememberConversion(cacheKey, result);
       return done(result, 'llm');
     }
-    const prompt = kind === 'anima'
+    const compiledAnima = kind === 'anima'
       ? AnimaCompiler.assembleConvertedAnima({
         llmText: parsed.prompt,
         profile: animaProfile.id,
         safety: animaSafetyTag(safety),
         appearance: animaLooksForCompiler(looks),
-        userText: PromptParts.preservableUserFragments(request),
+        userText: PromptParts.preservableUserFragments(request, { ignoreBareScores: payload.mirroredAutoScores }),
         sourceText: request
-      }).text
+      })
+      : null;
+    const prompt = compiledAnima
+      ? compiledAnima.text
       : PromptExtractor.stabilizeAppearance(parsed.prompt, looks, kind, request);
+    const autoOrigins = new Set(['llm', 'profile', 'appearance']);
+    const autoScores = compiledAnima
+      ? [...new Set(
+        (compiledAnima.parts || [])
+          .filter(item => item && item.kind === 'tag' && autoOrigins.has(item.origin) && !item.weightText)
+          .map(item => String(item.canonicalTag || item.text || '').toLowerCase().replace(/ /g, '_'))
+          .filter(tag => /^score_\d+$/.test(tag))
+      )]
+      : [];
     const result = {
       ...fallback,
       prompt,
@@ -6208,6 +6479,7 @@ async function expandCreatorPrompt(payload = {}) {
       contractValidated: true,
       contractCode: 'ok',
       dataRevision,
+      autoScores,
       subjectIds: looks.map(hit => hit.subjectId).filter(Boolean),
       ...(kind === 'video'
         ? { audioPrompt: Object.prototype.hasOwnProperty.call(parsed, 'audioPrompt') ? parsed.audioPrompt : fallback.audioPrompt }
@@ -6807,7 +7079,8 @@ ipcMain.handle('prompt:extract', async (event, payload = {}) => {
     promptProgressReporter = null;
   }
 });
-ipcMain.handle('creator:generate', (_, options) => generateCreator(options || {}));
+ipcMain.handle('creator:generate', async (_, options) => { try { return await generateCreator(options || {}); } catch (error) { if (error && error.submissionStatus === 'submission-unknown') return { ok: false, submissionStatus: 'submission-unknown', requestId: String(error.requestId || (options && options.trace && options.trace.requestId) || ''), submitKey: String(error.submitKey || 'sampling'), message: String(error && error.message || '') }; throw error; } });
+ipcMain.handle('creator:invalidate', (_, requestId) => invalidateCreatorRequest(requestId));
 ipcMain.handle('creator:hires-fix', () => { throw new Error('FineV4 제공 워크플로에는 Hires.fix가 없습니다.'); });
 ipcMain.handle('creator:cancel', () => cancelCreatorGeneration());
 ipcMain.handle('creator:gallery', (_, directories) => listCreatorGallery(directories));

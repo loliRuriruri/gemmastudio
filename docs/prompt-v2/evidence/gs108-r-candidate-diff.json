@@ -1,0 +1,274 @@
+{
+  "candidate": {
+    "file": "I:\\GemmaStudio_Deployment\\_dgx_work\\app.asar.gs108-r1-r6-candidate",
+    "bytes": 2031425,
+    "sha256": "149c10f47b9de16b1931d91a0a55ebe2da00dde71b68e6676b036c516d6d3f6b",
+    "entries": 120
+  },
+  "base": {
+    "file": "I:\\GemmaStudio_Deployment\\_dgx_work\\app.asar.gs108-prompt-v2-fix-candidate",
+    "bytes": 2009986,
+    "sha256": "8ad45810d8b473bb2216fb5da2eeddeb8af8e935ff004668b44ef2d9134ba1ab",
+    "entries": 120
+  },
+  "unchanged": 112,
+  "added": [],
+  "removed": [],
+  "changed": [
+    {
+      "rel": "src/main.js",
+      "before": {
+        "size": 432357,
+        "sha256": "e224eed26bb5cde4fd227fc28ed0d12027be2f81dc5352707f8467592c3e8913"
+      },
+      "after": {
+        "size": 441848,
+        "sha256": "881864db25c8c29c874d5ef88eb5be0b25e4531787dad813dba3fa9e79c2dee2"
+      }
+    },
+    {
+      "rel": "src/preload.js",
+      "before": {
+        "size": 7446,
+        "sha256": "41884ebec2366e3a335434430bf1371d5979d9ab746720a148e618086a3589a0"
+      },
+      "after": {
+        "size": 7541,
+        "sha256": "213c222a11cf12b483547745b4d509192fe9d9a1c715b9df0d8bfe6606f5e11a"
+      }
+    },
+    {
+      "rel": "src/prompt-extractor.js",
+      "before": {
+        "size": 60998,
+        "sha256": "c4dde38764452e6ba9cb9676b2fd926972189268e07566264923f665ffa15552"
+      },
+      "after": {
+        "size": 61646,
+        "sha256": "44c8ddac4e412ae8c0741632a81c0dac4b20d54c5991eb329e2c04972abfa489"
+      }
+    },
+    {
+      "rel": "src/renderer.js",
+      "before": {
+        "size": 560392,
+        "sha256": "fa265712442fb02bc70effc61adefd51d8711432110add003bb95c445f113178"
+      },
+      "after": {
+        "size": 564656,
+        "sha256": "9cead629de98311e7ce535d6d40185ab2dbeaf6b4ff4f3bfda23c002d95d7dd8"
+      }
+    },
+    {
+      "rel": "src/prompt-contract.js",
+      "before": {
+        "size": 31431,
+        "sha256": "2f2c20c6130d7696f074e68cce712370156b9ddb25c9b2ac5251b55cd0776198"
+      },
+      "after": {
+        "size": 33235,
+        "sha256": "2c707f67ef0f6ffd8f0775924015739c41c3281a80f2f617023ccfa6df8b9e52"
+      }
+    },
+    {
+      "rel": "src/anima-compiler.js",
+      "before": {
+        "size": 10948,
+        "sha256": "525b7959b6d08e3e8063f456b509e3f56d9050a6972b5e30cba33a75a2be41bc"
+      },
+      "after": {
+        "size": 11795,
+        "sha256": "5268396fb67543331bbaf421dfdaa9c8bf392160c5e2b3738264aa8b45ac53e3"
+      }
+    },
+    {
+      "rel": "src/character-profiles.js",
+      "before": {
+        "size": 27262,
+        "sha256": "74ee93f9b83666bfc0c5d0503d217412b7f4ee330fab65243af0eb8adca0a5ad"
+      },
+      "after": {
+        "size": 31533,
+        "sha256": "c1652cb05e89fbf468ca8edf37076a744cab21e1145cfe0deee471056e62ac97"
+      }
+    },
+    {
+      "rel": "src/prompt-search.js",
+      "before": {
+        "size": 6716,
+        "sha256": "d5b80a5c9312ca9b555ad27ba0fff7a7f3b2b37663e28b81bcc865b4dab7e9c0"
+      },
+      "after": {
+        "size": 6735,
+        "sha256": "15617f21423ada979ae75f59e013e597ffca2c0f194a1591981b2471443e49cd"
+      }
+    }
+  ],
+  "replaced": [
+    {
+      "rel": "src/main.js",
+      "diskSha": "881864db25c8c29c874d5ef88eb5be0b25e4531787dad813dba3fa9e79c2dee2",
+      "diskBytes": 441848,
+      "packedSha": "881864db25c8c29c874d5ef88eb5be0b25e4531787dad813dba3fa9e79c2dee2",
+      "packedBytes": 441848,
+      "matchesDisk": true
+    },
+    {
+      "rel": "src/preload.js",
+      "diskSha": "213c222a11cf12b483547745b4d509192fe9d9a1c715b9df0d8bfe6606f5e11a",
+      "diskBytes": 7541,
+      "packedSha": "213c222a11cf12b483547745b4d509192fe9d9a1c715b9df0d8bfe6606f5e11a",
+      "packedBytes": 7541,
+      "matchesDisk": true
+    },
+    {
+      "rel": "src/prompt-extractor.js",
+      "diskSha": "44c8ddac4e412ae8c0741632a81c0dac4b20d54c5991eb329e2c04972abfa489",
+      "diskBytes": 61646,
+      "packedSha": "44c8ddac4e412ae8c0741632a81c0dac4b20d54c5991eb329e2c04972abfa489",
+      "packedBytes": 61646,
+      "matchesDisk": true
+    },
+    {
+      "rel": "src/renderer.js",
+      "diskSha": "9cead629de98311e7ce535d6d40185ab2dbeaf6b4ff4f3bfda23c002d95d7dd8",
+      "diskBytes": 564656,
+      "packedSha": "9cead629de98311e7ce535d6d40185ab2dbeaf6b4ff4f3bfda23c002d95d7dd8",
+      "packedBytes": 564656,
+      "matchesDisk": true
+    },
+    {
+      "rel": "src/prompt-contract.js",
+      "diskSha": "2c707f67ef0f6ffd8f0775924015739c41c3281a80f2f617023ccfa6df8b9e52",
+      "diskBytes": 33235,
+      "packedSha": "2c707f67ef0f6ffd8f0775924015739c41c3281a80f2f617023ccfa6df8b9e52",
+      "packedBytes": 33235,
+      "matchesDisk": true
+    },
+    {
+      "rel": "src/anima-compiler.js",
+      "diskSha": "5268396fb67543331bbaf421dfdaa9c8bf392160c5e2b3738264aa8b45ac53e3",
+      "diskBytes": 11795,
+      "packedSha": "5268396fb67543331bbaf421dfdaa9c8bf392160c5e2b3738264aa8b45ac53e3",
+      "packedBytes": 11795,
+      "matchesDisk": true
+    },
+    {
+      "rel": "src/character-profiles.js",
+      "diskSha": "c1652cb05e89fbf468ca8edf37076a744cab21e1145cfe0deee471056e62ac97",
+      "diskBytes": 31533,
+      "packedSha": "c1652cb05e89fbf468ca8edf37076a744cab21e1145cfe0deee471056e62ac97",
+      "packedBytes": 31533,
+      "matchesDisk": true
+    },
+    {
+      "rel": "src/prompt-search.js",
+      "diskSha": "15617f21423ada979ae75f59e013e597ffca2c0f194a1591981b2471443e49cd",
+      "diskBytes": 6735,
+      "packedSha": "15617f21423ada979ae75f59e013e597ffca2c0f194a1591981b2471443e49cd",
+      "packedBytes": 6735,
+      "matchesDisk": true
+    }
+  ],
+  "protectedReport": [
+    {
+      "file": "I:\\GemmaStudio_Deployment\\app\\resources\\app.asar",
+      "bytes": 1857557,
+      "sha256": "3b3f25638348e58955f9015e53955ece8c1196dc810adde080956f25e2ceed37",
+      "mtime": "2026-11-30T19:43:52.325Z"
+    },
+    {
+      "file": "I:\\GemmaStudio_Deployment\\_dgx_work\\app.asar.gs108-prompt-v2-candidate",
+      "bytes": 1986166,
+      "sha256": "09d44b15e7e627d1309dbab16f34c47ddf9c57e8e3663df51ee7d6bab8a2720f",
+      "mtime": "2026-12-01T16:19:02.020Z"
+    },
+    {
+      "file": "I:\\GemmaStudio_Deployment\\_dgx_work\\app.asar.gs108-prompt-v2-fix-candidate",
+      "bytes": 2009986,
+      "sha256": "8ad45810d8b473bb2216fb5da2eeddeb8af8e935ff004668b44ef2d9134ba1ab",
+      "mtime": "2026-12-01T22:27:01.592Z"
+    }
+  ],
+  "settings": {
+    "bytes": 931,
+    "mtime": "2026-12-01T15:32:02.877Z"
+  },
+  "graphDiff": [
+    {
+      "label": "negative-false-\"converted blur\"",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "negative-true-\"converted blur\"",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "negative-true-\"  \"",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "rs-weight-replay",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "appearance-digest-miss",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "anima-stamps",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "excluded-score",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "preserved-quote",
+      "changed": true,
+      "presentBefore": true
+    },
+    {
+      "label": "rs-three-people",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "rs-explicit-constraints",
+      "changed": true,
+      "presentBefore": true
+    },
+    {
+      "label": "manual-semicolon-slots",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "v1-unmatched-look",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "video-miss",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "video-hit",
+      "changed": false,
+      "presentBefore": true
+    },
+    {
+      "label": "video-cancel-after-conditioning",
+      "changed": false,
+      "presentBefore": true
+    }
+  ]
+}

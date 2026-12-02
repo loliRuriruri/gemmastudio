@@ -1,0 +1,307 @@
+{
+  "runtime": "v26.13.0",
+  "observations": [
+    {
+      "id": "A cancel during main readiness before controller",
+      "expected": {
+        "posts": 0
+      },
+      "observed": {
+        "controllerAtCancel": false,
+        "posts": 1,
+        "positive": "safe, masterpiece, best quality, score_7, cafe"
+      }
+    },
+    {
+      "id": "A edit after main entry before first physical POST",
+      "expected": {
+        "posts": 0,
+        "current": "새 프롬프트"
+      },
+      "observed": {
+        "revision": 1,
+        "posts": 1,
+        "current": "새 프롬프트",
+        "positive": "safe, masterpiece, best quality, score_7, cafe"
+      }
+    },
+    {
+      "id": "A RS scene late response overwrites an edited field before the stale guard",
+      "expected": {
+        "posts": 0,
+        "common": "새로운 공통 장면",
+        "inspected": []
+      },
+      "observed": {
+        "posts": 0,
+        "common": "stale cafe",
+        "inspected": []
+      }
+    },
+    {
+      "id": "A ordinary conversion cancel control",
+      "expected": {
+        "posts": 0,
+        "prompt": "카페에서 커피"
+      },
+      "observed": {
+        "posts": 0,
+        "prompt": "카페에서 커피"
+      }
+    },
+    {
+      "id": "D score exclusion must respect commas inside an exact quotation",
+      "expected": {
+        "quote": "\"Night, score_7,  Cafe\"",
+        "writerContext": "the sign reads \"Night, score_7,  Cafe\".",
+        "bareScore": false
+      },
+      "observed": {
+        "posts": 1,
+        "positive": "safe, masterpiece, best quality, \"Night, score_7,  Cafe\", 1girl, the sign reads \"Night, Cafe\"., white hair"
+      }
+    },
+    {
+      "id": "D tag stamp skipped when a quote only contains the canonical substring",
+      "expected": {
+        "literal": "\"Very long hairstyle\"",
+        "stamp": "long_hair"
+      },
+      "observed": {
+        "posts": 1,
+        "positive": "safe, masterpiece, best quality, score_7, 1girl, the sign reads \"Very long hairstyle\"."
+      }
+    },
+    {
+      "id": "D RS common and slot bypass the source exclusion",
+      "expected": {
+        "bareScoreInCommon": false,
+        "bareScoreInSlots": false,
+        "sameSubjectOrder": true
+      },
+      "observed": {
+        "posts": 1,
+        "slot1": "long hair, score_7, ganyu_(genshin_impact)",
+        "slot2": "white hair, hatsune_miku",
+        "common": "safe, masterpiece, best quality, score_7, cafe, score_7"
+      }
+    },
+    {
+      "id": "E global positional replay leaks weight to a different RS subject",
+      "expected": {
+        "hit": true,
+        "slot2Weight": "1.3"
+      },
+      "observed": {
+        "writerCalls": 1,
+        "hit": true,
+        "first": [
+          "long hair, ganyu_(genshin_impact)",
+          "(long hair:1.3), hatsune_miku"
+        ],
+        "second": [
+          "long hair, ganyu_(genshin_impact)",
+          "(long hair:1.9), hatsune_miku"
+        ]
+      }
+    },
+    {
+      "id": "E ordinary single weight-only replay and sampler updates control",
+      "expected": {
+        "posts": 2,
+        "writerCalls": 1,
+        "hit": true,
+        "positive": "safe, masterpiece, best quality, score_7, (long hair:1.9), 1girl",
+        "seed": 1,
+        "cfg": 4.5
+      },
+      "observed": {
+        "posts": 2,
+        "writerCalls": 1,
+        "hit": true,
+        "positive": "safe, masterpiece, best quality, score_7, (long hair:1.9), 1girl",
+        "seed": 1,
+        "cfg": 4.5
+      }
+    },
+    {
+      "id": "E numeric text inside quotation treated as a weight-only cache hit",
+      "expected": {
+        "writerCalls": 2,
+        "hit": false
+      },
+      "observed": {
+        "posts": 2,
+        "writerCalls": 1,
+        "hit": true,
+        "positive": "safe, masterpiece, best quality, score_7, \"(Gate:1.9)\", (Gate:1.1), 1girl"
+      }
+    },
+    {
+      "id": "E mirrored unchanged text bypasses a relevant profile change and selected negative",
+      "expected": {
+        "writerCalls": 2,
+        "secondProfile": "aesthetic",
+        "negative": "converted blur"
+      },
+      "observed": {
+        "posts": 2,
+        "writerCalls": 1,
+        "first": {
+          "negative": "converted blur, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+          "source": "converted"
+        },
+        "second": {
+          "negative": "stored manual",
+          "source": "user",
+          "positive": "safe, masterpiece, best quality, score_7, 1girl, long hair"
+        }
+      }
+    },
+    {
+      "id": "F Electron message-only propagation drops the custom error status",
+      "expected": {
+        "stage": "unknown",
+        "posts": 1,
+        "inspectorStatus": "submission-unknown"
+      },
+      "observed": {
+        "stage": "unknown",
+        "posts": 1,
+        "inspector": null
+      }
+    },
+    {
+      "id": "F preexisting conditioning cache hit reports request-derived text as read",
+      "expected": {
+        "posts": 1,
+        "source": "conditioning-cache",
+        "textStatus": "미확인",
+        "metadata": null
+      },
+      "observed": {
+        "posts": 1,
+        "fileReads": 0,
+        "seed": 0,
+        "loadFile": "gemma-h3-v2-e3904625cccb0117f3c9117212a2c1014e076191ef5f8d383b2997e09bb84e59.cond.pt",
+        "conditioning": {
+          "source": "conditioning-cache",
+          "cacheId": "gemma-h3-v2-e3904625cccb0117f3c9117212a2c1014e076191ef5f8d383b2997e09bb84e59.cond.pt",
+          "positive": "Visual direction:\r\nintegrated_multimodal_description:\r\n[Shot 1 | 00:00.000-00:05.000] a cat runs\r\nTemporal direction: Execute actions and camera movements in the exact order written. Give each action enough visible time to complete.\r\nContinuity constraints: Preserve established subject identity, clothing, object count, lighting, and spatial relationships across frames unless the prompt explicitly requests a change.\r\n\r\noverall_soundscape:\r\nNatural location ambience and sound effects synchronized to the visible action.",
+          "audio": "Natural location ambience and sound effects synchronized to the visible action.",
+          "audioSource": "default-ambience",
+          "textStatus": "read",
+          "audioStatus": "default"
+        }
+      }
+    },
+    {
+      "id": "F video conditioning cache miss honesty controls",
+      "expected": {
+        "audioSources": [
+          "default-ambience",
+          "empty",
+          "none"
+        ],
+        "refPreprocessAudio": false
+      },
+      "observed": [
+        {
+          "key": "missing",
+          "graphAudio": "Natural location ambience and sound effects synchronized to the visible action.",
+          "preprocessAudio": null,
+          "audio": "Natural location ambience and sound effects synchronized to the visible action.",
+          "audioSource": "default-ambience"
+        },
+        {
+          "key": "empty",
+          "graphAudio": "",
+          "preprocessAudio": null,
+          "audio": "",
+          "audioSource": "empty"
+        },
+        {
+          "key": "reference",
+          "graphAudio": null,
+          "preprocessAudio": false,
+          "audio": "",
+          "audioSource": "none"
+        }
+      ]
+    },
+    {
+      "id": "A abort after stage claim and before physical POST",
+      "expected": {
+        "posts": [
+          0,
+          1
+        ],
+        "unsentStages": "canceled-unsent"
+      },
+      "observed": [
+        {
+          "abortProgress": 1,
+          "canceled": true,
+          "posts": 0,
+          "stages": [
+            {
+              "key": "conditioning",
+              "status": "unknown"
+            }
+          ]
+        },
+        {
+          "abortProgress": 2,
+          "canceled": true,
+          "posts": 1,
+          "stages": [
+            {
+              "key": "conditioning",
+              "status": "sent"
+            },
+            {
+              "key": "sampling",
+              "status": "unknown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D MOSS Qwen and Krea positive graph text controls",
+      "expected": {
+        "posts": 3,
+        "matchesVerbatim": true
+      },
+      "observed": {
+        "posts": 3,
+        "models": [
+          {
+            "kind": "moss",
+            "nodeTypes": [
+              "CLIPTextEncode"
+            ],
+            "exact": true,
+            "selected": "An editorial image. The sign says \"Night, score_7,  Cafe\"."
+          },
+          {
+            "kind": "qwen",
+            "nodeTypes": [
+              "TextEncodeQwenImage21"
+            ],
+            "exact": true,
+            "selected": "An editorial image. The sign says \"Night, score_7,  Cafe\"."
+          },
+          {
+            "kind": "real",
+            "nodeTypes": [
+              "CLIPTextEncode"
+            ],
+            "exact": true,
+            "selected": "An editorial image. The sign says \"Night, score_7,  Cafe\"."
+          }
+        ]
+      }
+    }
+  ]
+}

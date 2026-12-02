@@ -121,9 +121,9 @@ function mockMain(initial = {}) {
     'creatorRsParts', 'creatorRsScheduler', 'creatorFlowScheduler', 'creatorSnapRefMode', 'creatorSnapWeight',
     'buildCreatorImageGraph', 'creatorH3Length', 'creatorH3Timecode', 'creatorH3StructuredPrompt', 'creatorVideoConditioningSpec',
     'buildCreatorVideoConditioningGraph', 'buildCreatorVideoGraph', 'creatorStagePlan', 'conditioningConsumed', 'claimCreatorStage',
-    'noteLostQueueResponse', 'queueCreatorGraph', 'generateCreator', 'cancelCreatorGeneration', 'creatorConversionRoute',
+    'noteLostQueueResponse', 'queueCreatorGraph', 'generateCreator', 'cancelCreatorGeneration', 'invalidateCreatorRequest', 'creatorConversionRoute',
     'tidyRsText', 'animaSafetyTag', 'creatorPromptFallback', 'peelAnimaPerson', 'finishAnimaScene', 'recommendedNegative',
-    'rememberConversion', 'finishRsLayoutV2', 'animaLooksForCompiler', 'planAutomaticRsSubjects', 'mergeAliasCharacterMentions',
+    'rememberConversion', 'finishRsLayoutV2', 'animaLooksForCompiler', 'referenceZonesForPrompt', 'planAutomaticRsSubjects', 'mergeAliasCharacterMentions',
     'alignRsLooks', 'applyExplicitSubjectConstraints', 'rsLookMentioned', 'assignCreatorRsLooks', 'expandCreatorPrompt'
   ]);
   ctx.creatorPromptDataRevision = () => 'mock-pilot-revision';
@@ -176,6 +176,7 @@ function mockRenderer(main, config = {}) {
     creatorFormRevision: 0,
     creatorFormSilentDepth: 0,
     creatorGenerationCancel: false,
+    creatorActiveRequestId: '',
     creatorSaveTimer: 0,
     creatorPersistedIds: [],
     creatorPersistedChecks: [],
@@ -215,7 +216,8 @@ function mockRenderer(main, config = {}) {
     gemma: {
       expandCreatorPrompt: config.expand || main.ctx.expandCreatorPrompt,
       generateCreator: config.generate || main.ctx.generateCreator,
-      cancelCreator: main.ctx.cancelCreatorGeneration
+      cancelCreator: main.ctx.cancelCreatorGeneration,
+      invalidateCreatorRequest: requestId => main.ctx.invalidateCreatorRequest(requestId)
     }
   };
   install(ctx, 'renderer.js', [
@@ -633,8 +635,16 @@ test('video audio, stage counts, seed 0, and cancel-before-queue stay on the gra
     assert.equal(output.submission.conditioning.source, cacheHit ? 'conditioning-cache' : 'conditioning-graph');
     assert.equal(mock.posts.length, cacheHit ? 1 : 2);
     assert.equal(output.submission.conditioning.cacheId, sampling['6'].inputs.file_name);
-    if (!cacheHit) assert.equal(output.submission.conditioning.positive, mock.posts[0].prompt['6'].inputs.prompt);
-    assert.equal(output.submission.conditioning.audio, 'Natural location ambience and sound effects synchronized to the visible action.');
+    if (cacheHit) {
+      assert.equal(output.submission.conditioning.textStatus, '미확인');
+      assert.equal(output.submission.conditioning.audioStatus, '미확인');
+      assert.equal(output.submission.conditioning.positive, '');
+      assert.equal(output.submission.conditioning.audio, '');
+      assert.equal(output.submission.conditioning.metadata, null);
+    } else {
+      assert.equal(output.submission.conditioning.positive, mock.posts[0].prompt['6'].inputs.prompt);
+      assert.equal(output.submission.conditioning.audio, 'Natural location ambience and sound effects synchronized to the visible action.');
+    }
     rememberGraph('video-' + (cacheHit ? 'hit' : 'miss'), mock);
   }
 
@@ -888,7 +898,7 @@ test('pin checkbox save and sampler recommendation leave the other fields alone'
 });
 
 after(() => {
-  const out = path.join('I:\\GemmaStudio_Deployment\\_dgx_work\\docs\\prompt-v2\\evidence', 'gs108-af-queue-graphs.json');
+  const out = path.join(path.resolve(__dirname, '../../../docs/prompt-v2/evidence'), 'gs108-r-queue-graphs.json');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify({ observedWith: 'Node VM fake HTTP queue. Electron was not launched.', graphs }, null, 2));
 });

@@ -1,0 +1,379 @@
+{
+  "node": "v26.13.0",
+  "preservedGraphHash": "3854270c2bcc38949dc845d2dbb09d30727d9753c49f2f458a2b118ff47fc36b",
+  "observations": [
+    {
+      "id": "R1 readiness cancel",
+      "before": {
+        "controllerAtCancel": false,
+        "posts": 1
+      },
+      "after": {
+        "controllerAtCancel": true,
+        "posts": 0,
+        "positive": ""
+      }
+    },
+    {
+      "id": "R1 edit after entry",
+      "before": {
+        "posts": 1,
+        "positive": "cafe"
+      },
+      "after": {
+        "posts": 0,
+        "current": "새 프롬프트",
+        "positive": ""
+      }
+    },
+    {
+      "id": "R1 late RS common",
+      "before": {
+        "posts": 0,
+        "common": "stale cafe",
+        "inspected": []
+      },
+      "after": {
+        "posts": 0,
+        "common": "새로운 공통 장면",
+        "inspected": []
+      }
+    },
+    {
+      "id": "R1 ordinary cancel stays",
+      "before": {
+        "posts": 0
+      },
+      "after": {
+        "posts": 0,
+        "prompt": "카페에서 커피"
+      }
+    },
+    {
+      "id": "R2 ordinary OC",
+      "before": {
+        "plan": 1,
+        "posts": 0
+      },
+      "after": {
+        "plan": 2,
+        "posts": 1,
+        "name": "아리나"
+      }
+    },
+    {
+      "id": "R2 unnamed person",
+      "before": {
+        "plan": 1,
+        "posts": 0
+      },
+      "after": {
+        "plan": 2,
+        "name": "소녀",
+        "posts": 1
+      }
+    },
+    {
+      "id": "R2 poster names are references",
+      "before": {
+        "slots": 3
+      },
+      "after": {
+        "plan": 1,
+        "posts": 0
+      }
+    },
+    {
+      "id": "R2 poster foreground vs picture scope",
+      "before": {
+        "wallPosterPlan": 2
+      },
+      "after": {
+        "wallPosterPlan": 1,
+        "bothWithPosterPlan": 2,
+        "wallSingleLooks": [
+          "ganyu_(genshin_impact)"
+        ],
+        "bothSingleLooks": [
+          "ganyu_(genshin_impact)",
+          "hatsune_miku"
+        ],
+        "explicitPosterForegroundIds": 1,
+        "explicitPosterPositive": "safe, masterpiece, best quality, score_7, 1girl, ganyu_(genshin_impact), cafe, miku poster on wall, clear poster illustration, ganyu \\(genshin impact\\), blue hair, horns"
+      }
+    },
+    {
+      "id": "R2 sign alias boundary",
+      "before": {
+        "slots": 3
+      },
+      "after": {
+        "plan": 1,
+        "posts": 0
+      }
+    },
+    {
+      "id": "R2 positional re-mention",
+      "before": {
+        "slots": 3
+      },
+      "after": {
+        "plan": 2,
+        "posts": 1
+      }
+    },
+    {
+      "id": "R2 same-character hair sides",
+      "before": {
+        "unresolved": true,
+        "hairInSlots": false
+      },
+      "after": {
+        "slot0": "s1 person, hatsune_miku, white_hair",
+        "slot1": "s2 person, hatsune_miku, red_hair"
+      }
+    },
+    {
+      "id": "R2 eye direction in the slot",
+      "before": {
+        "slotHasColonSuffix": true
+      },
+      "after": {
+        "normal": "s1 person, hatsune_miku, white_hair, suit, Her left eye is blue and her right eye is pink.",
+        "swapped": "s1 person, hatsune_miku, white_hair, suit, Her left eye is pink and her right eye is blue.",
+        "viewer": "s1 person, hatsune_miku, white_hair, From the viewer's perspective, her left eye is blue and her right eye is pink."
+      }
+    },
+    {
+      "id": "R2 revived traits and personal scene",
+      "before": {
+        "slotKeepsBadTags": true,
+        "common": "white_hair, neck_bell"
+      },
+      "after": {
+        "slot0": "1girl, hatsune_miku, white_hair, suit, Her left eye is blue and her right eye is pink.",
+        "slot1": "1girl, ganyu_(genshin_impact), coat",
+        "common": "safe, masterpiece, best quality, score_7, cafe"
+      }
+    },
+    {
+      "id": "R2 foreign canonical",
+      "before": {
+        "bothTagsOnBothSlots": true
+      },
+      "after": {
+        "slot0": "right, ganyu_(genshin_impact)",
+        "slot1": "left, hatsune_miku"
+      }
+    },
+    {
+      "id": "R2 keep and coat in one clause",
+      "before": {
+        "coatDropped": true
+      },
+      "after": {
+        "keptDefault": true,
+        "slot1": "s2 person, ganyu_(genshin_impact), coat"
+      }
+    },
+    {
+      "id": "R2 pin v1 appearance",
+      "before": {
+        "slotsEqual": true
+      },
+      "after": {
+        "pinOneTraits": [],
+        "pinTwoTraits": [
+          "aqua_eyes",
+          "aqua_hair",
+          "twintails",
+          "detached_sleeves"
+        ]
+      }
+    },
+    {
+      "id": "R3 night quote",
+      "before": {
+        "mutatedQuote": true,
+        "bareScore": true
+      },
+      "after": {
+        "positive": "safe, masterpiece, best quality, 1girl, the sign reads \"Night, score_7,  Cafe\"., white hair"
+      }
+    },
+    {
+      "id": "R3 quote does not hide a chip",
+      "before": {
+        "stamp": false
+      },
+      "after": {
+        "positive": "safe, masterpiece, best quality, score_7, 1girl, the sign reads \"Very long hairstyle\"., long_hair"
+      }
+    },
+    {
+      "id": "R3 RS score exclusion",
+      "before": {
+        "bareScoreInCommon": true,
+        "bareScoreInSlot": true
+      },
+      "after": {
+        "slot1": "long hair, ganyu_(genshin_impact)",
+        "slot2": "white hair, hatsune_miku",
+        "common": "safe, masterpiece, best quality, cafe"
+      }
+    },
+    {
+      "id": "R4 per-subject weight",
+      "before": {
+        "slot2": "1.9",
+        "writerCalls": 1
+      },
+      "after": {
+        "slot2": "(long hair:1.3), hatsune_miku",
+        "writerCalls": 1,
+        "hit": true
+      }
+    },
+    {
+      "id": "R4 quoted number is not a weight",
+      "before": {
+        "extraGatePiece": "(Gate:1.9)"
+      },
+      "after": {
+        "echoReq1Id": "gs-mx5hptvt-sycu9i",
+        "echoReq2Id": "gs-mx5hptw7-ppi6ei",
+        "echoPositive": "safe, masterpiece, best quality, score_7, \"(Gate:1.9)\", 1girl",
+        "noQuoteReq2Id": "gs-mx5hptxa-sgvokf",
+        "noQuotePositive": "safe, masterpiece, best quality, score_7, \"(Gate:1.9)\", 1girl",
+        "outOfQuoteWeightHit": true
+      }
+    },
+    {
+      "id": "R4 mirrored profile change",
+      "before": {
+        "autoScoreRemaining": "score_7"
+      },
+      "after": {
+        "writerCalls": 2,
+        "negative": "converted blur, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+        "positive": "safe, masterpiece, best quality, 1girl, long hair",
+        "manualPreserved": "safe, masterpiece, best quality, (score_7:1.2), \"Night, score_7,  Cafe\", 1girl, long hair"
+      }
+    },
+    {
+      "id": "R5 IPC inspector",
+      "before": {
+        "inspector": null
+      },
+      "after": {
+        "status": "submission-unknown",
+        "requestId": "gs-mx5hpu1r-bbid4l",
+        "rendered": true,
+        "posts": 1
+      }
+    },
+    {
+      "id": "R5 video cache hit",
+      "before": {
+        "textStatus": "read"
+      },
+      "after": {
+        "source": "conditioning-cache",
+        "cacheId": "gemma-h3-v2-e3904625cccb0117f3c9117212a2c1014e076191ef5f8d383b2997e09bb84e59.cond.pt",
+        "positive": "",
+        "audio": "",
+        "audioSource": "default-ambience",
+        "textStatus": "미확인",
+        "audioStatus": "미확인",
+        "metadata": null
+      }
+    },
+    {
+      "id": "R5 abort before POST 1",
+      "before": {
+        "posts": 0,
+        "stages": [
+          {
+            "key": "conditioning",
+            "status": "unknown"
+          }
+        ]
+      },
+      "after": {
+        "posts": 0,
+        "stages": [
+          {
+            "key": "conditioning",
+            "status": "canceled-unsent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R5 abort before POST 2",
+      "before": {
+        "posts": 1,
+        "stages": [
+          {
+            "key": "conditioning",
+            "status": "sent"
+          },
+          {
+            "key": "sampling",
+            "status": "unknown"
+          }
+        ]
+      },
+      "after": {
+        "posts": 1,
+        "stages": [
+          {
+            "key": "conditioning",
+            "status": "sent"
+          },
+          {
+            "key": "sampling",
+            "status": "canceled-unsent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R6 previous catalog",
+      "before": {
+        "activeMissingReader": 0
+      },
+      "after": {
+        "activationCode": "replace-failed",
+        "renameCalls": [
+          [
+            "active",
+            "active-previous"
+          ],
+          [
+            "active-next",
+            "active"
+          ],
+          [
+            "active-previous",
+            "active"
+          ]
+        ],
+        "artists": 4,
+        "characters": 3
+      }
+    },
+    {
+      "id": "R6 search status",
+      "before": {
+        "malformed": "empty",
+        "atWlopFetches": 1
+      },
+      "after": {
+        "malformed": "structure",
+        "atWlopFetches": 0,
+        "notice": "검색 응답 형식 오류"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1795 @@
+{
+  "comfyUrl": "http://127.0.0.1:8214",
+  "comfyOutputDir": "I:\\GemmaStudio_GS108_R_Handoff\\.isolated_comfy\\output",
+  "rsNodePath": "I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\Creator\\ComfyUI\\custom_nodes\\ComfyUI_RS_MultiCharacter_Sampler\\nodes.py",
+  "rsNodeSha256": "130627d75ceea1cdbf07455510ff35a4cc726e0349f0bbeaf5b5a39dd3edcd8c",
+  "fixedSettings": {
+    "unet": "anima-base-v1.0.safetensors",
+    "clip": "qwen_3_06b_base.safetensors",
+    "vae": "qwen_image_vae.safetensors",
+    "loras": [],
+    "seed": 42,
+    "steps": 30,
+    "cfg": 4.5,
+    "sampler": "er_sde",
+    "scheduler": "simple"
+  },
+  "gs107": {
+    "label": "gs107",
+    "asarSha256": "3b3f25638348e58955f9015e53955ece8c1196dc810adde080956f25e2ceed37",
+    "asarBytes": 1857557,
+    "electronPid": 57640,
+    "cases": {
+      "gs33_1_ganyu_coffee": {
+        "inputPrompt": "감우가 카페에서 커피를 마신다",
+        "rs": false,
+        "size": "832x1248",
+        "requestId": null,
+        "queueId": "c9787138-1fe6-425a-9be0-6ff35f227278",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "KSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "4": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "masterpiece, best quality, score_7, safe, 1girl, gamu, cafe, drinking coffee, holding cup, sitting, table, indoor, warm lighting, casual clothes, neutral expression",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "5": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "6": {
+            "class_type": "EmptyLatentImage",
+            "inputs": {
+              "width": 832,
+              "height": 1248,
+              "batch_size": 1
+            }
+          },
+          "8": {
+            "class_type": "KSampler",
+            "inputs": {
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "denoise": 1,
+              "model": [
+                "1",
+                0
+              ],
+              "positive": [
+                "4",
+                0
+              ],
+              "negative": [
+                "5",
+                0
+              ],
+              "latent_image": [
+                "6",
+                0
+              ]
+            }
+          },
+          "9": {
+            "class_type": "VAEDecode",
+            "inputs": {
+              "samples": [
+                "8",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ]
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015551",
+              "images": [
+                "9",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs107_gs33_1_ganyu_coffee.png",
+        "imageSha256": "b20dc0849a603330c5945650a19233a62a5784dd5740394f12c2f60be45167ec",
+        "statusText": ""
+      },
+      "gs33_2_outfit_change": {
+        "inputPrompt": "미쿠는 기본복 대신 정장을 입고 카페에 서 있다",
+        "rs": false,
+        "size": "832x1248",
+        "requestId": null,
+        "queueId": "8d4d5431-0ac4-409f-a47d-47a4dcc89d34",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "KSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "4": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "masterpiece, best quality, score_7, safe, 1girl, hatsune miku, vocaloid, suit, business suit, white shirt, black tie, standing, cafe, indoor, counter, holding cup, coffee cup, neutral expression, looking at viewer, depth of field, soft lighting",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "5": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration, nudity, nsfw, revealing clothes, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "6": {
+            "class_type": "EmptyLatentImage",
+            "inputs": {
+              "width": 832,
+              "height": 1248,
+              "batch_size": 1
+            }
+          },
+          "8": {
+            "class_type": "KSampler",
+            "inputs": {
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "denoise": 1,
+              "model": [
+                "1",
+                0
+              ],
+              "positive": [
+                "4",
+                0
+              ],
+              "negative": [
+                "5",
+                0
+              ],
+              "latent_image": [
+                "6",
+                0
+              ]
+            }
+          },
+          "9": {
+            "class_type": "VAEDecode",
+            "inputs": {
+              "samples": [
+                "8",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ]
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015606",
+              "images": [
+                "9",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs107_gs33_2_outfit_change.png",
+        "imageSha256": "3669f37017894938caf176b57a2e678ac54ff9bcf3350c100027e3557e08280e",
+        "statusText": ""
+      },
+      "gs33_3_one_color_change": {
+        "inputPrompt": "미쿠는 흰 머리, 감우는 원래 모습",
+        "rs": true,
+        "size": "1248x832",
+        "requestId": null,
+        "queueId": null,
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "RSMultiCharacterSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "8": {
+            "class_type": "RSMultiCharacterSampler",
+            "inputs": {
+              "model": [
+                "1",
+                0
+              ],
+              "clip": [
+                "2",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ],
+              "character_pipe": [
+                "53",
+                0
+              ],
+              "prompt": "bright indoor studio, soft natural lighting, daytime, clean background, both characters standing side by side",
+              "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "width": 1248,
+              "height": 832,
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "autosave": false,
+              "prompt_syntax": "ComfyUI",
+              "layout_method": "regional"
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015618",
+              "images": [
+                "8",
+                0
+              ]
+            }
+          },
+          "40": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "masterpiece, best quality, score_7, safe, hatsune miku, vocaloid, 1girl, white hair, standing, looking at viewer"
+            }
+          },
+          "41": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "masterpiece, best quality, score_7, safe, kasane teto, vocaloid, 1girl, pink hair, standing, smiling"
+            }
+          },
+          "50": {
+            "class_type": "RSMultiCharacterPosition",
+            "inputs": {
+              "character_count": 2,
+              "mask_transforms": "{}",
+              "character1_geometry": "point",
+              "character1_x": 0.25,
+              "character1_y": 0.6,
+              "character2_geometry": "point",
+              "character2_x": 0.75,
+              "character2_y": 0.6
+            }
+          },
+          "51": {
+            "class_type": "RSMultiCharacterLoRA",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "50",
+                0
+              ],
+              "lora_application_mode": "precision",
+              "character1_lora": "None",
+              "character1_lora_strength": 1,
+              "character1_lora_clip_strength": 1,
+              "character2_lora": "None",
+              "character2_lora_strength": 1,
+              "character2_lora_clip_strength": 1
+            }
+          },
+          "52": {
+            "class_type": "RSMultiCharacterPrompt",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "51",
+                0
+              ],
+              "character1_enable": true,
+              "character1_kind": "character",
+              "character1": [
+                "40",
+                0
+              ],
+              "character2_enable": true,
+              "character2_kind": "character",
+              "character2": [
+                "41",
+                0
+              ]
+            }
+          },
+          "53": {
+            "class_type": "RSMultiCharacterFinalize",
+            "inputs": {
+              "building_pipe": [
+                "52",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": null,
+        "imageSha256": null,
+        "statusText": ""
+      },
+      "gs33_4_multi_interaction": {
+        "inputPrompt": "감우와 미쿠가 카페 테이블에 마주 앉아 웃으며 커피를 마신다",
+        "rs": true,
+        "size": "1248x832",
+        "requestId": null,
+        "queueId": null,
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "RSMultiCharacterSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "8": {
+            "class_type": "RSMultiCharacterSampler",
+            "inputs": {
+              "model": [
+                "1",
+                0
+              ],
+              "clip": [
+                "2",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ],
+              "character_pipe": [
+                "53",
+                0
+              ],
+              "prompt": "cafe interior, warm lighting, daytime, cozy atmosphere, wooden table, coffee cups, pastries on table",
+              "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "width": 1248,
+              "height": 832,
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "autosave": false,
+              "prompt_syntax": "ComfyUI",
+              "layout_method": "regional"
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015623",
+              "images": [
+                "8",
+                0
+              ]
+            }
+          },
+          "40": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "masterpiece, best quality, score_7, safe, kaname madoka, 1girl, sitting at cafe table, smiling, drinking coffee"
+            }
+          },
+          "41": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "masterpiece, best quality, score_7, safe, hatsune miku, 1girl, sitting at cafe table, smiling, drinking coffee"
+            }
+          },
+          "50": {
+            "class_type": "RSMultiCharacterPosition",
+            "inputs": {
+              "character_count": 2,
+              "mask_transforms": "{}",
+              "character1_geometry": "point",
+              "character1_x": 0.25,
+              "character1_y": 0.6,
+              "character2_geometry": "point",
+              "character2_x": 0.75,
+              "character2_y": 0.6
+            }
+          },
+          "51": {
+            "class_type": "RSMultiCharacterLoRA",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "50",
+                0
+              ],
+              "lora_application_mode": "precision",
+              "character1_lora": "None",
+              "character1_lora_strength": 1,
+              "character1_lora_clip_strength": 1,
+              "character2_lora": "None",
+              "character2_lora_strength": 1,
+              "character2_lora_clip_strength": 1
+            }
+          },
+          "52": {
+            "class_type": "RSMultiCharacterPrompt",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "51",
+                0
+              ],
+              "character1_enable": true,
+              "character1_kind": "character",
+              "character1": [
+                "40",
+                0
+              ],
+              "character2_enable": true,
+              "character2_kind": "character",
+              "character2": [
+                "41",
+                0
+              ]
+            }
+          },
+          "53": {
+            "class_type": "RSMultiCharacterFinalize",
+            "inputs": {
+              "building_pipe": [
+                "52",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": null,
+        "imageSha256": null,
+        "statusText": ""
+      }
+    }
+  },
+  "gs108_r7": {
+    "label": "gs108_r7",
+    "asarSha256": "7776da95479ad4ba03b7b4729d5d3c5fe760f95abc270c447b72acb0c97117e7",
+    "asarBytes": 2041678,
+    "electronPid": 39528,
+    "cases": {
+      "gs33_1_ganyu_coffee": {
+        "inputPrompt": "감우가 카페에서 커피를 마신다",
+        "rs": false,
+        "size": "832x1248",
+        "requestId": null,
+        "queueId": "1ef115dd-f86d-4e23-a65a-90dd271bdb04",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "KSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "4": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "safe, masterpiece, best quality, score_7, 1girl, ganyu_(genshin_impact), genshin_impact, sitting, cafe, drinking coffee, holding cup, steam, warm lighting, indoor, wooden table, blurred background, depth of field, ganyu \\(genshin impact\\), goat horns, horns, purple eyes, blue hair, ahoge, sidelocks, black gloves, bare shoulders, detached sleeves, neck bell, bodystocking",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "5": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "6": {
+            "class_type": "EmptyLatentImage",
+            "inputs": {
+              "width": 832,
+              "height": 1248,
+              "batch_size": 1
+            }
+          },
+          "8": {
+            "class_type": "KSampler",
+            "inputs": {
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "denoise": 1,
+              "model": [
+                "1",
+                0
+              ],
+              "positive": [
+                "4",
+                0
+              ],
+              "negative": [
+                "5",
+                0
+              ],
+              "latent_image": [
+                "6",
+                0
+              ]
+            }
+          },
+          "9": {
+            "class_type": "VAEDecode",
+            "inputs": {
+              "samples": [
+                "8",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ]
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015633",
+              "images": [
+                "9",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs108_r7_gs33_1_ganyu_coffee.png",
+        "imageSha256": "b41f684304eae689da2f642efc862b714f2a99b5844d0a125bcea508954dd3b1",
+        "statusText": ""
+      },
+      "gs33_2_outfit_change": {
+        "inputPrompt": "미쿠는 기본복 대신 정장을 입고 카페에 서 있다",
+        "rs": false,
+        "size": "832x1248",
+        "requestId": null,
+        "queueId": "763e1c2a-2250-4944-99bc-43852a5c201e",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "KSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "4": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "safe, masterpiece, best quality, score_7, 1girl, hatsune miku, suit, cafe, standing, indoors, simple background, soft lighting, depth of field, hatsune miku, aqua eyes, aqua hair, twintails, suit",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "5": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {
+              "text": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "clip": [
+                "2",
+                0
+              ]
+            }
+          },
+          "6": {
+            "class_type": "EmptyLatentImage",
+            "inputs": {
+              "width": 832,
+              "height": 1248,
+              "batch_size": 1
+            }
+          },
+          "8": {
+            "class_type": "KSampler",
+            "inputs": {
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "denoise": 1,
+              "model": [
+                "1",
+                0
+              ],
+              "positive": [
+                "4",
+                0
+              ],
+              "negative": [
+                "5",
+                0
+              ],
+              "latent_image": [
+                "6",
+                0
+              ]
+            }
+          },
+          "9": {
+            "class_type": "VAEDecode",
+            "inputs": {
+              "samples": [
+                "8",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ]
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015644",
+              "images": [
+                "9",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs108_r7_gs33_2_outfit_change.png",
+        "imageSha256": "f65b387bc556a5079f88a30fec3abe96e93ea19f17dbb852a5cd8e28a050fec1",
+        "statusText": ""
+      },
+      "gs33_3_one_color_change": {
+        "inputPrompt": "미쿠는 흰 머리, 감우는 원래 모습",
+        "rs": true,
+        "size": "1248x832",
+        "requestId": null,
+        "queueId": "a59af441-0f4a-4db2-8899-2cb4df89642d",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "RSMultiCharacterSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "8": {
+            "class_type": "RSMultiCharacterSampler",
+            "inputs": {
+              "model": [
+                "1",
+                0
+              ],
+              "clip": [
+                "2",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ],
+              "character_pipe": [
+                "53",
+                0
+              ],
+              "prompt": "safe, masterpiece, best quality, score_7, simple background, soft lighting, two people standing side by side, full body shot",
+              "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "width": 1248,
+              "height": 832,
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "autosave": false,
+              "save_format": "PNG",
+              "webp_quality": 90,
+              "prompt_syntax": "ComfyUI",
+              "layout_method": "regional"
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015656",
+              "images": [
+                "8",
+                0
+              ]
+            }
+          },
+          "40": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "standing, neutral expression, hatsune_miku, white_hair, aqua_eyes, twintails, detached_sleeves"
+            }
+          },
+          "41": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "standing, neutral expression, ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking"
+            }
+          },
+          "50": {
+            "class_type": "RSMultiCharacterPosition",
+            "inputs": {
+              "character_count": 2,
+              "mask_transforms": "{}",
+              "character1_geometry": "point",
+              "character1_x": 0.25,
+              "character1_y": 0.6,
+              "character1_width": 0.4,
+              "character1_height": 0.8,
+              "character2_geometry": "point",
+              "character2_x": 0.75,
+              "character2_y": 0.6,
+              "character2_width": 0.4,
+              "character2_height": 0.8,
+              "character3_geometry": "point",
+              "character3_x": 0.5,
+              "character3_y": 0.5,
+              "character3_width": 0.4,
+              "character3_height": 0.8,
+              "character4_geometry": "point",
+              "character4_x": 0.5,
+              "character4_y": 0.5,
+              "character4_width": 0.4,
+              "character4_height": 0.8,
+              "character5_geometry": "point",
+              "character5_x": 0.5,
+              "character5_y": 0.5,
+              "character5_width": 0.4,
+              "character5_height": 0.8,
+              "character6_geometry": "point",
+              "character6_x": 0.5,
+              "character6_y": 0.5,
+              "character6_width": 0.4,
+              "character6_height": 0.8,
+              "character7_geometry": "point",
+              "character7_x": 0.5,
+              "character7_y": 0.5,
+              "character7_width": 0.4,
+              "character7_height": 0.8,
+              "character8_geometry": "point",
+              "character8_x": 0.5,
+              "character8_y": 0.5,
+              "character8_width": 0.4,
+              "character8_height": 0.8,
+              "character9_geometry": "point",
+              "character9_x": 0.5,
+              "character9_y": 0.5,
+              "character9_width": 0.4,
+              "character9_height": 0.8,
+              "character10_geometry": "point",
+              "character10_x": 0.5,
+              "character10_y": 0.5,
+              "character10_width": 0.4,
+              "character10_height": 0.8
+            }
+          },
+          "51": {
+            "class_type": "RSMultiCharacterLoRA",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "50",
+                0
+              ],
+              "lora_application_mode": "precision",
+              "character1_lora": "None",
+              "character1_lora_strength": 1,
+              "character1_lora_clip_strength": 1,
+              "character2_lora": "None",
+              "character2_lora_strength": 1,
+              "character2_lora_clip_strength": 1,
+              "character3_lora": "None",
+              "character3_lora_strength": 1,
+              "character3_lora_clip_strength": 1,
+              "character4_lora": "None",
+              "character4_lora_strength": 1,
+              "character4_lora_clip_strength": 1,
+              "character5_lora": "None",
+              "character5_lora_strength": 1,
+              "character5_lora_clip_strength": 1,
+              "character6_lora": "None",
+              "character6_lora_strength": 1,
+              "character6_lora_clip_strength": 1,
+              "character7_lora": "None",
+              "character7_lora_strength": 1,
+              "character7_lora_clip_strength": 1,
+              "character8_lora": "None",
+              "character8_lora_strength": 1,
+              "character8_lora_clip_strength": 1,
+              "character9_lora": "None",
+              "character9_lora_strength": 1,
+              "character9_lora_clip_strength": 1,
+              "character10_lora": "None",
+              "character10_lora_strength": 1,
+              "character10_lora_clip_strength": 1
+            }
+          },
+          "52": {
+            "class_type": "RSMultiCharacterPrompt",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "51",
+                0
+              ],
+              "character1_enable": true,
+              "character1_kind": "character",
+              "character1": [
+                "40",
+                0
+              ],
+              "character2_enable": true,
+              "character2_kind": "character",
+              "character2": [
+                "41",
+                0
+              ],
+              "character3_enable": false,
+              "character3_kind": "character",
+              "character4_enable": false,
+              "character4_kind": "character",
+              "character5_enable": false,
+              "character5_kind": "character",
+              "character6_enable": false,
+              "character6_kind": "character",
+              "character7_enable": false,
+              "character7_kind": "character",
+              "character8_enable": false,
+              "character8_kind": "character",
+              "character9_enable": false,
+              "character9_kind": "character",
+              "character10_enable": false,
+              "character10_kind": "character"
+            }
+          },
+          "53": {
+            "class_type": "RSMultiCharacterFinalize",
+            "inputs": {
+              "building_pipe": [
+                "52",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs108_r7_gs33_3_one_color_change.png",
+        "imageSha256": "65ea16b4bd140628bb74734b46cf4d47872c21eccb148635e38d167e5d9aad44",
+        "statusText": ""
+      },
+      "gs33_4_multi_interaction": {
+        "inputPrompt": "감우와 미쿠가 카페 테이블에 마주 앉아 웃으며 커피를 마신다",
+        "rs": true,
+        "size": "1248x832",
+        "requestId": null,
+        "queueId": "10b3b2f9-5e29-4c8f-aab7-8915c49f39ec",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "RSMultiCharacterSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "8": {
+            "class_type": "RSMultiCharacterSampler",
+            "inputs": {
+              "model": [
+                "1",
+                0
+              ],
+              "clip": [
+                "2",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ],
+              "character_pipe": [
+                "53",
+                0
+              ],
+              "prompt": "safe, masterpiece, best quality, score_7, cozy cafe interior, wooden table, two chairs facing each other, warm ambient lighting, soft bokeh background, coffee cups on table, daytime",
+              "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "width": 1248,
+              "height": 832,
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "autosave": false,
+              "save_format": "PNG",
+              "webp_quality": 90,
+              "prompt_syntax": "ComfyUI",
+              "layout_method": "regional"
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015712",
+              "images": [
+                "8",
+                0
+              ]
+            }
+          },
+          "40": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "smiling, drinking coffee, sitting at table, ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking"
+            }
+          },
+          "41": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "smiling, drinking coffee, sitting at table, hatsune_miku, aqua_eyes, aqua_hair, twintails, detached_sleeves"
+            }
+          },
+          "50": {
+            "class_type": "RSMultiCharacterPosition",
+            "inputs": {
+              "character_count": 2,
+              "mask_transforms": "{}",
+              "character1_geometry": "point",
+              "character1_x": 0.25,
+              "character1_y": 0.6,
+              "character1_width": 0.4,
+              "character1_height": 0.8,
+              "character2_geometry": "point",
+              "character2_x": 0.75,
+              "character2_y": 0.6,
+              "character2_width": 0.4,
+              "character2_height": 0.8,
+              "character3_geometry": "point",
+              "character3_x": 0.5,
+              "character3_y": 0.5,
+              "character3_width": 0.4,
+              "character3_height": 0.8,
+              "character4_geometry": "point",
+              "character4_x": 0.5,
+              "character4_y": 0.5,
+              "character4_width": 0.4,
+              "character4_height": 0.8,
+              "character5_geometry": "point",
+              "character5_x": 0.5,
+              "character5_y": 0.5,
+              "character5_width": 0.4,
+              "character5_height": 0.8,
+              "character6_geometry": "point",
+              "character6_x": 0.5,
+              "character6_y": 0.5,
+              "character6_width": 0.4,
+              "character6_height": 0.8,
+              "character7_geometry": "point",
+              "character7_x": 0.5,
+              "character7_y": 0.5,
+              "character7_width": 0.4,
+              "character7_height": 0.8,
+              "character8_geometry": "point",
+              "character8_x": 0.5,
+              "character8_y": 0.5,
+              "character8_width": 0.4,
+              "character8_height": 0.8,
+              "character9_geometry": "point",
+              "character9_x": 0.5,
+              "character9_y": 0.5,
+              "character9_width": 0.4,
+              "character9_height": 0.8,
+              "character10_geometry": "point",
+              "character10_x": 0.5,
+              "character10_y": 0.5,
+              "character10_width": 0.4,
+              "character10_height": 0.8
+            }
+          },
+          "51": {
+            "class_type": "RSMultiCharacterLoRA",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "50",
+                0
+              ],
+              "lora_application_mode": "precision",
+              "character1_lora": "None",
+              "character1_lora_strength": 1,
+              "character1_lora_clip_strength": 1,
+              "character2_lora": "None",
+              "character2_lora_strength": 1,
+              "character2_lora_clip_strength": 1,
+              "character3_lora": "None",
+              "character3_lora_strength": 1,
+              "character3_lora_clip_strength": 1,
+              "character4_lora": "None",
+              "character4_lora_strength": 1,
+              "character4_lora_clip_strength": 1,
+              "character5_lora": "None",
+              "character5_lora_strength": 1,
+              "character5_lora_clip_strength": 1,
+              "character6_lora": "None",
+              "character6_lora_strength": 1,
+              "character6_lora_clip_strength": 1,
+              "character7_lora": "None",
+              "character7_lora_strength": 1,
+              "character7_lora_clip_strength": 1,
+              "character8_lora": "None",
+              "character8_lora_strength": 1,
+              "character8_lora_clip_strength": 1,
+              "character9_lora": "None",
+              "character9_lora_strength": 1,
+              "character9_lora_clip_strength": 1,
+              "character10_lora": "None",
+              "character10_lora_strength": 1,
+              "character10_lora_clip_strength": 1
+            }
+          },
+          "52": {
+            "class_type": "RSMultiCharacterPrompt",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "51",
+                0
+              ],
+              "character1_enable": true,
+              "character1_kind": "character",
+              "character1": [
+                "40",
+                0
+              ],
+              "character2_enable": true,
+              "character2_kind": "character",
+              "character2": [
+                "41",
+                0
+              ],
+              "character3_enable": false,
+              "character3_kind": "character",
+              "character4_enable": false,
+              "character4_kind": "character",
+              "character5_enable": false,
+              "character5_kind": "character",
+              "character6_enable": false,
+              "character6_kind": "character",
+              "character7_enable": false,
+              "character7_kind": "character",
+              "character8_enable": false,
+              "character8_kind": "character",
+              "character9_enable": false,
+              "character9_kind": "character",
+              "character10_enable": false,
+              "character10_kind": "character"
+            }
+          },
+          "53": {
+            "class_type": "RSMultiCharacterFinalize",
+            "inputs": {
+              "building_pipe": [
+                "52",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs108_r7_gs33_4_multi_interaction.png",
+        "imageSha256": "38b5275c9b84229418e6ed2ea95ebfaa88a32f5eb2ab3d0fb127e4b2eff6cd30",
+        "statusText": ""
+      },
+      "r2_eye_lr": {
+        "inputPrompt": "미쿠는 흰 머리, 왼쪽 파란 눈·오른쪽 분홍 눈, 기본복 대신 정장, 감우는 원래 모습",
+        "rs": true,
+        "size": "1248x832",
+        "requestId": null,
+        "queueId": "8dc5e984-00a8-44f0-9d5d-5f8c4f5455e2",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "RSMultiCharacterSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "8": {
+            "class_type": "RSMultiCharacterSampler",
+            "inputs": {
+              "model": [
+                "1",
+                0
+              ],
+              "clip": [
+                "2",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ],
+              "character_pipe": [
+                "53",
+                0
+              ],
+              "prompt": "safe, masterpiece, best quality, score_7, indoor setting, soft lighting, neutral background",
+              "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "width": 1248,
+              "height": 832,
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "autosave": false,
+              "save_format": "PNG",
+              "webp_quality": 90,
+              "prompt_syntax": "ComfyUI",
+              "layout_method": "regional"
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015728",
+              "images": [
+                "8",
+                0
+              ]
+            }
+          },
+          "40": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "hatsune_miku, white_hair, twintails, suit, Her left eye is blue and her right eye is pink."
+            }
+          },
+          "41": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking"
+            }
+          },
+          "50": {
+            "class_type": "RSMultiCharacterPosition",
+            "inputs": {
+              "character_count": 2,
+              "mask_transforms": "{}",
+              "character1_geometry": "point",
+              "character1_x": 0.25,
+              "character1_y": 0.6,
+              "character1_width": 0.4,
+              "character1_height": 0.8,
+              "character2_geometry": "point",
+              "character2_x": 0.75,
+              "character2_y": 0.6,
+              "character2_width": 0.4,
+              "character2_height": 0.8,
+              "character3_geometry": "point",
+              "character3_x": 0.5,
+              "character3_y": 0.5,
+              "character3_width": 0.4,
+              "character3_height": 0.8,
+              "character4_geometry": "point",
+              "character4_x": 0.5,
+              "character4_y": 0.5,
+              "character4_width": 0.4,
+              "character4_height": 0.8,
+              "character5_geometry": "point",
+              "character5_x": 0.5,
+              "character5_y": 0.5,
+              "character5_width": 0.4,
+              "character5_height": 0.8,
+              "character6_geometry": "point",
+              "character6_x": 0.5,
+              "character6_y": 0.5,
+              "character6_width": 0.4,
+              "character6_height": 0.8,
+              "character7_geometry": "point",
+              "character7_x": 0.5,
+              "character7_y": 0.5,
+              "character7_width": 0.4,
+              "character7_height": 0.8,
+              "character8_geometry": "point",
+              "character8_x": 0.5,
+              "character8_y": 0.5,
+              "character8_width": 0.4,
+              "character8_height": 0.8,
+              "character9_geometry": "point",
+              "character9_x": 0.5,
+              "character9_y": 0.5,
+              "character9_width": 0.4,
+              "character9_height": 0.8,
+              "character10_geometry": "point",
+              "character10_x": 0.5,
+              "character10_y": 0.5,
+              "character10_width": 0.4,
+              "character10_height": 0.8
+            }
+          },
+          "51": {
+            "class_type": "RSMultiCharacterLoRA",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "50",
+                0
+              ],
+              "lora_application_mode": "precision",
+              "character1_lora": "None",
+              "character1_lora_strength": 1,
+              "character1_lora_clip_strength": 1,
+              "character2_lora": "None",
+              "character2_lora_strength": 1,
+              "character2_lora_clip_strength": 1,
+              "character3_lora": "None",
+              "character3_lora_strength": 1,
+              "character3_lora_clip_strength": 1,
+              "character4_lora": "None",
+              "character4_lora_strength": 1,
+              "character4_lora_clip_strength": 1,
+              "character5_lora": "None",
+              "character5_lora_strength": 1,
+              "character5_lora_clip_strength": 1,
+              "character6_lora": "None",
+              "character6_lora_strength": 1,
+              "character6_lora_clip_strength": 1,
+              "character7_lora": "None",
+              "character7_lora_strength": 1,
+              "character7_lora_clip_strength": 1,
+              "character8_lora": "None",
+              "character8_lora_strength": 1,
+              "character8_lora_clip_strength": 1,
+              "character9_lora": "None",
+              "character9_lora_strength": 1,
+              "character9_lora_clip_strength": 1,
+              "character10_lora": "None",
+              "character10_lora_strength": 1,
+              "character10_lora_clip_strength": 1
+            }
+          },
+          "52": {
+            "class_type": "RSMultiCharacterPrompt",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "51",
+                0
+              ],
+              "character1_enable": true,
+              "character1_kind": "character",
+              "character1": [
+                "40",
+                0
+              ],
+              "character2_enable": true,
+              "character2_kind": "character",
+              "character2": [
+                "41",
+                0
+              ],
+              "character3_enable": false,
+              "character3_kind": "character",
+              "character4_enable": false,
+              "character4_kind": "character",
+              "character5_enable": false,
+              "character5_kind": "character",
+              "character6_enable": false,
+              "character6_kind": "character",
+              "character7_enable": false,
+              "character7_kind": "character",
+              "character8_enable": false,
+              "character8_kind": "character",
+              "character9_enable": false,
+              "character9_kind": "character",
+              "character10_enable": false,
+              "character10_kind": "character"
+            }
+          },
+          "53": {
+            "class_type": "RSMultiCharacterFinalize",
+            "inputs": {
+              "building_pipe": [
+                "52",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs108_r7_r2_eye_lr.png",
+        "imageSha256": "c854c403af80e5a8b6836789e3cfc34601970f68e48ff79bc0f4acee18c61a18",
+        "statusText": ""
+      },
+      "r2_eye_rl": {
+        "inputPrompt": "미쿠는 흰 머리, 왼쪽 분홍 눈·오른쪽 파란 눈, 기본복 대신 정장, 감우는 원래 모습",
+        "rs": true,
+        "size": "1248x832",
+        "requestId": null,
+        "queueId": "b8e894e0-a593-45cd-909b-4f01e2c2c5da",
+        "comfyPostsDelta": 1,
+        "submittedCfg": 4.5,
+        "submittedSteps": 30,
+        "submittedSeed": 42,
+        "submittedSampler": "er_sde",
+        "submittedScheduler": "simple",
+        "submittedNode8Class": "RSMultiCharacterSampler",
+        "graph": {
+          "1": {
+            "class_type": "UNETLoader",
+            "inputs": {
+              "unet_name": "anima-base-v1.0.safetensors",
+              "weight_dtype": "default"
+            }
+          },
+          "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {
+              "clip_name": "qwen_3_06b_base.safetensors",
+              "type": "stable_diffusion",
+              "device": "default"
+            }
+          },
+          "3": {
+            "class_type": "VAELoader",
+            "inputs": {
+              "vae_name": "qwen_image_vae.safetensors"
+            }
+          },
+          "8": {
+            "class_type": "RSMultiCharacterSampler",
+            "inputs": {
+              "model": [
+                "1",
+                0
+              ],
+              "clip": [
+                "2",
+                0
+              ],
+              "vae": [
+                "3",
+                0
+              ],
+              "character_pipe": [
+                "53",
+                0
+              ],
+              "prompt": "safe, masterpiece, best quality, score_7, indoor office environment, soft natural lighting, professional atmosphere, standing side by side",
+              "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nudity, revealing clothing, sexualized posing, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
+              "width": 1248,
+              "height": 832,
+              "seed": 42,
+              "steps": 30,
+              "cfg": 4.5,
+              "sampler_name": "er_sde",
+              "scheduler": "simple",
+              "autosave": false,
+              "save_format": "PNG",
+              "webp_quality": 90,
+              "prompt_syntax": "ComfyUI",
+              "layout_method": "regional"
+            }
+          },
+          "10": {
+            "class_type": "SaveImage",
+            "inputs": {
+              "filename_prefix": "CreatorHub/Anima_20261202015744",
+              "images": [
+                "8",
+                0
+              ]
+            }
+          },
+          "40": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "hatsune_miku, white_hair, twintails, suit, Her left eye is pink and her right eye is blue."
+            }
+          },
+          "41": {
+            "class_type": "PrimitiveStringMultiline",
+            "inputs": {
+              "value": "ganyu_(genshin_impact), goat_horns, horns, purple_eyes, blue_hair, ahoge, sidelocks, black_gloves, bare_shoulders, detached_sleeves, neck_bell, bodystocking"
+            }
+          },
+          "50": {
+            "class_type": "RSMultiCharacterPosition",
+            "inputs": {
+              "character_count": 2,
+              "mask_transforms": "{}",
+              "character1_geometry": "point",
+              "character1_x": 0.25,
+              "character1_y": 0.6,
+              "character1_width": 0.4,
+              "character1_height": 0.8,
+              "character2_geometry": "point",
+              "character2_x": 0.75,
+              "character2_y": 0.6,
+              "character2_width": 0.4,
+              "character2_height": 0.8,
+              "character3_geometry": "point",
+              "character3_x": 0.5,
+              "character3_y": 0.5,
+              "character3_width": 0.4,
+              "character3_height": 0.8,
+              "character4_geometry": "point",
+              "character4_x": 0.5,
+              "character4_y": 0.5,
+              "character4_width": 0.4,
+              "character4_height": 0.8,
+              "character5_geometry": "point",
+              "character5_x": 0.5,
+              "character5_y": 0.5,
+              "character5_width": 0.4,
+              "character5_height": 0.8,
+              "character6_geometry": "point",
+              "character6_x": 0.5,
+              "character6_y": 0.5,
+              "character6_width": 0.4,
+              "character6_height": 0.8,
+              "character7_geometry": "point",
+              "character7_x": 0.5,
+              "character7_y": 0.5,
+              "character7_width": 0.4,
+              "character7_height": 0.8,
+              "character8_geometry": "point",
+              "character8_x": 0.5,
+              "character8_y": 0.5,
+              "character8_width": 0.4,
+              "character8_height": 0.8,
+              "character9_geometry": "point",
+              "character9_x": 0.5,
+              "character9_y": 0.5,
+              "character9_width": 0.4,
+              "character9_height": 0.8,
+              "character10_geometry": "point",
+              "character10_x": 0.5,
+              "character10_y": 0.5,
+              "character10_width": 0.4,
+              "character10_height": 0.8
+            }
+          },
+          "51": {
+            "class_type": "RSMultiCharacterLoRA",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "50",
+                0
+              ],
+              "lora_application_mode": "precision",
+              "character1_lora": "None",
+              "character1_lora_strength": 1,
+              "character1_lora_clip_strength": 1,
+              "character2_lora": "None",
+              "character2_lora_strength": 1,
+              "character2_lora_clip_strength": 1,
+              "character3_lora": "None",
+              "character3_lora_strength": 1,
+              "character3_lora_clip_strength": 1,
+              "character4_lora": "None",
+              "character4_lora_strength": 1,
+              "character4_lora_clip_strength": 1,
+              "character5_lora": "None",
+              "character5_lora_strength": 1,
+              "character5_lora_clip_strength": 1,
+              "character6_lora": "None",
+              "character6_lora_strength": 1,
+              "character6_lora_clip_strength": 1,
+              "character7_lora": "None",
+              "character7_lora_strength": 1,
+              "character7_lora_clip_strength": 1,
+              "character8_lora": "None",
+              "character8_lora_strength": 1,
+              "character8_lora_clip_strength": 1,
+              "character9_lora": "None",
+              "character9_lora_strength": 1,
+              "character9_lora_clip_strength": 1,
+              "character10_lora": "None",
+              "character10_lora_strength": 1,
+              "character10_lora_clip_strength": 1
+            }
+          },
+          "52": {
+            "class_type": "RSMultiCharacterPrompt",
+            "inputs": {
+              "character_count": 2,
+              "building_pipe": [
+                "51",
+                0
+              ],
+              "character1_enable": true,
+              "character1_kind": "character",
+              "character1": [
+                "40",
+                0
+              ],
+              "character2_enable": true,
+              "character2_kind": "character",
+              "character2": [
+                "41",
+                0
+              ],
+              "character3_enable": false,
+              "character3_kind": "character",
+              "character4_enable": false,
+              "character4_kind": "character",
+              "character5_enable": false,
+              "character5_kind": "character",
+              "character6_enable": false,
+              "character6_kind": "character",
+              "character7_enable": false,
+              "character7_kind": "character",
+              "character8_enable": false,
+              "character8_kind": "character",
+              "character9_enable": false,
+              "character9_kind": "character",
+              "character10_enable": false,
+              "character10_kind": "character"
+            }
+          },
+          "53": {
+            "class_type": "RSMultiCharacterFinalize",
+            "inputs": {
+              "building_pipe": [
+                "52",
+                0
+              ]
+            }
+          }
+        },
+        "submission": {},
+        "imagePath": "C:\\Users\\a4jud\\.gemini\\antigravity\\brain\\a594184b-0354-4a3f-b8e5-7e080d12b7d8\\gs33_images\\gs108_r7_r2_eye_rl.png",
+        "imageSha256": "c76b156f24c5a9aa06fbc43971a6b32253daa530d5cbb1d3a3122c439fa4bc0f",
+        "statusText": ""
+      }
+    }
+  }
+}
