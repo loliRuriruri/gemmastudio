@@ -14,12 +14,12 @@
     return sorted[lower] + (sorted[Math.ceil(index)] - sorted[lower]) * (index - lower);
   }
   function workload(options = {}) {
-    const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(options.kind) ? options.kind : 'real';
+    const kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(options.kind) ? options.kind : 'real';
     const [width, height] = String(options.size || '1024x1024').split('x').map(Number);
     const mp = positive(width, 1024) * positive(height, 1024) / 1e6;
-    const mode = ['v2v', 'controlnet', 'motion', 'image', 'inpaint'].includes(options.mode) ? options.mode : 'text';
+    const mode = ['v2v', 'controlnet', 'motion', 'image', 'inpaint', 'layer'].includes(options.mode) ? options.mode : 'text';
     const seconds = mode === 'controlnet' ? Math.max(5, Math.min(15, positive(options.duration, 5))) : Math.min(149, positive(options.duration, 5));
-    const steps = kind === 'video' ? videoSteps(options) : positive(options.steps, kind === 'real' ? 15 : 30);
+    const steps = kind === 'video' ? videoSteps(options) : positive(options.steps, kind === 'ming' ? 12 : kind === 'real' ? 15 : 30);
     const sampler = /heun|sde/.test(options.sampler || '') ? 1.2 : 1;
     const units = kind === 'video'
       ? (mp / .4) ** 1.15 * (seconds / 5) ** 1.1 * steps / 8 * (['v2v', 'controlnet', 'motion'].includes(mode) ? 1.4 : 1) * (options.enableAudio ? 1.15 : 1) * (options.saveAnimatedWebp ? 1.08 : 1)
@@ -34,6 +34,7 @@
     if (options.kind === 'video' && options.videoModel === 'h3-singularity') work.key += ':singularity-ref2va-pruned-v13';
     if (options.kind === 'video' && options.videoModel === 'h3-triprism') work.key += ':triprism-turbofusion-int8-v1';
     if (options.kind === 'qwen') work.key += ':qwen21:direct';
+    if (options.kind === 'ming') work.key += `:ming02:${options.mode || 'text'}`;
     if (options.kind === 'real' && ['reference', 'edit', 'inpaint'].includes(options.mode)) {
       work.key += `:finev4-${options.mode}-v1`;
       if (options.mode === 'reference') work.key += `:${options.referenceMethod || 'appearance'}`;

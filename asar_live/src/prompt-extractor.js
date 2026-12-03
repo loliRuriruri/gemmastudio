@@ -88,6 +88,19 @@
       ].join(' '),
       negative: ''
     },
+    ming: {
+      label: 'Ming-Image 0.2 Design',
+      field: 'creatorMingPrompt',
+      mode: 'creatorMingMode',
+      negativeSupport: 'BasicGuider(T2I/Edit) CFG=1 단일 분기로 Negative Prompt 미적용 (Layer CFGGuider CFG=2.0에서만 보조 분기)',
+      instruction: [
+        'Write a Ming-Image 0.2 Design prompt. Support concrete visual-design descriptions, UI/poster/infographic layouts, exact quoted text strings in their original script, and optional RGBA transparency.',
+        'For Figma-style structured JSON mode, return exact top-level keys "canvas_settings" ({aspect_ratio, ambient_lighting, image_style}) and "layers" ([{description, coordinates, hierarchy_and_relation, color_specs}]), with normalized string coordinates "cx: 0.500, cy: 0.500, w: 1.000, h: 1.000", quoted rendered copy occurring once in description and zero times in hierarchy_and_relation, and valid #HEX color_specs.',
+        'For transparent-background generation, begin with exactly one official phrase ("RGBA, 4-channel, transparent background") without stacking multiple prefixes.',
+        'BasicGuider uses CFG=1 without a negative branch on T2I/Edit; state exclusions positively.'
+      ].join(' '),
+      negative: ''
+    },
     video: {
       label: 'MiniMax H3 영상',
       field: 'creatorTextVideoPrompt',
@@ -850,9 +863,15 @@
 
   // Keep each character's hair, eyes, and clothes beside that character. Fidelity
   // modes otherwise flatten every trait into one shared comma list.
+  function isMingJsonText(text) {
+    const clean = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    return clean.startsWith('{') && clean.endsWith('}');
+  }
+
   function stabilizeAppearance(prompt, hits, kind, korean) {
     const list = (Array.isArray(hits) ? hits : []).filter(hit => hit && hit.tag).slice(0, 3);
     let base = String(prompt || '').trim();
+    if (kind === 'ming' && isMingJsonText(base)) return base;
     if (kind === 'anima' && requestsNoClothing(korean)) {
       base = base.split(',').map(part => part.trim()).filter(part => part && !partIsClothing(part)).join(', ');
     }
@@ -1009,7 +1028,8 @@
       if (tokens.length === 6) break;
     }
     const base = String(prompt || '').trim();
-    if (!tokens.length || ['real', 'anima', 'qwen', 'moss'].indexOf(kind) === -1) return base;
+    if (!tokens.length || ['real', 'anima', 'qwen', 'moss', 'ming'].indexOf(kind) === -1) return base;
+    if (kind === 'ming' && isMingJsonText(base)) return base;
     if (kind === 'anima') {
       const missing = tokens.filter(token => base.toLowerCase().indexOf(token.toLowerCase()) === -1);
       if (!missing.length) return base;
@@ -1067,7 +1087,8 @@
       if (tokens.length === 8) break;
     }
     const base = String(prompt || '').trim();
-    if (!tokens.length || ['real', 'anima', 'qwen', 'moss'].indexOf(kind) === -1) return base;
+    if (!tokens.length || ['real', 'anima', 'qwen', 'moss', 'ming'].indexOf(kind) === -1) return base;
+    if (kind === 'ming' && isMingJsonText(base)) return base;
     if (kind === 'anima') {
       const canon = value => String(value || '').toLowerCase().replace(/\\/g, '').replace(/_/g, ' ');
       const maskQuotes = value => {
@@ -1144,7 +1165,8 @@
       if (tokens.length === 4) break;
     }
     const base = String(prompt || '').trim();
-    if (!tokens.length || ['real', 'anima', 'qwen', 'moss'].indexOf(kind) === -1) return base;
+    if (!tokens.length || ['real', 'anima', 'qwen', 'moss', 'ming'].indexOf(kind) === -1) return base;
+    if (kind === 'ming' && isMingJsonText(base)) return base;
     if (kind === 'anima') {
       const hasToken = token => {
         const hay = base.toLowerCase();

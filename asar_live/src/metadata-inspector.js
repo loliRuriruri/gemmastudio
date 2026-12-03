@@ -10,7 +10,8 @@
     real: { prompt: 'creatorRealPrompt', negative: 'fineNegativePrompt', sampler: 'creatorRealSampler', scheduler: 'creatorRealScheduler', steps: 'creatorRealSteps', seed: 'creatorRealSeed', random: 'creatorRealRandomSeed', width: 'creatorRealWidth', height: 'creatorRealHeight' },
     anima: { prompt: 'creatorAnimaPrompt', negative: 'creatorAnimaNegative', sampler: 'creatorAnimaSampler', scheduler: 'creatorAnimaScheduler', steps: 'creatorAnimaSteps', cfg: 'creatorAnimaCfg', seed: 'creatorAnimaSeed', random: 'creatorAnimaRandomSeed', width: 'creatorAnimaWidth', height: 'creatorAnimaHeight' },
     qwen: { prompt: 'creatorQwenPrompt', scheduler: 'creatorQwenScheduler', steps: 'creatorQwenSteps', seed: 'creatorQwenSeed', random: 'creatorQwenRandomSeed' },
-    moss: { prompt: 'creatorMossPrompt', negative: 'creatorMossNegative', sampler: 'creatorMossSampler', scheduler: 'creatorMossScheduler', steps: 'creatorMossSteps', cfg: 'creatorMossCfg', seed: 'creatorMossSeed', random: 'creatorMossRandomSeed' }
+    moss: { prompt: 'creatorMossPrompt', negative: 'creatorMossNegative', sampler: 'creatorMossSampler', scheduler: 'creatorMossScheduler', steps: 'creatorMossSteps', cfg: 'creatorMossCfg', seed: 'creatorMossSeed', random: 'creatorMossRandomSeed' },
+    ming: { prompt: 'creatorMingPrompt', negative: 'creatorMingNegative', sampler: 'creatorMingSampler', scheduler: 'creatorMingScheduler', steps: 'creatorMingSteps', cfg: 'creatorMingCfg', seed: 'creatorMingSeed', random: 'creatorMingRandomSeed' }
   };
 
   const files = [];
@@ -314,7 +315,7 @@
     }
     button('프롬프트 복사', () => copyText(generation.positive || ''));
     if (generation.memo) button('메모 복사', () => copyText(generation.memo, '메모를 복사했습니다.'));
-    for (const kind of ['real', 'anima', 'qwen', 'moss']) button(kind + '에 적용', () => applySettings(kind, generation, report));
+    for (const kind of ['real', 'anima', 'qwen', 'moss', 'ming']) button(kind + '에 적용', () => applySettings(kind, generation, report));
     button('Real 레퍼런스', () => useReference('reference', item));
     button('Real 편집', () => useReference('edit', item));
     button('Qwen 편집', () => useReference('qwen', item));

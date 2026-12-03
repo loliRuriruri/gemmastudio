@@ -294,7 +294,7 @@
   }
 
   function validateModelPayload(route, value) {
-    const name = String(route || '');
+    const name = String(route && typeof route === 'object' ? (route.name || '') : (route || ''));
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return { ok: false, contractValidated: false, route: name, code: 'not-object', payload: null };
     }
@@ -327,6 +327,17 @@
       const prompt = requireString(value.prompt, 'prompt');
       if (prompt) return fail(prompt);
       // MOSS Layout stays inside the prompt string. A string that contains layout JSON is valid.
+      return pass({ prompt: value.prompt });
+    }
+    if (name === 'ming') {
+      if (value && typeof value.canvas_settings === 'object' && Array.isArray(value.layers)) {
+        return pass({ prompt: JSON.stringify(value) });
+      }
+      if (value && value.prompt && typeof value.prompt === 'object' && !Array.isArray(value.prompt) && typeof value.prompt.canvas_settings === 'object' && Array.isArray(value.prompt.layers)) {
+        return pass({ prompt: JSON.stringify(value.prompt) });
+      }
+      const prompt = requireString(value.prompt, 'prompt');
+      if (prompt) return fail(prompt);
       return pass({ prompt: value.prompt });
     }
     if (name === 'video') {
@@ -378,6 +389,18 @@
     if (!validated.ok) {
       return { ok: false, contractValidated: false, code: validated.code, field: validated.field, via: 'invalid', payload: null, envelope };
     }
+    const routeName = String(meta && meta.route && typeof meta.route === 'object' ? (meta.route.name || '') : (meta && meta.route || ''));
+    if (routeName === 'ming' && (meta.structuredJson === true || String(validated.payload.prompt || '').trim().startsWith('{'))) {
+      const repaired = repairMingSchema(validated.payload.prompt, {
+        aspectRatio: meta.aspectRatio || '',
+        sourceText: meta.sourceText || '',
+        requireSourceQuotes: meta.requireSourceQuotes === true
+      });
+      if (!repaired.ok) {
+        return { ok: false, contractValidated: false, code: 'ming-invalid-json', errors: repaired.errors, via: 'invalid', payload: null, envelope };
+      }
+      validated.payload.prompt = repaired.jsonText;
+    }
     return {
       ok: true,
       contractValidated: true,
@@ -385,6 +408,220 @@
       via: 'llm',
       payload: validated.payload,
       envelope
+    };
+  }
+
+  function extractMingQuotedLiterals(text) {
+    const raw = String(text || '');
+    const out = [];
+    const re = /"([^"\r\n]{1,160})"|“([^”\r\n]{1,160})”/g;
+    let m;
+    while ((m = re.exec(raw)) !== null) {
+      const lit = (m[1] != null ? m[1] : m[2] || '').trim();
+      if (lit && !out.includes(lit)) out.push(lit);
+    }
+    return out;
+  }
+
+  function parseMingCoordinates(coordInput) {
+    if (coordInput && typeof coordInput === 'object' && !Array.isArray(coordInput)) {
+      const cx = Number(coordInput.cx);
+      const cy = Number(coordInput.cy);
+      const w = Number(coordInput.w);
+      const h = Number(coordInput.h);
+      if ([cx, cy, w, h].every(Number.isFinite)) {
+        if (cx < 0 || cx > 1 || cy < 0 || cy > 1 || w <= 0 || w > 1 || h <= 0 || h > 1) {
+          return { ok: false, error: `normalized coordinates out of [0,1] bounds: (${cx}, ${cy}, ${w}, ${h})` };
+        }
+        return {
+          ok: true,
+          cx,
+          cy,
+          w,
+          h,
+          formatted: `cx: ${cx.toFixed(3)}, cy: ${cy.toFixed(3)}, w: ${w.toFixed(3)}, h: ${h.toFixed(3)}`,
+          convertedFromObject: true
+        };
+      }
+      return { ok: false, error: 'coordinates object missing numeric cx/cy/w/h' };
+    }
+    const raw = String(coordInput == null ? '' : coordInput).trim().replace(/^\(\s*|\s*\)$/g, '');
+    const m = /^cx\s*[:=]\s*([+-]?\d+(?:\.\d+)?)\s*,\s*cy\s*[:=]\s*([+-]?\d+(?:\.\d+)?)\s*,\s*w\s*[:=]\s*([+-]?\d+(?:\.\d+)?)\s*,\s*h\s*[:=]\s*([+-]?\d+(?:\.\d+)?)$/i.exec(raw);
+    if (!m) {
+      return { ok: false, error: `coordinates must match "cx: 0.500, cy: 0.500, w: 1.000, h: 1.000", got "${raw.slice(0, 60)}"` };
+    }
+    const cx = Number(m[1]);
+    const cy = Number(m[2]);
+    const w = Number(m[3]);
+    const h = Number(m[4]);
+    if (![cx, cy, w, h].every(Number.isFinite) || cx < 0 || cx > 1 || cy < 0 || cy > 1 || w <= 0 || w > 1 || h <= 0 || h > 1) {
+      return { ok: false, error: `normalized coordinates out of [0,1] bounds: "${raw}"` };
+    }
+    if (cx - w / 2 < -0.15 || cx + w / 2 > 1.15 || cy - h / 2 < -0.15 || cy + h / 2 > 1.15) {
+      return { ok: false, error: `layer bbox exceeds canvas [0,1] bounds: "${raw}"` };
+    }
+    return {
+      ok: true,
+      cx,
+      cy,
+      w,
+      h,
+      formatted: `cx: ${cx.toFixed(3)}, cy: ${cy.toFixed(3)}, w: ${w.toFixed(3)}, h: ${h.toFixed(3)}`,
+      convertedFromObject: false
+    };
+  }
+
+  function validateMingSchema(input, options = {}) {
+    const errors = [];
+    let obj = null;
+    if (input && typeof input === 'object' && !Array.isArray(input)) {
+      obj = input;
+    } else {
+      const raw = String(input == null ? '' : input).trim();
+      const unwrapped = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      if (!unwrapped.startsWith('{') || !unwrapped.endsWith('}')) {
+        return { ok: false, errors: ['Ming 구조화 프롬프트는 유효한 JSON 객체여야 합니다.'], parsed: null };
+      }
+      try {
+        obj = JSON.parse(unwrapped);
+      } catch (err) {
+        return { ok: false, errors: [`JSON 파싱 실패: ${err.message}`], parsed: null };
+      }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      return { ok: false, errors: ['최상위 JSON 객체가 유효하지 않습니다.'], parsed: null };
+    }
+    const allowedTop = ['canvas_settings', 'layers'];
+    for (const k of allowedTop) {
+      if (!(k in obj)) errors.push(`필수 최상위 키 누락: ${k}`);
+    }
+    for (const k of Object.keys(obj)) {
+      if (!allowedTop.includes(k)) errors.push(`허용되지 않은 최상위 키: ${k}`);
+    }
+    const cs = obj.canvas_settings;
+    if (!cs || typeof cs !== 'object' || Array.isArray(cs)) {
+      errors.push('canvas_settings는 객체여야 합니다.');
+    } else {
+      for (const reqKey of ['aspect_ratio', 'ambient_lighting', 'image_style']) {
+        if (typeof cs[reqKey] !== 'string' || !cs[reqKey].trim()) {
+          errors.push(`canvas_settings.${reqKey}는 비어 있지 않은 문자열이어야 합니다.`);
+        }
+      }
+    }
+    if (!Array.isArray(obj.layers) || obj.layers.length === 0) {
+      errors.push('layers는 1개 이상의 레이어를 담은 배열이어야 합니다.');
+    } else {
+      const hexRe = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+      obj.layers.forEach((layer, idx) => {
+        if (!layer || typeof layer !== 'object' || Array.isArray(layer)) {
+          errors.push(`layers[${idx}]는 객체여야 합니다.`);
+          return;
+        }
+        if (typeof layer.description !== 'string' || !layer.description.trim()) {
+          errors.push(`layers[${idx}].description이 비어 있습니다.`);
+        }
+        if (typeof layer.hierarchy_and_relation !== 'string' || !layer.hierarchy_and_relation.trim()) {
+          errors.push(`layers[${idx}].hierarchy_and_relation이 비어 있습니다.`);
+        }
+        if (typeof layer.coordinates !== 'string') {
+          errors.push(`layers[${idx}].coordinates는 문자열이어야 합니다.`);
+        } else {
+          const coord = parseMingCoordinates(layer.coordinates);
+          if (!coord.ok) errors.push(`layers[${idx}].coordinates 오류: ${coord.error}`);
+        }
+        if (!Array.isArray(layer.color_specs) || layer.color_specs.some(c => typeof c !== 'string' || !hexRe.test(c.trim()))) {
+          errors.push(`layers[${idx}].color_specs는 유효한 #HEX 색상 문자열 배열이어야 합니다.`);
+        }
+      });
+    }
+    if (errors.length === 0 && options.sourceText) {
+      const quoted = extractMingQuotedLiterals(options.sourceText);
+      const descText = obj.layers.map(l => String(l.description || '')).join('\n');
+      const relText = obj.layers.map(l => String(l.hierarchy_and_relation || '')).join('\n');
+      for (const literal of quoted) {
+        if (!descText.includes(literal)) errors.push(`사용자 인용 문구 누락: "${literal}"`);
+        const quotedHit = relText.includes(`"${literal}"`) || relText.includes(`“${literal}”`);
+        const isAsciiShort = /^[\x20-\x7E]{1,3}$/.test(literal);
+        const exactHit = !isAsciiShort
+          ? relText.includes(literal)
+          : new RegExp(`(?:^|[^A-Za-z0-9_])${literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^A-Za-z0-9_])`).test(relText);
+        if (quotedHit || exactHit) errors.push(`hierarchy_and_relation에 인용 문구 포함 금지: "${literal}"`);
+      }
+    }
+    return { ok: errors.length === 0, errors, parsed: obj };
+  }
+
+  function repairMingSchema(input, options = {}) {
+    let raw = String(input == null ? '' : input).trim();
+    const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
+    if (fenceMatch) raw = fenceMatch[1].trim();
+    const candidates = [raw];
+    const firstBrace = raw.indexOf('{');
+    const lastBrace = raw.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) candidates.push(raw.slice(firstBrace, lastBrace + 1));
+    let obj = null;
+    for (const c of candidates) {
+      try {
+        const parsed = JSON.parse(c);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          obj = parsed;
+          break;
+        }
+      } catch {}
+    }
+    if (!obj) {
+      return { ok: false, errors: ['Ming JSON 파싱 실패: 복구 가능한 JSON 객체가 아닙니다.'], parsed: null, jsonText: '' };
+    }
+    if (!obj.canvas_settings || typeof obj.canvas_settings !== 'object' || Array.isArray(obj.canvas_settings)) {
+      return { ok: false, errors: ['canvas_settings 누락으로 복구할 수 없습니다.'], parsed: null, jsonText: '' };
+    }
+    const aspectFallback = String(options.aspectRatio || '1:1, 1024 × 1024 px');
+    const cs = {
+      aspect_ratio: String(obj.canvas_settings.aspect_ratio || aspectFallback).trim() || aspectFallback,
+      ambient_lighting: String(obj.canvas_settings.ambient_lighting || '').trim() || 'Balanced studio illumination',
+      image_style: String(obj.canvas_settings.image_style || '').trim()
+    };
+    if (!Array.isArray(obj.layers) || obj.layers.length === 0) {
+      return { ok: false, errors: ['layers 배열이 비어 있어 복구할 수 없습니다.'], parsed: null, jsonText: '' };
+    }
+    const hexRe = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+    const sourceQuotes = options.requireSourceQuotes && options.sourceText ? extractMingQuotedLiterals(options.sourceText) : [];
+    const layers = obj.layers.map(l => {
+      if (!l || typeof l !== 'object' || Array.isArray(l)) return null;
+      const coord = parseMingCoordinates(l.coordinates);
+      const coordsOut = coord.ok
+        ? coord.formatted
+        : (typeof l.coordinates === 'string' ? l.coordinates.trim() : '');
+      const colorSpecs = Array.isArray(l.color_specs)
+        ? l.color_specs.map(c => String(c || '').trim()).filter(c => hexRe.test(c))
+        : (typeof l.color_specs === 'string' ? l.color_specs.split(',').map(c => c.trim()).filter(c => hexRe.test(c)) : []);
+      let rel = String(l.hierarchy_and_relation || '').trim();
+      const desc = String(l.description || '').trim();
+      for (const literal of sourceQuotes) {
+        if (!literal) continue;
+        rel = rel.split(`"${literal}"`).join('this layer element').split(`“${literal}”`).join('this layer element');
+        const isAsciiShort = /^[\x20-\x7E]{1,3}$/.test(literal);
+        if (!isAsciiShort) {
+          rel = rel.split(literal).join('this layer element');
+        } else {
+          const esc = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          rel = rel.replace(new RegExp(`(^|[^A-Za-z0-9_])${esc}($|[^A-Za-z0-9_])`, 'g'), '$1this layer element$2');
+        }
+      }
+      return {
+        description: desc,
+        coordinates: coordsOut,
+        hierarchy_and_relation: rel,
+        color_specs: colorSpecs
+      };
+    }).filter(Boolean);
+    const normalized = { canvas_settings: cs, layers };
+    const validated = validateMingSchema(normalized, { sourceText: options.requireSourceQuotes ? options.sourceText : '' });
+    return {
+      ok: validated.ok,
+      errors: validated.errors,
+      parsed: normalized,
+      jsonText: validated.ok ? JSON.stringify(normalized, null, 2) : ''
     };
   }
 
@@ -477,6 +714,12 @@
       rsPath: String(source.rsPath || source.path || ''),
       dataRevision: String(source.dataRevision || ''),
       ...(source.promptPolicyRevision ? { promptPolicyRevision: String(source.promptPolicyRevision) } : {}),
+      ...(source.mingFormat ? { mingFormat: String(source.mingFormat) } : {}),
+      ...(source.transparentBg === true ? { transparentBg: true } : {}),
+      ...(source.sourceImageDigest ? { sourceImageDigest: String(source.sourceImageDigest) } : {}),
+      ...(source.mingRegions ? { mingRegions: String(source.mingRegions) } : {}),
+      ...(source.mingSize ? { mingSize: String(source.mingSize) } : {}),
+      ...(source.mingLayers != null ? { mingLayers: Number(source.mingLayers) } : {}),
       appearanceDigest: String(source.appearanceDigest || ''),
       aliasDigest: String(source.aliasDigest || ''),
       pinPolicy: source.pinPolicy == null ? '' : String(source.pinPolicy),
@@ -584,7 +827,7 @@
     const field = rs ? 'rsCommonPrompt' : 'prompt';
     let text = String(source[field] || '');
     const kind = source.kind;
-    if (api && ['real', 'anima', 'qwen', 'moss'].includes(kind)) {
+    if (api && ['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind)) {
       text = api.appendArtists(text, chosen.artists || [], kind);
       text = api.appendStyles(text, chosen.styles || [], kind);
       text = api.appendTags(text, chosen.tags || [], kind);
@@ -862,7 +1105,13 @@
       writerIdentity: String(s.writerIdentity || ''),
       contextHash: s.contextHash != null ? String(s.contextHash) : browserHash(contextText),
       contractVersion: `${SCHEMA_VERSION}:${CACHE_POLICY_VERSION}`,
-      dataRevision: String(s.dataRevision || '')
+      dataRevision: String(s.dataRevision || ''),
+      mingFormat: String(s.mingFormat || ''),
+      transparentBg: s.transparentBg === true,
+      sourceImageDigest: String(s.sourceImageDigest || ''),
+      mingRegions: String(s.mingRegions || ''),
+      mingSize: String(s.mingSize || ''),
+      mingLayers: s.mingLayers != null ? Number(s.mingLayers) : null
     };
   }
 
@@ -889,6 +1138,14 @@
     if (prev.mode !== next.mode) add('mode', `생성 방식 (${prev.mode} → ${next.mode})`);
     if (prev.rsPath !== next.rsPath) add('rsPath', '다인 RS 경로 변경');
     if (prev.snapRefMode !== next.snapRefMode || prev.snapRefAdapter !== next.snapRefAdapter) add('snapRef', 'SnapRef 모드/어댑터 변경');
+    if (prev.mingFormat !== next.mingFormat) add('mingFormat', `출력 형식 (${prev.mingFormat || 'natural'} → ${next.mingFormat || 'natural'})`);
+    if (prev.transparentBg !== next.transparentBg) add('transparentBg', `투명 배경 (${prev.transparentBg ? '켜짐' : '꺼짐'} → ${next.transparentBg ? '켜짐' : '꺼짐'})`);
+    if (prev.sourceImageDigest !== next.sourceImageDigest) add('sourceImageDigest', '참조 이미지 변경');
+    if (prev.mingRegions !== next.mingRegions) add('mingRegions', '영역·레이어 지정 변경');
+    if (prev.mingSize !== next.mingSize) add('mingSize', `캔버스 해상도 (${prev.mingSize || ''} → ${next.mingSize || ''})`);
+    if (prev.mode === 'layer' && next.mode === 'layer' && prev.mingLayers != null && next.mingLayers != null && prev.mingLayers !== next.mingLayers) {
+      add('mingLayers', `레이어 수 (${prev.mingLayers} → ${next.mingLayers})`);
+    }
     if (prev.writerIdentity && next.writerIdentity && prev.writerIdentity !== next.writerIdentity) {
       add('writerIdentity', `변환 LLM (${prev.writerIdentity} → ${next.writerIdentity})`);
     }
@@ -953,8 +1210,14 @@
     };
   }
 
+  function isMingStructuredJsonString(raw) {
+    const trimmed = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    return trimmed.startsWith('{') && /"canvas_settings"\s*:/.test(trimmed) && /"layers"\s*:/.test(trimmed);
+  }
+
   function splitMossJsonSuffix(text) {
     const raw = String(text == null ? '' : text);
+    if (isMingStructuredJsonString(raw)) return { body: raw.trim(), jsonSuffix: '' };
     const idx = raw.search(/\n?\s*\{"summary"\s*:/);
     if (idx >= 0) return { body: raw.slice(0, idx).trim(), jsonSuffix: raw.slice(idx) };
     if (/^\s*\{[\s\S]*\}\s*$/.test(raw)) return { body: '', jsonSuffix: raw };
@@ -964,6 +1227,21 @@
   const GENERIC_BOILERPLATE_TOKEN = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr|newest|recent|year \d{4}|score_\d+(?:_(?:up|down))?|safe|sensitive|nsfw|explicit|\d+(?:girl|girls|boy|boys|other|others)|solo|duo|trio|group|multiple girls|multiple boys|1girl 1boy|girl|boy)$/i;
 
   function analyzeManualEdits(baseAutoText, currentFieldText) {
+    if (isMingStructuredJsonString(baseAutoText) || isMingStructuredJsonString(currentFieldText)) {
+      const baseTrim = String(baseAutoText || '').trim();
+      const currTrim = String(currentFieldText || '').trim();
+      if (!baseTrim || !currTrim) {
+        return { replacedAll: true, weightOnly: false, addedTags: [], removedTags: [], weightOverrides: {} };
+      }
+      if (isMingStructuredJsonString(baseTrim) !== isMingStructuredJsonString(currTrim)) {
+        return { replacedAll: true, weightOnly: false, addedTags: [], removedTags: [], weightOverrides: {} };
+      }
+      // Both are structured JSON: track whether user edited fields directly inside JSON vs exact match.
+      if (baseTrim === currTrim) {
+        return { replacedAll: false, weightOnly: false, addedTags: [], removedTags: [], weightOverrides: {}, jsonEdited: false };
+      }
+      return { replacedAll: false, weightOnly: false, addedTags: [], removedTags: [], weightOverrides: {}, jsonEdited: true, rawEditedJson: currTrim };
+    }
     const base = splitMossJsonSuffix(baseAutoText).body;
     const curr = splitMossJsonSuffix(currentFieldText).body;
     if (!base.trim() || !curr.trim() || /[가-힣]/.test(curr)) {
@@ -1096,6 +1374,10 @@
     parseModelEnvelope,
     validateModelPayload,
     interpretWriterContent,
+    parseMingCoordinates,
+    validateMingSchema,
+    repairMingSchema,
+    isMingStructuredJsonString,
     resolvePinPolicyVersion,
     pinPolicyForSave,
     captureCreatorRequest,

@@ -2010,3 +2010,63 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
 @media (max-width: 680px) {
   .creator-preset-policy-row, .creator-preset-selectors, .creator-preset-fields { grid-template-columns: 1fr; }
 }
+
+/* ---- Ming-Image 0.2 Design RGBA & Layer Preview ---- */
+#creatorPreviewAlphaBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-soft);
+}
+#creatorPreviewAlphaBadge[hidden] { display: none; }
+#creatorPreviewAlphaBadge[data-alpha-state="rgba-transparent"] {
+  border-color: rgba(102, 187, 106, .6);
+  color: #81c784;
+  background: rgba(102, 187, 106, .12);
+}
+#creatorPreviewAlphaBadge[data-alpha-state="rgba-opaque"],
+#creatorPreviewAlphaBadge[data-alpha-state="rgb"] {
+  border-color: rgba(255, 183, 77, .55);
+  color: #ffb74d;
+  background: rgba(255, 183, 77, .1);
+}
+.creator-job-status > .creator-ming-layer-strip {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: var(--surface-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+.creator-job-status > .creator-ming-layer-strip[hidden] { display: none; }
+.creator-preview-stage { min-height: 150px; }
+.creator-ming-layer-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-soft);
+  white-space: normal;
+}
+.creator-ming-layer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.creator-ming-layer-card img {
+  width: 100%;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 4px;
+  display: block;
+}

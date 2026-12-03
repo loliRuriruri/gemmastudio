@@ -27,6 +27,9 @@
     scheduler: { label: '스케줄러', type: 'select', options: [] },
     denoise: { label: 'Denoise (변경 강도)', type: 'number', min: 0.05, max: 1, step: 0.05, integer: false },
     shift: { label: 'Shift', type: 'number', min: 0.1, max: 20, step: 0.1, integer: false },
+    baseShift: { label: 'Base Shift', type: 'number', min: 0, max: 5, step: 0.05, integer: false },
+    maxShift: { label: 'Max Shift', type: 'number', min: 0.1, max: 10, step: 0.05, integer: false },
+    layers: { label: '레이어 수', type: 'number', min: 1, max: 12, step: 1, integer: true },
     slg: { label: 'SLG (레이어 22)', type: 'boolean' },
     snapRefStrength: { label: 'SnapRef 참조 강도', type: 'number', min: 0, max: 2, step: 0.05, integer: false },
     snapRefFidelity: { label: 'SnapRef Fidelity', type: 'number', min: 0, max: 1, step: 0.05, integer: false },
@@ -93,6 +96,13 @@
     { value: 'beta', label: 'Beta' },
     { value: 'sgm_uniform', label: 'SGM Uniform' },
     { value: 'normal', label: 'Normal' }
+  ]);
+  const MING_SAMPLER_OPTIONS = Object.freeze([
+    { value: 'euler', label: 'Euler' },
+    { value: 'lcm', label: 'SamplerLCM' }
+  ]);
+  const MING_SCHEDULER_OPTIONS = Object.freeze([
+    { value: 'simple', label: 'Simple' }
   ]);
 
   function animaSnapRefMode(modeKey, label, { steps, cfg, shift = 3, provenance, provenanceTier, basis, legacyOperational }) {
@@ -718,6 +728,106 @@
         }
       }
     },
+    'ming:design_02': {
+      modelKey: 'ming:design_02',
+      tab: 'ming',
+      label: 'Ming-Image 0.2 Design (INT8/BF16)',
+      checkpoints: [
+        'ming_image_0.2_design_int8_convrot.safetensors',
+        'ming_image_0.2_design_bf16.safetensors',
+        'ming_image_0.1_design_int8_convrot.safetensors',
+        'ming_image_0.1_design_bf16.safetensors'
+      ],
+      meta: {
+        provenanceTier: 'official_template',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://huggingface.co/Comfy-Org/Ming-Image',
+        teVae: { textEncoders: ['ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors'], vae: 'ming_image_vae_bf16.safetensors (4채널 RGBA)' },
+        negativeSupport: { supported: false, mode: 'basic_guider', summary: 'BasicGuider(T2I/Edit) 적용 시 CFG=1 단일 분기이므로 Negative Prompt가 무시됩니다. 원치 않는 요소는 긍정 조건에 작성하세요.' },
+        promptPolicySummary: '자연어 디자인 설명 또는 공식 Figma 구조화 JSON (canvas_settings · layers · coordinates · color_specs); 투명 배경 시 공식 RGBA 접두어 1종 사용'
+      },
+      modes: {
+        text: {
+          modeKey: 'text',
+          label: '디자인 생성 (T2I)',
+          provenance: 'official',
+          provenanceTier: 'official_template',
+          basis: 'Comfy-Org 공식 T2I 템플릿 (Euler · Simple · 12스텝 · BasicGuider CFG=1 · ModelSamplingFlux Base Shift 0.5 / Max Shift 1.15 · 1MP 1024×1024 기본 / 2048×2048 고해상도 옵션)',
+          legacyOperational: { defaults: { steps: 12, sampler: 'euler', scheduler: 'simple', baseShift: 0.5, maxShift: 1.15 }, note: '공식 스크립트 2048×2048 기준(동일 12스텝 · 1MP 기본값은 1024×1024)' },
+          defaults: { steps: 12, sampler: 'euler', scheduler: 'simple', baseShift: 0.5, maxShift: 1.15 },
+          editableFields: ['steps', 'sampler', 'scheduler', 'baseShift', 'maxShift'],
+          fixedFields: { cfg: 1, guider: 'BasicGuider', denoise: 1 },
+          unsupportedFields: ['cfg', 'denoise', 'slg'],
+          constraints: {
+            steps: { min: 1, max: 50, step: 1, integer: true },
+            sampler: { options: MING_SAMPLER_OPTIONS },
+            scheduler: { options: MING_SCHEDULER_OPTIONS },
+            baseShift: { min: 0, max: 5, step: 0.05 },
+            maxShift: { min: 0.1, max: 10, step: 0.05 }
+          }
+        },
+        image: {
+          modeKey: 'image',
+          label: '이미지 편집 (Edit)',
+          provenance: 'official',
+          provenanceTier: 'official_template',
+          basis: 'Comfy-Org 공식 Edit 템플릿 (SamplerLCM s_noise 1.02 · Simple · 12스텝 · BasicGuider CFG=1 · ModelSamplingFlux Base 0.5 / Max 1.15)',
+          legacyOperational: { defaults: { steps: 12, sampler: 'lcm', scheduler: 'simple', baseShift: 0.5, maxShift: 1.15 }, note: '공식 Edit 기본값 (SamplerLCM · 12스텝)' },
+          defaults: { steps: 12, sampler: 'lcm', scheduler: 'simple', baseShift: 0.5, maxShift: 1.15 },
+          editableFields: ['steps', 'sampler', 'scheduler', 'baseShift', 'maxShift'],
+          fixedFields: { cfg: 1, guider: 'BasicGuider', denoise: 1 },
+          unsupportedFields: ['cfg', 'denoise', 'slg'],
+          constraints: {
+            steps: { min: 1, max: 50, step: 1, integer: true },
+            sampler: { options: MING_SAMPLER_OPTIONS },
+            scheduler: { options: MING_SCHEDULER_OPTIONS },
+            baseShift: { min: 0, max: 5, step: 0.05 },
+            maxShift: { min: 0.1, max: 10, step: 0.05 }
+          }
+        }
+      }
+    },
+    'ming:design_layer_02': {
+      modelKey: 'ming:design_layer_02',
+      tab: 'ming',
+      label: 'Ming-Image 0.2 Design Layer (INT8 실험)',
+      checkpoints: [
+        'ming_image_0.2_design_layer_int8_convrot.safetensors',
+        'ming_image_0.2_design_layer_bf16.safetensors',
+        'ming_image_0.1_design_layer_int8_convrot.safetensors',
+        'ming_image_0.1_design_layer_bf16.safetensors'
+      ],
+      meta: {
+        provenanceTier: 'experimental',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://huggingface.co/inclusionAI/Ming-Image-0.2-Design-Layer',
+        teVae: { textEncoders: ['ming_image_0.2_ling_mini_2.0_layer_int8_convrot.safetensors'], vae: 'ming_image_vae_bf16.safetensors (4채널 RGBA)' },
+        negativeSupport: { supported: true, mode: 'cfg_guider', summary: 'Design Layer는 CFGGuider (공식 기본 CFG 2.0)로 동작하며 빈 네거티브 분기를 사용합니다. RTX 5090 INT8 + LatentCutToBatch 실험 검증됨.' },
+        promptPolicySummary: '레이어별 명시 명세("Decompose this image into N layers... Layer 1: ... Layer N: The remaining background.") 또는 0–999 xyxy bbox 템플릿'
+      },
+      modes: {
+        layer: {
+          modeKey: 'layer',
+          label: '레이어 분해 (Design Layer)',
+          provenance: 'experimental',
+          provenanceTier: 'experimental',
+          basis: 'inclusionAI 공식 CFG 2.0 / 12스텝 / 512~1024 버킷 + ComfyUI 0.46.3 LatentCutToBatch(dim=t) 프레임 분리 디코딩 (RTX 5090 INT8 실험 검증)',
+          defaults: { steps: 12, cfg: 2, sampler: 'euler', scheduler: 'simple', baseShift: 0.5, maxShift: 1.15, layers: 5 },
+          editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'baseShift', 'maxShift', 'layers'],
+          fixedFields: { guider: 'CFGGuider', denoise: 1 },
+          unsupportedFields: ['denoise', 'slg'],
+          constraints: {
+            steps: { min: 1, max: 50, step: 1, integer: true },
+            cfg: { min: 1, max: 5, step: 0.5 },
+            sampler: { options: MING_SAMPLER_OPTIONS },
+            scheduler: { options: MING_SCHEDULER_OPTIONS },
+            baseShift: { min: 0, max: 5, step: 0.05 },
+            maxShift: { min: 0.1, max: 10, step: 0.05 },
+            layers: { min: 1, max: 12, step: 1, integer: true }
+          }
+        }
+      }
+    },
     'video:h3': {
       modelKey: 'video:h3',
       tab: 'video',
@@ -828,6 +938,7 @@
     moss: 'moss:sft_int8',
     real: 'real:turbo',
     qwen: 'qwen:default',
+    ming: 'ming:design_02',
     video: 'video:h3'
   });
 
@@ -879,6 +990,10 @@
     if (cleanTab === 'qwen' && file.includes('qwen')) {
       return { modelKey: 'qwen:default', baseModelKey: 'qwen:default', isUnknownCustom: false, checkpointFile: file };
     }
+    if (cleanTab === 'ming') {
+      if (file.includes('layer')) return { modelKey: 'ming:design_layer_02', baseModelKey: 'ming:design_layer_02', isUnknownCustom: false, checkpointFile: file };
+      if (file.includes('ming')) return { modelKey: 'ming:design_02', baseModelKey: 'ming:design_02', isUnknownCustom: false, checkpointFile: file };
+    }
     return {
       modelKey: `${cleanTab}:custom:${file}`,
       baseModelKey: DEFAULT_MODEL_BY_TAB[cleanTab],
@@ -914,6 +1029,10 @@
     if (model.tab === 'qwen') {
       return modes[rawMode] ? rawMode : 'text';
     }
+    if (model.tab === 'ming') {
+      if (modes[rawMode]) return rawMode;
+      return modes.layer ? 'layer' : 'text';
+    }
     if (model.tab === 'video') {
       if (rawMode === 'motion') return modes.text_quality ? 'text_quality' : Object.keys(modes)[0];
       const booster = context.motionBoosterMode === true || rawMode.endsWith('_booster');
@@ -947,7 +1066,7 @@
     Object.values(MODEL_CATALOG).forEach(entry => {
       entry.checkpoints.forEach(cp => rawKnown.add(`${entry.tab}:${cp.toLowerCase()}`));
     });
-    for (const tab of ['real', 'anima', 'qwen', 'moss']) {
+    for (const tab of ['real', 'anima', 'qwen', 'moss', 'ming']) {
       const models = Array.isArray(extraChoices?.[tab]?.models) ? extraChoices[tab].models : [];
       for (const item of models) {
         const name = String(item?.name || '').trim();
@@ -978,7 +1097,7 @@
       if (Object.prototype.hasOwnProperty.call(MODEL_CATALOG, keyStr)) {
         modelRes = { modelKey: keyStr, baseModelKey: keyStr, isUnknownCustom: false, checkpointFile: passedCp };
       } else {
-        const customMatch = keyStr.match(/^(anima|moss|real|qwen|video):custom:(.+)$/);
+        const customMatch = keyStr.match(/^(anima|moss|real|qwen|ming|video):custom:(.+)$/);
         if (customMatch) {
           modelRes = resolveModelKey(customMatch[1], customMatch[2]);
         } else {

@@ -10,7 +10,7 @@ let creatorCompletionAudioContext = null;
 const creatorCompletionChimeNotes = [523.25, 659.25];
 const creatorPromptShortcutIds = ['creatorRealFixedTags', 'creatorVideoFixedTags', 'creatorAnimaFixedTags',
   'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAudioPrompt',
-  'creatorRealPrompt', 'creatorRealImagePrompt', 'creatorQwenPrompt', 'creatorMossPrompt', 'creatorMossNegative',
+  'creatorRealPrompt', 'creatorRealImagePrompt', 'creatorQwenPrompt', 'creatorMossPrompt', 'creatorMossNegative', 'creatorMingPrompt', 'creatorMingNegative',
   'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNegative'
 ];
 
@@ -256,9 +256,9 @@ const modeMeta = {
   agent: { label: '컴퓨터 작업', subtitle: '파일 편집 · 명령 실행' }
 };
 
-const PROMPT_INSPECTOR_KINDS = ['real', 'anima', 'qwen', 'moss', 'video'];
+const PROMPT_INSPECTOR_KINDS = ['real', 'anima', 'qwen', 'moss', 'ming', 'video'];
 const PROMPT_INSPECTOR_LABELS = {
-  real: 'Krea 2 실사', anima: 'Anima 2D', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image', video: 'MiniMax H3 영상'
+  real: 'Krea 2 실사', anima: 'Anima 2D', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image', ming: 'Ming 0.2 Design', video: 'MiniMax H3 영상'
 };
 const PROMPT_CONVERSIONS_KEY = 'gemma-studio-prompt-conversions';
 const PROMPT_CONVERSION_SLOTS_KEY = 'gemma-studio-prompt-slots';
@@ -303,9 +303,11 @@ let state = {
   creatorMossSnapRefImage4: '',
   creatorMossSnapRefFolded: false,
   creatorMossSnapRefExtrasFolded: true,
+  creatorMingSourceImage: '',
+  creatorMingModePrompts: { text: '', image: '', layer: '' },
   creatorAnimaRsFolded: false,
   creatorLatestItem: null,
-  creatorLatestByKind: { video: null, real: null, anima: null, qwen: null, moss: null },
+  creatorLatestByKind: { video: null, real: null, anima: null, qwen: null, moss: null, ming: null },
   creatorCommandConversationId: '',
   creatorCommandMessageId: '',
   creatorCommandRunning: false,
@@ -941,10 +943,13 @@ function detectCreatorCommand(input, contextKind = '') {
   if (videoNoun) kind = 'video';
   else if (/moss|모스/i.test(lower)) kind = 'moss';
   else if (/qwen|큐웬|쾐/i.test(lower)) kind = 'qwen';
+  else if (/\bming\b|밍(?:\s*디자인)?/i.test(lower)) kind = 'ming';
+  else if (/(2d|애니|애니메이션풍|일러스트|만화|카툰|캐릭터|anime|cartoon)/i.test(lower)) kind = 'anima';
+  else if (/(포스터|인포그래픽|UI\s*디자인)/i.test(lower)) kind = 'ming';
   else if (imageNoun || drawVerb) {
-    kind = /(2d|애니|애니메이션풍|일러스트|만화|카툰|캐릭터|그림|anime|cartoon|illustration)/i.test(lower) ? 'anima' : 'real';
+    kind = /(그림|illustration)/i.test(lower) ? 'anima' : 'real';
   }
-  else if (['video', 'real', 'anima', 'qwen', 'moss'].includes(contextKind)) kind = contextKind;
+  else if (['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(contextKind)) kind = contextKind;
   if (!kind) return null;
 
   let prompt = text
@@ -1042,13 +1047,14 @@ async function executeImageSearch(text, command, options = {}) {
 }
 
 function recentCreatorKind(conversation) {
-  if (['video', 'real', 'anima', 'qwen', 'moss'].includes(conversation?.creatorKind)) return conversation.creatorKind;
+  if (['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(conversation?.creatorKind)) return conversation.creatorKind;
   const messages = Array.isArray(conversation?.messages) ? conversation.messages : [];
   for (const message of [...messages].reverse()) {
     const kind = message?.media?.kind || message?.generation?.kind;
-    if (['video', 'real', 'anima', 'qwen', 'moss'].includes(kind)) return kind;
+    if (['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(kind)) return kind;
     const content = String(message?.content || '');
     if (/(MiniMax\s*H3|영상\s*생성|비디오\s*생성)/i.test(content)) return 'video';
+    if (/(Ming-Image|Ming\s*0\.2|디자인\s*생성)/i.test(content)) return 'ming';
     if (/(Anima|2D\s*이미지|애니\s*이미지)/i.test(content)) return 'anima';
     if (/(Real\s*실사|실사\s*이미지|Krea|이미지\s*생성)/i.test(content)) return 'real';
   }
@@ -1085,7 +1091,7 @@ function detectCreatorEditCommand(text, attachments, selectedModel = 'auto', con
   if (!creatorReferenceImage(attachments) || isCreatorMetaRequest(text)) return null;
   const edit = /(?:바꿔|변경해|수정해|편집해|지워|삭제해|추가해|교체해|합성해)\s*(?:줘|주세요|주라|봐|라)|^(?:please\s+)?(?:edit|replace|remove|change|add)\b/i.test(text);
   if (!edit) return null;
-  const kind = ['real','anima','qwen','moss'].includes(selectedModel) ? selectedModel : ['real','anima','qwen','moss'].includes(contextKind) ? contextKind : 'real';
+  const kind = ['real','anima','qwen','moss','ming'].includes(selectedModel) ? selectedModel : ['real','anima','qwen','moss','ming'].includes(contextKind) ? contextKind : 'real';
   if (kind === 'moss') return null;
   return {kind, prompt:text, original:text, edit:true};
 }
@@ -1246,6 +1252,13 @@ function creatorPresetContext(kind = state.creatorTab, overrides = {}) {
     const useSnapRef = overrides.useSnapRef ?? (mode === 'text' && creatorChecked('creatorMossUseSnapRef'));
     return { kind: 'moss', modelName: overrides.modelName ?? creatorModelSelection.moss, mode, useSnapRef };
   }
+  if (cleanKind === 'ming') {
+    return {
+      kind: 'ming',
+      modelName: overrides.modelName ?? creatorModelSelection.ming,
+      mode: overrides.mode ?? creatorInputValue('creatorMingMode')
+    };
+  }
   if (cleanKind === 'video') {
     return {
       kind: 'video',
@@ -1309,6 +1322,12 @@ function creatorSamplerRecommendation(kind = state.creatorTab, overrides = {}) {
       return { steps: 28, cfg: 4, text: '28스텝 · CFG 4', detail: 'MOSS SnapRef 권장' };
     }
     return { steps: 50, cfg: 3, text: '50스텝 · CFG 3', detail: 'MOSS 권장' };
+  }
+  if (kind === 'ming') {
+    const mode = creatorInputValue('creatorMingMode') || 'text';
+    if (mode === 'layer') return { steps: 12, cfg: 2, text: '12스텝 · CFG 2 · Euler', detail: 'Ming Design Layer INT8 실험 권장 (CFGGuider · LatentCutToBatch)' };
+    if (mode === 'image') return { steps: 12, cfg: 1, text: '12스텝 · SamplerLCM · BasicGuider', detail: 'Ming-Image 0.2 Design Edit 공식 기준 (Negative Prompt 미적용)' };
+    return { steps: 12, cfg: 1, text: '12스텝 · Euler · BasicGuider', detail: 'Ming-Image 0.2 Design T2I 공식 기준 (Base 0.5 / Max 1.15 · CFG=1)' };
   }
   if (kind === 'video') {
     const steps = CreatorEstimates.videoSteps({ videoModel: creatorVideoModel(), mode: creatorVideoBaseMode(), useReference: creatorVideoReferenceEnabled(), quality: creatorVideoQuality() });
@@ -1388,7 +1407,7 @@ function syncCreatorSamplerRecommend() {
       ? `${prefix} ${recommended.text}${fullMode ? ' · 전체' : ''} 적용 중`
       : `${prefix} ${recommended.text}`;
   }
-  const notes = { real: 'creatorRealSamplerNote', anima: 'creatorAnimaSamplerNote', qwen: 'creatorQwenSamplerNote', moss: 'creatorMossSamplerNote' };
+  const notes = { real: 'creatorRealSamplerNote', anima: 'creatorAnimaSamplerNote', qwen: 'creatorQwenSamplerNote', moss: 'creatorMossSamplerNote', ming: 'creatorMingSamplerNote' };
   for (const [tab, id] of Object.entries(notes)) {
     const note = document.getElementById(id);
     const item = creatorSamplerRecommendation(tab);
@@ -1410,6 +1429,10 @@ function chatCreatorOptions(kind, expanded, fallback, sourceImage = '') {
   const recommended = creatorUsesConvertedNegative() ? String(expanded?.negativePrompt || '').trim() : '';
   if (kind === 'moss') return {kind, mode:'text', prompt, negative: recommended, size:'1024x1024', steps:50, cfg:3, shift:5, slg:true, randomSeed:true};
   if (kind === 'qwen') return {kind, mode: sourceImage ? 'image' : 'text', sourceImage, prompt, negativePrompt: recommended, size:'1024x1024', steps:25, cfg:1, modelName: creatorModelSelection.qwen, randomSeed:true};
+  if (kind === 'ming') {
+    const selectedMing = String(creatorModelSelection.ming || '');
+    return {kind, mode: sourceImage ? 'image' : 'text', sourceImage, prompt, mingFormat: 'natural', transparentBg: false, size:'1024x1024', steps:12, sampler: sourceImage ? 'lcm' : 'euler', scheduler:'simple', baseShift:0.5, maxShift:1.15, attentionBackend:'comfy kitchen attention', cfg:1, modelName: /_layer|design_layer/i.test(selectedMing) ? '' : selectedMing, randomSeed:true};
+  }
   if (kind === 'video') return {
     kind, mode: sourceImage ? 'image' : 'text', sourceImage, quality: 'quality', size: '736x416', duration: 5, seed: 1, randomSeed: true,
     prompt, audioPrompt: String(expanded?.audioPrompt || '장면에 어울리는 자연스러운 환경음. 음악과 내레이션 없음.'),
@@ -1451,7 +1474,7 @@ async function executeCreatorCommand(text, command, options = {}) {
   if (shouldGenerateTitle) {
     startAutomaticTitle(conversation, text);
   }
-  const labels = { video: 'MiniMax H3 영상', real: 'Real 실사 이미지', anima: 'Anima 2D 이미지', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image SFT' };
+  const labels = { video: 'MiniMax H3 영상', real: 'Real 실사 이미지', anima: 'Anima 2D 이미지', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image SFT', ming: 'Ming-Image 0.2 Design' };
   const assistant = {
     id: uid(), role: 'assistant', reasoning: '', sources: [], pending: true, createdAt: Date.now(),
     phase: '생성용 프롬프트를 작성하는 중', content: '',
@@ -1802,6 +1825,7 @@ function applyModelsStatus(status) {
   if (state.creatorOpen) applyCreatorStatus(state.creator);
   syncQwenReadiness();
   syncMossReadiness();
+  if (typeof syncMingReadiness === 'function') syncMingReadiness();
 }
 
 function applyBackendStatus(status) {
@@ -1918,7 +1942,7 @@ function applyCreatorStatus(status) {
   elements.creatorRetryButton.hidden = !failed;
   elements.creatorRetryButton.textContent = '다시 시도';
   elements.creatorRetryButton.classList.remove('attention');
-  const capabilityKey = state.creatorTab === 'moss' ? 'moss' : state.creatorTab === 'qwen' ? 'qwen' : state.creatorTab === 'real' ? 'realistic' : state.creatorTab === 'anima' ? 'image' : state.creatorTab === 'video' ? 'video' : '';
+  const capabilityKey = state.creatorTab === 'moss' ? 'moss' : state.creatorTab === 'qwen' ? 'qwen' : state.creatorTab === 'ming' ? 'ming' : state.creatorTab === 'real' ? 'realistic' : state.creatorTab === 'anima' ? 'image' : state.creatorTab === 'video' ? 'video' : '';
   const capabilityReady = !capabilityKey || Boolean(state.creator.capabilities?.[capabilityKey]);
   elements.creatorGenerateButton.disabled = state.creatorGenerating || !capabilityReady || !['ready', 'running'].includes(state.creator.state);
   syncCreatorHiresFixButton();
@@ -1938,6 +1962,7 @@ function applyCreatorStatus(status) {
   }
   syncQwenReadiness();
   syncMossReadiness();
+  if (typeof syncMingReadiness === 'function') syncMingReadiness();
 }
 
 const comicEditor = {
@@ -2598,6 +2623,7 @@ function creatorActiveModeForKind(kind) {
   if (kind === 'real') return document.getElementById('creatorRealMode')?.value || 'text';
   if (kind === 'qwen') return document.getElementById('creatorQwenMode')?.value || 'text';
   if (kind === 'moss') return document.getElementById('creatorMossMode')?.value || 'text';
+  if (kind === 'ming') return document.getElementById('creatorMingMode')?.value || 'text';
   if (kind === 'video') return document.getElementById('creatorVideoMode')?.value || 'text';
   return 'text';
 }
@@ -2613,6 +2639,11 @@ function creatorConversionSlotId(kind, mode = '') {
   if (kind === 'real') return activeMode === 'random' ? '' : 'creatorRealPrompt';
   if (kind === 'qwen') return 'creatorQwenPrompt';
   if (kind === 'moss') return 'creatorMossPrompt';
+  if (kind === 'ming') {
+    if (activeMode === 'image') return 'creatorMingPrompt:image';
+    if (activeMode === 'layer') return 'creatorMingPrompt:layer';
+    return 'creatorMingPrompt';
+  }
   if (kind === 'video') {
     if (activeMode === 'random') return '';
     const base = activeMode.replace(/_booster$/, '');
@@ -2674,7 +2705,7 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
   const writerIdentity = String(state.backend?.remoteModel || state.backend?.modelName || fallbackRecord?.conversion?.writerIdentity || '');
   const dataRevision = String(state.creator?.dataRevision || fallbackRecord?.conversion?.dataRevision || '');
   const slotId = typeof creatorConversionSlotId === 'function' ? creatorConversionSlotId(kind, mode) : '';
-  const field = slotId ? document.getElementById(slotId) : null;
+  const field = slotId ? document.getElementById(String(slotId).split(':')[0]) : null;
   const pinSource = String(
     options?._pinSource
     ?? fallbackRecord?.source
@@ -2683,6 +2714,10 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
     ?? ''
   );
   const pins = extractPinsForConfig(pinSource, fallbackRecord);
+  const mingSourcePath = kind === 'ming' ? String(options?.sourceImage ?? state.creatorMingSourceImage ?? '') : '';
+  const sourceImageDigest = kind === 'ming' && mingSourcePath
+    ? (window.PromptContract?.browserHash ? window.PromptContract.browserHash(mingSourcePath) : mingSourcePath)
+    : '';
   const raw = {
     kind,
     mode,
@@ -2700,7 +2735,15 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
     useRsSampler,
     writerIdentity,
     dataRevision,
-    contextHash: window.PromptContract?.browserHash ? window.PromptContract.browserHash(contextText) : ''
+    contextHash: window.PromptContract?.browserHash ? window.PromptContract.browserHash(contextText) : '',
+    ...(kind === 'ming' ? {
+      mingFormat: String(options?.mingFormat ?? (creatorInputValue('creatorMingFormat') || 'natural')).toLowerCase() === 'json' ? 'json' : 'natural',
+      transparentBg: mode === 'text' && (options?.transparentBg != null ? Boolean(options.transparentBg) : creatorChecked('creatorMingTransparent')),
+      sourceImageDigest,
+      mingRegions: String(options?.mingRegions ?? creatorInputValue('creatorMingRegions') ?? '').trim(),
+      mingSize: String(options?.mingSize ?? options?.size ?? creatorInputValue('creatorMingSize') ?? '1024x1024').trim(),
+      mingLayers: mode === 'layer' ? Math.max(1, Math.min(12, Math.round(Number(options?.layers ?? creatorInputValue('creatorMingLayers') ?? 5) || 5))) : null
+    } : {})
   };
   return window.PromptContract?.normalizeConversionConfig
     ? window.PromptContract.normalizeConversionConfig(raw)
@@ -2757,6 +2800,7 @@ function defaultSlotIdForLegacyKind(kind) {
   if (kind === 'real') return 'creatorRealPrompt';
   if (kind === 'qwen') return 'creatorQwenPrompt';
   if (kind === 'moss') return 'creatorMossPrompt';
+  if (kind === 'ming') return 'creatorMingPrompt';
   if (kind === 'video') return 'creatorTextVideoPrompt';
   return '';
 }
@@ -2837,6 +2881,7 @@ function creatorConvertedPromptFieldId(kind) {
   }
   if (kind === 'qwen') return 'creatorQwenPrompt';
   if (kind === 'moss') return 'creatorMossPrompt';
+  if (kind === 'ming') return 'creatorMingPrompt';
   if (kind === 'video') {
     const mode = document.getElementById('creatorVideoMode')?.value || 'text';
     if (mode === 'random') return '';
@@ -2856,17 +2901,20 @@ function creatorPromptTextarea(root) {
 }
 
 function creatorPromptFieldKind(id) {
-  if (id === 'creatorAnimaPrompt' || id === 'creatorAnimaImagePrompt') return 'anima';
-  if (id === 'creatorRealPrompt') return 'real';
-  if (id === 'creatorQwenPrompt') return 'qwen';
-  if (id === 'creatorMossPrompt') return 'moss';
-  if (id === 'creatorTextVideoPrompt' || id === 'creatorImageVideoPrompt') return 'video';
+  const domId = String(id || '').split(':')[0];
+  if (domId === 'creatorAnimaPrompt' || domId === 'creatorAnimaImagePrompt') return 'anima';
+  if (domId === 'creatorRealPrompt') return 'real';
+  if (domId === 'creatorQwenPrompt') return 'qwen';
+  if (domId === 'creatorMossPrompt') return 'moss';
+  if (domId === 'creatorMingPrompt') return 'ming';
+  if (domId === 'creatorTextVideoPrompt' || domId === 'creatorImageVideoPrompt') return 'video';
   return '';
 }
 
 function saveCreatorSourceKeep(field, value) {
-  const slotId = field && field.id ? String(field.id) : '';
-  const kind = creatorPromptFieldKind(slotId);
+  const rawDomId = field && field.id ? String(field.id) : '';
+  const kind = creatorPromptFieldKind(rawDomId);
+  const slotId = rawDomId && kind ? (creatorConversionSlotId(kind) || rawDomId) : rawDomId;
   const current = (slotId && state.promptConversionSlots?.[slotId]) || (kind && state.promptConversions?.[kind]);
   if (!current) return;
   const text = String(value || '');
@@ -3010,7 +3058,11 @@ function showCreatorSourceKeep(field, source, english) {
   const anchor = field.closest('label') || field.parentElement || field;
   if (!trimmed || trimmed === converted) {
     const existingNote = [...(anchor.children || [])].find(el => el.classList?.contains('creator-source-keep'));
-    if (existingNote) existingNote.hidden = true;
+    if (existingNote) {
+      const box = existingNote.querySelector('textarea');
+      if (box && box.value) box.value = '';
+      existingNote.hidden = true;
+    }
     return;
   }
   const note = creatorSourceKeep(field);
@@ -3046,8 +3098,8 @@ function mirrorConvertedPrompt(kind, prompt, meta = {}) {
   const via = String(meta.via || '');
   if (!text || !PROMPT_INSPECTOR_KINDS.includes(kind)) return;
   if (via !== 'llm' && via !== 'offline') return;
-  const id = String(meta.fieldId || creatorConvertedPromptFieldId(kind) || '');
-  const field = id ? document.getElementById(id) : null;
+  const id = String(meta.fieldId || creatorConversionSlotId(kind, meta.mode) || creatorConvertedPromptFieldId(kind) || '');
+  const field = id ? document.getElementById(String(id).split(':')[0]) : null;
   if (!field) return;
   const sameAsSource = text === String(meta.source || '').trim();
   if (via === 'llm' && !sameAsSource) {
@@ -3133,7 +3185,7 @@ function syncActiveConversionForKind(kind) {
     delete next[kind];
     state.promptConversions = next;
   }
-  const activeField = activeFieldId ? document.getElementById(activeFieldId) : null;
+  const activeField = activeFieldId ? document.getElementById(String(activeFieldId).split(':')[0]) : null;
   if (activeField) {
     const rec = slotRecord || state.promptConversions?.[kind];
     if (rec && rec.source) showCreatorSourceKeep(activeField, rec.source, activeField.value);
@@ -3150,14 +3202,15 @@ function restoreMirroredPromptMarkers() {
   }
   for (const kind of PROMPT_INSPECTOR_KINDS) {
     const rec = state.promptConversions?.[kind];
-    const slotId = String(rec?.fieldId || creatorConvertedPromptFieldId(kind) || '');
+    const slotId = String(rec?.fieldId || creatorConversionSlotId(kind, rec?.conversion?.mode) || creatorConvertedPromptFieldId(kind) || '');
     if (rec && slotId && !slots[slotId]) pairs.push([slotId, rec]);
   }
   for (const [id, record] of pairs) {
     const base = String(record?.fieldPrompt || record?.prompt || '').trim();
     if (!base || !id) continue;
-    const field = document.getElementById(id);
+    const field = document.getElementById(String(id).split(':')[0]);
     if (!field) continue;
+    if (record.kind === 'ming' && id !== creatorConversionSlotId('ming')) continue;
     const words = creatorPromptWords(base);
     if (words && creatorPromptWords(field.value) === words) {
       const conv = record?.conversion || {};
@@ -3303,7 +3356,7 @@ const FIDELITY_LABELS_KO = { strict: '설명에 충실', balanced: '균형', cre
 function creatorConversionDiffForKind(kind, options = null) {
   const slotId = typeof creatorConversionSlotId === 'function' ? creatorConversionSlotId(kind, options?.mode) : creatorConvertedPromptFieldId(kind);
   const record = (slotId && state.promptConversionSlots?.[slotId]) || state.promptConversions?.[kind] || null;
-  const field = slotId ? document.getElementById(slotId) : null;
+  const field = slotId ? document.getElementById(String(slotId).split(':')[0]) : null;
   const currentConfig = typeof buildCreatorConversionConfig === 'function'
     ? buildCreatorConversionConfig(kind, options, record)
     : {};
@@ -3381,7 +3434,7 @@ function syncPromptConversionStatus() {
     }
   }
   if (reconvBtn) {
-    const slotField = diff.slotId ? document.getElementById(diff.slotId) : null;
+    const slotField = diff.slotId ? document.getElementById(String(diff.slotId).split(':')[0]) : null;
     const hasInput = Boolean(diff.record?.source || slotField?.value?.trim());
     reconvBtn.disabled = state.creatorConverting || state.creatorGenerating || !hasInput;
     reconvBtn.classList.toggle('needs-reconvert', diff.status === 'stale');
@@ -3636,7 +3689,7 @@ function renderPromptInspector() {
 // ── 프롬프트 변환 결과 인스펙터 끝 ───────────────────────────────────────────
 
 function setCreatorTab(tab) {
-  const next = ['video', 'real', 'anima', 'qwen', 'moss', 'comic', 'gallery', 'meta'].includes(tab) ? tab : 'video';
+  const next = ['video', 'real', 'anima', 'qwen', 'moss', 'ming', 'comic', 'gallery', 'meta'].includes(tab) ? tab : 'video';
   const changed = state.creatorTab !== next;
   state.creatorTab = next;
   if (changed && creatorActiveRequestId && window.gemma && typeof window.gemma.invalidateCreatorRequest === 'function') {
@@ -3655,7 +3708,7 @@ function setCreatorTab(tab) {
     elements.creatorGenerateButton.innerHTML = '<span>✦</span> 생성하기';
     elements.creatorGenerateButton.title = '';
   }
-  const featureId = next === 'moss' ? 'moss' : next === 'qwen' ? 'qwen' : next === 'real' ? 'realistic' : next === 'anima' ? 'image' : next === 'video' ? 'video' : '';
+  const featureId = next === 'moss' ? 'moss' : next === 'qwen' ? 'qwen' : next === 'ming' ? 'ming' : next === 'real' ? 'realistic' : next === 'anima' ? 'image' : next === 'video' ? 'video' : '';
   const feature = state.models.features?.find(item => item.id === featureId);
   elements.creatorGenerateButton.disabled = state.creatorGenerating || Boolean(featureId && !state.creator.capabilities?.[featureId]) || !['ready','running'].includes(state.creator.state);
   if (deploymentUi && featureId && !feature?.ready) {
@@ -3664,6 +3717,7 @@ function setCreatorTab(tab) {
   }
   if (next === 'qwen') syncQwenFields();
   if (next === 'moss') { syncMossReadiness(); syncMossFields(); }
+  if (next === 'ming' && typeof syncMingFields === 'function') { syncMingReadiness(); syncMingFields(); }
   if (PROMPT_INSPECTOR_KINDS.includes(next)) {
     if (typeof syncActiveConversionForKind === 'function') syncActiveConversionForKind(next);
     if (!state.promptInspectorPinned && state.promptInspectorKind !== next) {
@@ -3820,7 +3874,8 @@ function syncCreatorSourcePreviews() {
     ['creatorRealSourcePreview', state.creatorRealSourceImage, ['reference','inpaint','edit'].includes(elements.creatorRealMode.value)],
     ['creatorAnimaSourcePreview', state.creatorAnimaSourceImage, elements.creatorAnimaMode.value === 'image' || elements.creatorAnimaMode.value === 'nude'],
     ['creatorMossSourcePreview', state.creatorMossSourceImage, creatorInputValue('creatorMossMode') !== 'text'],
-    ['creatorQwenSourcePreview', state.creatorQwenSourceImage, creatorInputValue('creatorQwenMode') === 'image']
+    ['creatorQwenSourcePreview', state.creatorQwenSourceImage, creatorInputValue('creatorQwenMode') === 'image'],
+    ['creatorMingSourcePreview', state.creatorMingSourceImage, creatorInputValue('creatorMingMode') !== 'text']
   ]) {
     const preview = document.getElementById(id);
     const media = preview.querySelector('img, video');
@@ -3967,9 +4022,9 @@ function syncVideoQualityNote() {
   syncCreatorSamplerRecommend();
 }
 
-const CREATOR_ARTIST_KINDS = ['real', 'anima', 'qwen', 'moss'];
+const CREATOR_ARTIST_KINDS = ['real', 'anima', 'qwen', 'moss', 'ming'];
 const CREATOR_ARTIST_KEY = 'gemma-studio-creator-artists';
-const creatorArtistPicks = { real: [], anima: [], qwen: [], moss: [] };
+const creatorArtistPicks = { real: [], anima: [], qwen: [], moss: [], ming: [] };
 let creatorArtistTimer = 0;
 let creatorArtistSeq = 0;
 let creatorArtistItems = [];
@@ -4104,7 +4159,7 @@ function withCreatorArtists(prompt, kind) {
 }
 
 const CREATOR_TAG_KEY = 'gemma-studio-creator-tags';
-const creatorTagPicks = { real: [], anima: [], qwen: [], moss: [] };
+const creatorTagPicks = { real: [], anima: [], qwen: [], moss: [], ming: [] };
 let creatorTagTimer = 0;
 let creatorTagSeq = 0;
 let creatorTagItems = [];
@@ -4392,7 +4447,7 @@ function stampCreatorTags(options) {
 }
 
 const CREATOR_STYLE_KEY = 'gemma-studio-creator-styles';
-const creatorStylePicks = { real: [], anima: [], qwen: [], moss: [] };
+const creatorStylePicks = { real: [], anima: [], qwen: [], moss: [], ming: [] };
 let creatorStyleTimer = 0;
 let creatorStyleSeq = 0;
 let creatorStyleItems = [];
@@ -6009,15 +6064,18 @@ async function loadCreatorAnimaLoras() {
     renderCreatorAnimaLoras();
     renderCreatorTabLoras('real');
     renderCreatorTabLoras('video');
+    renderCreatorTabLoras('qwen');
+    renderCreatorTabLoras('moss');
+    renderCreatorTabLoras('ming');
     loadCreatorModelChoices();
   }
 }
 
 // Real and video tabs reuse the Anima LoRA slot UI with their own slot lists (max 4).
-const creatorTabLoraSlots = { real: [], video: [], qwen: [], moss: [] };
+const creatorTabLoraSlots = { real: [], video: [], qwen: [], moss: [], ming: [] };
 
 function creatorTabLoraElements(tab) {
-  const key = ({ real: 'Real', video: 'Video', qwen: 'Qwen', moss: 'Moss' })[tab] || 'Video';
+  const key = ({ real: 'Real', video: 'Video', qwen: 'Qwen', moss: 'Moss', ming: 'Ming' })[tab] || 'Video';
   return {
     toggle: document.getElementById(`creator${key}UseLoras`),
     settings: document.getElementById(`creator${key}LoraSettings`),
@@ -6102,7 +6160,7 @@ function bindCreatorTabLoras(tab) {
 }
 
 // Model pickers at the bottom of the Real and Anima tabs. '' means the tab's built-in model.
-const creatorModelSelection = { real: '', anima: '', qwen: '', moss: '' };
+const creatorModelSelection = { real: '', anima: '', qwen: '', moss: '', ming: '' };
 const creatorMossModeModels = { normal: '', snapRef: null };
 let creatorMossAppliedMode = null;
 let creatorMossAutoSwitchNotice = '';
@@ -6189,7 +6247,7 @@ function syncMossModeCheckpoint({ notify = false } = {}) {
 function creatorModelSelect(tab) {
   return document.getElementById(
     ({ real: 'creatorRealModel', anima: 'creatorAnimaModel',
-      qwen: 'creatorQwenModel', moss: 'creatorMossModel' })[tab] || 'creatorAnimaModel');
+      qwen: 'creatorQwenModel', moss: 'creatorMossModel', ming: 'creatorMingModel' })[tab] || 'creatorAnimaModel');
 }
 
 async function loadCreatorModelChoices() {
@@ -6198,6 +6256,7 @@ async function loadCreatorModelChoices() {
   renderCreatorModelPicker('anima');
   renderCreatorModelPicker('qwen');
   renderCreatorModelPicker('moss');
+  renderCreatorModelPicker('ming');
 }
 
 function renderCreatorModelPicker(tab) {
@@ -6246,7 +6305,7 @@ function syncAnimaPresetButtons() {
 
 function syncCreatorModelNote(tab) {
   const noteId = ({ real: 'creatorRealModelNote', anima: 'creatorAnimaModelNote',
-                    qwen: 'creatorQwenModelNote', moss: 'creatorMossModelNote' })[tab];
+                    qwen: 'creatorQwenModelNote', moss: 'creatorMossModelNote', ming: 'creatorMingModelNote' })[tab];
   const noteEl = noteId && document.getElementById(noteId);
   if (tab === 'anima' && noteEl) {
     const profile = creatorAnimaProfile();
@@ -6275,6 +6334,14 @@ function syncCreatorModelNote(tab) {
   if (tab === 'qwen' && typeof syncQwenNoctQUi === 'function') {
     syncQwenNoctQUi();
   }
+  if (tab === 'ming' && noteEl) {
+    const selected = String(creatorModelSelection.ming || '').toLowerCase();
+    const isLayerModel = selected.includes('design_layer') || selected.includes('_layer');
+    noteEl.hidden = false;
+    noteEl.textContent = isLayerModel
+      ? 'Design Layer INT8 + Ling-Mini-2.0-layer 체크포인트 사용 · CFGGuider(CFG=2) + LatentCutToBatch 실험 분기'
+      : 'Ming-Image 0.2 Design INT8 + Ling-Mini-2.0-int8 · T2I Euler / Edit SamplerLCM · BasicGuider(CFG=1)';
+  }
 }
 
 function syncCreatorRealExtrasNote() {
@@ -6292,8 +6359,8 @@ function syncCreatorRealExtrasNote() {
   note.title = note.textContent;
 }
 
-for (const tab of ['real', 'anima', 'qwen', 'moss']) {
-  creatorModelSelect(tab).addEventListener('change', event => {
+for (const tab of ['real', 'anima', 'qwen', 'moss', 'ming']) {
+  creatorModelSelect(tab)?.addEventListener('change', event => {
     creatorModelSelection[tab] = event.target.value;
     if (tab === 'moss') {
       creatorMossModeModels[isMossSnapRefActive() ? 'snapRef' : 'normal'] = event.target.value;
@@ -6301,6 +6368,20 @@ for (const tab of ['real', 'anima', 'qwen', 'moss']) {
       lastMossSnapRefRuntime = null;
       const snapSelect = document.getElementById('creatorMossSnapRefModelSelect');
       if (snapSelect) snapSelect.value = event.target.value;
+    }
+    if (tab === 'ming') {
+      const valLower = String(event.target.value || '').toLowerCase();
+      const modeEl = document.getElementById('creatorMingMode');
+      if (modeEl) {
+        if ((valLower.includes('design_layer') || valLower.includes('_layer')) && modeEl.value !== 'layer') {
+          if (typeof setMingMode === 'function') setMingMode('layer');
+          else modeEl.value = 'layer';
+        } else if (!valLower.includes('_layer') && modeEl.value === 'layer') {
+          if (typeof setMingMode === 'function') setMingMode('text');
+          else modeEl.value = 'text';
+        }
+      }
+      if (typeof syncMingFields === 'function') syncMingFields();
     }
     syncCreatorModelNote(tab);
     if (tab === 'moss') renderCreatorMossFeatureTests();
@@ -6314,6 +6395,7 @@ bindCreatorTabLoras('real');
 bindCreatorTabLoras('video');
 bindCreatorTabLoras('qwen');
 bindCreatorTabLoras('moss');
+bindCreatorTabLoras('ming');
 
 function syncCreatorPreset(kind) {
   const size = creatorInputValue(kind === 'real' ? 'creatorRealSize' : 'creatorAnimaSize').split('x').map(Number);
@@ -6456,6 +6538,37 @@ function creatorGenerationOptions() {
       ...creatorSeedChoice('creatorQwenSeed', 'creatorQwenRandomSeed')
     };
   }
+  if (state.creatorTab === 'ming') {
+    const mingMode = creatorInputValue('creatorMingMode') || 'text';
+    const mingFormat = creatorInputValue('creatorMingFormat') === 'json' ? 'json' : 'natural';
+    const mingPrompt = creatorInputValue('creatorMingPrompt');
+    const isStructuredJson = mingMode === 'text' && (mingFormat === 'json' || String(mingPrompt || '').trim().startsWith('{'));
+    return {
+      kind: 'ming',
+      mode: mingMode,
+      modelName: creatorModelSelection.ming || (mingMode === 'layer' ? 'ming_image_0.2_design_layer_int8_convrot.safetensors' : ''),
+      mingFormat,
+      structuredJson: isStructuredJson,
+      transparentBg: mingMode === 'text' && creatorChecked('creatorMingTransparent'),
+      sourceImage: state.creatorMingSourceImage || '',
+      mingRegions: creatorInputValue('creatorMingRegions'),
+      prompt: mingPrompt,
+      negativePrompt: mingMode === 'layer' ? creatorInputValue('creatorMingNegative') : '',
+      size: creatorInputValue('creatorMingSize') || '1024x1024',
+      mingSize: creatorInputValue('creatorMingSize') || '1024x1024',
+      steps: Number(creatorInputValue('creatorMingSteps')) || 12,
+      sampler: creatorInputValue('creatorMingSampler') || (mingMode === 'image' ? 'lcm' : 'euler'),
+      scheduler: creatorInputValue('creatorMingScheduler') || 'simple',
+      cfg: mingMode === 'layer' ? (Number(creatorInputValue('creatorMingCfg')) || 2) : 1,
+      baseShift: (() => { const n = Number(creatorInputValue('creatorMingBaseShift')); return Number.isFinite(n) && creatorInputValue('creatorMingBaseShift') !== '' ? n : 0.5; })(),
+      maxShift: (() => { const n = Number(creatorInputValue('creatorMingMaxShift')); return Number.isFinite(n) && creatorInputValue('creatorMingMaxShift') !== '' ? n : 1.15; })(),
+      layers: Number(creatorInputValue('creatorMingLayers') || 5),
+      attentionBackend: creatorInputValue('creatorMingAttention') || 'comfy kitchen attention',
+      useLoras: creatorChecked('creatorMingUseLoras'),
+      loras: creatorTabLoraSlots.ming.filter(slot => slot.enabled && slot.name).map(slot => ({ name: slot.name, strength: slot.strength })),
+      ...creatorSeedChoice('creatorMingSeed', 'creatorMingRandomSeed')
+    };
+  }
   if (state.creatorTab === 'real') {
     const isRealRaw = window.ModelPresets?.resolveModelKey?.('real', creatorModelSelection.real)?.baseModelKey === 'real:raw';
     const rawCfgValue = Number(creatorInputValue('creatorRealCfg'));
@@ -6500,7 +6613,7 @@ function creatorGenerationOptions() {
   };
 }
 
-const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMossSampler','creatorMossScheduler','creatorMossPrompt','creatorMossNegative','creatorMossSize','creatorMossSteps','creatorMossCfg','creatorMossShift','creatorMossSeed','creatorMossMemo','creatorVideoModel', 'creatorVideoBeta5Steps', 'creatorVideoTriPrismSteps', 'creatorRealRolledTags', 'creatorRealFixedTags', 'creatorRealRandomCount', 'creatorVideoRolledTags', 'creatorVideoFixedTags', 'creatorVideoRandomCount', 'creatorRealRandomNegative', 'creatorVideoRandomAudio', 'creatorAnimaRolledTags', 'creatorAnimaRandomNegative', 'creatorAnimaFixedTags', 'creatorAnimaRandomCount', 'creatorQwenClothingScope','creatorQwenMode','creatorQwenSize','creatorQwenSteps','creatorQwenScheduler','creatorQwenSeed','creatorQwenPrompt','fineNegativePrompt','creatorAnimaReferenceStrength', 'creatorReferencePriority',
+const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMossSampler','creatorMossScheduler','creatorMossPrompt','creatorMossNegative','creatorMossSize','creatorMossSteps','creatorMossCfg','creatorMossShift','creatorMossSeed','creatorMossMemo','creatorMingMode','creatorMingSize','creatorMingFormat','creatorMingSteps','creatorMingSampler','creatorMingScheduler','creatorMingCfg','creatorMingBaseShift','creatorMingMaxShift','creatorMingLayers','creatorMingAttention','creatorMingSeed','creatorMingRegions','creatorMingPrompt','creatorMingNegative','creatorVideoModel', 'creatorVideoBeta5Steps', 'creatorVideoTriPrismSteps', 'creatorRealRolledTags', 'creatorRealFixedTags', 'creatorRealRandomCount', 'creatorVideoRolledTags', 'creatorVideoFixedTags', 'creatorVideoRandomCount', 'creatorRealRandomNegative', 'creatorVideoRandomAudio', 'creatorAnimaRolledTags', 'creatorAnimaRandomNegative', 'creatorAnimaFixedTags', 'creatorAnimaRandomCount', 'creatorQwenClothingScope','creatorQwenMode','creatorQwenSize','creatorQwenSteps','creatorQwenScheduler','creatorQwenSeed','creatorQwenPrompt','fineNegativePrompt','creatorAnimaReferenceStrength', 'creatorReferencePriority',
   'creatorVideoBoosterTextSteps', 'creatorVideoBoosterTextTurboSteps', 'creatorVideoBoosterImageSteps', 'creatorVideoBoosterImageTurboSteps', 'creatorVideoMotionBoosterTurboSteps', 'creatorVideoBoosterControlSteps', 'creatorVideoBoosterControlTurboSteps',
   'creatorVideoMotionBoosterStrength', 'creatorVideoMotionBoosterSteps',
   'creatorVideoStandardSteps', 'creatorVideoTurboSteps', 'creatorVideoReferenceSteps', 'creatorVideoControlStandardSteps', 'creatorVideoControlTurboSteps', 'creatorControlStrength',
@@ -6510,7 +6623,7 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
   'creatorGenerateCount', 'creatorAnimaPostprocess'
 ];
 
-const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras'];
+const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorMingRandomSeed','creatorMingTransparent','creatorMingUseLoras','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras'];
 let creatorSaveTimer = 0;
 
 function saveCreatorForm(options = {}) {
@@ -6523,6 +6636,12 @@ function saveCreatorForm(options = {}) {
   values.creatorQwenCompositeImages = state.creatorQwenCompositeImages || [];
   values.creatorMossSourceImage = state.creatorMossSourceImage || '';
   values.creatorQwenSourceImage = state.creatorQwenSourceImage || '';
+  values.creatorMingSourceImage = state.creatorMingSourceImage || '';
+  const activeMingMode = typeof lastCreatorMingMode === 'string' && lastCreatorMingMode ? lastCreatorMingMode : (creatorInputValue('creatorMingMode') || 'text');
+  if (activeMingMode === (creatorInputValue('creatorMingMode') || 'text')) {
+    state.creatorMingModePrompts = { ...(state.creatorMingModePrompts || {}), [activeMingMode]: creatorInputValue('creatorMingPrompt') };
+  }
+  values.creatorMingModePrompts = state.creatorMingModePrompts;
   values.creatorRealSourceImage = state.creatorRealSourceImage;
   values.creatorAnimaSourceImage = state.creatorAnimaSourceImage;
   values.creatorAnimaReferenceImage = state.creatorAnimaReferenceImage || '';
@@ -6548,10 +6667,12 @@ function saveCreatorForm(options = {}) {
   values.creatorVideoLoras = creatorTabLoraSlots.video;
   values.creatorQwenLoras = creatorTabLoraSlots.qwen;
   values.creatorMossLoras = creatorTabLoraSlots.moss;
+  values.creatorMingLoras = creatorTabLoraSlots.ming;
   values.creatorRealModelName = creatorModelSelection.real;
   values.creatorAnimaModelName = creatorModelSelection.anima;
   values.creatorQwenModelName = creatorModelSelection.qwen;
   values.creatorMossModelName = creatorModelSelection.moss;
+  values.creatorMingModelName = creatorModelSelection.ming;
   values.creatorMossNormalModelName = typeof creatorMossModeModels !== 'undefined' ? creatorMossModeModels.normal : String(creatorModelSelection.moss || '');
   values.creatorMossSnapRefModelName = typeof creatorMossModeModels !== 'undefined' ? creatorMossModeModels.snapRef : null;
   const rawForm = localStorage.getItem('gemma-studio-creator-form');
@@ -6632,6 +6753,17 @@ function restoreCreatorForm() {
     if (Array.isArray(values.creatorQwenCompositeImages)) state.creatorQwenCompositeImages = values.creatorQwenCompositeImages.filter(p => typeof p === 'string').slice(0,4);
     if (typeof values.creatorMossSourceImage === 'string') state.creatorMossSourceImage = values.creatorMossSourceImage;
     if (typeof values.creatorQwenSourceImage === 'string') state.creatorQwenSourceImage = values.creatorQwenSourceImage;
+    if (typeof values.creatorMingSourceImage === 'string') state.creatorMingSourceImage = values.creatorMingSourceImage;
+    if (values.creatorMingModePrompts && typeof values.creatorMingModePrompts === 'object') {
+      state.creatorMingModePrompts = {
+        text: String(values.creatorMingModePrompts.text || ''),
+        image: String(values.creatorMingModePrompts.image || ''),
+        layer: String(values.creatorMingModePrompts.layer || '')
+      };
+    } else {
+      const mMode = ['text', 'image', 'layer'].includes(values.creatorMingMode) ? values.creatorMingMode : 'text';
+      state.creatorMingModePrompts = { text: '', image: '', layer: '', [mMode]: String(values.creatorMingPrompt || '') };
+    }
     if (typeof values.creatorSourceImage === 'string') state.creatorSourceImage = values.creatorSourceImage;
     if (typeof values.creatorSourceVideo === 'string') state.creatorSourceVideo = values.creatorSourceVideo;
     if (typeof values.creatorRealSourceImage === 'string') state.creatorRealSourceImage = values.creatorRealSourceImage;
@@ -6659,6 +6791,7 @@ function restoreCreatorForm() {
     creatorTabLoraSlots.video = normalizedAnimaLoraSlots(values.creatorVideoLoras);
     creatorTabLoraSlots.qwen = normalizedAnimaLoraSlots(values.creatorQwenLoras);
     creatorTabLoraSlots.moss = normalizedAnimaLoraSlots(values.creatorMossLoras);
+    creatorTabLoraSlots.ming = normalizedAnimaLoraSlots(values.creatorMingLoras);
     if (typeof values.creatorRealModelName === 'string') creatorModelSelection.real = values.creatorRealModelName;
     if (typeof values.creatorAnimaModelName === 'string') {
       if (/anima_turbov11\.safetensors/i.test(values.creatorAnimaModelName)) {
@@ -6682,6 +6815,7 @@ function restoreCreatorForm() {
       if (randomNegative && !randomNegative.value.trim()) randomNegative.value = turboNegative;
     }
     if (typeof values.creatorQwenModelName === 'string') creatorModelSelection.qwen = values.creatorQwenModelName;
+    if (typeof values.creatorMingModelName === 'string') creatorModelSelection.ming = values.creatorMingModelName;
     if (typeof migrateMossModeModels === 'function' && typeof creatorMossModeModels !== 'undefined' && typeof resolveMossModeModelSelection === 'function') {
       const migratedMoss = migrateMossModeModels(values);
       creatorMossModeModels.normal = migratedMoss.normal;
@@ -6701,7 +6835,8 @@ function restoreCreatorForm() {
       ['creatorRealSeed', 'creatorRealRandomSeed'],
       ['creatorAnimaSeed', 'creatorAnimaRandomSeed'],
       ['creatorQwenSeed', 'creatorQwenRandomSeed'],
-      ['creatorMossSeed', 'creatorMossRandomSeed']
+      ['creatorMossSeed', 'creatorMossRandomSeed'],
+      ['creatorMingSeed', 'creatorMingRandomSeed']
     ]) {
       const seed = document.getElementById(seedId);
       const random = document.getElementById(randomId);
@@ -6720,7 +6855,12 @@ function restoreCreatorForm() {
   renderCreatorAnimaLoras();
   renderCreatorTabLoras('real');
   renderCreatorTabLoras('video');
+  renderCreatorTabLoras('qwen');
+  renderCreatorTabLoras('moss');
+  renderCreatorTabLoras('ming');
   renderCreatorModelPicker('moss');
+  renderCreatorModelPicker('ming');
+  if (typeof syncMingFields === 'function') syncMingFields({ skipModePromptSwap: true });
   syncVideoQualityNote();
   calculatedVideoSize();
   if (state.creatorSourceImage) elements.creatorVideoSourceName.textContent = state.creatorSourceImage.split(/[\\/]/).pop();
@@ -6784,7 +6924,72 @@ function clearCreatorPreview(forgetKind = '') {
   elements.creatorPreviewEmpty.hidden = false;
   elements.creatorPreviewKind.textContent = '아직 생성된 결과가 없습니다.';
   elements.creatorResultPath.textContent = '';
+  const alphaBadge = document.getElementById('creatorPreviewAlphaBadge');
+  if (alphaBadge) { alphaBadge.hidden = true; alphaBadge.textContent = ''; delete alphaBadge.dataset.alphaState; }
+  const layerStrip = document.getElementById('creatorMingLayerStrip');
+  if (layerStrip) { layerStrip.hidden = true; layerStrip.replaceChildren(); }
   syncCreatorHiresFixButton();
+}
+
+function renderCreatorMingAlphaBadge(item) {
+  const alphaBadge = document.getElementById('creatorPreviewAlphaBadge');
+  if (!alphaBadge) return;
+  const info = item?.kind === 'ming' ? item.alphaInfo : null;
+  if (!info || typeof info !== 'object') {
+    alphaBadge.hidden = true;
+    alphaBadge.textContent = '';
+    delete alphaBadge.dataset.alphaState;
+    return;
+  }
+  const pct = Number.isFinite(info.transparentRatio) ? `${(info.transparentRatio * 100).toFixed(1)}%` : '';
+  if (info.isTransparent === true) {
+    alphaBadge.textContent = `RGBA 투명 채널 확인 (colorType=${info.colorType} · 투명 픽셀 ${pct})`;
+    alphaBadge.dataset.alphaState = 'rgba-transparent';
+  } else if (info.hasAlphaChannel) {
+    alphaBadge.textContent = `RGBA 불투명 PNG (colorType=${info.colorType} · alphaMin=${info.alphaMin} · 투명 배경 아님)`;
+    alphaBadge.dataset.alphaState = 'rgba-opaque';
+  } else {
+    alphaBadge.textContent = `RGB 불투명 PNG (colorType=${info.colorType} · 알파 채널 없음)`;
+    alphaBadge.dataset.alphaState = 'rgb';
+  }
+  alphaBadge.hidden = false;
+}
+
+function renderCreatorMingLayerStrip(item) {
+  const strip = document.getElementById('creatorMingLayerStrip');
+  if (!strip) return;
+  const layers = item?.kind === 'ming' && Array.isArray(item.mingLayers) && item.mingLayers.length > 1 ? item.mingLayers : null;
+  if (!layers) {
+    strip.hidden = true;
+    strip.replaceChildren();
+    return;
+  }
+  strip.replaceChildren();
+  const header = document.createElement('div');
+  header.className = 'creator-ming-layer-head';
+  const mae = item.layerVerification?.recompositeMae;
+  header.textContent = `분해 레이어 ${layers.length - 1}개${Number.isFinite(mae) ? ` · 재합성 MAE ${mae}` : ''}`;
+  strip.append(header);
+  const grid = document.createElement('div');
+  grid.className = 'creator-ming-layer-grid';
+  for (const entry of layers) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'creator-ming-layer-card';
+    card.title = `${entry.layerRole || entry.name} 클릭하여 확대 보기`;
+    const img = document.createElement('img');
+    img.src = entry.url;
+    img.alt = entry.layerRole || entry.name || 'layer';
+    const label = document.createElement('span');
+    const roleText = entry.layerRole === 'composite' ? '합성본' : String(entry.layerRole || '').replace('layer_', 'L');
+    const alphaText = entry.alphaInfo?.isTransparent ? '투명' : (entry.alphaInfo?.hasAlphaChannel ? '불투명RGBA' : 'RGB');
+    label.textContent = `${roleText} · ${alphaText}`;
+    card.append(img, label);
+    card.addEventListener('click', () => openCreatorLightbox({ url: entry.url, name: `${entry.name || roleText} (${alphaText})`, isVideo: false }));
+    grid.append(card);
+  }
+  strip.append(grid);
+  strip.hidden = false;
 }
 
 function showCreatorPreview(item) {
@@ -6803,8 +7008,10 @@ function showCreatorPreview(item) {
     elements.creatorPreviewVideo.removeAttribute('src');
     elements.creatorPreviewImage.src = item.url;
   }
-  elements.creatorPreviewKind.textContent = item.kind === 'video' ? item.isVideo ? '완성 영상' : '영상 애니메이션 WebP' : item.kind === 'moss' ? 'MOSS-Image SFT' : item.kind === 'qwen' ? 'Qwen Image 2.1' : item.kind === 'anima' ? 'Anima 2D 이미지' : 'Real 실사 이미지';
+  elements.creatorPreviewKind.textContent = item.kind === 'video' ? item.isVideo ? '완성 영상' : '영상 애니메이션 WebP' : item.kind === 'moss' ? 'MOSS-Image SFT' : item.kind === 'qwen' ? 'Qwen Image 2.1' : item.kind === 'ming' ? 'Ming 0.2 Design' : item.kind === 'anima' ? 'Anima 2D 이미지' : 'Real 실사 이미지';
   elements.creatorResultPath.textContent = item.path || '';
+  renderCreatorMingAlphaBadge(item);
+  renderCreatorMingLayerStrip(item);
   syncCreatorHiresFixButton();
 }
 
@@ -6892,7 +7099,20 @@ function closeCreatorLightbox() {
 
 function renderCreatorGallery(items) {
   state.creatorGalleryItems = items || [];
-  for (const kind of ['video', 'real', 'anima', 'qwen', 'moss']) state.creatorLatestByKind[kind] = state.creatorGalleryItems.find(item => item.kind === kind) || null;
+  for (const kind of ['video', 'real', 'anima', 'qwen', 'moss', 'ming']) {
+    const prev = state.creatorLatestByKind[kind];
+    const fresh = state.creatorGalleryItems.find(item => item.kind === kind) || null;
+    if (kind === 'ming' && prev && Array.isArray(prev.mingLayers) && prev.mingLayers.length > 1 && fresh && prev.mingLayers.some(l => l.path === fresh.path)) {
+      state.creatorLatestByKind[kind] = prev;
+      continue;
+    }
+    if (fresh && prev && prev.path === fresh.path) {
+      if (prev.alphaInfo) fresh.alphaInfo = prev.alphaInfo;
+      if (prev.mingLayers) fresh.mingLayers = prev.mingLayers;
+      if (prev.layerVerification) fresh.layerVerification = prev.layerVerification;
+    }
+    state.creatorLatestByKind[kind] = fresh;
+  }
   if (!state.creatorGalleryItems.length) {
     elements.creatorGallery.innerHTML = '<p class="creator-gallery-empty">아직 생성된 결과가 없습니다.</p>';
     return;
@@ -6929,7 +7149,7 @@ function armCreatorGalleryLazy(root) {
 
 function creatorPreviewItem(items, kind = '') {
   const list = Array.isArray(items) ? items : [];
-  return ['video', 'real', 'anima', 'qwen', 'moss'].includes(kind) ? list.find(item => item.kind === kind) || null : list[0] || null;
+  return ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(kind) ? list.find(item => item.kind === kind) || null : list[0] || null;
 }
 
 async function loadCreatorGallery({ previewLatest = false, previewKind = '' } = {}) {
@@ -6941,8 +7161,8 @@ async function loadCreatorGallery({ previewLatest = false, previewKind = '' } = 
     ]);
     renderCreatorGallery(items);
     if (previewLatest) {
-      const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(previewKind) ? previewKind : '';
-      const item = creatorPreviewItem(items, kind);
+      const kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(previewKind) ? previewKind : '';
+      const item = (kind && state.creatorLatestByKind[kind]) || creatorPreviewItem(items, kind);
       if (item) showCreatorPreview(item);
       else clearCreatorPreview(kind);
     }
@@ -6967,7 +7187,7 @@ function updateCreatorElapsed() {
 function updateCreatorUsedSeed(update) {
   // Preparation events can carry the configured seed before randomization.
   if (!['running', 'complete'].includes(update.state) || !Number.isSafeInteger(update.seed) || update.seed < 0) return;
-  const kind = {video: 'Video', real: 'Real', anima: 'Anima', qwen: 'Qwen', moss: 'Moss'}[update.kind];
+  const kind = {video: 'Video', real: 'Real', anima: 'Anima', qwen: 'Qwen', moss: 'Moss', ming: 'Ming'}[update.kind];
   const output = kind && document.getElementById(`creator${kind}UsedSeed`);
   if (output) output.textContent = `사용 시드: ${update.seed}`;
 }
@@ -7032,6 +7252,7 @@ function applyCreatorGeneration(update = {}) {
   }
   syncQwenReadiness();
   syncMossReadiness();
+  if (typeof syncMingReadiness === 'function') syncMingReadiness();
 }
 
 let creatorRandomRun = null;
@@ -7238,6 +7459,13 @@ async function startCreatorGeneration(control = {}) {
   const attemptTab = state.creatorTab;
   if (!convertOnly) {
     if (state.creatorTab === 'moss' && (!state.creator.capabilities?.moss || state.creator.mossSupported === false)) return showToast('MOSS SFT 모델과 지원 엔진을 먼저 준비해 주세요.');
+    if (state.creatorTab === 'ming') {
+      if (state.creator.mingSupported === false) return showToast('Ming-Image 지원 ComfyUI 구성요소(TextEncodeMingImageEdit)가 필요합니다.');
+      if (!state.creator.capabilities?.ming) return deploymentUi ? openMingModelSetup() : showToast('Ming-Image 0.2 Design 모델 파일이 설치되어 있지 않습니다.');
+      if (creatorInputValue('creatorMingMode') === 'layer' && state.creator.mingLayerReady === false) {
+        return deploymentUi ? openMingModelSetup() : showToast('Ming Design Layer 모델 파일(design_layer / ling_mini_2.0_layer)이 설치되어 있지 않습니다.');
+      }
+    }
     if (state.creatorTab === 'qwen') {
       if (qwenMissingFeatures().length) return deploymentUi ? openQwenModelSetup() : showToast('선택한 Qwen 모델이 설치되어 있지 않습니다.');
       if (state.creator.qwenSupported === false) return showToast('Qwen Image 2.1 지원 엔진 업데이트가 필요합니다.');
@@ -7274,6 +7502,7 @@ async function startCreatorGeneration(control = {}) {
     if (options.kind === 'real' && options.mode === 'reference' && options.referenceStrength > 0 && !options.sourceImage) return showToast('레퍼런스 이미지를 선택해 주세요.');
     if (options.kind === 'real' && options.mode === 'edit' && !options.sourceImage) return showToast('편집할 원본 이미지를 선택해 주세요.');
     if (options.kind !== 'video' && options.mode === 'image' && !options.sourceImage) return showToast('원본 이미지를 선택해 주세요.');
+    if (options.kind === 'ming' && options.mode === 'layer' && !options.sourceImage) return showToast('레이어 분해할 원본 이미지를 선택해 주세요.');
     if (options.kind === 'moss' && options.useSnapRef && !options.snapRefImage) return showToast('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
     if (options.kind === 'anima' && options.mode === 'nude' && !options.sourceImage) return showToast('누드 필터에는 원본 이미지를 선택해 주세요.');
   }
@@ -7333,7 +7562,7 @@ async function startCreatorGeneration(control = {}) {
   // model's official guidance. Random-tag mode and video reference modes keep their
   // own prompt sources, so they are left untouched.
   const fieldId = slotIdForConvert || creatorConvertedPromptFieldId(options.kind);
-  const field = fieldId ? document.getElementById(fieldId) : null;
+  const field = fieldId ? document.getElementById(String(fieldId).split(':')[0]) : null;
   const anchorForKeep = field ? (field.closest('label') || field.parentElement) : null;
   const noteForKeep = anchorForKeep && [...(anchorForKeep.children || [])].find(el => el.classList?.contains('creator-source-keep'));
   const noteKeepText = noteForKeep ? String(noteForKeep.querySelector('textarea')?.value || '').trim() : '';
@@ -7400,6 +7629,22 @@ async function startCreatorGeneration(control = {}) {
   let mirroredRecord = null;
   const promptOptionalForTranslate = options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
   try {
+  if (options.kind === 'ming') {
+    const rawTrimForMing = String(options.prompt || '').trim();
+    const looksJsonForMing = rawTrimForMing.startsWith('{') || /^```(?:json)?/i.test(rawTrimForMing);
+    if (looksJsonForMing || ((!translateEnabled || bypassOnce) && options.structuredJson === true)) {
+      const preCheck = window.PromptContract?.validateMingSchema
+        ? window.PromptContract.validateMingSchema(rawTrimForMing, { requireValidJson: true })
+        : { ok: true, errors: [] };
+      if (!preCheck.ok) {
+        const preMsg = `Ming 구조화 JSON 스키마 검증 실패로 제출하지 않았습니다: ${preCheck.errors.slice(0, 3).join('; ')}`;
+        if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message: preMsg, percent: 0 });
+        showCreatorConversionRecovery(preMsg);
+        showToast(preMsg);
+        return;
+      }
+    }
+  }
   if (translateEnabled && !bypassOnce && !creatorRandomMode(options.kind) && !promptOptionalForTranslate && !(options.kind === 'anima' && options.mode === 'nude')) {
     try {
       if (rawFieldPrompt || (convertOnly && keptSource)) {
@@ -7469,12 +7714,30 @@ async function startCreatorGeneration(control = {}) {
             }
           }
         }
+        const directJsonEdit = Boolean(
+          options.kind === 'ming'
+          && !forceReconvert
+          && !configDiff.stale
+          && !datasetMismatch
+          && !sourceModified
+          && !userTypedNewKorean
+          && candidateEdits?.jsonEdited
+          && String(rawFieldPrompt || '').trim().replace(/^```(?:json)?\s*/i, '').startsWith('{')
+        );
         // 변환 결과를 칸에 복사한 뒤 가중치만 바꾼 경우에는 다시 번역하지 않습니다.
         const weightOnly = !forceReconvert && !sourceModified && !configDiff.stale && !datasetMismatch
-          && Boolean(mirroredWords) && creatorPromptWords(rawFieldPrompt) === mirroredWords
-          && mirroredProfile === currentProfile && mirroredModelName === currentModelName
-          && mirroredSnapMode === activeSnapMode && mirroredSnapAdapter === activeSnapAdapter
-          && mirroredContext === currentContext;
+          && (
+            directJsonEdit
+            || (
+              Boolean(mirroredWords) && creatorPromptWords(rawFieldPrompt) === mirroredWords
+              && mirroredProfile === currentProfile && mirroredModelName === currentModelName
+              && mirroredSnapMode === activeSnapMode && mirroredSnapAdapter === activeSnapAdapter
+              && mirroredContext === currentContext
+            )
+          );
+        if (directJsonEdit) {
+          options.prompt = String(rawFieldPrompt || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        }
         if (!weightOnly) {
         const rsParts = creatorRsSegments(request);
         const rsOn = options.useRsSampler === true && (options.kind === 'anima' || options.kind === 'moss');
@@ -7495,6 +7758,14 @@ async function startCreatorGeneration(control = {}) {
           useSnapRef: options.useSnapRef === true || undefined,
           snapRefMode: activeSnapMode || undefined,
           snapRefAdapter: activeSnapAdapter || undefined,
+          ...(options.kind === 'ming' ? {
+            mingFormat: options.mingFormat || 'natural',
+            transparentBg: options.transparentBg === true,
+            sourceImageDigest: currentConfig.sourceImageDigest || '',
+            mingRegions: options.mingRegions || '',
+            mingSize: options.size || '1024x1024',
+            layers: currentConfig.mingLayers || undefined
+          } : {}),
           pinPolicyVersion: creatorPinPolicyVersion(),
           ...(bypassCache ? { bypassCache: true } : {}),
           ...(mirroredAutoScores.length ? { mirroredAutoScores } : {})
@@ -7626,6 +7897,20 @@ async function startCreatorGeneration(control = {}) {
         });
         options.promptSource = request;
         } else {
+          if (directJsonEdit) {
+            recordPromptConversion(options.kind, {
+              fieldId,
+              source: keptSource || rawFieldPrompt,
+              convertedSource: existingSlotRecord?.convertedSource || keptSource || rawFieldPrompt,
+              prompt: options.prompt,
+              fieldPrompt: options.prompt,
+              mergedPrompt: options.prompt,
+              conversion: { ...currentConfig, via: 'manual' },
+              checkpoint: currentModelName,
+              recommendation: recommendationMeta,
+              via: 'manual'
+            });
+          }
           options.promptSource = keptSource || String(existingSlotRecord?.source || '').trim();
         }
       }
@@ -7717,6 +8002,11 @@ async function startCreatorGeneration(control = {}) {
     fcdb: currentConfig.fcdb,
     pinPolicyVersion: currentConfig.pinPolicyVersion,
     mode: currentConfig.mode,
+    mingFormat: currentConfig.mingFormat || '',
+    transparentBg: currentConfig.transparentBg,
+    sourceImageDigest: currentConfig.sourceImageDigest || '',
+    mingRegions: currentConfig.mingRegions || '',
+    mingSize: currentConfig.mingSize || '',
     useRsSampler: currentConfig.rsPath === 'rs' || options.useRsSampler === true,
     writerIdentity: mirroredRecord?.conversion?.writerIdentity || currentConfig.writerIdentity,
     dataRevision: mirroredRecord?.conversion?.dataRevision || currentConfig.dataRevision
@@ -7730,6 +8020,18 @@ async function startCreatorGeneration(control = {}) {
     if (convertOnly) {
       state.creatorConverting = false;
       if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+    }
+  }
+  if (options.kind === 'ming' && (options.structuredJson === true || String(options.prompt || '').trim().startsWith('{'))) {
+    const schemaCheck = window.PromptContract?.validateMingSchema
+      ? window.PromptContract.validateMingSchema(options.prompt, { requireValidJson: true })
+      : { ok: true, errors: [] };
+    if (!schemaCheck.ok) {
+      const schemaMsg = `Ming 구조화 JSON 스키마 검증 실패로 제출하지 않았습니다: ${schemaCheck.errors.slice(0, 3).join('; ')}`;
+      applyCreatorGeneration({ state: 'canceled', message: schemaMsg, percent: 0 });
+      showCreatorConversionRecovery(schemaMsg);
+      showToast(schemaMsg);
+      return;
     }
   }
   const ledger = creatorLedger();
@@ -9078,19 +9380,29 @@ async function deleteCreatorGalleryItems(items) {
 }
 creatorPersistedIds.forEach(id => {
   document.getElementById(id)?.addEventListener('input', () => {
+    if (id === 'creatorMingPrompt') {
+      const m = typeof lastCreatorMingMode === 'string' && lastCreatorMingMode ? lastCreatorMingMode : (creatorInputValue('creatorMingMode') || 'text');
+      state.creatorMingModePrompts = { ...(state.creatorMingModePrompts || {}), [m]: creatorInputValue('creatorMingPrompt') };
+    }
     scheduleCreatorFormSave();
-    if (creatorFormSilentDepth === 0 && creatorPromptFieldKind(id)) syncPromptConversionStatus();
+    if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMingRegions')) syncPromptConversionStatus();
   });
   document.getElementById(id)?.addEventListener('change', () => {
     saveCreatorForm();
-    if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMossMode' || id === 'creatorQwenMode')) {
+    if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMossMode' || id === 'creatorQwenMode' || ['creatorMingMode', 'creatorMingFormat', 'creatorMingSize', 'creatorMingRegions', 'creatorMingLayers'].includes(id))) {
       creatorConversionEpoch += 1;
       syncPromptConversionStatus();
     }
   });
 });
 bindCreatorPromptAssist();
-creatorPersistedChecks.forEach(id => document.getElementById(id)?.addEventListener('change', saveCreatorForm));
+creatorPersistedChecks.forEach(id => document.getElementById(id)?.addEventListener('change', () => {
+  saveCreatorForm();
+  if (creatorFormSilentDepth === 0 && id === 'creatorMingTransparent') {
+    creatorConversionEpoch += 1;
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  }
+}));
 document.getElementById('creatorFindOtherNamesToggle')?.addEventListener('change', saveCreatorForm);
 document.getElementById('creatorFindOtherNamesToggle')?.addEventListener('change', () => {
   creatorConversionEpoch += 1;
@@ -9606,7 +9918,7 @@ if (chatPromptMode) {
 }
 if (chatPromptKind) {
   const savedKind = localStorage.getItem('gemma-studio-chat-prompt-kind');
-  if (['real', 'anima', 'qwen', 'moss', 'video'].includes(savedKind)) chatPromptKind.value = savedKind;
+  if (['real', 'anima', 'qwen', 'moss', 'ming', 'video'].includes(savedKind)) chatPromptKind.value = savedKind;
   chatPromptKind.addEventListener('change', () => localStorage.setItem('gemma-studio-chat-prompt-kind', chatPromptKind.value));
 }
 if (chatPromptMethod) {
@@ -10018,11 +10330,11 @@ function chooseChatImageModel(command) {
   return new Promise(resolve => {
     dialog.addEventListener('close', () => {
       const selected = dialog.returnValue;
-      resolve((command.promptExtraction ? ['real','anima','qwen','video'] : ['real','anima','qwen','moss']).includes(selected) ? selected : null);
+      resolve((command.promptExtraction ? ['real','anima','qwen','ming','video'] : ['real','anima','qwen','moss','ming']).includes(selected) ? selected : null);
       if (!selected) elements.prompt.focus();
     }, {once:true});
     dialog.showModal();
-    dialog.querySelector(`button[value="${['real','anima','qwen','moss'].includes(command.kind) ? command.kind : 'qwen'}"]`).focus();
+    dialog.querySelector(`button[value="${['real','anima','qwen','moss','ming'].includes(command.kind) ? command.kind : 'qwen'}"]`).focus();
   });
 }
 
@@ -10054,6 +10366,138 @@ $('#creatorPickMossImageButton').addEventListener('click',async()=>{try {const s
 $('#creatorClearMossImageButton').addEventListener('click',()=>{state.creatorMossSourceImage='';syncMossFields();saveCreatorForm();});
 $('#creatorMossSourcePreview img').addEventListener('click',event=>{if(state.creatorMossSourceImage&&!event.target.hidden)openCreatorLightbox({url:event.target.src,name:$('#creatorMossSourceName').textContent,isVideo:false});});
 $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value] of Object.entries({Steps:50,Cfg:3,Shift:5,Sampler:'euler',Scheduler:'sgm_uniform',Denoise:.55}))$('#creatorMoss'+id).value=value;$('#creatorMossSlg').checked=true;syncMossFields();saveCreatorForm();});
+
+let lastCreatorMingMode = 'text';
+
+function syncMingReadiness() {
+  const label = document.getElementById('creatorMingReadiness');
+  const mode = creatorInputValue('creatorMingMode') || 'text';
+  const baseReady = Boolean(state.creator.capabilities?.ming);
+  const engineOk = state.creator.mingSupported !== false;
+  const layerReady = Boolean(state.creator.mingLayerReady);
+  const downloading = ['downloading', 'verifying'].includes(state.models.state);
+  let text = 'Ming-Image 0.2 Design INT8 · 준비됨';
+  if (!engineOk) text = 'Ming-Image 지원 ComfyUI 구성요소(TextEncodeMingImageEdit)가 필요합니다.';
+  else if (!baseReady) text = downloading ? `Ming-Image 0.2 Design 모델 다운로드 ${Math.round(state.models.percent || 0)}%` : (deploymentUi ? 'Ming-Image 0.2 Design 기본 모델 필요 · 모델 관리에서 다운로드하세요.' : 'Ming-Image 0.2 Design 모델 파일 설치 필요');
+  else if (mode === 'layer' && !layerReady) text = 'Design Layer 선택 모델(ming_image_0.2_design_layer_int8_convrot) 미설치 · T2I/Edit는 정상 사용 가능';
+  else if (mode === 'layer') text = 'Ming-Image 0.2 Design Layer INT8 (실험) · 준비됨';
+  if (label) label.textContent = text;
+  if (state.creatorTab === 'ming') {
+    const missing = !baseReady || (mode === 'layer' && !layerReady);
+    elements.creatorGenerateButton.disabled = state.creatorGenerating || !engineOk || ['starting', 'stopping'].includes(state.creator.state) || (!deploymentUi && missing);
+    elements.creatorGenerateButton.innerHTML = state.creatorGenerating
+      ? '<span class="gs-spin" aria-hidden="true"></span> 생성 중'
+      : (missing && deploymentUi ? '<span>↓</span> 모델 준비하기' : '<span>✦</span> 생성하기');
+    elements.creatorGenerateButton.title = text;
+  }
+}
+
+async function openMingModelSetup() {
+  if (!deploymentUi) return;
+  await openSettings();
+  const mode = creatorInputValue('creatorMingMode') || 'text';
+  const targetId = mode === 'layer' && !state.creator.mingLayerReady ? 'ming-layer' : 'ming';
+  $$('#modelFeatureList input:not(:disabled)').forEach(input => { input.checked = input.value === targetId; });
+  $('#modelDownloadSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function setMingMode(nextMode) {
+  const modeEl = document.getElementById('creatorMingMode');
+  if (!modeEl || !['text', 'image', 'layer'].includes(nextMode)) return;
+  modeEl.value = nextMode;
+  syncMingFields({ modeChanged: true });
+}
+
+function syncMingFields({ skipModePromptSwap = false, modeChanged = false } = {}) {
+  const mode = ['text', 'image', 'layer'].includes(creatorInputValue('creatorMingMode')) ? creatorInputValue('creatorMingMode') : 'text';
+  const promptEl = document.getElementById('creatorMingPrompt');
+  if (!skipModePromptSwap && promptEl && lastCreatorMingMode && lastCreatorMingMode !== mode) {
+    state.creatorMingModePrompts = {
+      ...(state.creatorMingModePrompts || {}),
+      [lastCreatorMingMode]: promptEl.value
+    };
+    creatorFormSilentDepth += 1;
+    try {
+      promptEl.value = String(state.creatorMingModePrompts[mode] || '');
+      clearMirroredDataset(promptEl);
+    } finally {
+      creatorFormSilentDepth = Math.max(0, creatorFormSilentDepth - 1);
+    }
+  }
+  lastCreatorMingMode = mode;
+
+  if (modeChanged) {
+    const samplerEl = document.getElementById('creatorMingSampler');
+    if (samplerEl) samplerEl.value = mode === 'image' ? 'lcm' : 'euler';
+    const currentIsLayer = /design_layer|_layer/i.test(String(creatorModelSelection.ming || ''));
+    const layerHit = (creatorModelChoicesCache?.ming?.models || []).find(item => /design_layer|_layer/i.test(String(item?.name || '')));
+    if (mode === 'layer' && !currentIsLayer && layerHit) {
+      creatorModelSelection.ming = layerHit.name;
+      renderCreatorModelPicker('ming');
+    } else if (mode !== 'layer' && currentIsLayer) {
+      creatorModelSelection.ming = '';
+      renderCreatorModelPicker('ming');
+    }
+  }
+
+  const nameEl = document.getElementById('creatorMingSourceName');
+  if (nameEl) nameEl.textContent = (state.creatorMingSourceImage || '선택 안 됨').split(/[\\/]/).pop();
+  if (document.getElementById('creatorMingSourceRow')) document.getElementById('creatorMingSourceRow').hidden = mode === 'text';
+  if (document.getElementById('creatorMingFormatField')) document.getElementById('creatorMingFormatField').hidden = mode !== 'text';
+  if (document.getElementById('creatorMingTransparentField')) document.getElementById('creatorMingTransparentField').hidden = mode !== 'text';
+  if (document.getElementById('creatorMingCfgField')) document.getElementById('creatorMingCfgField').hidden = mode !== 'layer';
+  if (document.getElementById('creatorMingLayersField')) document.getElementById('creatorMingLayersField').hidden = mode !== 'layer';
+  if (document.getElementById('creatorMingNegativeField')) document.getElementById('creatorMingNegativeField').hidden = mode !== 'layer';
+
+  const sizeEl = document.getElementById('creatorMingSize');
+  if (sizeEl && mode === 'layer') {
+    const firstOpt = sizeEl.options[0];
+    if (firstOpt && !sizeEl.value) sizeEl.value = '1024x1024';
+  }
+  const sourceHint = document.getElementById('creatorMingSourceHint');
+  if (sourceHint) {
+    sourceHint.textContent = mode === 'layer'
+      ? 'Design Layer는 원본 이미지를 비율 맞춤 후 N개 RGBA 레이어로 분해합니다(실험 · 80GiB BF16 기준 대비 INT8 1024이하 권장).'
+      : 'Edit 모드는 JoinImageWithAlpha + TextEncodeMingImageEdit를 사용하며, 참조 이미지 변경 시 변환 캐시를 무효화합니다.';
+  }
+  syncCreatorModelNote('ming');
+  syncCreatorSourcePreviews();
+  syncMingReadiness();
+  if (typeof syncActiveConversionForKind === 'function') syncActiveConversionForKind('ming');
+  if (typeof restoreMirroredPromptMarkers === 'function' && !skipModePromptSwap) restoreMirroredPromptMarkers();
+  if (state.creatorTab === 'ming' && typeof syncCreatorSamplerRecommend === 'function') syncCreatorSamplerRecommend();
+}
+
+document.getElementById('creatorMingMode')?.addEventListener('change', () => {
+  syncMingFields({ modeChanged: true });
+  saveCreatorForm();
+  creatorConversionEpoch += 1;
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+});
+document.getElementById('creatorMingSetup')?.addEventListener('click', openMingModelSetup);
+document.getElementById('creatorPickMingImageButton')?.addEventListener('click', async () => {
+  try {
+    const selected = await window.gemma.pickCreatorImage();
+    if (!selected) return;
+    state.creatorMingSourceImage = selected;
+    creatorConversionEpoch += 1;
+    syncMingFields({ skipModePromptSwap: true });
+    saveCreatorForm();
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  } catch (error) { showToast(error.message); }
+});
+document.getElementById('creatorClearMingImageButton')?.addEventListener('click', () => {
+  state.creatorMingSourceImage = '';
+  creatorConversionEpoch += 1;
+  syncMingFields({ skipModePromptSwap: true });
+  saveCreatorForm();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+});
+document.querySelector('#creatorMingSourcePreview img')?.addEventListener('click', event => {
+  if (state.creatorMingSourceImage && !event.target.hidden) {
+    openCreatorLightbox({ url: event.target.src, name: document.getElementById('creatorMingSourceName')?.textContent || 'Ming 원본 이미지', isVideo: false });
+  }
+});
 ;
 ;
 ;
@@ -11355,7 +11799,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   function activePromptEl() {
     const candidates = [
       'creatorAnimaPrompt', 'creatorAnimaImagePrompt',
-      'creatorMossPrompt', 'creatorQwenPrompt',
+      'creatorMossPrompt', 'creatorQwenPrompt', 'creatorMingPrompt',
       'creatorRealPrompt', 'creatorTextVideoPrompt',
       'creatorImageVideoPrompt',
     ];
@@ -11497,7 +11941,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   function visiblePromptEl() {
     const candidates = [
       'creatorAnimaPrompt', 'creatorAnimaImagePrompt',
-      'creatorMossPrompt', 'creatorQwenPrompt',
+      'creatorMossPrompt', 'creatorQwenPrompt', 'creatorMingPrompt',
       'creatorRealPrompt', 'creatorTextVideoPrompt',
       'creatorImageVideoPrompt',
     ];
@@ -11892,6 +12336,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     real: { seed: 'creatorRealSeed', random: 'creatorRealRandomSeed', used: 'creatorRealUsedSeed' },
     moss: { seed: 'creatorMossSeed', random: 'creatorMossRandomSeed', used: 'creatorMossUsedSeed' },
     qwen: { seed: 'creatorQwenSeed', random: 'creatorQwenRandomSeed', used: 'creatorQwenUsedSeed' },
+    ming: { seed: 'creatorMingSeed', random: 'creatorMingRandomSeed', used: 'creatorMingUsedSeed' },
     video: { seed: 'creatorVideoSeed', random: 'creatorVideoRandomSeed', used: 'creatorVideoUsedSeed' },
   };
 
@@ -11971,7 +12416,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       gemma.onCreatorGeneration(function (update) {
         if (!update) return;
         const kinds = { Video: 'video', Real: 'real', Anima: 'anima',
-                        Qwen: 'qwen', Moss: 'moss' };
+                        Qwen: 'qwen', Moss: 'moss', Ming: 'ming' };
         const kind = kinds[update.kind] || String(update.kind || '').toLowerCase();
         if (['running', 'complete'].indexOf(update.state) >= 0) {
           captureSeed(kind, update.seed);
@@ -11987,7 +12432,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   function activePromptEl() {
     const candidates = [
       'creatorAnimaPrompt', 'creatorAnimaImagePrompt',
-      'creatorMossPrompt', 'creatorQwenPrompt',
+      'creatorMossPrompt', 'creatorQwenPrompt', 'creatorMingPrompt',
       'creatorRealPrompt', 'creatorTextVideoPrompt',
       'creatorImageVideoPrompt',
     ];
@@ -12139,6 +12584,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     real: ['creatorRealNegative', 'creatorRealRandomNegative'],
     moss: ['creatorMossNegative'],
     qwen: ['creatorQwenNegative'],
+    ming: ['creatorMingNegative'],
     video: ['creatorVideoNegative', 'creatorTextVideoNegative'],
   };
 
@@ -12147,8 +12593,8 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   /** 현재 활성 모델 종류 */
   function detectKind() {
     const order = ['creatorAnimaPrompt', 'creatorRealPrompt', 'creatorMossPrompt',
-                   'creatorQwenPrompt', 'creatorTextVideoPrompt'];
-    const kinds = ['anima', 'real', 'moss', 'qwen', 'video'];
+                   'creatorQwenPrompt', 'creatorMingPrompt', 'creatorTextVideoPrompt'];
+    const kinds = ['anima', 'real', 'moss', 'qwen', 'ming', 'video'];
     for (let i = 0; i < order.length; i += 1) {
       const el = $(order[i]);
       if (el && (el.offsetParent !== null || el.value)) return kinds[i];
@@ -12250,7 +12696,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
 
   const KIND_LABEL = {
     video: 'H3 영상', real: '실사 Krea2', anima: 'Anima 2D',
-    qwen: 'Qwen Image', moss: 'MOSS SFT',
+    qwen: 'Qwen Image', moss: 'MOSS SFT', ming: 'Ming Design',
   };
 
   function $(id) { return document.getElementById(id); }
@@ -12284,6 +12730,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     if (/^Anima/i.test(name)) kind = 'anima';
     else if (/^MOSS/i.test(name)) kind = 'moss';
     else if (/^Qwen/i.test(name)) kind = 'qwen';
+    else if (/^Ming/i.test(name)) kind = 'ming';
     else if (/^MiniMaxH3/i.test(name) || video) kind = 'video';
 
     return { path: filePath, url: src, name, kind, isVideo: !!video };
@@ -13512,6 +13959,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     moss: 'MOSS-Image',
     real: 'Krea 2 (실사)',
     qwen: 'Qwen Image 2.1',
+    ming: 'Ming-Image 0.2 Design',
     video: 'MiniMax H3 (영상)'
   };
 
@@ -13539,7 +13987,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     const models = window.ModelPresets.listCatalogModels(creatorModelChoicesCache || {});
     const prev = preferredKey || modelSelect.value;
     modelSelect.replaceChildren();
-    for (const tab of ['anima', 'moss', 'real', 'qwen', 'video']) {
+    for (const tab of ['anima', 'moss', 'real', 'qwen', 'ming', 'video']) {
       const groupModels = models.filter(m => m.tab === tab);
       if (!groupModels.length) continue;
       const optgroup = document.createElement('optgroup');
@@ -13696,6 +14144,11 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     } else if (target.baseModelKey === 'qwen:noctq') {
       notices.push('Noct-Q V3/V4는 전체 파라미터 적용 시 제작자 권장 CFG 3(네거티브 활성)을 사용할 수 있습니다.');
     }
+    if (target.baseModelKey === 'ming:design_02') {
+      notices.push('Ming-Image 0.2 Design은 BasicGuider(CFG=1) 단일 분기로 Negative Prompt를 사용하지 않으며, T2I는 Euler / Edit는 SamplerLCM이 공식 기준입니다.');
+    } else if (target.baseModelKey === 'ming:design_layer_02') {
+      notices.push('Ming Design Layer는 공식 80GiB BF16 기준 모델의 RTX 5090 INT8 + LatentCutToBatch 실험 분기입니다.');
+    }
     if (target.isUnknownCustom) {
       notices.push('설치 폴더의 미인식 커스텀 모델입니다. 호환 탭 기본값을 임시 적용하므로 필요시 수치를 직접 저장하세요.');
     }
@@ -13818,6 +14271,14 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       out.steps = Number(creatorInputValue('creatorQwenSteps'));
       if (target.editableFields.includes('cfg')) out.cfg = Number(creatorInputValue('creatorQwenCfg'));
       out.scheduler = creatorInputValue('creatorQwenScheduler');
+    } else if (target.tab === 'ming') {
+      out.steps = Number(creatorInputValue('creatorMingSteps'));
+      if (target.editableFields.includes('cfg')) out.cfg = Number(creatorInputValue('creatorMingCfg'));
+      out.sampler = creatorInputValue('creatorMingSampler');
+      out.scheduler = creatorInputValue('creatorMingScheduler');
+      out.baseShift = Number(creatorInputValue('creatorMingBaseShift'));
+      out.maxShift = Number(creatorInputValue('creatorMingMaxShift'));
+      if (target.editableFields.includes('layers')) out.layers = Number(creatorInputValue('creatorMingLayers'));
     } else if (target.tab === 'video') {
       out.steps = currentCreatorVideoSteps();
       out.controlStrength = Number(creatorInputValue('creatorControlStrength'));
@@ -13948,6 +14409,23 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       if (values.cfg != null) setVal('creatorQwenCfg', values.cfg);
       setVal('creatorQwenScheduler', values.scheduler);
       syncQwenFields();
+    } else if (target.tab === 'ming') {
+      if (target.baseModelKey === 'ming:design_layer_02') {
+        creatorModelSelection.ming = findDiskCheckpoint(['ming_image_0.2_design_layer_int8_convrot.safetensors']) ?? creatorModelSelection.ming;
+      } else if (!target.isUnknownCustom) {
+        creatorModelSelection.ming = '';
+      }
+      renderCreatorModelPicker('ming');
+      if (typeof setMingMode === 'function') setMingMode(target.modeKey);
+      else setVal('creatorMingMode', target.modeKey);
+      setVal('creatorMingSteps', values.steps);
+      if (values.cfg != null) setVal('creatorMingCfg', values.cfg);
+      setVal('creatorMingSampler', values.sampler);
+      setVal('creatorMingScheduler', values.scheduler);
+      setVal('creatorMingBaseShift', values.baseShift);
+      setVal('creatorMingMaxShift', values.maxShift);
+      if (values.layers != null) setVal('creatorMingLayers', values.layers);
+      syncMingFields();
     } else if (target.tab === 'video') {
       const videoModelId = target.modelKey.replace(/^video:/, '');
       const booster = target.modeKey.includes('_booster');
