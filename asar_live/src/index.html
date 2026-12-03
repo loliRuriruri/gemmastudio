@@ -1118,7 +1118,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
             <div><h2>Creator Hub</h2><p>ComfyUI 기반 로컬 이미지·영상 스튜디오</p></div>
           </div>
           <div class="creator-capabilities" aria-label="생성 기능">
-            <span>MiniMax H3 영상</span><span>Real 실사</span><span>Anima 2D</span><span>Qwen 생성·편집</span>
+            <span>MiniMax H3 영상</span><span>Real 실사</span><span>Anima 2D</span><span>Qwen 생성·편집</span><span>Ming 디자인</span>
           </div>
           <div class="creator-engine-status">
             <i id="creatorPageDot"></i>
@@ -1144,6 +1144,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
               <button data-creator-tab="anima" data-model-feature="image"><span>◇</span><strong>Anima</strong><small>2D 이미지</small></button>
               <button data-creator-tab="moss" data-model-feature="moss"><span>❋</span><strong>MOSS</strong><small>SFT 이미지 생성</small></button>
               <button data-creator-tab="qwen" data-model-feature="qwen"><span>✦</span><strong>QWEN</strong><small>이미지 생성·편집</small></button>
+              <button data-creator-tab="ming" data-model-feature="ming"><span>◈</span><strong>Ming Design</strong><small>디자인 · 투명 · 레이어</small></button>
               <button data-creator-tab="comic" data-model-feature="image"><span>▤</span><strong>Comic Studio</strong><small>만화 제작</small></button>
               <button data-creator-tab="meta"><span>ℹ</span><strong>메타데이터</strong><small>EXIF · 외부 파일</small></button>
               <button data-creator-tab="gallery"><span>▦</span><strong>Gallery</strong><small>생성 결과</small></button>
@@ -1442,6 +1443,48 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                   </section>
                 </section>
+<section class="creator-form-panel" data-creator-panel="ming" hidden>
+  <div class="creator-section-heading"><div><h3>Ming-Image 0.2 Design</h3><p>UI·포스터·인포그래픽 생성, 정밀 이미지 편집(Edit) 및 실험적 RGBA 레이어 분해를 지원합니다.</p></div><span class="creator-badge">MING 0.2</span></div>
+  <div class="qwen-readiness" role="status"><span id="creatorMingReadiness">모델 준비 상태 확인 중</span><button id="creatorMingSetup" data-deployment-only>모델 관리</button></div>
+  <div class="creator-field-grid qwen-generate">
+    <label>작업<select id="creatorMingMode"><option value="text">디자인 생성 (T2I)</option><option value="image">이미지 편집 (Edit)</option><option value="layer">레이어 분해 (Design Layer · 실험)</option></select></label>
+    <label>생성 해상도<select id="creatorMingSize"><option value="1024x1024" selected>1024×1024 (1MP 기본)</option><option value="1152x896">1152×896 (4:3)</option><option value="896x1152">896×1152 (3:4)</option><option value="1280x768">1280×768 (5:3)</option><option value="768x1280">768×1280 (3:5)</option><option value="2048x2048">2048×2048 (고해상도 · 2K)</option><option value="2432x1824">2432×1824 (2K 4:3)</option><option value="1824x2432">1824×2432 (2K 3:4)</option><option value="2560x1440">2560×1440 (2K 16:9)</option></select></label>
+    <label id="creatorMingFormatField">프롬프트 형식<select id="creatorMingFormat"><option value="natural" selected>자연어 디자인 설명</option><option value="json">구조화 JSON (Figma 스키마)</option></select></label>
+    <label>스텝<input id="creatorMingSteps" type="number" min="1" max="50" value="12"></label>
+    <label>샘플러<select id="creatorMingSampler"><option value="euler" selected>Euler (T2I 공식)</option><option value="lcm">SamplerLCM (Edit 공식)</option></select></label>
+    <label>스케줄러<select id="creatorMingScheduler"><option value="simple" selected>Simple (공식)</option></select></label>
+    <label id="creatorMingCfgField" hidden>CFG<input id="creatorMingCfg" type="number" min="1" max="5" step="0.5" value="2"></label>
+    <label>Base Shift<input id="creatorMingBaseShift" type="number" min="0" max="5" step="0.05" value="0.5"></label>
+    <label>Max Shift<input id="creatorMingMaxShift" type="number" min="0.1" max="10" step="0.05" value="1.15"></label>
+    <label id="creatorMingLayersField" hidden>분해 레이어 수<input id="creatorMingLayers" type="number" min="1" max="12" step="1" value="5"></label>
+    <label>어텐션<select id="creatorMingAttention"><option value="comfy kitchen attention" selected>Comfy Kitchen (INT8)</option><option value="pytorch attention">PyTorch SDPA</option></select></label>
+    <label>시드<input id="creatorMingSeed" type="number" min="0" value="1"></label>
+  </div>
+  <p class="creator-sampler-note" id="creatorMingSamplerNote">Comfy-Org 공식 기준: T2I Euler · Edit SamplerLCM · Simple · 12스텝 · Base Shift 0.5 / Max Shift 1.15. BasicGuider(CFG=1) 단일 분기로 Negative Prompt는 반영되지 않습니다.</p>
+  <div class="creator-field-grid">
+    <label class="creator-inline-check" id="creatorMingTransparentField"><input id="creatorMingTransparent" type="checkbox"><span>투명 배경 RGBA (공식 접두어 1종 자동 적용)</span></label>
+    <label class="qwen-seed-toggle"><input id="creatorMingRandomSeed" type="checkbox" checked> 무작위 시드 <output id="creatorMingUsedSeed" class="creator-used-seed" aria-live="polite">사용 시드: —</output></label>
+  </div>
+  <div class="creator-source-row creator-image-source-row" id="creatorMingSourceRow" hidden>
+    <div class="creator-source-preview" id="creatorMingSourcePreview" hidden><img alt="Ming 원본 이미지 미리보기"><small hidden>이미지를 불러올 수 없습니다. 다시 선택해 주세요.</small></div>
+    <div><strong>원본 이미지</strong><small id="creatorMingSourceName">선택 안 됨</small></div>
+    <button id="creatorPickMingImageButton" type="button">이미지 선택</button><button id="creatorClearMingImageButton" type="button">제거</button>
+    <p id="creatorMingSourceHint">Edit/Design Layer는 원본 이미지를 참조하며, 참조 이미지나 영역이 바뀌면 변환 캐시를 무효화합니다.</p>
+  </div>
+  <label class="creator-field"><span>영역·레이어 배치 힌트 (선택 · 변경 시 재변환)</span><input id="creatorMingRegions" type="text" placeholder="예: 상단 헤더(cx:0.5,cy:0.15,w:0.9,h:0.2) 또는 Layer 1 고양이 [491,546,624,813]"></label>
+  <label class="creator-field"><span>프롬프트 (자연어 · Figma JSON · 레이어 명세)</span><textarea id="creatorMingPrompt" rows="8" placeholder="디자인 설명, 구조화 Figma JSON({canvas_settings, layers}), 또는 편집/레이어 분해 지시를 입력하세요."></textarea></label>
+  <label class="creator-field" id="creatorMingNegativeField" hidden><span>네거티브 프롬프트 (Design Layer CFGGuider 전용)</span><textarea id="creatorMingNegative" rows="2" placeholder="T2I·Edit BasicGuider에서는 미사용"></textarea></label>
+  <label class="creator-field"><span>생성 모델 · models/diffusion_models</span><select id="creatorMingModel" data-model-tab="ming"><option value="">기본 · Ming-Image 0.2 Design INT8</option></select></label>
+  <small class="creator-model-note" id="creatorMingModelNote" hidden>선택한 체크포인트에 맞는 텍스트 인코더와 모드를 자동으로 맞춥니다.</small>
+  <section class="creator-anima-lora">
+    <label class="creator-lora-master"><input id="creatorMingUseLoras" type="checkbox"><span><strong>LoRA 기능 활성화</strong><small>설치된 LoRA를 인식해 Ming 생성에 최대 3개까지 적용합니다.</small></span></label>
+    <div class="creator-lora-settings" id="creatorMingLoraSettings" hidden>
+      <div class="creator-lora-heading"><div><strong>Ming LoRA</strong><small id="creatorMingLoraStatus">설치된 LoRA를 확인하는 중입니다.</small></div><button id="creatorRefreshMingLoras" type="button">다시 인식</button></div>
+      <div class="creator-lora-list" id="creatorMingLoraList"></div>
+      <button class="creator-lora-add" id="creatorAddMingLora" type="button">＋ LoRA 추가</button>
+    </div>
+  </section>
+</section>
                 <section class="creator-form-panel active" data-creator-panel="video">
                   <div class="creator-section-heading"><div><h3>MiniMax H3 영상</h3><p>텍스트·시작 이미지 또는 이미지+영상 참조에서 영상과 스테레오 오디오를 생성합니다.</p></div><span class="creator-badge video">H3 VIDEO</span></div>
 <div class="creator-image-mode-bar">                    <label id="creatorVideoModeField"><span>생성 방식</span><select id="creatorVideoMode"><option value="text">텍스트 → 영상</option><option value="random">전체 태그 랜덤</option><option value="text_booster">텍스트 · Motion Booster</option><option value="image">이미지 → 영상</option><option value="image_booster">이미지 · Motion Booster</option><option value="v2v">이미지 + 영상 → 영상</option><option value="v2v_booster">이미지 + 영상 · Motion Booster</option><option value="controlnet">이미지 + 영상 2 · ControlNet</option><option value="controlnet_booster">이미지 + 영상 · ControlNet + Motion Booster</option></select></label></div>
@@ -1841,6 +1884,8 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <div><span id="creatorJobStatus">대기 중</span><span class="creator-job-meter"><strong id="creatorJobPercent"></strong><small id="creatorJobElapsed"></small></span></div>
                   <progress id="creatorJobProgress" max="100" value="0"></progress>
                   <small id="creatorResultPath"></small>
+                  <small id="creatorPreviewAlphaBadge" hidden></small>
+                  <div id="creatorMingLayerStrip" class="creator-ming-layer-strip" hidden></div>
                 </div>
                 <button class="creator-hires-button" id="creatorHiresFixButton" hidden>◇ 최근 실사 결과에 Hires.fix 적용</button>
               </aside>
@@ -1929,6 +1974,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <button type="button" role="tab" data-cpi-kind="anima"><strong>Anima</strong><small>2D 태그</small><i></i></button>
                 <button type="button" role="tab" data-cpi-kind="qwen"><strong>QWEN</strong><small>Image 2.1</small><i></i></button>
                 <button type="button" role="tab" data-cpi-kind="moss"><strong>MOSS</strong><small>SFT</small><i></i></button>
+                <button type="button" role="tab" data-cpi-kind="ming"><strong>Ming</strong><small>Design 0.2</small><i></i></button>
                 <button type="button" role="tab" data-cpi-kind="video"><strong>H3</strong><small>영상</small><i></i></button>
               </nav>
               <div class="cpi-body" id="cpiBody">
@@ -2124,6 +2170,7 @@ spellcheck="false" autocomplete="off">
                 <option value="anima">Anima</option>
                 <option value="qwen">Qwen</option>
                 <option value="moss">MOSS</option>
+                <option value="ming">Ming Design</option>
                 <option value="video">영상</option>
               </select>
             </label>
@@ -2376,6 +2423,7 @@ spellcheck="false" autocomplete="off">
         <button id="promptVideoModelChoice" value="video" hidden><span class="image-model-symbol">▶</span><span><strong>MiniMax H3</strong><small>영상 프롬프트</small></span><span aria-hidden="true">→</span></button>
         <button value="moss"><span class="image-model-symbol">❋</span><span><strong>MOSS-Image SFT</strong><small>이미지 생성 · 문자·레이아웃</small></span><span aria-hidden="true">→</span></button>
         <button value="qwen"><span class="image-model-symbol">✦</span><span><strong>Qwen Image 2.1</strong><small>이미지 생성 · 편집</small></span><span aria-hidden="true">→</span></button>
+        <button value="ming"><span class="image-model-symbol">◈</span><span><strong>Ming 0.2 Design</strong><small>디자인 · 투명 · 레이어</small></span><span aria-hidden="true">→</span></button>
       </div>
       <footer><button value="">취소</button></footer>
     </form>

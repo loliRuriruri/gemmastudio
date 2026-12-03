@@ -28,6 +28,7 @@ const APP_VERSION = '0.2.0';
 const FineV4 = require('./finev4-workflow');
 const Qwen = require('./qwen-workflow');
 const Moss = require('./moss-workflow');
+const Ming = require('./ming-workflow');
 const SERVER_HOST = '127.0.0.1';
 let SERVER_PORT = 45454;
 let CREATOR_PORT = 8213;
@@ -355,6 +356,7 @@ let agentRuntime = null;
 const creatorModels = {
   moss: Moss.files,
   qwen: Qwen.files,
+  ming: Ming.files,
   video: [
     ['diffusion_models', 'minimax_h3_fl2va_pruned_int8_convrot.safetensors'],
     ['loras', CREATOR_H3_PDMD_LORA],
@@ -578,6 +580,56 @@ downloadableModels.push(...[
     "size": 675509688,
     "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
     "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/6ba8d44168a20144423d886669a4eb524fc14b02/vae/qwen_image_2.1_vae_bf16.safetensors"
+  },
+  {
+    "id": "ming02-0",
+    "group": "ming",
+    "features": ["ming"],
+    "label": "Ming-Image 0.2 Design · diffusion_models",
+    "relativePath": "Creator/ComfyUI/models/diffusion_models/ming_image_0.2_design_int8_convrot.safetensors",
+    "size": 6175239953,
+    "sha256": "40732a86d99e47df8decc99acdee45ee42fd5d7ea6d3c70d5b6d40ec999a55a1",
+    "url": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/main/diffusion_models/ming_image_0.2_design_int8_convrot.safetensors"
+  },
+  {
+    "id": "ming02-1",
+    "group": "ming",
+    "features": ["ming"],
+    "label": "Ming-Image 0.2 Ling Mini 2.0 · text_encoders",
+    "relativePath": "Creator/ComfyUI/models/text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors",
+    "size": 19507670525,
+    "sha256": "ea4403f8b20a46585273e277ea3ce505e0b96469e0b6ff3e9884654691fd9310",
+    "url": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/main/text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors"
+  },
+  {
+    "id": "ming02-2",
+    "group": "ming",
+    "features": ["ming", "ming-layer"],
+    "label": "Ming-Image VAE · vae",
+    "relativePath": "Creator/ComfyUI/models/vae/ming_image_vae_bf16.safetensors",
+    "size": 253816696,
+    "sha256": "7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a",
+    "url": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/main/vae/ming_image_vae_bf16.safetensors"
+  },
+  {
+    "id": "ming02-layer-0",
+    "group": "ming-layer",
+    "features": ["ming-layer"],
+    "label": "Ming-Image 0.2 Design Layer (선택·실험) · diffusion_models",
+    "relativePath": "Creator/ComfyUI/models/diffusion_models/ming_image_0.2_design_layer_int8_convrot.safetensors",
+    "size": 6175255481,
+    "sha256": "b5fab38660e0350634a199a04f39b019ec5fe0d134b60934a3541bf28dd5b86f",
+    "url": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/main/diffusion_models/ming_image_0.2_design_layer_int8_convrot.safetensors"
+  },
+  {
+    "id": "ming02-layer-1",
+    "group": "ming-layer",
+    "features": ["ming-layer"],
+    "label": "Ming-Image 0.2 Ling Mini 2.0 Layer (선택·실험) · text_encoders",
+    "relativePath": "Creator/ComfyUI/models/text_encoders/ming_image_0.2_ling_mini_2.0_layer_int8_convrot.safetensors",
+    "size": 19507670525,
+    "sha256": "7fa50b3b2eafc0013a0d5eeade692007f841218c751893c0944f9f318253edca",
+    "url": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/main/text_encoders/ming_image_0.2_ling_mini_2.0_layer_int8_convrot.safetensors"
   }
 ].map(item => ({...item, destination: path.join(bundleDir, item.relativePath)})));
 
@@ -598,6 +650,8 @@ const modelFeatures = [
   { id: 'tagger', label: '빠른 이미지 분석', description: 'WD SwinV2 태거 · 약 456 MB · CPU 분석' },
   {id:'moss',label:'MOSS-Image SFT',description:'텍스트 이미지 생성 · SFT INT8 · 약 15.5 GB'},
   {id:'qwen',label:'Qwen Image 2.1',description:'이미지 생성·편집 · 공식 INT8 모델 약 17.3 GB'},
+  {id:'ming',label:'Ming-Image 0.2 Design',description:'디자인 T2I·편집 · 투명 RGBA · 공식 INT8 약 25.9 GB'},
+  {id:'ming-layer',label:'Ming-Image 0.2 Design Layer (선택)',description:'실험적 RGBA 다중 레이어 분해 · INT8 추가 약 25.7 GB'},
   { id: 'realistic-edit', label: 'Krea 2 이미지 편집 (선택)', description: 'Identity Edit V2 · General Edit V2 · 각 약 1.7 GB' },
   { id: 'anima-reference', label: 'Anima 레퍼런스 (선택)', description: '참조 이미지 기반 캐릭터·화풍 반영 · 약 2 GB' },
   { id: 'chat', label: 'LLM 채팅', description: 'DGX Spark 원격 · 자동 감지 모델 · 로컬 모델 없음' },
@@ -1105,7 +1159,8 @@ const CREATOR_TAB_DEFAULT_MODELS = {
   anima: CREATOR_ANIMA_CATALOG.map(item => item.file),
   video: ['minimax_h3_fl2va_pruned_int8_convrot.safetensors', CREATOR_H3_REF_MODEL, CREATOR_H3_POSE_DETECTOR, CREATOR_H3_BETA5_MODEL, CREATOR_H3_SINGULARITY_MODEL, CREATOR_H3_TRIPRISM_MODEL],
   moss: Moss.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file),
-  qwen: Qwen.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file)
+  qwen: Qwen.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file),
+  ming: typeof Ming !== 'undefined' ? [Ming.files[0][1], Ming.layerFiles[0][1]] : ['ming_image_0.2_design_int8_convrot.safetensors', 'ming_image_0.2_design_layer_int8_convrot.safetensors']
 };
 const CREATOR_MOSS_COMPAT_CATALOG = {
   'moss_image_sft_int8_convrot.safetensors': {
@@ -1205,8 +1260,9 @@ function creatorModelChoices(tab) {
   return { defaultModel: own[0] || '', models };
 }
 
-function resolveCreatorModel(tab, requested) {
-  const fallback = CREATOR_TAB_DEFAULT_MODELS[tab][0];
+function resolveCreatorModel(tab, requested, mode = '') {
+  const list = CREATOR_TAB_DEFAULT_MODELS[tab] || [];
+  const fallback = tab === 'ming' && mode === 'layer' && list[1] ? list[1] : list[0];
   let name = String(requested || '').trim();
   if (tab === 'anima' && /^anima-turbo-v1\.1\.safetensors$/i.test(name)) name = 'anima-turbo-v1.2.safetensors';
   if (!name || name.toLowerCase() === fallback.toLowerCase()) return fallback;
@@ -1244,6 +1300,18 @@ function creatorStatus(detail = '') {
     dataRevision: creatorPromptDataRevision(),
     mossSupported: (() => { try { return fs.readFileSync(path.join(creatorComfyRoot,'comfy','supported_models.py'),'utf8').includes('class MOSSImage'); } catch { return false; } })(),
     qwenSupported: (() => { try { return fs.readFileSync(path.join(creatorComfyRoot,'comfy_extras','nodes_qwen.py'),'utf8').includes('class TextEncodeQwenImage21'); } catch { return false; } })(),
+    mingSupported: (() => { try { return fs.readFileSync(path.join(creatorComfyRoot,'comfy_extras','nodes_ming.py'),'utf8').includes('class TextEncodeMingImageEdit'); } catch { return false; } })(),
+    mingLayerReady: (() => {
+      try {
+        const filesOk = Ming.layerFiles.every(([folder, file]) => fs.existsSync(path.join(modelRoot, folder, file)));
+        if (!filesOk) return false;
+        if (DEPLOYMENT_MODE) {
+          const required = downloadableModels.filter(item => item.features.includes('ming-layer'));
+          return required.length > 0 && required.every(modelFileReady);
+        }
+        return true;
+      } catch { return false; }
+    })(),
     root: creatorRoot,
     url: `http://${SERVER_HOST}:${CREATOR_PORT}/`,
     logs: creatorLogs.slice(-80),
@@ -1252,7 +1320,7 @@ function creatorStatus(detail = '') {
       : state === 'starting'
         ? creatorLogs.at(-1) || '내장 ComfyUI를 불러오는 중'
         : ready
-          ? `${Object.entries(capabilities).filter(([, value]) => value).map(([key]) => ({ video: 'MiniMax H3 영상', realistic: 'Krea 2 실사', image: 'Anima 2D', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image SFT' }[key])).join(' · ')} 준비됨`
+          ? `${Object.entries(capabilities).filter(([, value]) => value).map(([key]) => ({ video: 'MiniMax H3 영상', realistic: 'Krea 2 실사', image: 'Anima 2D', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image SFT', ming: 'Ming 0.2 Design' }[key])).filter(Boolean).join(' · ')} 준비됨`
           : DEPLOYMENT_MODE && installed
             ? 'Creator Hub 사용 가능 · 생성할 기능의 기본 모델을 다운로드하세요.'
             : 'GemmaStudio_Data\\Creator 구성요소 또는 모델이 없습니다.')
@@ -1615,6 +1683,7 @@ async function stopCreatorHub() {
 const creatorOutputDirs = {
   moss: creatorOutputRoot,
   qwen: creatorOutputRoot,
+  ming: creatorOutputRoot,
   video: creatorOutputRoot,
   real: creatorOutputRoot,
   anima: creatorOutputRoot
@@ -1937,6 +2006,7 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   if (options.kind === 'anima' && options.mode === 'nude') return buildCreatorAnimaNudeGraph(options, prefix, uploadedImage);
   if (options.kind === 'moss') return Moss.build(options, prefix, uploadedImage, uploadedReference);
   if (options.kind === 'qwen') return Qwen.build(options, prefix, uploadedImage);
+  if (options.kind === 'ming') return Ming.build(options, prefix, uploadedImage);
   if (options.kind === 'real') {
     const realTarget = ModelPresets.resolveTarget({ kind: 'real', modelName: options.modelName, mode: options.mode });
     if (realTarget && realTarget.baseModelKey === 'real:turbo' && Number(options.cfg ?? 1) > 1) {
@@ -2643,9 +2713,9 @@ async function uploadCreatorFile(filePath, signal, mediaKind = 'image') {
   return relative;
 }
 
-function creatorHistoryResult(history, promptId) {
+function creatorHistoryAllResults(history, promptId) {
   const item = history?.[promptId];
-  if (!item) return null;
+  if (!item) return [];
   if (item.status?.status_str === 'error') {
     const message = item.status?.messages?.find(entry => entry?.[0] === 'execution_error')?.[1]?.exception_message;
     throw new Error(message || 'Creator 워크플로 실행 중 오류가 발생했습니다.');
@@ -2656,6 +2726,11 @@ function creatorHistoryResult(history, promptId) {
       for (const file of output?.[key] || []) candidates.push({ ...file, mediaKey: key });
     }
   }
+  return candidates;
+}
+
+function creatorHistoryResult(history, promptId) {
+  const candidates = creatorHistoryAllResults(history, promptId);
   return candidates.at(-1) || null;
 }
 
@@ -2677,7 +2752,7 @@ function creatorMediaItem(filePath, kind = '') {
     path: filePath,
     url: pathToFileURL(filePath).href,
     name: path.basename(filePath),
-    kind: kind || (isVideo || /^MiniMaxH3_/i.test(path.basename(filePath)) ? 'video' : /^Anima_/i.test(path.basename(filePath)) ? 'anima' : /^MOSS_/i.test(path.basename(filePath)) ? 'moss' : /^Qwen_/i.test(path.basename(filePath)) ? 'qwen' : 'real'),
+    kind: kind || (isVideo || /^MiniMaxH3_/i.test(path.basename(filePath)) ? 'video' : /^Anima_/i.test(path.basename(filePath)) ? 'anima' : /^MOSS_/i.test(path.basename(filePath)) ? 'moss' : /^Qwen_/i.test(path.basename(filePath)) ? 'qwen' : /^Ming_/i.test(path.basename(filePath)) ? 'ming' : 'real'),
     isVideo,
     size: info.size,
     createdAt: info.mtimeMs
@@ -2809,16 +2884,33 @@ async function generateCreator(options = {}) {
   }
   if (creatorGeneration) throw new Error('이미 생성 작업이 진행 중입니다.');
   const controller = new AbortController();
-  let kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(options.kind) ? options.kind : 'real';
+  let kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(options.kind) ? options.kind : 'real';
   creatorGeneration = { controller, promptId: '', kind, requestId: String(options.trace && options.trace.requestId || ''), mossLogs: [], captureMossLogs: false };
   let timingRun;
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
-  const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : 'Anima'}_${stamp}`;
+  const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : kind === 'ming' ? 'Ming' : 'Anima'}_${stamp}`;
   try {
   if (creatorState !== 'running' || !(await checkCreatorServer())) throw new Error('Creator 엔진이 아직 준비되지 않았습니다.');
   if (controller.signal.aborted) return { ok: false, canceled: true };
-  const capabilityKey = kind === 'moss' ? 'moss' : kind === 'qwen' ? 'qwen' : kind === 'real' ? 'realistic' : kind === 'anima' ? 'image' : 'video';
+  const capabilityKey = kind === 'moss' ? 'moss' : kind === 'qwen' ? 'qwen' : kind === 'ming' ? 'ming' : kind === 'real' ? 'realistic' : kind === 'anima' ? 'image' : 'video';
   if (!creatorStatus().capabilities[capabilityKey]) throw new Error('이 기능의 모델 다운로드를 먼저 완료해 주세요.');
+  if (kind === 'ming') {
+    const mingMode = options.mode || 'text';
+    if (!['text', 'image', 'layer'].includes(mingMode)) throw new Error('Ming 생성 방식을 확인해 주세요.');
+    if ((mingMode === 'image' || mingMode === 'layer') && !options.sourceImage) {
+      throw new Error(mingMode === 'layer' ? '레이어 분해할 원본 이미지를 선택해 주세요.' : '편집할 원본 이미지를 선택해 주세요.');
+    }
+    const info = await (await creatorFetch('object_info/TextEncodeMingImageEdit')).json();
+    if (!info.TextEncodeMingImageEdit) throw new Error('Ming-Image 지원 ComfyUI 구성요소(TextEncodeMingImageEdit)가 필요합니다.');
+    if (mingMode === 'layer') {
+      if (!creatorStatus().mingLayerReady) throw new Error('Ming Design Layer 모델 파일이 설치되어 있지 않습니다.');
+      const cutInfo = await (await creatorFetch('object_info/LatentCutToBatch')).json();
+      const layeredInfo = await (await creatorFetch('object_info/EmptyQwenImageLayeredLatentImage')).json();
+      if (!cutInfo.LatentCutToBatch || !layeredInfo.EmptyQwenImageLayeredLatentImage) {
+        throw new Error('Design Layer 실행에 필요한 ComfyUI 노드(LatentCutToBatch / EmptyQwenImageLayeredLatentImage)가 없습니다.');
+      }
+    }
+  }
   if (kind === 'moss') {
     if (!['text','image','inpaint'].includes(options.mode || 'text')) throw new Error('MOSS 생성 방식을 확인해 주세요.');
     if (options.mode !== 'text' && options.mode && !options.sourceImage) throw new Error('원본 이미지를 선택해 주세요.');
@@ -2852,8 +2944,8 @@ async function generateCreator(options = {}) {
   const promptOptional = kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
   if (!promptOptional && !String(options.prompt || '').trim()) throw new Error('프롬프트를 입력해 주세요.');
   if (kind === 'video' && (['v2v', 'controlnet'].includes(options.mode)) && (!options.sourceImage || !options.sourceVideo)) throw new Error('기준 이미지와 참조 영상을 모두 선택해 주세요.');
-  if (['anima', 'real', 'video', 'qwen', 'moss'].includes(kind) && options.useLoras) options.loras = normalizeCreatorLoras(options.loras);
-  if (['real', 'anima', 'qwen', 'moss'].includes(kind)) options.modelName = resolveCreatorModel(kind, options.modelName);
+  if (['anima', 'real', 'video', 'qwen', 'moss', 'ming'].includes(kind) && options.useLoras) options.loras = normalizeCreatorLoras(options.loras);
+  if (['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind)) options.modelName = resolveCreatorModel(kind, options.modelName, options.mode);
   const useSnapRef = kind === 'anima' && !['image', 'nude'].includes(options.mode) && options.useSnapRef === true;
   const useMossSnapRef = kind === 'moss' && (options.mode || 'text') === 'text' && options.useSnapRef === true;
   const animaFeatureMode = kind === 'anima' && !['image', 'nude'].includes(options.mode);
@@ -3021,9 +3113,14 @@ async function generateCreator(options = {}) {
       built = buildCreatorVideoGraph(options, prefix, conditioning);
     } else {
       let uploaded = '';
-      if ((kind === 'moss' && options.mode === 'inpaint') || (kind === 'real' && ['inpaint','edit'].includes(options.mode)) || options.mode === 'image' || (kind === 'anima' && options.mode === 'nude') || (kind === 'real' && options.mode === 'reference' && Number(options.referenceStrength ?? 0.85) > 0)) {
+      if ((kind === 'moss' && options.mode === 'inpaint') || (kind === 'real' && ['inpaint','edit'].includes(options.mode)) || options.mode === 'image' || (kind === 'ming' && options.mode === 'layer') || (kind === 'anima' && options.mode === 'nude') || (kind === 'real' && options.mode === 'reference' && Number(options.referenceStrength ?? 0.85) > 0)) {
         emit('creator:generation', { state: 'preparing', kind, message: kind === 'real' ? '레퍼런스 이미지를 준비하는 중' : '원본 이미지를 업로드하는 중', percent: 4 });
-        uploaded = await uploadCreatorFile(options.sourceImage, controller.signal, 'image');
+        if (kind === 'ming' && options.mode === 'image' && Array.isArray(options.sourceImages) && options.sourceImages.length > 0) {
+          uploaded = [];
+          for (const source of options.sourceImages.slice(0, 8)) uploaded.push(await uploadCreatorFile(source, controller.signal, 'image'));
+        } else {
+          uploaded = await uploadCreatorFile(options.sourceImage, controller.signal, 'image');
+        }
       }
       if (kind === 'qwen' && options.mode === 'composite') {
         uploaded = [];
@@ -3096,6 +3193,7 @@ async function generateCreator(options = {}) {
       emit('creator:generation', { state: 'running', kind, ...progress, seed: built.seed });
     }, [graphStartPercent, 98]);
     let result = null;
+    let allResults = [];
     let promptId = '';
     try {
       if (controller.signal.aborted) {
@@ -3122,11 +3220,18 @@ async function generateCreator(options = {}) {
           }
         }
       }
-      emit('creator:generation', { state: 'running', kind, message: kind === 'video' ? built.blockCache ? 'MiniMax H3 영상 생성 중 · Turbo 디노이즈 블록 캐시 활성' : 'MiniMax H3 영상 생성 중' : kind === 'real' ? '실사 이미지 생성 중' : kind === 'moss' ? 'MOSS SFT 이미지 생성 중' : kind === 'qwen' ? 'Qwen 이미지 생성 중' : '2D 이미지 생성 중', percent: graphStartPercent, seed: built.seed });
+      emit('creator:generation', { state: 'running', kind, message: kind === 'video' ? built.blockCache ? 'MiniMax H3 영상 생성 중 · Turbo 디노이즈 블록 캐시 활성' : 'MiniMax H3 영상 생성 중' : kind === 'real' ? '실사 이미지 생성 중' : kind === 'moss' ? 'MOSS SFT 이미지 생성 중' : kind === 'qwen' ? 'Qwen 이미지 생성 중' : kind === 'ming' ? (built.mode === 'layer' ? 'Ming Design Layer 분해 생성 중' : 'Ming Design 이미지 생성 중') : '2D 이미지 생성 중', percent: graphStartPercent, seed: built.seed });
+      allResults = [];
       while (!result) {
         controller.signal.throwIfAborted();
         const historyResponse = await creatorFetch(`history/${promptId}`, { signal: controller.signal });
-        result = creatorHistoryResult(await historyResponse.json(), promptId);
+        const historyJson = await historyResponse.json();
+        allResults = typeof creatorHistoryAllResults === 'function'
+          ? creatorHistoryAllResults(historyJson, promptId)
+          : Object.values(historyJson?.[promptId]?.outputs || {}).flatMap(output => output.images || output.videos || output.gifs || []);
+        result = (kind === 'ming' && built?.mode === 'layer' && allResults.length > 1)
+          ? allResults[0]
+          : (typeof creatorHistoryResult === 'function' ? creatorHistoryResult(historyJson, promptId) : (allResults.at(-1) || null));
         if (!result) {
           if (!progressTracker.clientId) {
             const progress = kind === 'video' ? await readCreatorProgress(controller.signal) : { percent: graphStartPercent, message: 'Creator 엔진의 실행 상태를 기다리는 중' };
@@ -3170,6 +3275,28 @@ async function generateCreator(options = {}) {
         } : options;
         try { globalThis.GemmaAttachMeta(item, outputOptions); } catch (attachError) {}
       }
+    if (kind === 'ming') {
+      try { item.alphaInfo = Ming.inspectPngRgba(item.path, false); } catch {}
+      if (built.mode === 'layer' && Array.isArray(allResults) && allResults.length > 1) {
+        const layerItems = [];
+        for (let idx = 0; idx < allResults.length; idx += 1) {
+          const copied = idx === 0 ? item : { ...(await copyCreatorResult(allResults[idx], kind, options.outputDir)), prompt: item.prompt };
+          if (idx > 0 && typeof globalThis.GemmaAttachMeta === 'function') {
+            try { globalThis.GemmaAttachMeta(copied, { ...options, mingLayerIndex: idx }); } catch {}
+          }
+          layerItems.push(copied);
+        }
+        try {
+          const verified = Ming.verifyLayeredExports(layerItems.map(entry => entry.path), built.layers);
+          item.layerVerification = verified;
+          item.mingLayers = layerItems.map((entry, idx) => ({
+            ...entry,
+            layerRole: idx === 0 ? 'composite' : `layer_${idx}`,
+            alphaInfo: idx === 0 ? verified.composite : (verified.layers[idx - 1] || null)
+          }));
+        } catch {}
+      }
+    }
     let originalAudio = null;
     if (kind === 'video' && ['v2v', 'controlnet'].includes(options.mode) && options.includeReferenceAudio) {
       emit('creator:generation', { state: 'finishing', kind, message: '원본 음원을 재생성 없이 복사하는 중', percent: 99 });
@@ -3668,8 +3795,12 @@ ipcMain.handle('dgxhost:auto', async () => {
 // ===== GS-50: 외형만 독립 조회 (프롬프트 자동변환 없이) =====
 ipcMain.handle('creator:appearance-only', async (_event, payload = {}) => {
   const request = String(payload.request || '').trim().slice(0, 12000);
-  const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(payload.kind) ? payload.kind : 'real';
+  const kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(payload.kind) ? payload.kind : 'real';
   if (!request) return { ok: false, error: '프롬프트가 비어 있습니다.' };
+  const unwrappedReq = request.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  if (kind === 'ming' && (unwrappedReq.startsWith('{') || !PromptExtractor.pinnedCharacterTags(request).length)) {
+    return { ok: true, looks: [], appearance: '', prompt: request, rawBlockUsedAsPrompt: false };
+  }
   try {
     const looks = await findCharacterAppearance(request, {
       pinPolicyVersion: payload.pinPolicyVersion,
@@ -5095,7 +5226,8 @@ const PROMPT_PROFILES = {
   real: { label: 'Krea 2 (Real)', guidance: '자연어 한 단락 · 계획 태그/품질 부스터 금지 · Turbo CFG=1 가이던스 OFF(네거티브 무시) / Raw CFG 3.5 활성' },
   anima: { label: 'Anima 2D', guidance: 'Base/Aesthetic 품질태그 적용 · Aesthetic은 score_* 금지 · Turbo v1.2는 8스텝 Shift 3 & 자동 품질태그 OFF' },
   moss: { label: 'MOSS-Image', guidance: '영문 캡션 산문(배치 시 xyxy Layout JSON) · Shift 5 · SLG 22 · SnapRef Base 28스텝/CFG 4 & SNAPREF_CONCISE' },
-  qwen: { label: 'Qwen Image 2.1', guidance: '관찰자 시점 장문(위치 ~1/3 · 별도 조명) · 공식 템플릿 25스텝/CFG=1(Noct-Q 파생 CFG 3 네거티브 활성)' }
+  qwen: { label: 'Qwen Image 2.1', guidance: '관찰자 시점 장문(위치 ~1/3 · 별도 조명) · 공식 템플릿 25스텝/CFG=1(Noct-Q 파생 CFG 3 네거티브 활성)' },
+  ming: { label: 'Ming-Image 0.2 Design', guidance: '자연어·Figma 구조화 JSON(canvas_settings/layers/coordinates/color_specs) · T2I Euler / Edit SamplerLCM · 12스텝 · BasicGuider CFG=1(네거티브 미적용) · RGBA 투명 지원' }
 };
 
 let characterAppearanceIndex = null;
@@ -6458,7 +6590,7 @@ function assignCreatorRsLooks(people, looks) {
 }
 
 async function expandCreatorPrompt(payload = {}) {
-  const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(payload.kind) ? payload.kind : 'real';
+  const kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(payload.kind) ? payload.kind : 'real';
   const request = String(payload.request || payload.fallback || '').trim().slice(0, 12000);
   const context = String(payload.context || '').trim().slice(-16000);
   const safety = PromptExtractor.safetyLevel(payload.safety || settings.creatorSafetyLevel);
@@ -6469,7 +6601,16 @@ async function expandCreatorPrompt(payload = {}) {
     ? rawSnapMode
     : (kind === 'moss' && (rawSnapMode === 'moss' || payload.useSnapRef === true) ? 'moss' : '');
   const snapRefAdapter = snapRefMode ? String(payload.snapRefAdapter || '').trim() : '';
-  const modelName = ['real', 'anima', 'qwen', 'moss'].includes(kind) ? String(payload.modelName || '').trim() : '';
+  const modelName = ['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind) ? String(payload.modelName || '').trim() : '';
+  const mingFormat = kind === 'ming' ? (String(payload.mingFormat || '').toLowerCase() === 'json' ? 'json' : 'natural') : '';
+  const transparentBg = kind === 'ming' && payload.transparentBg === true;
+  const sourceImageDigest = String(payload.sourceImageDigest || '');
+  const mingRegions = kind === 'ming' ? String(payload.mingRegions || '').trim() : '';
+  const mingSize = kind === 'ming' ? String(payload.mingSize || payload.size || '1024x1024').trim() : '';
+  const mingLayers = kind === 'ming' && String(payload.mode || 'text') === 'layer'
+    ? Math.max(1, Math.min(12, Math.round(Number(payload.layers ?? payload.mingLayers) || 5)))
+    : null;
+  const effMingMode = kind === 'ming' ? String(payload.mode || 'text') : String(payload.mode || 'text');
   const fallback = creatorPromptFallback(kind, payload.fallback || request, animaProfile.id);
   let looks = [];
   let writerIdentity = '';
@@ -6491,6 +6632,7 @@ async function expandCreatorPrompt(payload = {}) {
       cacheHit: result.cacheHit === true,
       bypassCache: payload.bypassCache === true,
       contractCode: result.contractCode || '',
+      ...(Array.isArray(result.contractErrors) && result.contractErrors.length ? { contractErrors: result.contractErrors } : {}),
       safetyLabel: PromptExtractor.safetyLevels?.[safety]?.label || safety,
       fidelityLabel: PromptExtractor.fidelityLevels?.[fidelity]?.label || fidelity,
       profile: {
@@ -6508,6 +6650,12 @@ async function expandCreatorPrompt(payload = {}) {
       modelName,
       snapRefMode,
       snapRefAdapter,
+      ...(mingFormat ? { mingFormat } : {}),
+      ...(transparentBg ? { transparentBg: true } : {}),
+      ...(sourceImageDigest ? { sourceImageDigest } : {}),
+      ...(mingRegions ? { mingRegions } : {}),
+      ...(mingSize ? { mingSize } : {}),
+      ...(mingLayers != null ? { mingLayers } : {}),
       dataRevision: result.dataRevision || creatorPromptDataRevision(),
       at: Date.now()
     }
@@ -6520,7 +6668,8 @@ async function expandCreatorPrompt(payload = {}) {
   const rsPeopleV2 = rsLayout && Number(payload.rsPeopleVersion) === 2;
   const rsSceneOnly = payload.rsScene === true && (kind === 'anima' || kind === 'moss');
   const snapAppearanceAllowed = !(snapRefMode === 'cs' || snapRefMode === 'char' || snapRefMode === 'moss');
-  const allowAppearance = !rsSceneOnly && payload.appearance !== false && snapAppearanceAllowed;
+  const mingCharacterAllowed = kind !== 'ming' || PromptExtractor.pinnedCharacterTags(request).length > 0;
+  const allowAppearance = !rsSceneOnly && payload.appearance !== false && snapAppearanceAllowed && mingCharacterAllowed;
   let rsPlan = [];
   if (rsPeopleV2) {
     let appearanceIndex = null;
@@ -6557,6 +6706,19 @@ async function expandCreatorPrompt(payload = {}) {
   const schemas = {
     moss: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS-Image 프롬프트를 작성하세요. 기본은 캡션(자연스러운 영문 산문, 공간 관계는 문장으로, 화면에 보일 문자는 정확히 인용)입니다. 사용자가 포스터·다중 패널·문자/객체 배치를 명시한 경우에만 같은 줄에 Layout JSON({"summary":{...},"items":[{"type":"text"|"image","text":"...","bbox":[x_min,y_min,x_max,y_max]}],"width":1024,"height":1024})을 출력하고, bbox는 좌상단 기준 실제 픽셀 xyxy로 적으세요. 캡션에는 좌표나 layout 필드를 절대 넣지 마세요. 품질 태그(masterpiece 등)를 남발하지 말고, 사용자의 피사체·개수·관계·매체·스타일·제외 조건·표시 문구를 보존하세요.',
     qwen: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Qwen Image 2.1 프롬프트를 작성하세요. 생성 요청이면 완성된 화면을 관찰자가 보고 묘사하듯 영문 장문 한 단락으로 쓰세요: 첫 문장에 매체·스타일·피사체·배경 팔레트를 밝히고, 이후 배경→상단→좌/중앙/우→하단(또는 배경→포즈·위치→얼굴→의상→소지품→가장자리) 순으로 훑으며 문장의 약 3분의 1은 위치 표현으로 시작하세요. 조명은 반드시 별도 문장으로 방향·성질·그림자까지 서술하고, 보이는 문자는 위치·모양과 함께 정확히 큰따옴표로 인용하며 원문 문자 체계를 유지하세요. masterpiece·8K·highly detailed 같은 품질 표현과 "create/make sure" 같은 지시 동사, 해상도·비율 언급은 금지입니다. 마지막은 전체 구도·팔레트·분위기를 정리하는 한 문장으로 닫으세요. 편집 요청이면 지시문 형태로: 사용자가 지목한 속성만 강하게 바꾸고 나머지는 입력 충실도로 유지, 유지할 것은 외형을 다시 묘사하지 말고 유형·위치·역할로만 지칭, 얼굴 정체성·제품 디자인·원본 매체는 암묵적 불변, 요청하지 않은 수정이나 결함 정리는 금지, 렌더링될 문자는 정확히 인용, 참조 이미지가 2장 이상이면 <image1>, <image2>로 지칭하고 각 이미지의 역할(캔버스/소재)을 명시하세요.',
+    ming: (() => {
+      if (mingFormat === 'json' && effMingMode === 'text') {
+        return `JSON 한 줄로만 답하세요: {"prompt": {"canvas_settings":{"aspect_ratio":"...","ambient_lighting":"...","image_style":"..."},"layers":[{"description":"...","coordinates":"cx: 0.500, cy: 0.500, w: 1.000, h: 1.000","hierarchy_and_relation":"...","color_specs":["#FFFFFF"]}]}}. 공식 Ming-Image 0.2 Design Figma 구조화 JSON을 작성하세요. canvas_settings.aspect_ratio는 요청 해상도(${mingSize || '1024x1024'})에 맞추세요. layers는 배경부터 최상단 오버레이 순서로 작성하고, 모든 coordinates는 0~1 정규화된 "cx: 0.500, cy: 0.500, w: 1.000, h: 1.000" 문자열 형식이며 캔버스를 벗어나지 않아야 합니다. 사용자가 인용("...")한 표시 문구는 description에만 한 글자도 바꾸지 않고 1회 정확히 보존하며 hierarchy_and_relation에는 넣지 마세요. color_specs는 유효한 #HEX 배열이어야 합니다.${mingRegions ? ` 사용자 지정 영역/배치: ${mingRegions}.` : ''}${transparentBg ? ' 배경 투명화가 켜져 있으므로 canvas_settings.image_style에 RGBA, 4-channel, transparent background를 반영하세요.' : ''}`;
+      }
+      if (effMingMode === 'layer') {
+        const layerCount = mingLayers || 5;
+        return `JSON 한 줄로만 답하세요(줄바꿈은 반드시 \\n 이스케이프): {"prompt":"..."}. Ming-Image 0.2 Design Layer 분해 명세를 작성하세요. 반드시 "Decompose this image into ${layerCount} layers with the following specifications:\\n\\nNumber of layers: ${layerCount}\\nLayer 1: ...\\nLayer ${layerCount}: The remaining background." 형식의 간결한 영문(각 레이어 1문장, 실제 표시 문구만 원문 인용 유지)으로 작성하세요. 앞(Layer 1)에서 뒤(Layer ${layerCount}) 순서로 겹침을 반영하세요.${mingRegions ? ` 사용자 지정 영역/bbox(0-999 xyxy): ${mingRegions}.` : ''}`;
+      }
+      if (effMingMode === 'image') {
+        return `JSON 한 줄로만 답하세요: {"prompt":"..."}. Ming-Image 0.2 Design 이미지 편집(Edit) 영문 지시문을 작성하세요. 사용자가 바꿀 대상·색상·문구만 명확히 지정하고 나머지는 원본을 그대로 유지하도록 적으세요. 화면에 들어갈 문구는 큰따옴표("...")로 원문 문자 그대로 인용하세요. BasicGuider CFG=1이므로 배제할 요소는 긍정 문장으로 표현하세요.${mingRegions ? ` 편집 대상 영역: ${mingRegions}.` : ''}`;
+      }
+      return `JSON 한 줄로만 답하세요: {"prompt":"..."}. Ming-Image 0.2 Design 자연어 디자인 영문 프롬프트를 작성하세요. 레이아웃·섹션·타이포그래피·배경·색상·조명을 구체적으로 적고, 이미지 안에 렌더링될 텍스트("...")는 원문 언어 그대로 정확히 큰따옴표로 인용하세요. BasicGuider CFG=1 단일 분기이므로 배제 조건은 긍정 서술로 표현하세요.${mingRegions ? ` 사용자 지정 영역/배치: ${mingRegions}.` : ''}${transparentBg ? ' 투명 배경(RGBA)이 켜졌으므로 첫머리에 공식 구문 "RGBA, 4-channel, transparent background" 1개만 넣고, white/studio/backdrop/table/floor 같은 불투명 배경·바닥·그림자 묘사는 절대 넣지 말고 고립된 피사체만 간결히 묘사하세요.' : ''}`;
+    })(),
     real: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Krea 2 프롬프트를 작성하세요. 충실성 우선: 사용자의 피사체·행동·색·공간 관계를 모두 보존하고, 명시되지 않은 사물·소품·인물·동물·의상·재질·장면 디테일을 새로 만들지 마세요. 텍스트→이미지 모델이 깔끔하게 파싱하도록 피사체별로 속성과 행동을 묶고 포즈·상호작용·배치는 구체적으로 서술하세요. 스타일·매체·구도·조명은 내부적으로만 결정하고 결과 문단에 계획 태그를 노출하지 마세요. 화면에 표시할 문구가 있으면 정확한 문자열을 큰따옴표로 감싸세요. 사용자가 매체를 지정했으면("사진", "일러스트", "3D 렌더" 등) 그대로 따르고 다른 매체로 바꾸지 마세요. 이미 상세한 요청은 크게 확장하지 말고 다듬어 완성하세요. 최종 출력은 불릿·JSON·마크다운 없는 하나의 응집된 영문 단락입니다. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 확정·수정된 프롬프트를 기반으로 하고 관련 없는 피사체를 새로 만들지 마세요.',
     anima: 'JSON 한 줄로만 답하세요: {"prompt":"...","negativePrompt":"..."}. Anima(애니 특화, Danbooru 태그·자연어 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [1girl/1boy/1other] [캐릭터] [작품] [@아티스트] [일반 태그]이며 각 구간 내부 순서는 자유입니다. 아티스트 태그는 반드시 @를 앞에 붙이세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 태그와 짧은 영문 문장을 섞어도 됩니다. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요.',
     video: 'JSON 한 줄로만 답하세요: {"prompt":"...","audioPrompt":"..."}. MiniMax H3 영상용으로 인물·장소·행동의 시간 흐름, 카메라 이동, 조명과 움직임을 구체화(<Picture 1>/<Video 1>/<Audio 1> 구분, BasicGuider 네거티브 미사용이므로 원치 않는 요소는 긍정 조건으로 회피)하고, audioPrompt에는 환경음과 효과음을 별도로 작성하세요. 대사나 내레이션은 사용자가 명시한 경우에만 포함하세요. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 사용자가 확정하거나 수정한 프롬프트를 우선하세요.'
@@ -6596,7 +6758,7 @@ async function expandCreatorPrompt(payload = {}) {
   }
   try { writerIdentity = await gs20ActiveModel(); } catch { writerIdentity = ''; }
   const dataRevision = creatorPromptDataRevision();
-  const mode = String(payload.mode || '');
+  const mode = kind === 'ming' ? effMingMode : String(payload.mode || '');
   const bypassCache = payload.bypassCache === true;
   const cacheKey = PromptContract.makeConversionKey({
     sourceText: request,
@@ -6624,6 +6786,12 @@ async function expandCreatorPrompt(payload = {}) {
     })))).digest('hex'),
     aliasDigest: crypto.createHash('sha256').update(JSON.stringify((looks || []).map(hit => hit.sourceName || ''))).digest('hex'),
     pinPolicy: payload.pinPolicyVersion == null ? '' : String(payload.pinPolicyVersion),
+    ...(mingFormat ? { mingFormat } : {}),
+    ...(transparentBg ? { transparentBg: true } : {}),
+    ...(sourceImageDigest ? { sourceImageDigest } : {}),
+    ...(mingRegions ? { mingRegions } : {}),
+    ...(mingSize ? { mingSize } : {}),
+    ...(mingLayers != null ? { mingLayers } : {}),
     subjectPlan: (rsPlan.length ? rsPlan : looks).map(item => item.subjectId || ''),
     mirroredAutoScores: Array.isArray(payload.mirroredAutoScores) ? payload.mirroredAutoScores : []
   });
@@ -6689,7 +6857,7 @@ async function expandCreatorPrompt(payload = {}) {
         stream: false, reasoning_effort: 'none', temperature: 0.55, top_p: 0.9,
         // Qwen's contract asks for a ~400-500 word observed-frame description, and Moss
         // may emit a Layout JSON, so both need more room than the tag-based models.
-        max_tokens: kind === 'qwen' ? 1600 : kind === 'moss' ? 1200 : 700,
+        max_tokens: kind === 'ming' ? (mingFormat === 'json' ? 3200 : 1800) : kind === 'qwen' ? 1600 : kind === 'moss' ? 1200 : 700,
         repeat_penalty: 1.04
       }),
       signal: aborter.signal
@@ -6697,13 +6865,30 @@ async function expandCreatorPrompt(payload = {}) {
     if (!response.ok) return done({ ...rejected, contractCode: `http-${response.status}` }, 'error');
     const body = await response.json();
     const choice = body?.choices?.[0] || {};
+    const mingAspectLabel = (() => {
+      const m = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(mingSize || '1024x1024');
+      if (!m) return '1:1, 1024 × 1024 px';
+      const w = Number(m[1]), h = Number(m[2]);
+      const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+      const g = gcd(w, h) || 1;
+      return `${Math.round(w / g)}:${Math.round(h / g)}, ${w} × ${h} px`;
+    })();
     const interpreted = PromptContract.interpretWriterContent(choice.message?.content || '', {
       route,
-      finishReason: choice.finish_reason || choice.finishReason || ''
+      finishReason: choice.finish_reason || choice.finishReason || '',
+      structuredJson: kind === 'ming' && mingFormat === 'json' && effMingMode === 'text',
+      aspectRatio: mingAspectLabel,
+      sourceText: request,
+      requireSourceQuotes: kind === 'ming' && mingFormat === 'json'
     });
     if (!interpreted.ok) {
       const via = interpreted.via === 'invalid' ? 'invalid' : 'text';
-      return done({ ...rejected, contractCode: interpreted.code || via, contractValidated: false }, via);
+      return done({
+        ...rejected,
+        contractCode: interpreted.code || via,
+        contractErrors: Array.isArray(interpreted.errors) ? interpreted.errors : [],
+        contractValidated: false
+      }, via);
     }
     const parsed = interpreted.payload;
     const envelopeValue = interpreted.envelope && interpreted.envelope.value ? interpreted.envelope.value : {};
@@ -6863,7 +7048,7 @@ function isCreatorRoutingMetaRequest(value) {
 
 async function routeCreatorRequest(payload = {}) {
   const request = String(payload.request || '').trim().slice(0, 4000);
-  const contextKind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(payload.contextKind) ? payload.contextKind : '';
+  const contextKind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(payload.contextKind) ? payload.contextKind : '';
   const savedPrompt = String(payload.savedPrompt || '').trim().slice(-8000);
   const context = String(payload.context || '').trim().slice(-8000);
   if (!request || isCreatorRoutingMetaRequest(request) || !(await checkServer(1800))) return { route: false };
@@ -6876,7 +7061,7 @@ async function routeCreatorRequest(payload = {}) {
       body: JSON.stringify({
         model: await gs20ActiveModel(),
         messages: [
-          { role: 'system', content: '사용자의 마지막 문장이 로컬 이미지·영상 결과물을 지금 실제로 만들라는 명령인지 판정하세요. "생성"이라는 단어가 있다는 이유만으로 route=true로 판정하면 안 됩니다. 생성 기능·코드·라우터·버그·설정에 관한 대화, 프롬프트 생성·작성, 기능 질문, 설명·분석, 이미지 분석 요청은 항상 route=false입니다. 장면이나 피사체가 있고 결과 이미지를 만들어 달라는 명확한 명령, 또는 이전 실제 생성 작업을 가리키는 짧은 후속 명령(그걸 해줘, 다시 만들어, 진행해, 실제로 보여줘)만 route=true입니다. JSON 한 줄만 출력하세요: {"route":true|false,"kind":"real|anima|qwen|video","prompt":"현재 생성 지시 또는 이어서 사용할 프롬프트"}.' },
+          { role: 'system', content: '사용자의 마지막 문장이 로컬 이미지·영상 결과물을 지금 실제로 만들라는 명령인지 판정하세요. "생성"이라는 단어가 있다는 이유만으로 route=true로 판정하면 안 됩니다. 생성 기능·코드·라우터·버그·설정에 관한 대화, 프롬프트 생성·작성, 기능 질문, 설명·분석, 이미지 분석 요청은 항상 route=false입니다. 장면이나 피사체가 있고 결과 이미지를 만들어 달라는 명확한 명령, 또는 이전 실제 생성 작업을 가리키는 짧은 후속 명령(그걸 해줘, 다시 만들어, 진행해, 실제로 보여줘)만 route=true입니다. JSON 한 줄만 출력하세요: {"route":true|false,"kind":"real|anima|qwen|ming|video","prompt":"현재 생성 지시 또는 이어서 사용할 프롬프트"}.' },
           { role: 'user', content: `직전 생성 종류: ${contextKind || '없음'}\n저장된 마지막 생성 프롬프트: ${savedPrompt || '없음'}\n최근 대화:\n${context || '없음'}\n\n판정할 마지막 사용자 문장:\n${request}` }
         ],
         stream: false,
@@ -6893,7 +7078,7 @@ async function routeCreatorRequest(payload = {}) {
     const match = content.match(/\{[\s\S]*\}/);
     if (!match) return { route: false };
     const parsed = JSON.parse(match[0]);
-    const kind = ['video', 'real', 'anima', 'qwen', 'moss'].includes(parsed.kind) ? parsed.kind : contextKind;
+    const kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(parsed.kind) ? parsed.kind : contextKind;
     if (!parsed.route || !kind) return { route: false };
     return { route: true, kind, prompt: String(parsed.prompt || savedPrompt || request).trim() };
   } catch {

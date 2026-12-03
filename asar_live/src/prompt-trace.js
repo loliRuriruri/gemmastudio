@@ -37,7 +37,7 @@
     const encodes = allOf(nodes, 'CLIPTextEncode');
     const ksampler = firstOf(nodes, 'KSampler') || firstOf(nodes, 'KSamplerAdvanced');
     const rs = firstOf(nodes, 'RSMultiCharacterSampler');
-    const latent = firstOf(nodes, 'EmptyLatentImage') || firstOf(nodes, 'EmptySD3LatentImage') || firstOf(nodes, 'EmptyFlux2LatentImage');
+    const latent = firstOf(nodes, 'EmptyLatentImage') || firstOf(nodes, 'EmptySD3LatentImage') || firstOf(nodes, 'EmptyFlux2LatentImage') || firstOf(nodes, 'EmptyQwenImageLayeredLatentImage');
     const rsPrompts = allOf(nodes, 'PrimitiveStringMultiline');
     const snapAnima = firstOf(nodes, 'SnapRef');
     const snapMoss = firstOf(nodes, 'SnapRefMossAdvanced');
@@ -105,11 +105,37 @@
       height = latent && latent.inputs.height;
     } else {
       const ksel = firstOf(nodes, 'KSamplerSelect');
+      const lcm = firstOf(nodes, 'SamplerLCM');
       const bsched = firstOf(nodes, 'BasicScheduler');
+      const basicGuider = firstOf(nodes, 'BasicGuider');
+      const cfgGuider = firstOf(nodes, 'CFGGuider');
+      const fluxShift = firstOf(nodes, 'ModelSamplingFlux');
+      const mingEditNode = firstOf(nodes, 'TextEncodeMingImageEdit');
+      if (mingEditNode) {
+        positive = textOf(mingEditNode.inputs.prompt);
+        if (cfgGuider && Array.isArray(cfgGuider.inputs.negative)) {
+          const negId = String(cfgGuider.inputs.negative[0]);
+          const negNode = nodes.find(node => node.id === negId);
+          if (negNode) negative = textOf(negNode.inputs.text);
+        }
+      } else {
+        if (encodes.length && !positive) positive = textOf(encodes[0].inputs.text);
+        if (encodes.length > 1 && !negative) negative = textOf(encodes[1].inputs.text);
+      }
       if (ksel) sampler = textOf(ksel.inputs.sampler_name);
+      else if (lcm) sampler = 'lcm';
       if (bsched) {
         if (bsched.inputs.steps != null) steps = bsched.inputs.steps;
         if (bsched.inputs.scheduler != null) scheduler = textOf(bsched.inputs.scheduler);
+      }
+      if (cfgGuider && cfgGuider.inputs.cfg != null) cfg = cfgGuider.inputs.cfg;
+      else if (basicGuider) cfg = 1;
+      if (latent) {
+        if (latent.inputs.width != null) width = latent.inputs.width;
+        if (latent.inputs.height != null) height = latent.inputs.height;
+      } else if (fluxShift) {
+        if (fluxShift.inputs.width != null) width = fluxShift.inputs.width;
+        if (fluxShift.inputs.height != null) height = fluxShift.inputs.height;
       }
     }
     if (!positive) {
