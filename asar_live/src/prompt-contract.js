@@ -460,6 +460,7 @@
       source: digest(weightNormalize(source.sourceText || '')),
       context: String(source.contextDigest || digest(source.context || '')),
       target: String(source.target || ''),
+      ...(source.mode ? { mode: String(source.mode) } : {}),
       modelProfile: String(source.modelProfile || ''),
       ...(source.modelName ? { modelName: String(source.modelName) } : {}),
       ...(source.snapRefMode ? { snapRefMode: String(source.snapRefMode) } : {}),
@@ -821,16 +822,259 @@
     return { submit: false, mode: 'blocked', via: value.via || 'invalid' };
   }
 
+  function browserHash(text) {
+    const input = String(text == null ? '' : text);
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    for (let i = 0; i < input.length; i += 1) {
+      const code = input.charCodeAt(i);
+      h1 ^= code;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= code + ((i + 1) & 255);
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    return ((h1 >>> 0).toString(16).padStart(8, '0')) + ((h2 >>> 0).toString(16).padStart(8, '0'));
+  }
+
+  const SAFETY_LABELS_KO = Object.freeze({ sfw: '전체이용가', mild: '약한 노출', nsfw: '성인', explicit: '노골적' });
+  const FIDELITY_LABELS_KO = Object.freeze({ strict: '설명에 충실', balanced: '균형', creative: '창작 확장' });
+
+  function normalizeConversionConfig(input = {}) {
+    const s = input || {};
+    const target = String(s.target || s.kind || '');
+    const contextText = s.context == null ? '' : String(s.context).trim().slice(-16000);
+    return {
+      target,
+      mode: String(s.mode || 'text'),
+      rsPath: String(s.rsPath || (s.useRsSampler === true ? 'rs' : '')),
+      modelName: String(s.modelName || ''),
+      modelProfile: String(s.modelProfile || s.animaProfile || (target === 'anima' ? 'base' : '')),
+      snapRefMode: String(s.snapRefMode || ''),
+      snapRefAdapter: String(s.snapRefAdapter || ''),
+      safety: String(s.safety || 'sfw'),
+      fidelity: String(s.fidelity || 'balanced'),
+      translateEnabled: s.translateEnabled !== false,
+      appearance: s.appearanceEnabled != null ? s.appearanceEnabled === true : s.appearance === true,
+      fcdb: s.fcdb === true,
+      pinPolicyVersion: s.pinPolicyVersion == null ? 1 : Number(s.pinPolicyVersion),
+      pinsKey: Array.isArray(s.pins) ? s.pins.slice().sort().join('|') : String(s.pinsKey || ''),
+      writerIdentity: String(s.writerIdentity || ''),
+      contextHash: s.contextHash != null ? String(s.contextHash) : browserHash(contextText),
+      contractVersion: `${SCHEMA_VERSION}:${CACHE_POLICY_VERSION}`,
+      dataRevision: String(s.dataRevision || '')
+    };
+  }
+
+  function diffConversionConfigs(prevRaw, nextRaw) {
+    if (!prevRaw || !nextRaw) return { stale: Boolean(nextRaw), reasons: ['initial'], labels: ['신규 변환'] };
+    const prev = normalizeConversionConfig(prevRaw);
+    const next = normalizeConversionConfig(nextRaw);
+    const reasons = [];
+    const labels = [];
+    const add = (reason, label) => { reasons.push(reason); labels.push(label); };
+    if (prev.safety !== next.safety) {
+      add('safety', `수위 (${SAFETY_LABELS_KO[prev.safety] || prev.safety} → ${SAFETY_LABELS_KO[next.safety] || next.safety})`);
+    }
+    if (prev.fidelity !== next.fidelity) {
+      add('fidelity', `충실도 (${FIDELITY_LABELS_KO[prev.fidelity] || prev.fidelity} → ${FIDELITY_LABELS_KO[next.fidelity] || next.fidelity})`);
+    }
+    if (prev.appearance !== next.appearance) add('appearance', `단부루 외형 자동 (${prev.appearance ? '켜짐' : '꺼짐'} → ${next.appearance ? '켜짐' : '꺼짐'})`);
+    if (prev.fcdb !== next.fcdb) add('fcdb', `FCDB 보강 (${prev.fcdb ? '켜짐' : '꺼짐'} → ${next.fcdb ? '켜짐' : '꺼짐'})`);
+    if (prev.pinPolicyVersion !== next.pinPolicyVersion) add('pinPolicyVersion', `고정 외 이름 찾기 정책 (${prev.pinPolicyVersion} → ${next.pinPolicyVersion})`);
+    if (prev.pinsKey !== next.pinsKey) add('pins', '캐릭터 핀 목록 변경');
+    if (prev.target !== next.target) add('target', `대상 모델 (${prev.target} → ${next.target})`);
+    if (prev.modelName !== next.modelName) add('modelName', '체크포인트 변경');
+    if (prev.modelProfile !== next.modelProfile) add('modelProfile', `프로필 (${prev.modelProfile} → ${next.modelProfile})`);
+    if (prev.mode !== next.mode) add('mode', `생성 방식 (${prev.mode} → ${next.mode})`);
+    if (prev.rsPath !== next.rsPath) add('rsPath', '다인 RS 경로 변경');
+    if (prev.snapRefMode !== next.snapRefMode || prev.snapRefAdapter !== next.snapRefAdapter) add('snapRef', 'SnapRef 모드/어댑터 변경');
+    if (prev.writerIdentity && next.writerIdentity && prev.writerIdentity !== next.writerIdentity) {
+      add('writerIdentity', `변환 LLM (${prev.writerIdentity} → ${next.writerIdentity})`);
+    }
+    if (prev.contextHash !== next.contextHash) add('context', '대화 컨텍스트 변경');
+    if (prev.dataRevision && next.dataRevision && prev.dataRevision !== next.dataRevision) {
+      add('dataRevision', '프롬프트 데이터 리비전 변경');
+    }
+    if (prev.contractVersion !== next.contractVersion) add('contractVersion', '변환 계약 버전 변경');
+    if (prev.translateEnabled !== next.translateEnabled && next.translateEnabled) add('translateEnabled', '자동 변환 켜짐');
+    return { stale: reasons.length > 0, reasons, labels };
+  }
+
+  function splitPromptSegments(text) {
+    const input = String(text == null ? '' : text);
+    const out = [];
+    let current = '';
+    let quoteChar = '';
+    let parenDepth = 0;
+    let escape = false;
+    for (let i = 0; i < input.length; i += 1) {
+      const ch = input[i];
+      if (quoteChar) {
+        current += ch;
+        if (escape) escape = false;
+        else if (ch === '\\') escape = true;
+        else if (ch === quoteChar) quoteChar = '';
+        continue;
+      }
+      if (ch === '"' || ch === '“') {
+        quoteChar = ch === '“' ? '”' : '"';
+        current += ch;
+        continue;
+      }
+      if (ch === '(') { parenDepth += 1; current += ch; continue; }
+      if (ch === ')' && parenDepth > 0) { parenDepth -= 1; current += ch; continue; }
+      if (ch === ',' && parenDepth === 0) {
+        const trimmed = current.trim();
+        if (trimmed) out.push(trimmed);
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    const tail = current.trim();
+    if (tail) out.push(tail);
+    return out;
+  }
+
+  function parseSegmentToken(segment) {
+    const raw = String(segment || '').trim();
+    const match = raw.match(/^\(([^()\n]+):(-?\d+(?:\.\d+)?)\)$/);
+    const bare = match ? match[1].trim() : raw;
+    return {
+      raw,
+      bare,
+      bareLower: bare.toLowerCase().replace(/\s+/g, ' '),
+      weightText: match ? match[2] : ''
+    };
+  }
+
+  function splitMossJsonSuffix(text) {
+    const raw = String(text == null ? '' : text);
+    const idx = raw.search(/\n?\s*\{"summary"\s*:/);
+    if (idx >= 0) return { body: raw.slice(0, idx).trim(), jsonSuffix: raw.slice(idx) };
+    if (/^\s*\{[\s\S]*\}\s*$/.test(raw)) return { body: '', jsonSuffix: raw };
+    return { body: raw, jsonSuffix: '' };
+  }
+
+  function analyzeManualEdits(baseAutoText, currentFieldText) {
+    const base = splitMossJsonSuffix(baseAutoText).body;
+    const curr = splitMossJsonSuffix(currentFieldText).body;
+    if (!base.trim() || !curr.trim() || /[가-힣]/.test(curr)) {
+      return { replacedAll: true, weightOnly: false, addedTags: [], removedTags: [], weightOverrides: {} };
+    }
+    const baseSegs = splitPromptSegments(base).map(parseSegmentToken);
+    const currSegs = splitPromptSegments(curr).map(parseSegmentToken);
+    const baseSet = new Set(baseSegs.map(s => s.bareLower));
+    const currSet = new Set(currSegs.map(s => s.bareLower));
+    let shared = 0;
+    for (const token of currSet) {
+      if (baseSet.has(token)) shared += 1;
+    }
+    const denom = Math.max(1, Math.min(baseSet.size, currSet.size));
+    if (shared === 0 || (baseSet.size >= 4 && shared / denom < 0.35)) {
+      return { replacedAll: true, weightOnly: false, addedTags: [], removedTags: [], weightOverrides: {} };
+    }
+    const baseWeights = new Map();
+    for (const s of baseSegs) {
+      if (!baseWeights.has(s.bareLower)) baseWeights.set(s.bareLower, s.weightText);
+    }
+    const weightOverrides = {};
+    const addedTags = [];
+    for (const s of currSegs) {
+      if (!baseSet.has(s.bareLower)) {
+        addedTags.push(s.raw);
+      } else if (s.weightText && baseWeights.get(s.bareLower) !== s.weightText) {
+        weightOverrides[s.bareLower] = s.weightText;
+      } else if (!s.weightText && baseWeights.get(s.bareLower)) {
+        weightOverrides[s.bareLower] = '';
+      }
+    }
+    const removedTags = [];
+    for (const s of baseSegs) {
+      if (!currSet.has(s.bareLower) && !removedTags.includes(s.bareLower)) {
+        removedTags.push(s.bareLower);
+      }
+    }
+    return {
+      replacedAll: false,
+      weightOnly: addedTags.length === 0 && removedTags.length === 0,
+      addedTags,
+      removedTags,
+      weightOverrides
+    };
+  }
+
+  function mergeConvertedEdits(newAutoText, edits, options = {}) {
+    const rawNew = String(newAutoText == null ? '' : newAutoText);
+    if (!rawNew.trim() || !edits || edits.replacedAll || options.preserveManualEdits === false) {
+      return { text: rawNew, applied: false, added: [], removed: [], weighted: [] };
+    }
+    const { body, jsonSuffix } = splitMossJsonSuffix(rawNew);
+    if (!body) return { text: rawNew, applied: false, added: [], removed: [], weighted: [] };
+    const protectedSet = new Set([
+      'safe', 'sensitive', 'nsfw', 'explicit', 'masterpiece', 'best quality',
+      ...(Array.isArray(options.protectedTokens) ? options.protectedTokens.map(t => String(t).toLowerCase()) : [])
+    ]);
+    const removedSet = new Set(Array.isArray(edits.removedTags) ? edits.removedTags : []);
+    const weights = edits.weightOverrides || {};
+    const addedInput = Array.isArray(edits.addedTags) ? edits.addedTags : [];
+
+    const segs = splitPromptSegments(body).map(parseSegmentToken);
+    const seen = new Set();
+    const removedApplied = [];
+    const weightedApplied = [];
+    const out = [];
+    for (const seg of segs) {
+      if (removedSet.has(seg.bareLower) && !protectedSet.has(seg.bareLower) && !/^score_\d+$/.test(seg.bareLower)) {
+        removedApplied.push(seg.bareLower);
+        continue;
+      }
+      if (seen.has(seg.bareLower)) continue;
+      seen.add(seg.bareLower);
+      if (Object.prototype.hasOwnProperty.call(weights, seg.bareLower)) {
+        const w = weights[seg.bareLower];
+        weightedApplied.push(w ? `(${seg.bare}:${w})` : seg.bare);
+        out.push(w ? `(${seg.bare}:${w})` : seg.bare);
+      } else {
+        out.push(seg.raw);
+      }
+    }
+    const addedApplied = [];
+    for (const rawAdd of addedInput) {
+      const parsed = parseSegmentToken(rawAdd);
+      if (!parsed.bareLower || seen.has(parsed.bareLower)) continue;
+      if (options.preserveAutoScores === false && /^score_\d+$/.test(parsed.bareLower)) continue;
+      seen.add(parsed.bareLower);
+      out.push(parsed.raw);
+      addedApplied.push(parsed.raw);
+    }
+    const mergedBody = out.join(', ');
+    const finalText = jsonSuffix ? (mergedBody ? `${mergedBody}${jsonSuffix}` : jsonSuffix.trim()) : mergedBody;
+    return {
+      text: finalText,
+      applied: Boolean(addedApplied.length || removedApplied.length || weightedApplied.length),
+      added: addedApplied,
+      removed: removedApplied,
+      weighted: weightedApplied
+    };
+  }
+
   const api = {
     SCHEMA_VERSION,
     CACHE_POLICY_VERSION,
     DEFAULT_CACHE_CAPACITY,
     DEFAULT_CACHE_TTL_MS,
     digest,
+    browserHash,
     weightNormalize,
     isWeightOnlyChange,
     extractWeights,
     reapplyWeights,
+    normalizeConversionConfig,
+    diffConversionConfigs,
+    splitPromptSegments,
+    analyzeManualEdits,
+    mergeConvertedEdits,
     parseModelEnvelope,
     validateModelPayload,
     interpretWriterContent,

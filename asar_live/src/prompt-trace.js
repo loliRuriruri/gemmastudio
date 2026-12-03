@@ -165,6 +165,7 @@
       appearanceNotes: Array.isArray(source.appearanceNotes) ? source.appearanceNotes.slice() : [],
       negativeGuidance,
       recommendation: source.recommendation || null,
+      conversionMeta: source.conversionMeta || null,
       queueId: source.queueId || null,
       submittedAt: source.submittedAt || null
     };

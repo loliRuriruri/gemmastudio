@@ -256,6 +256,14 @@ const modeMeta = {
   agent: { label: '컴퓨터 작업', subtitle: '파일 편집 · 명령 실행' }
 };
 
+const PROMPT_INSPECTOR_KINDS = ['real', 'anima', 'qwen', 'moss', 'video'];
+const PROMPT_INSPECTOR_LABELS = {
+  real: 'Krea 2 실사', anima: 'Anima 2D', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image', video: 'MiniMax H3 영상'
+};
+const PROMPT_CONVERSIONS_KEY = 'gemma-studio-prompt-conversions';
+const PROMPT_CONVERSION_SLOTS_KEY = 'gemma-studio-prompt-slots';
+const PROMPT_PRESERVE_MANUAL_KEY = 'gemma-studio-preserve-manual-tags';
+
 let state = {
   conversations: [],
   activeId: '',
@@ -274,6 +282,7 @@ let state = {
   creatorOpen: false,
   creatorTab: 'video',
   creatorGenerating: false,
+  creatorConverting: false,
   creatorGenerationStartedAt: 0,
   creatorGenerationElapsed: 0,
   creatorGenerationTimer: 0,
@@ -305,6 +314,7 @@ let state = {
   settings: null,
   appInfo: null,
   promptConversions: loadPromptConversions(),
+  promptConversionSlots: loadPromptConversionSlots(),
   promptInspectorKind: 'real',
   promptInspectorOpen: true,
   promptInspectorPinned: false,
@@ -1845,6 +1855,7 @@ function applyBackendStatus(status) {
   updateAppModeStatus();
   updateModeUi();
   updateComposer();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
 }
 
 function applyCreatorStatus(status) {
@@ -1890,6 +1901,7 @@ function applyCreatorStatus(status) {
   }
   updateAppModeStatus();
   updateModeUi();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   if (!state.creatorOpen) return;
 
   const running = state.creator.state === 'running';
@@ -2481,11 +2493,6 @@ function applyComicArrangement(result, scene) {
 // ── 프롬프트 변환 결과 인스펙터 ──────────────────────────────────────────────
 // 자연어 요청이 각 모델의 지침에 맞는 영문 프롬프트로 어떻게 바뀌었는지 모델별
 // 탭으로 보여 줍니다. 결과는 localStorage 에 남겨 앱을 다시 열어도 유지됩니다.
-const PROMPT_INSPECTOR_KINDS = ['real', 'anima', 'qwen', 'moss', 'video'];
-const PROMPT_INSPECTOR_LABELS = {
-  real: 'Krea 2 실사', anima: 'Anima 2D', qwen: 'Qwen Image 2.1', moss: 'MOSS-Image', video: 'MiniMax H3 영상'
-};
-const PROMPT_CONVERSIONS_KEY = 'gemma-studio-prompt-conversions';
 const PROMPT_VIA_TEXT = {
   llm: '모델 변환',
   text: 'JSON 계약 실패 · 제출 안 함',
@@ -2504,10 +2511,36 @@ let creatorFormRevision = 0;
 let creatorGenerationCancel = false;
 let creatorActiveRequestId = '';
 let creatorRequestLedger = null;
+let creatorConversionEpoch = 0;
+let creatorSettingsSeq = 0;
+let creatorPendingSettingsSave = Promise.resolve();
+let creatorPreserveManualTags = loadPreserveManualTagsPref();
 
-function creatorRequestStillValid(tab, revision) {
+function loadPreserveManualTagsPref() {
+  try {
+    const raw = localStorage.getItem(PROMPT_PRESERVE_MANUAL_KEY);
+    return raw === null ? true : raw === '1' || raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+function savePreserveManualTagsPref(enabled) {
+  creatorPreserveManualTags = enabled !== false;
+  try {
+    localStorage.setItem(PROMPT_PRESERVE_MANUAL_KEY, creatorPreserveManualTags ? '1' : '0');
+  } catch {}
+}
+
+function creatorShouldPreserveManualTags() {
+  const box = document.getElementById('cpiPreserveManualTags');
+  return box ? box.checked !== false : creatorPreserveManualTags !== false;
+}
+
+function creatorRequestStillValid(tab, revision, epoch) {
   if (creatorGenerationCancel) return false;
   if (creatorFormRevision !== revision) return false;
+  if (typeof creatorConversionEpoch === 'number' && typeof epoch === 'number' && epoch !== creatorConversionEpoch) return false;
   if (tab && state.creatorTab !== tab) return false;
   return true;
 }
@@ -2520,6 +2553,151 @@ function creatorLedger() {
 function creatorPinPolicyVersion() {
   const box = document.getElementById('creatorFindOtherNamesToggle');
   return box && box.checked === true ? 2 : 1;
+}
+
+function queueCreatorSettingsSave(patch = {}, saveOptions = {}) {
+  const mySeq = typeof creatorSettingsSeq === 'number' ? ++creatorSettingsSeq : 1;
+  state.settings = { ...(state.settings || {}), ...patch };
+  if (saveOptions.affectConversion !== false) {
+    creatorConversionEpoch += 1;
+    if (creatorActiveRequestId && window.gemma && typeof window.gemma.invalidateCreatorRequest === 'function') {
+      window.gemma.invalidateCreatorRequest(creatorActiveRequestId);
+    }
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  }
+  if (!window.gemma || typeof window.gemma.saveSettings !== 'function') return Promise.resolve(state.settings);
+  creatorPendingSettingsSave = creatorPendingSettingsSave
+    .catch(() => {})
+    .then(async () => {
+      const payload = { ...state.settings };
+      const saved = await window.gemma.saveSettings(payload);
+      if (saved && typeof saved === 'object' && (typeof creatorSettingsSeq !== 'number' || mySeq === creatorSettingsSeq)) {
+        state.settings = { ...saved, ...state.settings };
+        if (typeof creatorSettingsSeq !== 'number' || mySeq === creatorSettingsSeq) {
+          state.settings = { ...state.settings, ...saved };
+        }
+      }
+      return state.settings;
+    });
+  return creatorPendingSettingsSave;
+}
+
+async function awaitPendingCreatorSettings() {
+  try { await creatorPendingSettingsSave; } catch {}
+}
+
+function creatorActiveModeForKind(kind) {
+  if (kind === 'anima') return document.getElementById('creatorAnimaMode')?.value || 'text';
+  if (kind === 'real') return document.getElementById('creatorRealMode')?.value || 'text';
+  if (kind === 'qwen') return document.getElementById('creatorQwenMode')?.value || 'text';
+  if (kind === 'moss') return document.getElementById('creatorMossMode')?.value || 'text';
+  if (kind === 'video') return document.getElementById('creatorVideoMode')?.value || 'text';
+  return 'text';
+}
+
+function creatorConversionSlotId(kind, mode = '') {
+  const activeMode = String(mode || creatorActiveModeForKind(kind) || 'text');
+  if (kind === 'anima') {
+    if (activeMode === 'image') return 'creatorAnimaImagePrompt';
+    if (activeMode === 'nude') return 'creatorAnimaNudePrompt';
+    if (activeMode === 'random') return '';
+    return 'creatorAnimaPrompt';
+  }
+  if (kind === 'real') return activeMode === 'random' ? '' : 'creatorRealPrompt';
+  if (kind === 'qwen') return 'creatorQwenPrompt';
+  if (kind === 'moss') return 'creatorMossPrompt';
+  if (kind === 'video') {
+    if (activeMode === 'random') return '';
+    const base = activeMode.replace(/_booster$/, '');
+    if (base === 'image' || base === 'v2v' || base === 'controlnet') return 'creatorImageVideoPrompt';
+    return 'creatorTextVideoPrompt';
+  }
+  return '';
+}
+
+function creatorActiveSnapInfo(kind, options = null) {
+  const mode = String(options?.mode || creatorActiveModeForKind(kind) || 'text');
+  const useSnap = options
+    ? (options.useSnapRef === true)
+    : (kind === 'anima'
+      ? document.getElementById('creatorAnimaUseSnapRef')?.checked === true
+      : (kind === 'moss' ? document.getElementById('creatorMossUseSnapRef')?.checked === true : false));
+  const rawSnapMode = options?.snapRefMode ?? (kind === 'anima' ? document.getElementById('creatorAnimaSnapRefMode')?.value : '');
+  const activeSnapMode = mode === 'text' && useSnap
+    ? (kind === 'moss' ? 'moss' : (['char', 'style'].includes(rawSnapMode) ? rawSnapMode : 'cs'))
+    : '';
+  const featureCache = typeof creatorLastFeatureStatus !== 'undefined' ? creatorLastFeatureStatus : null;
+  const activeSnapAdapter = activeSnapMode
+    ? String(options?.snapRefAdapter || (activeSnapMode === 'moss' ? featureCache?.snapRefMossAdapter : activeSnapMode === 'style' ? featureCache?.snapRefStyleAdapter : featureCache?.snapRefAdapter) || '')
+    : '';
+  return { activeSnapMode, activeSnapAdapter };
+}
+
+function extractPinsForConfig(sourceText, fallbackRecord = null) {
+  const extractor = (typeof window !== 'undefined' && window.PromptExtractor)
+    || (typeof PromptExtractor !== 'undefined' ? PromptExtractor : null);
+  const raw = String(sourceText || '').trim();
+  if (raw && extractor && typeof extractor.pinnedCharacterTags === 'function') {
+    return extractor.pinnedCharacterTags(raw).map(item => item.tag);
+  }
+  return Array.isArray(fallbackRecord?.conversion?.pins) ? fallbackRecord.conversion.pins : [];
+}
+
+function buildCreatorConversionConfig(kind, options = null, fallbackRecord = null) {
+  const mode = String(options?.mode || creatorActiveModeForKind(kind) || '');
+  const { activeSnapMode, activeSnapAdapter } = creatorActiveSnapInfo(kind, { ...(options || {}), mode });
+  const appearanceOption = typeof creatorAppearanceOption === 'function' ? creatorAppearanceOption(kind) : true;
+  const appearance = activeSnapMode && activeSnapMode !== 'style' ? false : appearanceOption;
+  const useRsSampler = options
+    ? options.useRsSampler === true
+    : (kind === 'anima'
+      ? document.getElementById('creatorAnimaUseRsSampler')?.checked === true
+      : (kind === 'moss' ? document.getElementById('creatorMossUseRsSampler')?.checked === true : false));
+  const modelName = String(
+    options?.modelName
+    ?? (typeof creatorModelSelection !== 'undefined' ? creatorModelSelection?.[kind] : '')
+    ?? ''
+  );
+  const animaProfile = kind === 'anima' && typeof creatorAnimaProfileId === 'function'
+    ? String(creatorAnimaProfileId() || '')
+    : '';
+  const contextText = typeof recentCreatorContext === 'function' && typeof activeConversation === 'function'
+    ? String(recentCreatorContext(activeConversation()) || '')
+    : '';
+  const writerIdentity = String(state.backend?.remoteModel || state.backend?.modelName || fallbackRecord?.conversion?.writerIdentity || '');
+  const dataRevision = String(state.creator?.dataRevision || fallbackRecord?.conversion?.dataRevision || '');
+  const slotId = typeof creatorConversionSlotId === 'function' ? creatorConversionSlotId(kind, mode) : '';
+  const field = slotId ? document.getElementById(slotId) : null;
+  const pinSource = String(
+    options?._pinSource
+    ?? fallbackRecord?.source
+    ?? options?.prompt
+    ?? field?.value
+    ?? ''
+  );
+  const pins = extractPinsForConfig(pinSource, fallbackRecord);
+  const raw = {
+    kind,
+    mode,
+    safety: state.settings?.creatorSafetyLevel || 'sfw',
+    fidelity: state.settings?.creatorFidelityLevel || 'balanced',
+    translateEnabled: state.settings?.creatorPromptTranslate !== false,
+    appearance,
+    fcdb: state.settings?.creatorFcdbAppearance === true,
+    pinPolicyVersion: creatorPinPolicyVersion(),
+    pins,
+    animaProfile,
+    modelName,
+    snapRefMode: activeSnapMode,
+    snapRefAdapter: activeSnapAdapter,
+    useRsSampler,
+    writerIdentity,
+    dataRevision,
+    contextHash: window.PromptContract?.browserHash ? window.PromptContract.browserHash(contextText) : ''
+  };
+  return window.PromptContract?.normalizeConversionConfig
+    ? window.PromptContract.normalizeConversionConfig(raw)
+    : raw;
 }
 
 function creatorExpandBlocked(expanded) {
@@ -2564,6 +2742,40 @@ function loadPromptConversions() {
 function savePromptConversions() {
   try {
     localStorage.setItem(PROMPT_CONVERSIONS_KEY, JSON.stringify(state.promptConversions || {}));
+  } catch {}
+}
+
+function defaultSlotIdForLegacyKind(kind) {
+  if (kind === 'anima') return 'creatorAnimaPrompt';
+  if (kind === 'real') return 'creatorRealPrompt';
+  if (kind === 'qwen') return 'creatorQwenPrompt';
+  if (kind === 'moss') return 'creatorMossPrompt';
+  if (kind === 'video') return 'creatorTextVideoPrompt';
+  return '';
+}
+
+function loadPromptConversionSlots() {
+  try {
+    const raw = localStorage.getItem(PROMPT_CONVERSION_SLOTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {}
+  const migrated = {};
+  const legacy = loadPromptConversions();
+  for (const kind of PROMPT_INSPECTOR_KINDS) {
+    const rec = legacy[kind];
+    if (!rec || typeof rec !== 'object') continue;
+    const slotId = String(rec.fieldId || defaultSlotIdForLegacyKind(kind));
+    if (slotId) migrated[slotId] = { ...rec, fieldId: slotId };
+  }
+  return migrated;
+}
+
+function savePromptConversionSlots() {
+  try {
+    localStorage.setItem(PROMPT_CONVERSION_SLOTS_KEY, JSON.stringify(state.promptConversionSlots || {}));
   } catch {}
 }
 
@@ -2646,13 +2858,27 @@ function creatorPromptFieldKind(id) {
 }
 
 function saveCreatorSourceKeep(field, value) {
-  const kind = creatorPromptFieldKind(field && field.id);
-  const current = kind && state.promptConversions?.[kind];
+  const slotId = field && field.id ? String(field.id) : '';
+  const kind = creatorPromptFieldKind(slotId);
+  const current = (slotId && state.promptConversionSlots?.[slotId]) || (kind && state.promptConversions?.[kind]);
   if (!current) return;
   const text = String(value || '');
   if (current.source === text) return;
   current.source = text;
-  savePromptConversions();
+  const anchor = field && (field.closest?.('label') || field.parentElement);
+  const note = anchor && [...(anchor.children || [])].find(el => el.classList?.contains('creator-source-keep'));
+  const box = note && note.querySelector?.('textarea');
+  if (box && box.value !== text) box.value = text;
+  if (slotId) {
+    state.promptConversionSlots = { ...(state.promptConversionSlots || {}), [slotId]: current };
+    if (typeof savePromptConversionSlots === 'function') savePromptConversionSlots();
+  }
+  if (kind && (!current.fieldId || current.fieldId === slotId || creatorConvertedPromptFieldId(kind) === slotId)) {
+    state.promptConversions = { ...(state.promptConversions || {}), [kind]: current };
+    savePromptConversions();
+  }
+  creatorConversionEpoch += 1;
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   if (state.promptInspectorKind === kind) renderPromptInspector();
 }
 
@@ -2701,6 +2927,18 @@ function creatorSourceKeep(field) {
   return note;
 }
 
+function clearMirroredDataset(field) {
+  if (!field || !field.dataset) return;
+  for (const attr of [
+    'mirroredWords', 'mirroredProfile', 'mirroredModelName', 'mirroredSnapMode', 'mirroredSnapAdapter',
+    'mirroredContext', 'mirroredAutoScores', 'mirroredSafety', 'mirroredFidelity', 'mirroredAppearance',
+    'mirroredFcdb', 'mirroredPinPolicy', 'mirroredMode', 'mirroredRs', 'mirroredWriter', 'mirroredDataRevision',
+    'mirroredFieldId'
+  ]) {
+    delete field.dataset[attr];
+  }
+}
+
 function sendCreatorSourceToPrompt(field) {
   const anchor = field.closest('label') || field.parentElement || field;
   const note = [...anchor.children].find(el => el.classList.contains('creator-source-keep'));
@@ -2711,10 +2949,7 @@ function sendCreatorSourceToPrompt(field) {
     showToast('보낼 원문이 없습니다.');
     return;
   }
-  delete prompt.dataset.mirroredWords;
-  delete prompt.dataset.mirroredProfile;
-  delete prompt.dataset.mirroredContext;
-  delete prompt.dataset.mirroredAutoScores;
+  clearMirroredDataset(prompt);
   if (creatorWeightField === prompt) closeCreatorWeightPopover();
   if (prompt.value !== text) {
     prompt.value = text;
@@ -2723,6 +2958,7 @@ function sendCreatorSourceToPrompt(field) {
   prompt.focus();
   const end = prompt.value.length;
   try { prompt.setSelectionRange(end, end); } catch {}
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   const where = field.id === 'creatorAnimaPrompt' ? '텍스트 → 이미지 프롬프트' : '프롬프트 칸';
   showToast(`원문을 ${where}에 넣었습니다. 자연어로 고친 뒤 생성하면 다시 변환됩니다.`);
 }
@@ -2764,11 +3000,38 @@ function showCreatorSourceKeep(field, source, english) {
   const original = String(source || '');
   const trimmed = original.trim();
   const converted = String(english || '').trim();
-  if (!trimmed || trimmed === converted) return;
+  const anchor = field.closest('label') || field.parentElement || field;
+  if (!trimmed || trimmed === converted) {
+    const existingNote = [...(anchor.children || [])].find(el => el.classList?.contains('creator-source-keep'));
+    if (existingNote) existingNote.hidden = true;
+    return;
+  }
   const note = creatorSourceKeep(field);
   const box = note.querySelector('textarea');
   if (box.value !== original) box.value = original;
   note.hidden = false;
+}
+
+function applyMirroredPromptDatasets(field, meta = {}) {
+  if (!field || !field.dataset) return;
+  const text = String(meta.text || field.value || '').trim();
+  field.dataset.mirroredWords = creatorPromptWords(text);
+  field.dataset.mirroredProfile = String(meta.profile || '');
+  field.dataset.mirroredModelName = String(meta.modelName || '');
+  field.dataset.mirroredSnapMode = String(meta.snapRefMode || '');
+  field.dataset.mirroredSnapAdapter = String(meta.snapRefAdapter || '');
+  field.dataset.mirroredContext = String(meta.context || '');
+  field.dataset.mirroredAutoScores = JSON.stringify(Array.isArray(meta.autoScores) ? meta.autoScores : []);
+  field.dataset.mirroredSafety = String(meta.safety || '');
+  field.dataset.mirroredFidelity = String(meta.fidelity || '');
+  field.dataset.mirroredAppearance = meta.appearance == null ? '' : String(Boolean(meta.appearance));
+  field.dataset.mirroredFcdb = meta.fcdb == null ? '' : String(Boolean(meta.fcdb));
+  field.dataset.mirroredPinPolicy = String(meta.pinPolicyVersion ?? '');
+  field.dataset.mirroredMode = String(meta.mode || '');
+  field.dataset.mirroredRs = meta.useRsSampler == null ? '' : String(Boolean(meta.useRsSampler));
+  field.dataset.mirroredWriter = String(meta.writerIdentity || '');
+  field.dataset.mirroredDataRevision = String(meta.dataRevision || '');
+  field.dataset.mirroredFieldId = String(meta.fieldId || field.id || '');
 }
 
 function mirrorConvertedPrompt(kind, prompt, meta = {}) {
@@ -2776,32 +3039,54 @@ function mirrorConvertedPrompt(kind, prompt, meta = {}) {
   const via = String(meta.via || '');
   if (!text || !PROMPT_INSPECTOR_KINDS.includes(kind)) return;
   if (via !== 'llm' && via !== 'offline') return;
-  const id = creatorConvertedPromptFieldId(kind);
+  const id = String(meta.fieldId || creatorConvertedPromptFieldId(kind) || '');
   const field = id ? document.getElementById(id) : null;
   if (!field) return;
   const sameAsSource = text === String(meta.source || '').trim();
   if (via === 'llm' && !sameAsSource) {
+    const hashedContext = String(
+      meta.contextHash
+      || (window.PromptContract?.browserHash ? window.PromptContract.browserHash(String(meta.context || '')) : String(meta.context || ''))
+    );
     field.dataset.mirroredWords = creatorPromptWords(text);
     field.dataset.mirroredProfile = String(meta.profile || '');
     field.dataset.mirroredModelName = String(meta.modelName || '');
     field.dataset.mirroredSnapMode = String(meta.snapRefMode || '');
     field.dataset.mirroredSnapAdapter = String(meta.snapRefAdapter || '');
-    field.dataset.mirroredContext = String(meta.context || '');
+    field.dataset.mirroredContext = hashedContext;
     field.dataset.mirroredAutoScores = JSON.stringify(Array.isArray(meta.autoScores) ? meta.autoScores : []);
+    field.dataset.mirroredSafety = String(meta.safety || '');
+    field.dataset.mirroredFidelity = String(meta.fidelity || '');
+    field.dataset.mirroredAppearance = meta.appearance == null ? '' : String(Boolean(meta.appearance));
+    field.dataset.mirroredFcdb = meta.fcdb == null ? '' : String(Boolean(meta.fcdb));
+    field.dataset.mirroredPinPolicy = String(meta.pinPolicyVersion ?? '');
+    field.dataset.mirroredMode = String(meta.mode || '');
+    field.dataset.mirroredRs = meta.useRsSampler == null ? '' : String(Boolean(meta.useRsSampler));
+    field.dataset.mirroredWriter = String(meta.writerIdentity || '');
+    field.dataset.mirroredDataRevision = String(meta.dataRevision || '');
+    field.dataset.mirroredFieldId = id;
   }
-  const current = state.promptConversions?.[kind];
+  const current = (id && state.promptConversionSlots?.[id]) || state.promptConversions?.[kind];
   if (current) {
+    const basePrompt = String(meta.basePrompt || '').trim();
     const sameWords = creatorPromptWords(current.prompt) === creatorPromptWords(text);
     let dirty = false;
     if (current.fieldPrompt !== text) {
       current.fieldPrompt = text;
       dirty = true;
     }
-    if (sameWords && current.prompt !== text) {
+    if (basePrompt && current.prompt !== basePrompt) {
+      current.prompt = basePrompt;
+      dirty = true;
+    } else if (!basePrompt && sameWords && current.prompt !== text) {
       current.prompt = text;
       dirty = true;
     }
     if (dirty) {
+      if (id && state.promptConversionSlots) {
+        state.promptConversionSlots[id] = current;
+        if (typeof savePromptConversionSlots === 'function') savePromptConversionSlots();
+      }
       savePromptConversions();
       if (sameWords) renderPromptInspector();
     }
@@ -2827,25 +3112,69 @@ function mirrorConvertedPrompt(kind, prompt, meta = {}) {
   if (scrollTarget.offsetParent) scrollTarget.scrollIntoView({ block: 'nearest' });
 }
 
+function syncActiveConversionForKind(kind) {
+  if (!PROMPT_INSPECTOR_KINDS.includes(kind)) return;
+  const activeFieldId = typeof creatorConversionSlotId === 'function'
+    ? creatorConversionSlotId(kind)
+    : creatorConvertedPromptFieldId(kind);
+  const slots = state.promptConversionSlots || {};
+  const slotRecord = activeFieldId ? slots[activeFieldId] : null;
+  if (slotRecord) {
+    state.promptConversions = { ...(state.promptConversions || {}), [kind]: slotRecord };
+  } else if (activeFieldId && state.promptConversions?.[kind]?.fieldId && state.promptConversions[kind].fieldId !== activeFieldId) {
+    const next = { ...(state.promptConversions || {}) };
+    delete next[kind];
+    state.promptConversions = next;
+  }
+  const activeField = activeFieldId ? document.getElementById(activeFieldId) : null;
+  if (activeField) {
+    const rec = slotRecord || state.promptConversions?.[kind];
+    if (rec && rec.source) showCreatorSourceKeep(activeField, rec.source, activeField.value);
+    else showCreatorSourceKeep(activeField, '', '');
+  }
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+}
+
 function restoreMirroredPromptMarkers() {
+  const slots = state.promptConversionSlots || {};
+  const pairs = [];
+  for (const [slotId, rec] of Object.entries(slots)) {
+    if (rec && typeof rec === 'object') pairs.push([slotId, rec]);
+  }
   for (const kind of PROMPT_INSPECTOR_KINDS) {
-    const record = state.promptConversions?.[kind];
+    const rec = state.promptConversions?.[kind];
+    const slotId = String(rec?.fieldId || creatorConvertedPromptFieldId(kind) || '');
+    if (rec && slotId && !slots[slotId]) pairs.push([slotId, rec]);
+  }
+  for (const [id, record] of pairs) {
     const base = String(record?.fieldPrompt || record?.prompt || '').trim();
-    if (!base) continue;
-    const id = creatorConvertedPromptFieldId(kind);
-    const field = id ? document.getElementById(id) : null;
+    if (!base || !id) continue;
+    const field = document.getElementById(id);
     if (!field) continue;
     const words = creatorPromptWords(base);
     if (words && creatorPromptWords(field.value) === words) {
+      const conv = record?.conversion || {};
       field.dataset.mirroredWords = words;
-      field.dataset.mirroredProfile = String(record?.conversion?.animaProfile || '');
-      field.dataset.mirroredModelName = String(record?.conversion?.modelName || '');
-      field.dataset.mirroredSnapMode = String(record?.conversion?.snapRefMode || '');
-      field.dataset.mirroredSnapAdapter = String(record?.conversion?.snapRefAdapter || '');
-      field.dataset.mirroredAutoScores = JSON.stringify(Array.isArray(record?.conversion?.autoScores) ? record.conversion.autoScores : []);
+      field.dataset.mirroredProfile = String(conv.animaProfile || '');
+      field.dataset.mirroredModelName = String(conv.modelName || '');
+      field.dataset.mirroredSnapMode = String(conv.snapRefMode || '');
+      field.dataset.mirroredSnapAdapter = String(conv.snapRefAdapter || '');
+      field.dataset.mirroredContext = String(conv.contextHash || (window.PromptContract?.browserHash ? window.PromptContract.browserHash('') : ''));
+      field.dataset.mirroredAutoScores = JSON.stringify(Array.isArray(conv.autoScores) ? conv.autoScores : []);
+      field.dataset.mirroredSafety = String(conv.safety || '');
+      field.dataset.mirroredFidelity = String(conv.fidelity || '');
+      field.dataset.mirroredAppearance = conv.appearanceEnabled == null ? '' : String(Boolean(conv.appearanceEnabled));
+      field.dataset.mirroredFcdb = conv.fcdb == null ? '' : String(Boolean(conv.fcdb));
+      field.dataset.mirroredPinPolicy = String(conv.pinPolicyVersion ?? '');
+      field.dataset.mirroredMode = String(conv.mode || '');
+      field.dataset.mirroredRs = conv.useRsSampler == null ? '' : String(Boolean(conv.useRsSampler));
+      field.dataset.mirroredWriter = String(conv.writerIdentity || '');
+      field.dataset.mirroredDataRevision = String(conv.dataRevision || '');
+      field.dataset.mirroredFieldId = id;
       showCreatorSourceKeep(field, record.source, field.value);
     }
   }
+  for (const kind of PROMPT_INSPECTOR_KINDS) syncActiveConversionForKind(kind);
 }
 
 function recordPromptConversion(kind, record) {
@@ -2853,21 +3182,71 @@ function recordPromptConversion(kind, record) {
   const source = String(record.source || '').trim();
   const prompt = String(record.prompt || '').trim();
   if (!source && !prompt) return;
-  state.promptConversions = {
-    ...state.promptConversions,
-    [kind]: {
+  const slotId = String(
+    record.fieldId
+    || (typeof creatorConversionSlotId === 'function' ? creatorConversionSlotId(kind, record.conversion?.mode) : creatorConvertedPromptFieldId(kind))
+    || ''
+  );
+  const existing = (slotId && state.promptConversionSlots?.[slotId]) || state.promptConversions?.[kind] || null;
+  const nextVia = record.via || record.conversion?.via || 'fallback';
+  const failedVia = ['error', 'offline', 'invalid', 'text', 'rs-count'].includes(nextVia) && !prompt;
+  let nextEntry;
+  if (failedVia && existing && String(existing.prompt || '').trim()) {
+    const failedMessage = creatorConversionBlockMessage(nextVia);
+    nextEntry = {
+      ...existing,
       kind,
+      fieldId: slotId || existing.fieldId || '',
+      source: source || existing.source,
+      lastError: {
+        via: nextVia,
+        code: record.conversion?.contractCode || '',
+        message: failedMessage,
+        attemptedSource: source,
+        config: record.conversion || null,
+        at: Date.now()
+      }
+    };
+  } else {
+    nextEntry = {
+      kind,
+      fieldId: slotId,
       source,
+      convertedSource: record.convertedSource != null
+        ? String(record.convertedSource).trim()
+        : (nextVia === 'llm' ? source : (existing?.convertedSource || '')),
       prompt,
+      fieldPrompt: String(record.fieldPrompt || prompt).trim(),
       negativePrompt: String(record.negativePrompt || '').trim(),
       audioPrompt: String(record.audioPrompt || '').trim(),
-      via: record.via || record.conversion?.via || 'fallback',
+      via: nextVia,
       conversion: record.conversion || null,
       checkpoint: String(record.checkpoint || record.conversion?.modelName || ''),
       snapRef: record.snapRef || null,
       recommendation: record.recommendation || null,
+      manualEdits: record.manualEdits || null,
+      mergedPrompt: String(record.mergedPrompt || record.fieldPrompt || '').trim(),
+      reconvertReasons: Array.isArray(record.reconvertReasons) ? record.reconvertReasons : [],
+      lastError: failedVia
+        ? {
+            via: nextVia,
+            code: record.conversion?.contractCode || '',
+            message: creatorConversionBlockMessage(nextVia),
+            attemptedSource: source,
+            config: record.conversion || null,
+            at: Date.now()
+          }
+        : null,
       at: Date.now()
-    }
+    };
+  }
+  if (slotId) {
+    state.promptConversionSlots = { ...(state.promptConversionSlots || {}), [slotId]: nextEntry };
+    if (typeof savePromptConversionSlots === 'function') savePromptConversionSlots();
+  }
+  state.promptConversions = {
+    ...state.promptConversions,
+    [kind]: nextEntry
   };
   // 방금 변환한 모델 탭을 바로 보여 줍니다.
   state.promptInspectorKind = kind;
@@ -2911,6 +3290,136 @@ function buildMossInspectorRows(record, mossCompat, activeWeights, snapWeights) 
   ].filter(([, value]) => Boolean(value));
 }
 
+const SAFETY_LABELS_KO = { sfw: '전체이용가', mild: '약한 노출', nsfw: '성인', explicit: '노골적' };
+const FIDELITY_LABELS_KO = { strict: '설명에 충실', balanced: '균형', creative: '창작 확장' };
+
+function creatorConversionDiffForKind(kind, options = null) {
+  const slotId = typeof creatorConversionSlotId === 'function' ? creatorConversionSlotId(kind, options?.mode) : creatorConvertedPromptFieldId(kind);
+  const record = (slotId && state.promptConversionSlots?.[slotId]) || state.promptConversions?.[kind] || null;
+  const field = slotId ? document.getElementById(slotId) : null;
+  const currentConfig = typeof buildCreatorConversionConfig === 'function'
+    ? buildCreatorConversionConfig(kind, options, record)
+    : {};
+  const recordConfig = record?.conversion
+    ? (window.PromptContract?.normalizeConversionConfig
+        ? window.PromptContract.normalizeConversionConfig(record.conversion)
+        : record.conversion)
+    : null;
+  const diff = recordConfig && window.PromptContract?.diffConversionConfigs
+    ? window.PromptContract.diffConversionConfigs(recordConfig, currentConfig)
+    : { stale: false, reasons: [], labels: [] };
+  const reasons = Array.isArray(diff.labels) && diff.labels.length
+    ? [...diff.labels]
+    : (Array.isArray(diff.reasons) ? [...diff.reasons] : []);
+  const changed = Array.isArray(diff.reasons) ? [...diff.reasons] : [];
+  const keptSource = String(record?.source || '').trim();
+  const convertedSource = String(record?.convertedSource || (record?.via === 'llm' ? record?.source : '') || '').trim();
+  const sourceChanged = Boolean(record && convertedSource && keptSource && keptSource !== convertedSource);
+  if (sourceChanged && !reasons.includes('원문 수정')) {
+    reasons.unshift('원문 수정');
+    changed.unshift('source');
+  }
+  const basePrompt = String(record?.prompt || '').trim();
+  const fieldPrompt = String(field?.value ?? record?.fieldPrompt ?? '').trim();
+  const manualEdits = basePrompt && window.PromptContract?.analyzeManualEdits
+    ? window.PromptContract.analyzeManualEdits(basePrompt, fieldPrompt)
+    : { replacedAll: false, weightOnly: true, addedTags: [], removedTags: [], weightOverrides: {} };
+  const failedState = Boolean(record?.lastError) || (['error', 'offline', 'invalid', 'text', 'rs-count'].includes(record?.via) && !basePrompt);
+  let status = 'empty';
+  if (state.creatorConverting) status = 'converting';
+  else if (failedState && !basePrompt) status = 'error';
+  else if (currentConfig.translateEnabled === false) status = 'manual';
+  else if (record) status = (diff.stale || sourceChanged) ? 'stale' : (failedState ? 'error' : 'fresh');
+  return {
+    kind,
+    slotId,
+    record,
+    currentConfig,
+    recordConfig,
+    stale: Boolean(diff.stale || sourceChanged),
+    sourceChanged,
+    changed,
+    reasons,
+    manualEdits,
+    status
+  };
+}
+
+function syncPromptConversionStatus() {
+  const activeKind = PROMPT_INSPECTOR_KINDS.includes(state.creatorTab)
+    ? state.creatorTab
+    : state.promptInspectorKind;
+  const targetKind = PROMPT_INSPECTOR_KINDS.includes(state.promptInspectorKind)
+    ? state.promptInspectorKind
+    : activeKind;
+  const diff = creatorConversionDiffForKind(targetKind || 'real');
+  const badge = document.getElementById('cpiSyncBadge');
+  const reconvBtn = document.getElementById('cpiReconvertButton');
+  const compare = document.getElementById('cpiConfigCompare');
+  const preserveBox = document.getElementById('cpiPreserveManualTags');
+  if (preserveBox) preserveBox.checked = creatorPreserveManualTags !== false;
+  if (badge) {
+    badge.className = 'cpi-sync-badge';
+    if (diff.status === 'empty') {
+      badge.hidden = true;
+      badge.textContent = '';
+    } else {
+      badge.hidden = false;
+      badge.classList.add(diff.status);
+      if (diff.status === 'converting') badge.textContent = '변환 중';
+      else if (diff.status === 'error') badge.textContent = '변환 실패';
+      else if (diff.status === 'manual') badge.textContent = '수동 입력';
+      else if (diff.status === 'stale') badge.textContent = `재변환 필요${diff.reasons.length ? ` · ${diff.reasons.join(', ')}` : ''}`;
+      else badge.textContent = '최신 상태';
+    }
+  }
+  if (reconvBtn) {
+    const slotField = diff.slotId ? document.getElementById(diff.slotId) : null;
+    const hasInput = Boolean(diff.record?.source || slotField?.value?.trim());
+    reconvBtn.disabled = state.creatorConverting || state.creatorGenerating || !hasInput;
+    reconvBtn.classList.toggle('needs-reconvert', diff.status === 'stale');
+  }
+  if (compare) {
+    if (!diff.record || diff.status === 'empty') {
+      compare.hidden = true;
+      compare.textContent = '';
+    } else {
+      const cur = diff.currentConfig || {};
+      const prev = diff.recordConfig || {};
+      const curSafety = SAFETY_LABELS_KO[cur.safety] || cur.safety || '-';
+      const prevSafety = SAFETY_LABELS_KO[prev.safety] || prev.safety || '-';
+      const curFid = ((cur.target || cur.kind) === 'moss' && cur.snapRefMode === 'moss')
+        ? 'SNAPREF_CONCISE'
+        : (FIDELITY_LABELS_KO[cur.fidelity] || cur.fidelity || '-');
+      const prevFid = ((prev.target || prev.kind) === 'moss' && prev.snapRefMode === 'moss')
+        ? 'SNAPREF_CONCISE'
+        : (FIDELITY_LABELS_KO[prev.fidelity] || prev.fidelity || '-');
+      const curAppear = cur.appearance ? '외형 ON' : '외형 OFF';
+      const prevAppear = prev.appearance ? '외형 ON' : '외형 OFF';
+      const curProfile = cur.modelProfile || cur.animaProfile || '';
+      const prevProfile = prev.modelProfile || prev.animaProfile || '';
+      const parts = [
+        `현재: ${curSafety} · ${curFid} · ${curAppear}${curProfile ? ` · ${curProfile}` : ''}`,
+        `마지막 변환: ${prevSafety} · ${prevFid} · ${prevAppear}${prevProfile ? ` · ${prevProfile}` : ''}`
+      ];
+      if (diff.reasons.length) parts.push(`사유: ${diff.reasons.join(', ')}`);
+      if (diff.record?.lastError?.message) parts.push(`최근 오류: ${diff.record.lastError.message}`);
+      compare.hidden = false;
+      compare.classList.toggle('stale', diff.stale || diff.status === 'error');
+      compare.textContent = parts.join('  |  ');
+    }
+  }
+}
+
+async function reconvertCreatorPrompt({ bypassCache = true } = {}) {
+  const kind = PROMPT_INSPECTOR_KINDS.includes(state.creatorTab)
+    ? state.creatorTab
+    : state.promptInspectorKind;
+  if (!PROMPT_INSPECTOR_KINDS.includes(kind)) return showToast('현재 탭에서는 프롬프트 변환을 지원하지 않습니다.');
+  if (state.creatorTab !== kind) setCreatorTab(kind);
+  return startCreatorGeneration({ convertOnly: true, forceReconvert: true, bypassCache: bypassCache !== false });
+}
+
 function renderPromptInspector() {
   const root = $('#creatorPromptInspector');
   if (!root) return;
@@ -2935,6 +3444,7 @@ function renderPromptInspector() {
   });
 
   const record = state.promptConversions[state.promptInspectorKind] || null;
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   if ($('#cpiEmpty')) {
     $('#cpiEmpty').hidden = Boolean(record);
     if (!record) {
@@ -3027,8 +3537,39 @@ function renderPromptInspector() {
     else if (recInfo?.appliedValues?.sampler) sentParamParts.push(recInfo.appliedValues.sampler);
     if (record.submission?.scheduler) sentParamParts.push(record.submission.scheduler);
     else if (recInfo?.appliedValues?.scheduler) sentParamParts.push(recInfo.appliedValues.scheduler);
+    const diffInfo = typeof creatorConversionDiffForKind === 'function'
+      ? creatorConversionDiffForKind(state.promptInspectorKind)
+      : { currentConfig: {}, reasons: [], manualEdits: null };
+    const curCfg = diffInfo.currentConfig || {};
+    const safetyNames = typeof SAFETY_LABELS_KO !== 'undefined' ? SAFETY_LABELS_KO : { sfw: '전체이용가', mild: '약한 노출', nsfw: '성인', explicit: '노골적' };
+    const fidNames = typeof FIDELITY_LABELS_KO !== 'undefined' ? FIDELITY_LABELS_KO : { strict: '설명에 충실', balanced: '균형', creative: '창작 확장' };
+    const curSafetyText = safetyNames[curCfg.safety] || curCfg.safety || '';
+    const lastSafetyText = conversion.safetyLabel || safetyNames[conversion.safety] || conversion.safety || '';
+    const curFidText = fidNames[curCfg.fidelity] || curCfg.fidelity || '';
+    const lastFidText = conversion.fidelityLabel || fidNames[conversion.fidelity] || conversion.fidelity || '';
+    const policyText = (conversion.kind === 'moss' && conversion.snapRefMode === 'moss')
+      ? 'MOSS SNAPREF_CONCISE 고정'
+      : `${lastFidText || '기본'}${curCfg.translateEnabled === false ? ' · 자동 변환 꺼짐' : ''}`;
+    const cacheStatusText = via === 'llm'
+      ? (conversion.bypassCache ? '캐시 우회 재변환' : (conversion.cacheHit ? '캐시 적중' : '신규 LLM 호출'))
+      : '';
+    const reconvertReasonText = (Array.isArray(record.reconvertReasons) && record.reconvertReasons.length)
+      ? record.reconvertReasons.join(', ')
+      : (diffInfo.reasons.length ? `대기 중 (${diffInfo.reasons.join(', ')})` : '');
+    const manualSummaryParts = [];
+    const editsSummary = record.manualEdits || diffInfo.manualEdits;
+    if (editsSummary && !editsSummary.replacedAll) {
+      const addedList = Array.isArray(editsSummary.addedTags) ? editsSummary.addedTags : (Array.isArray(editsSummary.added) ? editsSummary.added : []);
+      const removedList = Array.isArray(editsSummary.removedTags) ? editsSummary.removedTags : (Array.isArray(editsSummary.removed) ? editsSummary.removed : []);
+      const weightObj = editsSummary.weightOverrides || editsSummary.weights || {};
+      if (addedList.length) manualSummaryParts.push(`추가: ${addedList.join(', ')}`);
+      if (removedList.length) manualSummaryParts.push(`제외: ${removedList.join(', ')}`);
+      const wKeys = Object.keys(weightObj);
+      if (wKeys.length) manualSummaryParts.push(`가중치 ${wKeys.length}개`);
+    }
     const rows = [
       ['모델', conversion.profile?.label || PROMPT_INSPECTOR_LABELS[state.promptInspectorKind]],
+      ['적용 프로필', conversion.animaProfile || conversion.mode || ''],
       ['체크포인트', checkpointName],
       ['체크포인트 호환', mossCompat?.badge || ''],
       ['권장값 적용', recAppliedText],
@@ -3043,8 +3584,15 @@ function renderPromptInspector() {
       ['배경 처리', snapInfo?.background || ''],
       ...(typeof buildMossInspectorRows === 'function' ? buildMossInspectorRows(record, mossCompat, activeWeights, snapWeights) : []),
       ['지침', conversion.profile?.guidance || ''],
-      ['수위', conversion.safetyLabel || ''],
-      ['충실도', conversion.fidelityLabel || ''],
+      ['현재 수위', curSafetyText],
+      ['마지막 수위', lastSafetyText],
+      ['현재 충실도', curFidText],
+      ['마지막 충실도', lastFidText],
+      ['적용 정책', policyText],
+      ['변환 LLM', conversion.writerIdentity || ''],
+      ['캐시 상태', cacheStatusText],
+      ['재변환 사유', reconvertReasonText],
+      ['수동 변경', manualSummaryParts.join(' · ')],
       ['방식', PROMPT_VIA_TEXT[via] || via],
       ['길이', `${record.prompt.length.toLocaleString('ko-KR')}자`],
       ['요청', record.submission && record.submission.requestId],
@@ -3057,7 +3605,8 @@ function renderPromptInspector() {
       ['컨디셔닝 오디오', record.submission && record.submission.conditioning
         ? (record.submission.conditioning.audio || (record.submission.conditioning.audioStatus === 'empty' ? '빈 값' : record.submission.conditioning.audioStatus === 'none' ? '' : (record.submission.conditioning.audioStatus || '')))
         : ''],
-      ['접수 상태', record.submission && (record.submission.status || record.submission.submissionStatus)]
+      ['접수 상태', record.submission && (record.submission.status || record.submission.submissionStatus)],
+      ['최근 오류', record.lastError?.message || '']
     ].filter(([, value]) => value);
     meta.replaceChildren(...rows.map(([term, value]) => {
       const row = document.createElement('div');
@@ -3102,6 +3651,13 @@ function setCreatorTab(tab) {
   }
   if (next === 'qwen') syncQwenFields();
   if (next === 'moss') { syncMossReadiness(); syncMossFields(); }
+  if (PROMPT_INSPECTOR_KINDS.includes(next)) {
+    if (typeof syncActiveConversionForKind === 'function') syncActiveConversionForKind(next);
+    if (!state.promptInspectorPinned && state.promptInspectorKind !== next) {
+      state.promptInspectorKind = next;
+    }
+    renderPromptInspector();
+  }
   syncCreatorHiresFixButton();
   syncCreatorArtistBar();
   syncCreatorSamplerRecommend();
@@ -4951,6 +5507,7 @@ function renderCreatorFeatureTests() {
     }
     if (rsOn) rsStatus.textContent = feature?.rsNode ? '노드 준비됨' : '다인 샘플러 노드 폴더가 없습니다.';
     if (cameraOn) applyCamera(feature);
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   };
   if (!window.gemma.creatorFeatureStatus) {
     if (snapOn) {
@@ -5265,6 +5822,7 @@ function renderCreatorMossFeatureTests() {
       }
     }
     if (rsOn) rsStatus.textContent = feature?.rsNode ? '노드 준비됨' : '다인 샘플러 노드 폴더가 없습니다.';
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
     if (!cameraOn) return;
     const loraStrength = Number(creatorInputValue('creatorMossCameraLora'));
     if (Number.isFinite(loraStrength) && loraStrength === 0) {
@@ -5732,6 +6290,8 @@ for (const tab of ['real', 'anima', 'qwen', 'moss']) {
     if (tab === 'moss') renderCreatorMossFeatureTests();
     syncCreatorSamplerRecommend();
     saveCreatorForm();
+    creatorConversionEpoch += 1;
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   });
 }
 bindCreatorTabLoras('real');
@@ -5789,6 +6349,8 @@ function applyAnimaPreset(profileId) {
   renderCreatorModelPicker('anima');
   syncCreatorSamplerRecommend();
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   showToast(`${profile.label} 기본값 · ${profile.steps}스텝 · CFG ${profile.cfg} · ${profile.samplerLabel} · ${profile.schedulerLabel}`);
 }
 
@@ -6500,6 +7062,7 @@ async function expandCreatorRsPeople(options, parts) {
   for (const part of parts) {
     const expanded = await window.gemma.expandCreatorPrompt({
       kind: options.kind,
+      mode: options.mode || undefined,
       request: part,
       fallback: part,
       context: recentCreatorContext(activeConversation()),
@@ -6511,7 +7074,9 @@ async function expandCreatorRsPeople(options, parts) {
       useSnapRef: options.useSnapRef === true || undefined,
       snapRefMode: activeSnapMode || undefined,
       snapRefAdapter: activeSnapAdapter || undefined,
-      pinPolicyVersion: creatorPinPolicyVersion()
+      pinPolicyVersion: creatorPinPolicyVersion(),
+      useRsSampler: true,
+      ...(options.bypassCache ? { bypassCache: true } : {})
     });
     const blocked = creatorExpandBlocked(expanded);
     if (blocked) return { failed: true, expanded, blocked };
@@ -6549,6 +7114,7 @@ async function expandCreatorRsNatural(options, request) {
   const currentModelName = String(options.modelName || '');
   const expanded = await window.gemma.expandCreatorPrompt({
     kind: options.kind,
+    mode: options.mode || undefined,
     request,
     fallback: request,
     context: recentCreatorContext(activeConversation()),
@@ -6562,7 +7128,8 @@ async function expandCreatorRsNatural(options, request) {
     snapRefAdapter: activeSnapAdapter || undefined,
     pinPolicyVersion: creatorPinPolicyVersion(),
     rsLayout: true,
-    rsPeopleVersion: 2
+    rsPeopleVersion: 2,
+    ...(options.bypassCache ? { bypassCache: true } : {})
   });
   const via = expanded?.conversion?.via || 'fallback';
   const blocked = creatorExpandBlocked(expanded);
@@ -6597,6 +7164,7 @@ async function applyCreatorRsScene(options, extractedScene) {
     const currentModelName = String(options.modelName || '');
     const expanded = await window.gemma.expandCreatorPrompt({
       kind: options.kind,
+      mode: options.mode || undefined,
       request: existing,
       fallback: existing,
       context: recentCreatorContext(activeConversation()),
@@ -6609,7 +7177,8 @@ async function applyCreatorRsScene(options, extractedScene) {
       snapRefMode: activeSnapMode || undefined,
       snapRefAdapter: activeSnapAdapter || undefined,
       pinPolicyVersion: creatorPinPolicyVersion(),
-      rsScene: true
+      rsScene: true,
+      ...(options.bypassCache ? { bypassCache: true } : {})
     });
     if (creatorExpandBlocked(expanded)) return { failed: true, expanded };
     const scene = creatorRsPlainPart(expanded?.prompt, '');
@@ -6621,49 +7190,65 @@ async function applyCreatorRsScene(options, extractedScene) {
   return { failed: false };
 }
 
-async function startCreatorGeneration() {
-  if (state.creatorGenerating || creatorRandomRun) return;
+async function startCreatorGeneration(control = {}) {
+  const convertOnly = Boolean(control && control.convertOnly === true);
+  const forceReconvert = Boolean(control && (control.forceReconvert === true || control.bypassCache === true));
+  const bypassCache = Boolean(control && control.bypassCache === true);
+  if (!convertOnly && (state.creatorGenerating || creatorRandomRun)) return;
+  if (convertOnly && state.creatorConverting) return;
   creatorGenerationCancel = false;
+  if (typeof awaitPendingCreatorSettings === 'function') await awaitPendingCreatorSettings();
   const attemptTab = state.creatorTab;
-  if (state.creatorTab === 'moss' && (!state.creator.capabilities?.moss || state.creator.mossSupported === false)) return showToast('MOSS SFT 모델과 지원 엔진을 먼저 준비해 주세요.');
-  if (state.creatorTab === 'qwen') {
-    if (qwenMissingFeatures().length) return deploymentUi ? openQwenModelSetup() : showToast('선택한 Qwen 모델이 설치되어 있지 않습니다.');
-    if (state.creator.qwenSupported === false) return showToast('Qwen Image 2.1 지원 엔진 업데이트가 필요합니다.');
+  if (!convertOnly) {
+    if (state.creatorTab === 'moss' && (!state.creator.capabilities?.moss || state.creator.mossSupported === false)) return showToast('MOSS SFT 모델과 지원 엔진을 먼저 준비해 주세요.');
+    if (state.creatorTab === 'qwen') {
+      if (qwenMissingFeatures().length) return deploymentUi ? openQwenModelSetup() : showToast('선택한 Qwen 모델이 설치되어 있지 않습니다.');
+      if (state.creator.qwenSupported === false) return showToast('Qwen Image 2.1 지원 엔진 업데이트가 필요합니다.');
+    }
+    if (state.creatorTab === 'video' && elements.creatorVideoMode.value === 'motion') return showToast('움직임 추출 모드는 결과 품질 문제로 사용 중지되었습니다. 다른 생성 방식을 선택해 주세요.');
+    if (state.creator.state === 'ready') {
+      applyCreatorStatus({ ...state.creator, state: 'starting', detail: '다음 생성을 위해 Creator 엔진을 다시 준비하는 중' });
+      const status = await window.gemma.startCreatorHub();
+      applyCreatorStatus(status);
+    }
+    if (state.creator.state !== 'running') return showToast('Creator 엔진이 준비될 때까지 기다려 주세요.');
+    prepareCreatorCompletionChime();
   }
-  if (state.creatorTab === 'video' && elements.creatorVideoMode.value === 'motion') return showToast('움직임 추출 모드는 결과 품질 문제로 사용 중지되었습니다. 다른 생성 방식을 선택해 주세요.');
-  if (state.creator.state === 'ready') {
-    applyCreatorStatus({ ...state.creator, state: 'starting', detail: '다음 생성을 위해 Creator 엔진을 다시 준비하는 중' });
-    const status = await window.gemma.startCreatorHub();
-    applyCreatorStatus(status);
-  }
-  if (state.creator.state !== 'running') return showToast('Creator 엔진이 준비될 때까지 기다려 주세요.');
-  prepareCreatorCompletionChime();
   let options;
   try {
     options = applyCreatorSamplerRecommendation(creatorGenerationOptions());
   } catch (error) { return showToast(error.message); }
+  const slotIdForConvert = typeof creatorConversionSlotId === 'function'
+    ? creatorConversionSlotId(options.kind, options.mode)
+    : creatorConvertedPromptFieldId(options.kind);
+  const existingSlotRecord = (slotIdForConvert && state.promptConversionSlots?.[slotIdForConvert]) || state.promptConversions?.[options.kind] || null;
   const recommendationMeta = typeof buildCreatorRecommendationMeta === 'function'
     ? buildCreatorRecommendationMeta(options)
     : null;
   const promptOptional = options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
-  if (!promptOptional && !String(options.prompt || '').trim()) return showToast(creatorRandomMode(options.kind) ? '태그 새로 뽑기를 누르거나 고정 태그를 입력해 주세요.' : '프롬프트를 입력해 주세요.');
-  if (options.kind === 'video' && options.useReference && !options.sourceImage) return showToast('레퍼런스 이미지를 선택해 주세요.');
-  if (options.kind === 'video' && options.mode === 'image' && !options.sourceImage) return showToast('시작 이미지를 선택해 주세요.');
-  if (options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode)) && !options.sourceImage) return showToast('기준 이미지를 선택해 주세요.');
-  if (options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode)) && !options.sourceVideo) return showToast('참조 영상을 선택해 주세요.');
-  if (options.kind === 'real' && options.mode === 'reference' && options.referenceStrength > 0 && !options.sourceImage) return showToast('레퍼런스 이미지를 선택해 주세요.');
-  if (options.kind === 'real' && options.mode === 'edit' && !options.sourceImage) return showToast('편집할 원본 이미지를 선택해 주세요.');
-  if (options.kind !== 'video' && options.mode === 'image' && !options.sourceImage) return showToast('원본 이미지를 선택해 주세요.');
-  if (options.kind === 'moss' && options.useSnapRef && !options.snapRefImage) return showToast('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
-  if (options.kind === 'anima' && options.mode === 'nude' && !options.sourceImage) return showToast('누드 필터에는 원본 이미지를 선택해 주세요.');
+  if (!promptOptional && !String(options.prompt || '').trim() && !(convertOnly && existingSlotRecord?.source)) {
+    return showToast(creatorRandomMode(options.kind) ? '태그 새로 뽑기를 누르거나 고정 태그를 입력해 주세요.' : '프롬프트를 입력해 주세요.');
+  }
+  if (!convertOnly) {
+    if (options.kind === 'video' && options.useReference && !options.sourceImage) return showToast('레퍼런스 이미지를 선택해 주세요.');
+    if (options.kind === 'video' && options.mode === 'image' && !options.sourceImage) return showToast('시작 이미지를 선택해 주세요.');
+    if (options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode)) && !options.sourceImage) return showToast('기준 이미지를 선택해 주세요.');
+    if (options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode)) && !options.sourceVideo) return showToast('참조 영상을 선택해 주세요.');
+    if (options.kind === 'real' && options.mode === 'reference' && options.referenceStrength > 0 && !options.sourceImage) return showToast('레퍼런스 이미지를 선택해 주세요.');
+    if (options.kind === 'real' && options.mode === 'edit' && !options.sourceImage) return showToast('편집할 원본 이미지를 선택해 주세요.');
+    if (options.kind !== 'video' && options.mode === 'image' && !options.sourceImage) return showToast('원본 이미지를 선택해 주세요.');
+    if (options.kind === 'moss' && options.useSnapRef && !options.snapRefImage) return showToast('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
+    if (options.kind === 'anima' && options.mode === 'nude' && !options.sourceImage) return showToast('누드 필터에는 원본 이미지를 선택해 주세요.');
+  }
   saveCreatorForm({ silent: true });
   const attemptRevision = creatorFormRevision;
+  const attemptEpoch = typeof creatorConversionEpoch === 'number' ? creatorConversionEpoch : 0;
   const storedUserNegative = String(options.negativePrompt != null ? options.negativePrompt : (options.negative != null ? options.negative : ''));
   let negativeChoiceSource = 'user';
   const abandonStale = () => {
-    if (creatorRequestStillValid(attemptTab, attemptRevision)) return false;
-    const message = creatorGenerationCancel ? '생성을 취소했습니다.' : '프롬프트가 바뀌어 이번 변환 결과는 제출하지 않았습니다.';
-    applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+    if (creatorRequestStillValid(attemptTab, attemptRevision) && (typeof creatorConversionEpoch !== 'number' || creatorConversionEpoch === attemptEpoch)) return false;
+    const message = creatorGenerationCancel ? '생성을 취소했습니다.' : '프롬프트 또는 변환 설정이 바뀌어 이번 변환 결과는 적용하지 않았습니다.';
+    if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
     return true;
   };
   applyCreatorRsAutoLines(options);
@@ -6675,6 +7260,7 @@ async function startCreatorGeneration() {
     ? String(options.snapRefAdapter || (activeSnapMode === 'moss' ? featureCache?.snapRefMossAdapter : activeSnapMode === 'style' ? featureCache?.snapRefStyleAdapter : featureCache?.snapRefAdapter) || '')
     : '';
   const currentModelName = String(options.modelName || '');
+  if (bypassCache) options.bypassCache = true;
   const activeSnapSummary = activeSnapMode ? (() => {
     const imgs = activeSnapMode === 'moss'
       ? [options.snapRefImage, options.snapRefImage2, options.snapRefImage3, options.snapRefImage4]
@@ -6694,20 +7280,73 @@ async function startCreatorGeneration() {
     };
   })() : null;
   // Translation is optional: with it off, a hand-written tag prompt is sent verbatim.
-  const translateEnabled = state.settings.creatorPromptTranslate !== false;
-  const bypassOnce = creatorTranslateBypassOnce === true;
+  const translateEnabled = state.settings?.creatorPromptTranslate !== false;
+  const bypassOnce = !convertOnly && creatorTranslateBypassOnce === true;
   if (bypassOnce) creatorTranslateBypassOnce = false;
-  applyCreatorGeneration({ state: 'preparing', message: translateEnabled && !bypassOnce ? '프롬프트를 모델 지침에 맞게 변환하는 중' : '생성 요청을 준비하는 중', percent: 1 });
+  if (convertOnly && !translateEnabled) {
+    return showToast('자동 프롬프트 변환이 꺼져 있습니다. 하단 자동 변환 스위치를 켠 뒤 다시 시도해 주세요.');
+  }
+  if (!convertOnly) {
+    applyCreatorGeneration({ state: 'preparing', message: translateEnabled && !bypassOnce ? '프롬프트를 모델 지침에 맞게 변환하는 중' : '생성 요청을 준비하는 중', percent: 1 });
+  } else {
+    state.creatorConverting = true;
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  }
   // Translate a Korean (or mixed) prompt into an English prompt that follows this
   // model's official guidance. Random-tag mode and video reference modes keep their
   // own prompt sources, so they are left untouched.
+  const preFieldId = slotIdForConvert || creatorConvertedPromptFieldId(options.kind);
+  const preField = preFieldId ? document.getElementById(preFieldId) : null;
+  const preAnchor = preField ? (preField.closest('label') || preField.parentElement) : null;
+  const preNote = preAnchor && [...(preAnchor.children || [])].find(el => el.classList?.contains('creator-source-keep'));
+  const preKeepText = preNote ? String(preNote.querySelector('textarea')?.value || '').trim() : '';
+  const prePinSource = preKeepText || String(existingSlotRecord?.source || options.prompt || '').trim();
+  const prePins = typeof extractPinsForConfig === 'function'
+    ? extractPinsForConfig(prePinSource, existingSlotRecord)
+    : (() => {
+        const ext = (typeof window !== 'undefined' && window.PromptExtractor) || (typeof PromptExtractor !== 'undefined' ? PromptExtractor : null);
+        if (prePinSource && ext && typeof ext.pinnedCharacterTags === 'function') return ext.pinnedCharacterTags(prePinSource).map(item => item.tag);
+        return Array.isArray(existingSlotRecord?.conversion?.pins) ? existingSlotRecord.conversion.pins : [];
+      })();
+  const currentConfig = typeof buildCreatorConversionConfig === 'function'
+    ? buildCreatorConversionConfig(options.kind, { ...options, _pinSource: prePinSource }, existingSlotRecord)
+    : (window.PromptContract?.normalizeConversionConfig
+      ? window.PromptContract.normalizeConversionConfig({
+          kind: options.kind,
+          mode: options.mode || '',
+          safety: state.settings?.creatorSafetyLevel || 'sfw',
+          fidelity: state.settings?.creatorFidelityLevel || 'balanced',
+          translateEnabled,
+          appearance: activeSnapMode && activeSnapMode !== 'style' ? false : creatorAppearanceOption(options.kind),
+          fcdb: state.settings?.creatorFcdbAppearance === true,
+          pinPolicyVersion: creatorPinPolicyVersion(),
+          pins: prePins,
+          animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : '',
+          modelName: currentModelName,
+          snapRefMode: activeSnapMode,
+          snapRefAdapter: activeSnapAdapter,
+          useRsSampler: options.useRsSampler === true,
+          writerIdentity: state.backend?.remoteModel || state.backend?.modelName || existingSlotRecord?.conversion?.writerIdentity || '',
+          dataRevision: state.creator?.dataRevision || existingSlotRecord?.conversion?.dataRevision || '',
+          contextHash: window.PromptContract?.browserHash ? window.PromptContract.browserHash(String(recentCreatorContext(activeConversation()) || '')) : ''
+        })
+      : {});
+  let activeConversionReasons = [];
+  let activeManualEdits = null;
+  let lastGoodBasePrompt = '';
+  let mirroredRecord = null;
   const promptOptionalForTranslate = options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
+  try {
   if (translateEnabled && !bypassOnce && !creatorRandomMode(options.kind) && !promptOptionalForTranslate && !(options.kind === 'anima' && options.mode === 'nude')) {
     try {
-      const request = String(options.prompt || '').trim();
-      if (request) {
-        const fieldId = creatorConvertedPromptFieldId(options.kind);
-        const field = fieldId ? document.getElementById(fieldId) : null;
+      const rawFieldPrompt = String(options.prompt || '').trim();
+      const fieldId = slotIdForConvert || creatorConvertedPromptFieldId(options.kind);
+      const field = fieldId ? document.getElementById(fieldId) : null;
+      const anchorForKeep = field ? (field.closest('label') || field.parentElement) : null;
+      const noteForKeep = anchorForKeep && [...(anchorForKeep.children || [])].find(el => el.classList?.contains('creator-source-keep'));
+      const noteKeepText = noteForKeep ? String(noteForKeep.querySelector('textarea')?.value || '').trim() : '';
+      const keptSource = noteKeepText || String(existingSlotRecord?.source || '').trim();
+      if (rawFieldPrompt || (convertOnly && keptSource)) {
         const mirroredWords = field?.dataset.mirroredWords || '';
         const mirroredProfile = field?.dataset.mirroredProfile || '';
         const mirroredModelName = field?.dataset.mirroredModelName || '';
@@ -6715,22 +7354,77 @@ async function startCreatorGeneration() {
         const mirroredSnapAdapter = field?.dataset.mirroredSnapAdapter || '';
         const mirroredContext = field?.dataset.mirroredContext || '';
         const currentProfile = options.kind === 'anima' ? String(creatorAnimaProfileId() || '') : '';
-        const currentContext = String(recentCreatorContext(activeConversation()) || '');
+        const rawCurrentContext = String(recentCreatorContext(activeConversation()) || '');
+        const currentContext = window.PromptContract?.browserHash
+          ? window.PromptContract.browserHash(rawCurrentContext)
+          : rawCurrentContext;
+        const hasHangulInField = /[가-힣]/.test(rawFieldPrompt);
+        const userTypedNewKorean = hasHangulInField && (!mirroredWords || creatorPromptWords(rawFieldPrompt) !== mirroredWords);
+        const datasetMismatch = Boolean(mirroredWords) && (
+          (field?.dataset.mirroredSafety ? field.dataset.mirroredSafety !== currentConfig.safety : false)
+          || (field?.dataset.mirroredFidelity ? field.dataset.mirroredFidelity !== currentConfig.fidelity : false)
+          || (field?.dataset.mirroredAppearance ? field.dataset.mirroredAppearance !== String(currentConfig.appearance) : false)
+          || (field?.dataset.mirroredFcdb ? field.dataset.mirroredFcdb !== String(currentConfig.fcdb) : false)
+          || (field?.dataset.mirroredPinPolicy ? field.dataset.mirroredPinPolicy !== String(currentConfig.pinPolicyVersion) : false)
+          || (field?.dataset.mirroredMode ? field.dataset.mirroredMode !== String(currentConfig.mode || '') : false)
+          || (field?.dataset.mirroredRs ? field.dataset.mirroredRs !== String(currentConfig.useRsSampler ?? (currentConfig.rsPath === 'rs')) : false)
+          || (field?.dataset.mirroredWriter && currentConfig.writerIdentity ? field.dataset.mirroredWriter !== currentConfig.writerIdentity : false)
+          || (field?.dataset.mirroredDataRevision && currentConfig.dataRevision ? field.dataset.mirroredDataRevision !== currentConfig.dataRevision : false)
+        );
+        const configDiff = existingSlotRecord?.conversion && window.PromptContract?.diffConversionConfigs
+          ? window.PromptContract.diffConversionConfigs(existingSlotRecord.conversion, currentConfig)
+          : { stale: false, reasons: [], labels: [] };
+        const convertedSource = String(existingSlotRecord?.convertedSource || (existingSlotRecord?.via === 'llm' ? existingSlotRecord?.source : '') || '').trim();
+        const sourceModified = Boolean(convertedSource && keptSource && keptSource !== convertedSource);
+        const baseAutoPrompt = String(existingSlotRecord?.prompt || '').trim();
+        const preserveEnabled = typeof creatorShouldPreserveManualTags === 'function' ? creatorShouldPreserveManualTags() : true;
+        const candidateEdits = !userTypedNewKorean && baseAutoPrompt && window.PromptContract?.analyzeManualEdits
+          ? window.PromptContract.analyzeManualEdits(baseAutoPrompt, rawFieldPrompt)
+          : null;
+        const candidateHasChanges = Boolean(
+          candidateEdits
+          && !candidateEdits.replacedAll
+          && (
+            (candidateEdits.addedTags?.length || 0) > 0
+            || (candidateEdits.removedTags?.length || 0) > 0
+            || Object.keys(candidateEdits.weightOverrides || {}).length > 0
+          )
+        );
+        const shouldUseKeptSource = !userTypedNewKorean && Boolean(keptSource) && (
+          forceReconvert
+          || configDiff.stale
+          || datasetMismatch
+          || sourceModified
+          || existingSlotRecord?.via === 'manual+appearance'
+          || (Boolean(mirroredWords) && creatorPromptWords(rawFieldPrompt) === mirroredWords)
+          || candidateHasChanges
+        );
+        const request = shouldUseKeptSource ? keptSource : rawFieldPrompt;
+        const preserveEditsForMerge = shouldUseKeptSource && preserveEnabled && candidateHasChanges ? candidateEdits : null;
+        if (forceReconvert) activeConversionReasons.push('수동 재변환');
+        if (sourceModified) activeConversionReasons.push('원문 수정');
+        const reasonList = Array.isArray(configDiff.labels) && configDiff.labels.length ? configDiff.labels : configDiff.reasons;
+        if (Array.isArray(reasonList)) {
+          for (const reason of reasonList) {
+            if (reason && !activeConversionReasons.includes(reason)) activeConversionReasons.push(reason);
+          }
+        }
         let mirroredAutoScores = [];
         if (options.kind === 'anima' && field?.dataset.mirroredAutoScores) {
           let parsedAuto = [];
           try { parsedAuto = JSON.parse(field.dataset.mirroredAutoScores); } catch { parsedAuto = []; }
           if (Array.isArray(parsedAuto) && parsedAuto.length) {
-            const prevPrompt = String(state.promptConversions?.[options.kind]?.fieldPrompt || state.promptConversions?.[options.kind]?.prompt || '').trim();
+            const prevPrompt = String(existingSlotRecord?.fieldPrompt || existingSlotRecord?.prompt || '').trim();
             const prevLead = prevPrompt.split(',').slice(0, 4).map(s => s.trim().toLowerCase()).join(',');
-            const curLead = request.split(',').slice(0, 4).map(s => s.trim().toLowerCase()).join(',');
-            if ((mirroredWords && creatorPromptWords(request) === mirroredWords) || (prevLead && curLead === prevLead)) {
+            const curLead = rawFieldPrompt.split(',').slice(0, 4).map(s => s.trim().toLowerCase()).join(',');
+            if ((mirroredWords && creatorPromptWords(rawFieldPrompt) === mirroredWords) || (prevLead && curLead === prevLead)) {
               mirroredAutoScores = parsedAuto;
             }
           }
         }
         // 변환 결과를 칸에 복사한 뒤 가중치만 바꾼 경우에는 다시 번역하지 않습니다.
-        const weightOnly = Boolean(mirroredWords) && creatorPromptWords(request) === mirroredWords
+        const weightOnly = !forceReconvert && !sourceModified && !configDiff.stale && !datasetMismatch
+          && Boolean(mirroredWords) && creatorPromptWords(rawFieldPrompt) === mirroredWords
           && mirroredProfile === currentProfile && mirroredModelName === currentModelName
           && mirroredSnapMode === activeSnapMode && mirroredSnapAdapter === activeSnapAdapter
           && mirroredContext === currentContext;
@@ -6743,7 +7437,9 @@ async function startCreatorGeneration() {
           ? await expandCreatorRsPeople(options, rsParts)
           : (naturalSplit ? await expandCreatorRsNatural(options, request) : null);
         const expanded = people ? null : await window.gemma.expandCreatorPrompt({
-          kind: options.kind, request, fallback: request, context: recentCreatorContext(activeConversation()),
+          kind: options.kind,
+          mode: options.mode || undefined,
+          request, fallback: request, context: rawCurrentContext,
           safety: state.settings.creatorSafetyLevel,
           fidelity: state.settings.creatorFidelityLevel,
           appearance: activeSnapMode && activeSnapMode !== 'style' ? false : creatorAppearanceOption(options.kind),
@@ -6753,6 +7449,7 @@ async function startCreatorGeneration() {
           snapRefMode: activeSnapMode || undefined,
           snapRefAdapter: activeSnapAdapter || undefined,
           pinPolicyVersion: creatorPinPolicyVersion(),
+          ...(bypassCache ? { bypassCache: true } : {}),
           ...(mirroredAutoScores.length ? { mirroredAutoScores } : {})
         });
         if (abandonStale()) return;
@@ -6760,6 +7457,7 @@ async function startCreatorGeneration() {
         if (failed) {
           const via = failed?.conversion?.via || people?.blocked || 'error';
           recordPromptConversion(options.kind, {
+            fieldId,
             source: request,
             prompt: '',
             negativePrompt: failed?.negativePrompt,
@@ -6768,22 +7466,22 @@ async function startCreatorGeneration() {
             via
           });
           const message = creatorConversionBlockMessage(via);
-          applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+          if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
           showCreatorConversionRecovery(message);
           showToast(message);
           return;
         }
         if (people?.rsError === 'count') {
-          recordPromptConversion(options.kind, { source: request, prompt: '', via: 'rs-count' });
-          applyCreatorGeneration({ state: 'canceled', message: '인물을 2~6명으로 나누지 못했습니다.', percent: 0 });
+          recordPromptConversion(options.kind, { fieldId, source: request, prompt: '', via: 'rs-count' });
+          if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message: '인물을 2~6명으로 나누지 못했습니다.', percent: 0 });
           showToast('자연어에서 2~6명으로 나누지 못했습니다. 누가 몇 명인지 분명히 적거나, 인물 사이에 ; 를 넣어 주세요.');
           return;
         }
         if (people?.skipped) {
           const via = people.via || 'error';
           const message = creatorConversionBlockMessage(via);
-          recordPromptConversion(options.kind, { source: request, prompt: '', via, conversion: people.conversion || null });
-          applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+          recordPromptConversion(options.kind, { fieldId, source: request, prompt: '', via, conversion: people.conversion || null });
+          if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
           showCreatorConversionRecovery(message);
           showToast(message);
           return;
@@ -6792,13 +7490,29 @@ async function startCreatorGeneration() {
         const negativeText = people ? people.negativePrompt : expanded?.negativePrompt;
         const audioText = people ? people.audioPrompt : expanded?.audioPrompt;
         if (naturalSplit && !promptText) {
-          recordPromptConversion(options.kind, { source: request, prompt: '', via: 'rs-count' });
-          applyCreatorGeneration({ state: 'canceled', message: '인물을 2~6명으로 나누지 못했습니다.', percent: 0 });
+          recordPromptConversion(options.kind, { fieldId, source: request, prompt: '', via: 'rs-count' });
+          if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message: '인물을 2~6명으로 나누지 못했습니다.', percent: 0 });
           showToast('자연어에서 2~6명으로 나누지 못했습니다. 누가 몇 명인지 분명히 적거나, 인물 사이에 ; 를 넣어 주세요.');
           return;
         }
+        let finalPromptText = String(promptText || '').trim();
+        lastGoodBasePrompt = finalPromptText;
         if (promptText) {
-          options.prompt = promptText;
+          if (!people && preserveEditsForMerge && window.PromptContract?.mergeConvertedEdits) {
+            const merged = window.PromptContract.mergeConvertedEdits(lastGoodBasePrompt, preserveEditsForMerge, {
+              preserveManualEdits: preserveEnabled,
+              preserveAutoScores: options.kind === 'anima' && creatorAnimaProfileId() !== 'aesthetic'
+            });
+            finalPromptText = merged && merged.text ? String(merged.text).trim() : lastGoodBasePrompt;
+            activeManualEdits = preserveEditsForMerge;
+          } else if (people && preserveEditsForMerge && window.PromptContract?.reapplyWeights && Object.keys(preserveEditsForMerge.weightOverrides || {}).length) {
+            finalPromptText = finalPromptText
+              .split(';')
+              .map(seg => window.PromptContract.reapplyWeights(seg.trim(), rawFieldPrompt))
+              .join('; ');
+            activeManualEdits = preserveEditsForMerge;
+          }
+          options.prompt = finalPromptText;
           const recommended = String(negativeText || '').trim();
           if (creatorUsesConvertedNegative() && ['real', 'anima', 'qwen', 'moss'].includes(options.kind)) {
             let chosenText = storedUserNegative;
@@ -6831,6 +7545,7 @@ async function startCreatorGeneration() {
           if (sceneResult?.failed) {
             const sceneFailed = sceneResult.expanded;
             recordPromptConversion(options.kind, {
+              fieldId,
               source: request,
               prompt: '',
               negativePrompt: sceneFailed?.negativePrompt,
@@ -6838,7 +7553,7 @@ async function startCreatorGeneration() {
               via: sceneFailed?.conversion?.via || 'text'
             });
             const sceneMessage = creatorConversionBlockMessage(sceneFailed?.conversion?.via || 'text');
-            applyCreatorGeneration({ state: 'canceled', message: sceneMessage, percent: 0 });
+            if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message: sceneMessage, percent: 0 });
             showCreatorConversionRecovery(sceneMessage);
             showToast(sceneMessage);
             return;
@@ -6846,34 +7561,38 @@ async function startCreatorGeneration() {
         }
         // 하단 인스펙터: 이 모델에 대해 어떤 영문 프롬프트가 만들어졌는지 기록합니다.
         recordPromptConversion(options.kind, {
+          fieldId,
           source: request,
-          prompt: promptText || request,
+          convertedSource: request,
+          prompt: lastGoodBasePrompt || request,
+          fieldPrompt: finalPromptText || lastGoodBasePrompt || request,
+          mergedPrompt: finalPromptText || lastGoodBasePrompt || request,
           negativePrompt: negativeText,
           audioPrompt: audioText,
           conversion: people ? people.conversion : expanded?.conversion || null,
           checkpoint: currentModelName || expanded?.conversion?.modelName || '',
           snapRef: activeSnapSummary,
           recommendation: recommendationMeta,
+          manualEdits: activeManualEdits,
+          reconvertReasons: activeConversionReasons,
           via: people ? people.via : (expanded?.conversion?.via || 'fallback')
         });
         options.promptSource = request;
         } else {
-          const anchor = field.closest('label') || field.parentElement;
-          const note = anchor && [...anchor.children].find(el => el.classList.contains('creator-source-keep'));
-          const kept = note && !note.hidden ? String(note.querySelector('textarea')?.value || '').trim() : '';
-          options.promptSource = kept || String(state.promptConversions?.[options.kind]?.source || '').trim();
+          options.promptSource = keptSource || String(existingSlotRecord?.source || '').trim();
         }
       }
     } catch (error) {
       const message = creatorConversionBlockMessage('error');
       showToast(`${message} ${error.message || ''}`.trim());
       recordPromptConversion(options.kind, {
-        source: String(options.prompt || ''),
+        fieldId: slotIdForConvert,
+        source: String(existingSlotRecord?.source || options.prompt || ''),
         prompt: '',
         negativePrompt: options.negativePrompt,
         via: 'error'
       });
-      applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
+      if (!convertOnly) applyCreatorGeneration({ state: 'canceled', message, percent: 0 });
       showCreatorConversionRecovery(message);
       return;
     }
@@ -6910,25 +7629,32 @@ async function startCreatorGeneration() {
     if (abandonStale()) return;
     if (manualPrompt !== manualSource) options.prompt = manualPrompt;
     recordPromptConversion(options.kind, {
+      fieldId: slotIdForConvert,
       source: manualSource,
+      convertedSource: manualSource,
       prompt: manualPrompt,
+      fieldPrompt: manualPrompt,
       negativePrompt: options.negativePrompt,
       looks: manualLooks,
       appearance: manualAppearance,
       checkpoint: currentModelName,
       snapRef: activeSnapSummary,
       recommendation: recommendationMeta,
+      conversion: { ...currentConfig, via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : 'manual') },
       via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : 'manual')
     });
     options.promptSource = manualSource;
   }
   if (abandonStale()) return;
-  applyCreatorGenerationStamps(options);
+  delete options.bypassCache;
+  if (!convertOnly) applyCreatorGenerationStamps(options);
   const promptSource = String(options.promptSource || '').trim();
   delete options.promptSource;
   if (promptSource && promptSource !== String(options.prompt || '').trim()) options.memo = promptSource;
-  const mirroredRecord = state.promptConversions?.[options.kind];
+  mirroredRecord = (slotIdForConvert && state.promptConversionSlots?.[slotIdForConvert]) || state.promptConversions?.[options.kind] || null;
   mirrorConvertedPrompt(options.kind, options.prompt, {
+    fieldId: slotIdForConvert,
+    basePrompt: lastGoodBasePrompt || mirroredRecord?.prompt || '',
     via: mirroredRecord?.via,
     source: mirroredRecord?.source,
     profile: options.kind === 'anima' ? creatorAnimaProfileId() : '',
@@ -6936,8 +7662,29 @@ async function startCreatorGeneration() {
     snapRefMode: activeSnapMode,
     snapRefAdapter: activeSnapAdapter,
     context: recentCreatorContext(activeConversation()),
-    autoScores: mirroredRecord?.conversion?.autoScores || []
+    contextHash: window.PromptContract?.browserHash ? window.PromptContract.browserHash(String(recentCreatorContext(activeConversation()) || '')) : '',
+    autoScores: mirroredRecord?.conversion?.autoScores || [],
+    safety: currentConfig.safety,
+    fidelity: currentConfig.fidelity,
+    appearance: currentConfig.appearance,
+    fcdb: currentConfig.fcdb,
+    pinPolicyVersion: currentConfig.pinPolicyVersion,
+    mode: currentConfig.mode,
+    useRsSampler: currentConfig.rsPath === 'rs' || options.useRsSampler === true,
+    writerIdentity: mirroredRecord?.conversion?.writerIdentity || currentConfig.writerIdentity,
+    dataRevision: mirroredRecord?.conversion?.dataRevision || currentConfig.dataRevision
   });
+  if (convertOnly) {
+    hideCreatorConversionRecovery();
+    showToast('현재 설정과 원문을 기준으로 프롬프트를 다시 변환했습니다.');
+    return;
+  }
+  } finally {
+    if (convertOnly) {
+      state.creatorConverting = false;
+      if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+    }
+  }
   const ledger = creatorLedger();
   const attempt = {
     requestId: `gs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -6975,7 +7722,12 @@ async function startCreatorGeneration() {
     negativeSource: negativeChoiceSource,
     userNegative: storedUserNegative,
     convertedNegative: mirroredRecord?.negativePrompt || '',
-    recommendation: recommendationMeta
+    recommendation: recommendationMeta,
+    conversionMeta: {
+      config: currentConfig,
+      reconvertReasons: activeConversionReasons,
+      manualEdits: activeManualEdits
+    }
   };
   hideCreatorConversionRecovery();
   const randomMode = creatorRandomMode(options.kind);
@@ -7335,7 +8087,18 @@ async function saveSettingsFromDialog() {
     creatorFidelityLevel: $('#creatorFidelityLevelInput').value,
     imageSearchProvider: $('#imageSearchProviderInput').value
   };
-  await window.gemma.saveSettings(next);
+  await queueCreatorSettingsSave(next);
+  if ($('#creatorPromptTranslateToggle')) $('#creatorPromptTranslateToggle').checked = next.creatorPromptTranslate;
+  if ($('#creatorConvertedNegativeToggle')) $('#creatorConvertedNegativeToggle').checked = next.creatorUseConvertedNegative;
+  if ($('#creatorSamplerRecommendToggle')) $('#creatorSamplerRecommendToggle').checked = next.creatorUseRecommendedSampler;
+  if ($('#creatorCharacterAppearanceToggle')) $('#creatorCharacterAppearanceToggle').checked = next.creatorUseCharacterAppearance;
+  if ($('#creatorSafetyLevelSelect')) $('#creatorSafetyLevelSelect').value = next.creatorSafetyLevel;
+  if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = next.creatorFidelityLevel;
+  if ($('#chatSafetyLevel')) $('#chatSafetyLevel').value = next.creatorSafetyLevel;
+  if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = next.creatorFidelityLevel;
+  syncCreatorSamplerRecommend();
+  syncCreatorCharacterAppearance();
+  syncCreatorFcdbAppearance();
   elements.settingsDialog.close();
   showToast('설정을 저장했습니다. 모델을 다시 시작합니다.');
   applyBackendStatus({ ...state.backend, state: 'loading', detail: '새 설정을 적용하는 중' });
@@ -7581,10 +8344,16 @@ elements.creatorVideoMode.addEventListener('change', () => {
   if (elements.creatorVideoMode.value === 'controlnet') elements.creatorVideoQuality.value = 'turbo';
   syncVideoModeFields();
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncActiveConversionForKind('video');
+  renderPromptInspector();
 });
 elements.creatorRealMode.addEventListener('change', () => {
   syncCreatorImageModeFields('real');
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncActiveConversionForKind('real');
+  renderPromptInspector();
 });
 document.getElementById('fineEditTask').addEventListener('change', () => {
   const placement = document.getElementById('fineEditPlacement');
@@ -7597,10 +8366,15 @@ elements.creatorRealTextFusionStrength.addEventListener('input', () => syncCreat
 elements.creatorAnimaMode.addEventListener('change', () => {
   syncCreatorImageModeFields('anima');
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncActiveConversionForKind('anima');
+  renderPromptInspector();
 });
 document.getElementById('fineUseReference').addEventListener('change', event => {
   elements.creatorRealMode.value = event.target.checked ? 'reference' : 'text';
   syncCreatorImageModeFields('real'); saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncPromptConversionStatus();
 });
 document.getElementById('fineClearReference').addEventListener('click', () => {
   state.creatorRealSourceImage = '';
@@ -7618,11 +8392,15 @@ document.getElementById('creatorAnimaUseSnapRef').addEventListener('change', eve
   renderCreatorAnimaReference();
   syncCreatorSamplerRecommend();
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncPromptConversionStatus();
 });
 document.getElementById('creatorAnimaUseRsSampler').addEventListener('change', event => {
   if (event.target.checked) state.creatorAnimaRsFolded = false;
   renderCreatorFeatureTests();
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncPromptConversionStatus();
 });
 document.getElementById('creatorAnimaUseCamera').addEventListener('change', event => {
   if (event.target.checked) state.creatorAnimaCameraFolded = false;
@@ -7738,6 +8516,8 @@ document.getElementById('creatorMossUseSnapRef').addEventListener('change', even
   syncCreatorSamplerRecommend();
   renderCreatorMossFeatureTests();
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncPromptConversionStatus();
 });
 document.getElementById('creatorMossSnapRefFold').addEventListener('click', () => {
   state.creatorMossSnapRefFolded = !state.creatorMossSnapRefFolded;
@@ -7791,6 +8571,8 @@ document.getElementById('creatorMossSnapRefModelSelect')?.addEventListener('chan
   syncCreatorModelNote('moss');
   renderCreatorMossFeatureTests();
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncPromptConversionStatus();
 });
 for (const id of ['creatorMossSteps', 'creatorMossCfg', 'creatorMossSampler', 'creatorMossScheduler', 'creatorMossSlg']) {
   const el = document.getElementById(id);
@@ -7829,6 +8611,8 @@ document.getElementById('creatorMossUseRsSampler').addEventListener('change', ev
   }
   renderCreatorMossFeatureTests();
   saveCreatorForm();
+  creatorConversionEpoch += 1;
+  syncPromptConversionStatus();
 });
 document.getElementById('creatorMossUseCamera').addEventListener('change', event => {
   if (event.target.checked) {
@@ -7869,7 +8653,7 @@ for (const cameraId of ['creatorMossCameraAzimuth', 'creatorMossCameraElevation'
 }
 document.getElementById('creatorOpenMossCameraWeights').addEventListener('click', () => window.gemma.openExternal('https://huggingface.co/raspie/RS-CAMERA-CONTROL-MOSS'));
 document.getElementById('creatorMossRsCommon').addEventListener('input', scheduleCreatorFormSave);
-document.getElementById('creatorAnimaSnapRefMode').addEventListener('change', () => { renderCreatorFeatureTests(); syncCreatorSamplerRecommend(); saveCreatorForm(); });
+document.getElementById('creatorAnimaSnapRefMode').addEventListener('change', () => { renderCreatorFeatureTests(); syncCreatorSamplerRecommend(); saveCreatorForm(); creatorConversionEpoch += 1; syncPromptConversionStatus(); });
 document.getElementById('creatorAnimaSnapRefStrength').addEventListener('input', scheduleCreatorFormSave);
 document.getElementById('creatorAnimaSnapRefFidelity').addEventListener('input', () => { renderCreatorFeatureTests(); scheduleCreatorFormSave(); });
 document.getElementById('creatorAnimaSnapRefRecommended').addEventListener('click', () => {
@@ -8244,12 +9028,25 @@ async function deleteCreatorGalleryItems(items) {
   return { removed, failed };
 }
 creatorPersistedIds.forEach(id => {
-  document.getElementById(id)?.addEventListener('input', scheduleCreatorFormSave);
-  document.getElementById(id)?.addEventListener('change', saveCreatorForm);
+  document.getElementById(id)?.addEventListener('input', () => {
+    scheduleCreatorFormSave();
+    if (creatorFormSilentDepth === 0 && creatorPromptFieldKind(id)) syncPromptConversionStatus();
+  });
+  document.getElementById(id)?.addEventListener('change', () => {
+    saveCreatorForm();
+    if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMossMode' || id === 'creatorQwenMode')) {
+      creatorConversionEpoch += 1;
+      syncPromptConversionStatus();
+    }
+  });
 });
 bindCreatorPromptAssist();
 creatorPersistedChecks.forEach(id => document.getElementById(id)?.addEventListener('change', saveCreatorForm));
 document.getElementById('creatorFindOtherNamesToggle')?.addEventListener('change', saveCreatorForm);
+document.getElementById('creatorFindOtherNamesToggle')?.addEventListener('change', () => {
+  creatorConversionEpoch += 1;
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+});
 elements.themeToggle.addEventListener('click', () => {
   applyThemePreference(resolvedTheme() === 'dark' ? 'light' : 'dark');
 });
@@ -8653,6 +9450,14 @@ $('#cpiCopyButton')?.addEventListener('click', async () => {
     showToast('클립보드에 복사하지 못했습니다.');
   }
 });
+$('#cpiReconvertButton')?.addEventListener('click', () => {
+  hideCreatorConversionRecovery();
+  reconvertCreatorPrompt({ bypassCache: true });
+});
+$('#cpiPreserveManualTags')?.addEventListener('change', event => {
+  savePreserveManualTagsPref(event.target.checked === true);
+  syncPromptConversionStatus();
+});
 $('#cpiRetryConvert')?.addEventListener('click', () => {
   hideCreatorConversionRecovery();
   startCreatorGeneration();
@@ -8663,9 +9468,13 @@ $('#cpiBypassOnce')?.addEventListener('click', () => {
   startCreatorGeneration();
 });
 $('#cpiClearButton')?.addEventListener('click', () => {
-  if (!Object.keys(state.promptConversions || {}).length) return showToast('지울 변환 기록이 없습니다.');
+  if (!Object.keys(state.promptConversions || {}).length && !Object.keys(state.promptConversionSlots || {}).length) {
+    return showToast('지울 변환 기록이 없습니다.');
+  }
   state.promptConversions = {};
+  state.promptConversionSlots = {};
   savePromptConversions();
+  savePromptConversionSlots();
   renderPromptInspector();
   showToast('프롬프트 변환 기록을 지웠습니다.');
 });
@@ -8676,21 +9485,21 @@ renderPromptInspector();
 $('#creatorPromptTranslateToggle').addEventListener('change', async event => {
   const enabled = event.target.checked;
   $('#creatorPromptTranslateInput').checked = enabled;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorPromptTranslate: enabled });
+  await queueCreatorSettingsSave({ creatorPromptTranslate: enabled });
   showToast(enabled ? '프롬프트 자동 변환을 켰습니다.' : '프롬프트 자동 변환을 껐습니다. 입력한 그대로 사용합니다.');
 });
 
 $('#creatorConvertedNegativeToggle')?.addEventListener('change', async event => {
   const enabled = event.target.checked;
   if ($('#creatorConvertedNegativeInput')) $('#creatorConvertedNegativeInput').checked = enabled;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorUseConvertedNegative: enabled });
+  await queueCreatorSettingsSave({ creatorUseConvertedNegative: enabled });
   showToast(enabled ? '이미지 생성에 변환 추천 네거티브를 넣습니다.' : '이미지 생성은 ComfyUI 기본 네거티브를 사용합니다.');
 });
 
 $('#creatorSamplerRecommendToggle')?.addEventListener('change', async event => {
   const enabled = event.target.checked;
   if ($('#creatorSamplerRecommendInput')) $('#creatorSamplerRecommendInput').checked = enabled;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorUseRecommendedSampler: enabled });
+  await queueCreatorSettingsSave({ creatorUseRecommendedSampler: enabled }, { affectConversion: false });
   syncCreatorSamplerRecommend();
   showToast(enabled ? '생성을 ComfyUI 추천 스텝·CFG로 맞춥니다. 입력칸은 그대로 둡니다.' : '스텝과 CFG는 입력칸의 값을 사용합니다.');
 });
@@ -8698,15 +9507,15 @@ $('#creatorSamplerRecommendToggle')?.addEventListener('change', async event => {
 $('#creatorCharacterAppearanceToggle')?.addEventListener('change', async event => {
   const enabled = event.target.checked;
   if ($('#creatorCharacterAppearanceInput')) $('#creatorCharacterAppearanceInput').checked = enabled;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorUseCharacterAppearance: enabled });
   syncCreatorCharacterAppearance();
+  await queueCreatorSettingsSave({ creatorUseCharacterAppearance: enabled });
   showToast(enabled ? '단부루 외형 자동을 켰습니다. 캐릭터 이름을 찾아 머리·눈·의상을 붙입니다.' : '단부루 외형 자동을 껐습니다. Anima는 그대로 반영합니다.');
 });
 
 $('#creatorFcdbAppearanceToggle')?.addEventListener('change', async event => {
   const enabled = event.target.checked === true;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorFcdbAppearance: enabled });
   syncCreatorFcdbAppearance();
+  await queueCreatorSettingsSave({ creatorFcdbAppearance: enabled });
   showToast(enabled ? 'fcdb 로컬 DB 로 외형을 보강합니다. 인터넷이 없어도 동작합니다.' : '단부루 API 결과만 사용합니다.');
 });
 
@@ -8716,9 +9525,10 @@ $('#creatorSafetyLevelSelect').addEventListener('change', async event => {
   $('#creatorSafetyLevelInput').value = level;
   const chatSafety = document.getElementById('chatSafetyLevel');
   if (chatSafety) chatSafety.value = level;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorSafetyLevel: level });
+  const savePromise = queueCreatorSettingsSave({ creatorSafetyLevel: level });
   const labels = { sfw: '전체이용가', mild: '약한 노출', nsfw: '성인', explicit: '노골적' };
   showToast(`콘텐츠 수위를 "${labels[level] || level}"(으)로 설정했습니다.`);
+  await savePromise;
 });
 
 // Prompt-fidelity selector: how much creative liberty the rewriter may take.
@@ -8727,9 +9537,10 @@ $('#creatorFidelityLevelSelect').addEventListener('change', async event => {
   $('#creatorFidelityLevelInput').value = level;
   const chatFidelity = document.getElementById('chatFidelityLevel');
   if (chatFidelity) chatFidelity.value = level;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorFidelityLevel: level });
+  const savePromise = queueCreatorSettingsSave({ creatorFidelityLevel: level });
   const labels = { strict: '설명에 충실', balanced: '균형', creative: '창작 확장' };
   showToast(`프롬프트 변환을 "${labels[level] || level}"(으)로 설정했습니다.`);
+  await savePromise;
 });
 const chatPromptMode = document.getElementById('chatPromptMode');
 const chatPromptKind = document.getElementById('chatPromptKind');
@@ -8758,13 +9569,13 @@ document.getElementById('chatSafetyLevel')?.addEventListener('change', async eve
   const level = event.target.value;
   $('#creatorSafetyLevelInput').value = level;
   $('#creatorSafetyLevelSelect').value = level;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorSafetyLevel: level });
+  await queueCreatorSettingsSave({ creatorSafetyLevel: level });
 });
 document.getElementById('chatFidelityLevel')?.addEventListener('change', async event => {
   const level = event.target.value;
   $('#creatorFidelityLevelInput').value = level;
   $('#creatorFidelityLevelSelect').value = level;
-  state.settings = await window.gemma.saveSettings({ ...state.settings, creatorFidelityLevel: level });
+  await queueCreatorSettingsSave({ creatorFidelityLevel: level });
 });
 $$('input[name="themePreference"]').forEach(input => input.addEventListener('change', event => {
   applyThemePreference(event.target.value);
@@ -8939,6 +9750,7 @@ async function initialize() {
   applyModelsStatus(await window.gemma.getModelsStatus());
   applyCreatorStatus(await window.gemma.getCreatorStatus());
   applyBackendStatus(await window.gemma.getBackendStatus());
+  renderPromptInspector();
   syncComposerOffset();
   renderAttachmentStrip();
   elements.prompt.focus();
@@ -13013,6 +13825,9 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     }
     syncCreatorSamplerRecommend();
     saveCreatorForm();
+    creatorConversionEpoch += 1;
+    if (typeof syncActiveConversionForKind === 'function') syncActiveConversionForKind(target.tab);
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
     return true;
   }
 

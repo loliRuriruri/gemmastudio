@@ -1241,6 +1241,7 @@ function creatorStatus(detail = '') {
     installed,
     ready,
     capabilities,
+    dataRevision: creatorPromptDataRevision(),
     mossSupported: (() => { try { return fs.readFileSync(path.join(creatorComfyRoot,'comfy','supported_models.py'),'utf8').includes('class MOSSImage'); } catch { return false; } })(),
     qwenSupported: (() => { try { return fs.readFileSync(path.join(creatorComfyRoot,'comfy_extras','nodes_qwen.py'),'utf8').includes('class TextEncodeQwenImage21'); } catch { return false; } })(),
     root: creatorRoot,
@@ -6464,16 +6465,24 @@ async function expandCreatorPrompt(payload = {}) {
   const modelName = ['real', 'anima', 'qwen', 'moss'].includes(kind) ? String(payload.modelName || '').trim() : '';
   const fallback = creatorPromptFallback(kind, payload.fallback || request, animaProfile.id);
   let looks = [];
+  let writerIdentity = '';
+  const contextHash = PromptContract.browserHash ? PromptContract.browserHash(context) : '';
   // via: llm은 계약 통과만. text/invalid/offline/error는 빈 prompt라 자동 제출하지 않는다.
   const done = (result, via) => ({
     ...result,
     conversion: {
       kind,
+      mode: String(payload.mode || 'text'),
       via,
       safety,
       fidelity,
+      fcdb: settings.creatorFcdbAppearance === true,
+      pinPolicyVersion: payload.pinPolicyVersion == null ? 1 : Number(payload.pinPolicyVersion),
+      pins: PromptExtractor.pinnedCharacterTags(request).map(item => item.tag),
+      useRsSampler: payload.rsLayout === true || payload.rsScene === true || payload.useRsSampler === true,
       contractValidated: result.contractValidated === true,
       cacheHit: result.cacheHit === true,
+      bypassCache: payload.bypassCache === true,
       contractCode: result.contractCode || '',
       safetyLabel: PromptExtractor.safetyLevels?.[safety]?.label || safety,
       fidelityLabel: PromptExtractor.fidelityLevels?.[fidelity]?.label || fidelity,
@@ -6483,6 +6492,9 @@ async function expandCreatorPrompt(payload = {}) {
       },
       looks,
       appearance: PromptExtractor.appearanceBlock(looks),
+      appearanceEnabled: payload.appearance !== false && !(snapRefMode === 'cs' || snapRefMode === 'char' || snapRefMode === 'moss'),
+      writerIdentity: writerIdentity || result.writerIdentity || '',
+      contextHash,
       subjectIds: Array.isArray(result.subjectIds) ? result.subjectIds : looks.map(hit => hit.subjectId).filter(Boolean),
       autoScores: Array.isArray(result.autoScores) ? result.autoScores : [],
       animaProfile: kind === 'anima' ? animaProfile.id : '',
@@ -6575,13 +6587,15 @@ async function expandCreatorPrompt(payload = {}) {
       schemas.moss += ' MOSS SnapRef 모드: 참조 이미지가 피사체·요소를 제공합니다. 장황한 기본 외형 나열이나 실사 사진 미사여구 대신 사용자가 명시한 장면·행동·의상·색감 변화·배경·조명만 간결히 작성하세요.';
     }
   }
-  let writerIdentity = '';
   try { writerIdentity = await gs20ActiveModel(); } catch { writerIdentity = ''; }
   const dataRevision = creatorPromptDataRevision();
+  const mode = String(payload.mode || '');
+  const bypassCache = payload.bypassCache === true;
   const cacheKey = PromptContract.makeConversionKey({
     sourceText: request,
     context,
     target: kind,
+    ...(mode ? { mode } : {}),
     modelProfile: kind === 'anima' ? animaProfile.id : '',
     modelName,
     snapRefMode,
@@ -6605,8 +6619,14 @@ async function expandCreatorPrompt(payload = {}) {
     subjectPlan: (rsPlan.length ? rsPlan : looks).map(item => item.subjectId || ''),
     mirroredAutoScores: Array.isArray(payload.mirroredAutoScores) ? payload.mirroredAutoScores : []
   });
-  const cached = creatorConversionCache.get(cacheKey);
-  if (cached && cached.contractValidated === true && cached.result) {
+  const cached = !bypassCache ? creatorConversionCache.get(cacheKey) : null;
+  if (
+    cached
+    && cached.contractValidated === true
+    && cached.result
+    && (!cached.result.safety || cached.result.safety === safety)
+    && (!cached.result.fidelity || cached.result.fidelity === fidelity)
+  ) {
     let replayPrompt = PromptContract.reapplyWeights(cached.prompt || cached.result.prompt || '', request);
     let rsPeople = Array.isArray(cached.result.rsPeople) ? cached.result.rsPeople.slice() : null;
     if (rsPeople && rsPeople.length) {
@@ -6704,6 +6724,9 @@ async function expandCreatorPrompt(payload = {}) {
         ...fallback,
         prompt: scenePrompt,
         negativePrompt: recommendedNegative(kind, null, fallback.negativePrompt, animaProfile, safety),
+        safety,
+        fidelity,
+        writerIdentity,
         contractValidated: true,
         contractCode: 'ok',
         dataRevision
@@ -6730,6 +6753,9 @@ async function expandCreatorPrompt(payload = {}) {
         rsError: '',
         subjectIds: finished.people.map(item => item.subjectId),
         negativePrompt: recommendedNegative(kind, parsedNegative, fallback.negativePrompt, animaProfile, safety),
+        safety,
+        fidelity,
+        writerIdentity,
         contractValidated: true,
         contractCode: 'ok',
         dataRevision
@@ -6756,6 +6782,9 @@ async function expandCreatorPrompt(payload = {}) {
         rsError: '',
         legacyPeople: true,
         negativePrompt: recommendedNegative(kind, parsedNegative, fallback.negativePrompt, animaProfile, safety),
+        safety,
+        fidelity,
+        writerIdentity,
         contractValidated: true,
         contractCode: 'ok',
         dataRevision
@@ -6789,6 +6818,9 @@ async function expandCreatorPrompt(payload = {}) {
       ...fallback,
       prompt,
       negativePrompt: recommendedNegative(kind, kind === 'anima' ? parsedNegative : null, fallback.negativePrompt, animaProfile, safety),
+      safety,
+      fidelity,
+      writerIdentity,
       contractValidated: true,
       contractCode: 'ok',
       dataRevision,

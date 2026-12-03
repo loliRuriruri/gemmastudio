@@ -1911,6 +1911,12 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <small id="cpiHint">변환된 영문은 위쪽 프롬프트 칸에도 들어갑니다. 문구를 더블클릭하면 가중치를 조절합니다.</small>
                 </button>
                 <div class="cpi-head-actions">
+                  <span class="cpi-sync-badge" id="cpiSyncBadge" hidden></span>
+                  <label class="cpi-preserve-check" title="재변환 시 직접 추가·삭제·가중치 수정한 태그를 유지합니다">
+                    <input type="checkbox" id="cpiPreserveManualTags" checked>
+                    <span>수동 태그 유지</span>
+                  </label>
+                  <button type="button" id="cpiReconvertButton" title="현재 설정과 보존 원문을 기준으로 캐시를 우회하여 다시 변환합니다">원문 기준 재변환</button>
                   <span class="cpi-stamp" id="cpiStamp"></span>
                   <button type="button" id="cpiCopyButton" title="현재 탭의 영문 프롬프트를 복사합니다">복사</button>
                   <button type="button" id="cpiClearButton" title="저장된 변환 기록을 모두 지웁니다">기록 지우기</button>
@@ -1924,6 +1930,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <button type="button" role="tab" data-cpi-kind="video"><strong>H3</strong><small>영상</small><i></i></button>
               </nav>
               <div class="cpi-body" id="cpiBody">
+                <div class="cpi-config-strip" id="cpiConfigCompare" hidden></div>
                 <p class="cpi-empty" id="cpiEmpty">아직 변환한 프롬프트가 없습니다. 위에서 프롬프트를 입력하고 <b>생성하기</b>를 누르면 모델별 변환 결과가 이곳에 쌓입니다.</p>
                 <div class="cpi-grid" id="cpiGrid" hidden>
                   <section class="cpi-block cpi-source">
