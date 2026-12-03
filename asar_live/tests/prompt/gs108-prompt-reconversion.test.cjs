@@ -769,3 +769,72 @@ test('17 & 18 & 19 & 20 & 21. Review regressions: restart weightOnly, pins weigh
   assert.equal(/\bscore_7\b/.test(mergedAesthetic.text), false);
   assert.equal(/\brain\b/.test(mergedAesthetic.text), true);
 });
+
+test('22. Full English or Japanese prompt replacement followed by setting change does NOT reuse previous source', async () => {
+  // analyzeManualEdits: replacing with short English/Japanese sharing generic prefix or 1girl must detect replacedAll=true
+  const basePrompt = 'safe, masterpiece, best quality, score_7, 1girl, silver hair, forest, smile';
+  assert.equal(contract.analyzeManualEdits(basePrompt, 'safe, cyberpunk neon city').replacedAll, true);
+  assert.equal(contract.analyzeManualEdits(basePrompt, '1girl, 黒髪の騎士, 夜の城').replacedAll, true);
+  assert.equal(contract.analyzeManualEdits('1girl, silver hair', '1girl, black kimono, temple, night, rain, lantern').replacedAll, true);
+  assert.equal(contract.analyzeManualEdits('safe, 1girl, red dress', '1girl, 黒髪の騎士, 赤いマント').replacedAll, true);
+  assert.equal(contract.analyzeManualEdits('safe, 1girl, red dress', '1girl, cyberpunk, neon').replacedAll, true);
+  assert.equal(contract.analyzeManualEdits('safe, 1girl, red dress', 'safe, 1girl, black kimono, lantern').replacedAll, true);
+  assert.equal(contract.analyzeManualEdits('1girl, silver hair', '1girl, black kimono, temple').replacedAll, true);
+  // Genuine partial edits keep replacedAll=false
+  assert.equal(contract.analyzeManualEdits(basePrompt, 'safe, masterpiece, best quality, score_7, 1girl, (silver hair:1.25), rain').replacedAll, false);
+  assert.equal(contract.analyzeManualEdits('1girl, silver hair', '1girl, silver hair, red ribbon').replacedAll, false);
+
+  // Full flow: Korean with pin -> replace with brand-new English prompt -> change safety/fidelity -> Generate & Reconvert use NEW English prompt without inheriting old Korean pin
+  const h = createHarness({
+    safety: 'sfw',
+    fidelity: 'balanced',
+    animaText: '은발 소녀 «hakurei reimu»가 숲속에서 웃고 있다',
+    expandImpl: async payload => ({
+      prompt: payload.request.includes('은발')
+        ? `${payload.safety}, masterpiece, best quality, score_7, 1girl, silver hair, forest, smile`
+        : `${payload.safety}, masterpiece, best quality, score_7, ${payload.request}`,
+      negativePrompt: 'lowres',
+      conversion: {
+        kind: 'anima',
+        mode: 'text',
+        via: 'llm',
+        safety: payload.safety,
+        fidelity: payload.fidelity,
+        appearanceEnabled: true,
+        fcdb: false,
+        pinPolicyVersion: 1,
+        pins: extractor.pinnedCharacterTags(payload.request).map(item => item.tag),
+        animaProfile: 'base',
+        contractValidated: true,
+        autoScores: ['score_7']
+      }
+    })
+  });
+
+  await h.ctx.startCreatorGeneration();
+  assert.equal(h.expandCalls.length, 1);
+  assert.equal(h.expandCalls[0].request, '은발 소녀 «hakurei reimu»가 숲속에서 웃고 있다');
+  assert.deepEqual(h.ctx.state.promptConversions.anima.conversion.pins, ['hakurei_reimu']);
+
+  // Replace field completely with new English prompt, then change safety & fidelity
+  h.fields.creatorAnimaPrompt.value = '1boy, cyberpunk samurai, neon street, leather jacket';
+  await h.ctx.queueCreatorSettingsSave({ creatorSafetyLevel: 'explicit', creatorFidelityLevel: 'creative' });
+  await h.ctx.startCreatorGeneration();
+
+  assert.equal(h.expandCalls.length, 2);
+  assert.equal(h.expandCalls[1].request, '1boy, cyberpunk samurai, neon street, leather jacket');
+  assert.equal(h.expandCalls[1].safety, 'explicit');
+  assert.equal(h.expandCalls[1].fidelity, 'creative');
+  assert.deepEqual(h.ctx.state.promptConversions.anima.conversion.pins, []);
+  assert.match(h.generateCalls[1].prompt, /cyberpunk samurai/);
+  assert.equal(/silver hair|은발/.test(h.generateCalls[1].prompt), false);
+
+  // Replace field completely with Japanese prompt (sharing only 1girl), change safety -> Reconverts from Japanese prompt
+  h.fields.creatorAnimaPrompt.value = '1girl, 黒髪の騎士, 赤いマント, 月夜の城';
+  await h.ctx.queueCreatorSettingsSave({ creatorSafetyLevel: 'mild' });
+  await h.ctx.reconvertCreatorPrompt({ bypassCache: true });
+
+  assert.equal(h.expandCalls.length, 3);
+  assert.equal(h.expandCalls[2].request, '1girl, 黒髪の騎士, 赤いマント, 月夜の城');
+  assert.equal(h.expandCalls[2].safety, 'mild');
+});

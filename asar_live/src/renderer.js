@@ -7332,21 +7332,47 @@ async function startCreatorGeneration(control = {}) {
   // Translate a Korean (or mixed) prompt into an English prompt that follows this
   // model's official guidance. Random-tag mode and video reference modes keep their
   // own prompt sources, so they are left untouched.
-  const preFieldId = slotIdForConvert || creatorConvertedPromptFieldId(options.kind);
-  const preField = preFieldId ? document.getElementById(preFieldId) : null;
-  const preAnchor = preField ? (preField.closest('label') || preField.parentElement) : null;
-  const preNote = preAnchor && [...(preAnchor.children || [])].find(el => el.classList?.contains('creator-source-keep'));
-  const preKeepText = preNote ? String(preNote.querySelector('textarea')?.value || '').trim() : '';
-  const prePinSource = preKeepText || String(existingSlotRecord?.source || options.prompt || '').trim();
+  const fieldId = slotIdForConvert || creatorConvertedPromptFieldId(options.kind);
+  const field = fieldId ? document.getElementById(fieldId) : null;
+  const anchorForKeep = field ? (field.closest('label') || field.parentElement) : null;
+  const noteForKeep = anchorForKeep && [...(anchorForKeep.children || [])].find(el => el.classList?.contains('creator-source-keep'));
+  const noteKeepText = noteForKeep ? String(noteForKeep.querySelector('textarea')?.value || '').trim() : '';
+  const keptSource = noteKeepText || String(existingSlotRecord?.source || '').trim();
+  const rawFieldPrompt = String(options.prompt || '').trim();
+  const mirroredWords = field?.dataset.mirroredWords || '';
+  const hasHangulInField = /[가-힣]/.test(rawFieldPrompt);
+  const userTypedNewKorean = hasHangulInField && (!mirroredWords || creatorPromptWords(rawFieldPrompt) !== mirroredWords);
+  const convertedSource = String(existingSlotRecord?.convertedSource || (existingSlotRecord?.via === 'llm' ? existingSlotRecord?.source : '') || '').trim();
+  const sourceModified = Boolean(convertedSource && keptSource && keptSource !== convertedSource);
+  const baseAutoPrompt = String(existingSlotRecord?.prompt || '').trim();
+  const compareBaseline = baseAutoPrompt || String(existingSlotRecord?.fieldPrompt || existingSlotRecord?.source || '').trim();
+  const candidateEdits = !userTypedNewKorean && baseAutoPrompt && window.PromptContract?.analyzeManualEdits
+    ? window.PromptContract.analyzeManualEdits(baseAutoPrompt, rawFieldPrompt)
+    : null;
+  const baselineEdits = candidateEdits || (
+    !userTypedNewKorean && rawFieldPrompt && compareBaseline && window.PromptContract?.analyzeManualEdits
+      ? window.PromptContract.analyzeManualEdits(compareBaseline, rawFieldPrompt)
+      : null
+  );
+  const promptReplacedInField = Boolean(
+    rawFieldPrompt
+    && !userTypedNewKorean
+    && !sourceModified
+    && baselineEdits?.replacedAll
+  );
+  const prePinSource = (userTypedNewKorean || promptReplacedInField)
+    ? rawFieldPrompt
+    : (keptSource || rawFieldPrompt);
+  const prePinFallback = (userTypedNewKorean || promptReplacedInField) ? null : existingSlotRecord;
   const prePins = typeof extractPinsForConfig === 'function'
-    ? extractPinsForConfig(prePinSource, existingSlotRecord)
+    ? extractPinsForConfig(prePinSource, prePinFallback)
     : (() => {
         const ext = (typeof window !== 'undefined' && window.PromptExtractor) || (typeof PromptExtractor !== 'undefined' ? PromptExtractor : null);
         if (prePinSource && ext && typeof ext.pinnedCharacterTags === 'function') return ext.pinnedCharacterTags(prePinSource).map(item => item.tag);
-        return Array.isArray(existingSlotRecord?.conversion?.pins) ? existingSlotRecord.conversion.pins : [];
+        return Array.isArray(prePinFallback?.conversion?.pins) ? prePinFallback.conversion.pins : [];
       })();
   const currentConfig = typeof buildCreatorConversionConfig === 'function'
-    ? buildCreatorConversionConfig(options.kind, { ...options, _pinSource: prePinSource }, existingSlotRecord)
+    ? buildCreatorConversionConfig(options.kind, { ...options, _pinSource: prePinSource }, prePinFallback)
     : (window.PromptContract?.normalizeConversionConfig
       ? window.PromptContract.normalizeConversionConfig({
           kind: options.kind,
@@ -7355,7 +7381,7 @@ async function startCreatorGeneration(control = {}) {
           fidelity: state.settings?.creatorFidelityLevel || 'balanced',
           translateEnabled,
           appearance: activeSnapMode && activeSnapMode !== 'style' ? false : creatorAppearanceOption(options.kind),
-          fcdb: state.settings?.creatorFcdbAppearance === true,
+          fcdb: state.settings?.creatorFidelityLevel ? state.settings?.creatorFcdbAppearance === true : (state.settings?.creatorFcdbAppearance === true),
           pinPolicyVersion: creatorPinPolicyVersion(),
           pins: prePins,
           animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : '',
@@ -7376,15 +7402,7 @@ async function startCreatorGeneration(control = {}) {
   try {
   if (translateEnabled && !bypassOnce && !creatorRandomMode(options.kind) && !promptOptionalForTranslate && !(options.kind === 'anima' && options.mode === 'nude')) {
     try {
-      const rawFieldPrompt = String(options.prompt || '').trim();
-      const fieldId = slotIdForConvert || creatorConvertedPromptFieldId(options.kind);
-      const field = fieldId ? document.getElementById(fieldId) : null;
-      const anchorForKeep = field ? (field.closest('label') || field.parentElement) : null;
-      const noteForKeep = anchorForKeep && [...(anchorForKeep.children || [])].find(el => el.classList?.contains('creator-source-keep'));
-      const noteKeepText = noteForKeep ? String(noteForKeep.querySelector('textarea')?.value || '').trim() : '';
-      const keptSource = noteKeepText || String(existingSlotRecord?.source || '').trim();
       if (rawFieldPrompt || (convertOnly && keptSource)) {
-        const mirroredWords = field?.dataset.mirroredWords || '';
         const mirroredProfile = field?.dataset.mirroredProfile || '';
         const mirroredModelName = field?.dataset.mirroredModelName || '';
         const mirroredSnapMode = field?.dataset.mirroredSnapMode || '';
@@ -7395,8 +7413,6 @@ async function startCreatorGeneration(control = {}) {
         const currentContext = window.PromptContract?.browserHash
           ? window.PromptContract.browserHash(rawCurrentContext)
           : rawCurrentContext;
-        const hasHangulInField = /[가-힣]/.test(rawFieldPrompt);
-        const userTypedNewKorean = hasHangulInField && (!mirroredWords || creatorPromptWords(rawFieldPrompt) !== mirroredWords);
         const datasetMismatch = Boolean(mirroredWords) && (
           (field?.dataset.mirroredSafety ? field.dataset.mirroredSafety !== currentConfig.safety : false)
           || (field?.dataset.mirroredFidelity ? field.dataset.mirroredFidelity !== currentConfig.fidelity : false)
@@ -7411,13 +7427,7 @@ async function startCreatorGeneration(control = {}) {
         const configDiff = existingSlotRecord?.conversion && window.PromptContract?.diffConversionConfigs
           ? window.PromptContract.diffConversionConfigs(existingSlotRecord.conversion, currentConfig)
           : { stale: false, reasons: [], labels: [] };
-        const convertedSource = String(existingSlotRecord?.convertedSource || (existingSlotRecord?.via === 'llm' ? existingSlotRecord?.source : '') || '').trim();
-        const sourceModified = Boolean(convertedSource && keptSource && keptSource !== convertedSource);
-        const baseAutoPrompt = String(existingSlotRecord?.prompt || '').trim();
         const preserveEnabled = typeof creatorShouldPreserveManualTags === 'function' ? creatorShouldPreserveManualTags() : true;
-        const candidateEdits = !userTypedNewKorean && baseAutoPrompt && window.PromptContract?.analyzeManualEdits
-          ? window.PromptContract.analyzeManualEdits(baseAutoPrompt, rawFieldPrompt)
-          : null;
         const candidateHasChanges = Boolean(
           candidateEdits
           && !candidateEdits.replacedAll
@@ -7427,7 +7437,7 @@ async function startCreatorGeneration(control = {}) {
             || Object.keys(candidateEdits.weightOverrides || {}).length > 0
           )
         );
-        const shouldUseKeptSource = !userTypedNewKorean && Boolean(keptSource) && (
+        const shouldUseKeptSource = !userTypedNewKorean && !promptReplacedInField && Boolean(keptSource) && (
           forceReconvert
           || configDiff.stale
           || datasetMismatch
@@ -7447,7 +7457,7 @@ async function startCreatorGeneration(control = {}) {
           }
         }
         let mirroredAutoScores = [];
-        if (options.kind === 'anima' && field?.dataset.mirroredAutoScores) {
+        if (!promptReplacedInField && options.kind === 'anima' && field?.dataset.mirroredAutoScores) {
           let parsedAuto = [];
           try { parsedAuto = JSON.parse(field.dataset.mirroredAutoScores); } catch { parsedAuto = []; }
           if (Array.isArray(parsedAuto) && parsedAuto.length) {
@@ -13655,7 +13665,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
           .filter(([k]) => Object.prototype.hasOwnProperty.call(target.legacyOperational.defaults, k))
           .map(([k, v]) => `${window.ModelPresets.fieldSpecFor(target, k).label}: ${v}`)
           .join(' · ');
-        detailRows.push(['기존 운영 비교', `현재 기본(${officialParts}) ← 이전(${legacyParts}) · ${target.legacyOperational.note || ''}`, true]);
+        detailRows.push(['샘플링 이전 비교', `현재 기본(${officialParts}) ← 이전(${legacyParts}) · ${target.legacyOperational.note || ''}`, true]);
       }
       detailsEl.hidden = detailRows.length === 0;
       detailsEl.replaceChildren(...detailRows.map(([k, v, isLegacy]) => {
@@ -13688,6 +13698,9 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     }
     if (target.isUnknownCustom) {
       notices.push('설치 폴더의 미인식 커스텀 모델입니다. 호환 탭 기본값을 임시 적용하므로 필요시 수치를 직접 저장하세요.');
+    }
+    if (target.legacyOperational?.defaults) {
+      notices.push('이전 운영 샘플링 전환은 스텝·CFG·샘플러·스케줄러 등 샘플링 파라미터만 복원하며, 현재 프롬프트 정책과 자동 품질태그 규칙은 변경하지 않습니다.');
     }
     if (!target.editableFields.length) {
       notices.push('이 모드는 워크플로 고정 파이프라인으로 수정·저장이 제한됩니다.');
@@ -14086,7 +14099,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       try {
         await persistPresetSettings(result.store, currentPolicy());
         renderFields();
-        showToast(`${target.modelLabel} · ${target.modeLabel}을 이전 GS108 운영값으로 전환했습니다.`);
+        showToast(`${target.modelLabel} · ${target.modeLabel}의 샘플링 권장값만 이전 GS108 운영값으로 전환했습니다 (프롬프트 정책·품질태그 규칙은 유지).`);
       } catch (error) { showToast(error.message); }
     });
   }

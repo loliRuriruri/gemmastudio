@@ -961,6 +961,8 @@
     return { body: raw, jsonSuffix: '' };
   }
 
+  const GENERIC_BOILERPLATE_TOKEN = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr|newest|recent|year \d{4}|score_\d+(?:_(?:up|down))?|safe|sensitive|nsfw|explicit|\d+(?:girl|girls|boy|boys|other|others)|solo|duo|trio|group|multiple girls|multiple boys|1girl 1boy|girl|boy)$/i;
+
   function analyzeManualEdits(baseAutoText, currentFieldText) {
     const base = splitMossJsonSuffix(baseAutoText).body;
     const curr = splitMossJsonSuffix(currentFieldText).body;
@@ -975,8 +977,19 @@
     for (const token of currSet) {
       if (baseSet.has(token)) shared += 1;
     }
-    const denom = Math.max(1, Math.min(baseSet.size, currSet.size));
-    if (shared === 0 || (baseSet.size >= 4 && shared / denom < 0.35)) {
+    const baseSub = [...baseSet].filter(token => !GENERIC_BOILERPLATE_TOKEN.test(token));
+    const currSub = [...currSet].filter(token => !GENERIC_BOILERPLATE_TOKEN.test(token));
+    let subShared = 0;
+    for (const token of currSub) {
+      if (baseSet.has(token)) subShared += 1;
+    }
+    const maxSize = Math.max(1, baseSet.size, currSet.size);
+    const minSize = Math.max(1, Math.min(baseSet.size, currSet.size));
+    if (
+      shared === 0
+      || (baseSub.length > 0 && currSub.length > 0 && subShared === 0)
+      || (maxSize >= 4 && shared / maxSize < 0.35 && shared / minSize < 0.6)
+    ) {
       return { replacedAll: true, weightOnly: false, addedTags: [], removedTags: [], weightOverrides: {} };
     }
     const baseWeights = new Map();

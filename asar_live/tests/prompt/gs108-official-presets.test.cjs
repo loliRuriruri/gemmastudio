@@ -205,3 +205,92 @@ test('User override preservation, restoreLegacyPreset, resetModelOverrides, and 
   assert.ok(rendererSource.includes("['네거티브 작동', negSupportText]"));
   assert.ok(rendererSource.includes("['프롬프트 규칙 요약', recInfo?.promptPolicySummary || '']"));
 });
+
+test('v1.6 residual checks: Anima Turbo quality booster removal vs art-style/manual preservation, Base SnapRef 28 vs 40, and sampling-only legacy UI notice', () => {
+  // 1. Anima Turbo strips auto-inserted over-emphasis quality boosters while preserving style, quotes, weights, and explicit user tags
+  const autoBoostersStripped = AnimaCompiler.assembleConvertedAnima({
+    profile: 'turbo',
+    safety: 'safe',
+    llmText: 'masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, extremely detailed, 8k, 4k, score_9, safe, 1girl, red dress, oil painting, impressionist, detailed background, @artist name',
+    userText: '',
+    sourceText: '유화 화풍의 인상주의 스타일, 붉은 드레스 소녀'
+  });
+  for (const dropped of ['masterpiece', 'best quality', 'high quality', 'good quality', 'very aesthetic', 'absurdres', 'highres', 'ultra detailed', 'highly detailed', 'extremely detailed', '8k', '4k', 'score_9']) {
+    assert.equal(new RegExp(`\\b${dropped}\\b`, 'i').test(autoBoostersStripped.text), false, `Auto quality tag ${dropped} must be omitted on Turbo`);
+  }
+  assert.match(autoBoostersStripped.text, /oil painting, impressionist, detailed background, @artist name/);
+
+  // User explicit manual bare tag, weighted quality tag, quote, and excluded token stay respected
+  const manualPreserved = AnimaCompiler.assembleConvertedAnima({
+    profile: 'turbo',
+    safety: 'safe',
+    llmText: 'masterpiece, high quality, ultra detailed, highres, 1girl, cafe',
+    userText: '(high quality:1.15), "ultra detailed poster"',
+    sourceText: '1girl, cafe, masterpiece, (high quality:1.15), "ultra detailed poster", highres 제외'
+  });
+  assert.ok(manualPreserved.text.includes('masterpiece'), 'Explicit bare user quality tag must be preserved');
+  assert.ok(manualPreserved.text.includes('(high quality:1.15)'));
+  assert.ok(manualPreserved.text.includes('"ultra detailed poster"'));
+  assert.equal(/\bultra detailed\b(?! poster)/i.test(manualPreserved.text), false);
+  assert.equal(/\bhighres\b/i.test(manualPreserved.text), false);
+
+  // shapeAnimaPrompt drops extended auto boosters on Turbo (including underscore variants & score_N_up)
+  assert.equal(
+    PromptExtractor.shapeAnimaPrompt('safe, 1girl, high_quality, very aesthetic, ultra_detailed, 8k, watercolor', 'turbo'),
+    'safe, 1girl, watercolor'
+  );
+  assert.equal(
+    PromptExtractor.shapeAnimaPrompt('safe, score_7_up, 1girl, watercolor', 'aesthetic'),
+    'masterpiece, best quality, safe, 1girl, watercolor'
+  );
+
+  // Underscore/mixed-case manual quality tags must NOT duplicate between user & LLM output
+  const dedupUnderscore = AnimaCompiler.assembleConvertedAnima({
+    profile: 'turbo',
+    safety: 'safe',
+    llmText: 'safe, 1girl, cafe, high_quality',
+    userText: '',
+    sourceText: '1girl, cafe, high_quality'
+  });
+  assert.equal(dedupUnderscore.text, 'safe, high quality, 1girl, cafe');
+
+  const dedupMixedCase = AnimaCompiler.assembleConvertedAnima({
+    profile: 'turbo',
+    safety: 'safe',
+    llmText: 'safe, 1girl, cafe, Masterpiece',
+    userText: '',
+    sourceText: '1girl, cafe, masterpiece'
+  });
+  assert.equal(dedupMixedCase.text, 'safe, masterpiece, 1girl, cafe');
+
+  const dedupUserText = AnimaCompiler.assembleConvertedAnima({
+    profile: 'turbo',
+    safety: 'safe',
+    llmText: 'safe, 1girl, cafe, high_quality',
+    userText: 'high_quality',
+    sourceText: '1girl, cafe, high_quality'
+  });
+  assert.equal(dedupUserText.text, 'safe, high_quality, 1girl, cafe');
+
+  // 2. Anima Base SnapRef defaults to official 28 steps while preserving 40-step variant separately
+  for (const snapMode of ['snapref_cs', 'snapref_char', 'snapref_style']) {
+    const baseSnap = ModelPresets.resolveTarget({ kind: 'anima', modelName: 'anima-base-v1.0.safetensors', modeKey: snapMode });
+    assert.equal(baseSnap.defaults.steps, 28, `${snapMode} official default must be 28 steps`);
+    assert.equal(baseSnap.legacyOperational.defaults.steps, 40, `${snapMode} must preserve 40-step variant separately`);
+    const switched = ModelPresets.restoreLegacyPreset({}, baseSnap);
+    assert.equal(switched.ok, true);
+    assert.equal(ModelPresets.getEffectiveRecommendation(baseSnap, switched.store).values.steps, 40);
+    const resetBack = ModelPresets.resetModelOverrides(switched.store, 'anima:base');
+    assert.equal(ModelPresets.getEffectiveRecommendation(baseSnap, resetBack).values.steps, 28);
+  }
+  assert.equal(ModelPresets.resolveTarget({ kind: 'anima', modelName: 'anima-base-v1.0.safetensors', useSnapRef: true, snapRefMode: 'cs' }).defaults.steps, 28);
+  assert.equal(ModelPresets.resolveTarget({ kind: 'anima', modelName: 'anima-base-v1.0.safetensors', mode: 'text' }).defaults.steps, 40);
+
+  // 3. UI & model-presets clearly state legacy restore only affects sampling presets (not prompt policies)
+  assert.match(indexHtml, /이전 운영 샘플링으로 전환/);
+  assert.match(rendererSource, /샘플링 파라미터만 복원하며, 현재 프롬프트 정책과 자동 품질태그 규칙은 변경하지 않습니다/);
+  assert.match(rendererSource, /샘플링 권장값만 이전 GS108 운영값으로 전환했습니다/);
+  const turboLegacyNote = ModelPresets.resolveTarget({ kind: 'anima', modelName: 'anima-turbo-v1.2.safetensors', mode: 'text' }).legacyOperational.note;
+  assert.match(turboLegacyNote, /샘플링/);
+  assert.equal(/자동 품질태그 ON 정책/.test(turboLegacyNote), false);
+});

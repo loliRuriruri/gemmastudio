@@ -410,12 +410,12 @@
         textSampler: 'er_sde',
         textShift: 3,
         textBasis: 'Anima Base v1.0 공식 기준 (30~50스텝 · 기본 40스텝 · CFG 4.5 · ER-SDE · Simple · Shift 3)',
-        snapSteps: 40,
+        snapSteps: 28,
         snapCfg: 4.5,
         snapProvenance: 'official',
         snapProvenanceTier: 'official',
-        snapBasis: 'ArcAnima/SnapRef v2s/v2a 공식 Anima Base 기준 (40스텝 · CFG 4.5 · Euler · Simple · Shift 3 · strength 0 [-3~3 로그] · fidelity 1)',
-        snapLegacy: { defaults: { steps: 28, cfg: 4.5, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 }, note: '기존 GS108 운영값 (28스텝)' },
+        snapBasis: 'ArcAnima/SnapRef v2s/v2a 공식 워크플로 기준 (커밋 0bf68558 / 50403066 · 28스텝 · CFG 4.5 · Euler · Simple · Shift 3 · strength 0 [-3~3 로그] · fidelity 1)',
+        snapLegacy: { defaults: { steps: 40, cfg: 4.5, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 }, note: '40스텝 고스텝 변형 (공식 SnapRef 28스텝 대비 개선 근거 미확정 · 샘플링 수치만 별도 보존)' },
         meta: {
           provenanceTier: 'official',
           sourceUrl: 'https://huggingface.co/circlestone-labs/Anima',
@@ -462,7 +462,7 @@
         textBasis: 'Anima Turbo v1.2 공식 기준 (8~12스텝 · 권장 8스텝 · CFG 1 · Euler · Simple · Shift 3 · 자동 품질태그 OFF; A/B 실측 검증)',
         textLegacy: {
           defaults: { steps: 10, cfg: 1, sampler: 'euler', scheduler: 'simple', shift: 3 },
-          note: '기존 GS108 운영값 (10스텝 · 당시 자동 품질태그 ON 정책)'
+          note: '기존 GS108 샘플링 운영값 (10스텝 · 샘플링 파라미터만 복원, 현재 자동 품질태그 OFF 프롬프트 정책은 유지)'
         },
         snapSteps: 8,
         snapCfg: 1,
@@ -471,7 +471,7 @@
         snapBasis: 'Turbo v1.2 + SnapRef 실험 권장 (8스텝 · CFG 1 · Euler · Simple · Shift 3 · strength 0; A/B 의상·디테일 보존 개선)',
         snapLegacy: {
           defaults: { steps: 10, cfg: 1, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 },
-          note: '기존 GS108 운영값 (10스텝)'
+          note: '기존 GS108 샘플링 운영값 (10스텝 · 샘플링 파라미터만 복원)'
         },
         meta: {
           provenanceTier: 'official',

@@ -9,11 +9,11 @@
   };
   const AUTO = new Set(['llm', 'profile', 'appearance']);
   const MANUAL = new Set(['user', 'user-chip']);
-  const AUTO_QUALITY_TOKEN = /^(?:masterpiece|best quality)$/i;
+  const AUTO_QUALITY_TOKEN = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr)$/i;
 
   function isQualityToken(part) {
     const key = canonicalKey(part);
-    return AUTO_QUALITY_TOKEN.test(key) || /^score_\d+$/i.test(key.replace(/ /g, '_'));
+    return AUTO_QUALITY_TOKEN.test(key) || /^score_\d+(?:_(?:up|down))?$/i.test(key.replace(/ /g, '_'));
   }
 
   function profileOf(policy) {
@@ -159,7 +159,7 @@
     }
     let pieces = converted.split(',').map(item => item.trim()).filter(Boolean);
     if (profile.dropAutoScore) {
-      pieces = pieces.filter(item => !/^score_\d+$/i.test(item) && !/^\(score_\d+:-?\d+(?:\.\d+)?\)$/i.test(item));
+      pieces = pieces.filter(item => !/^score_\d+(?:_(?:up|down))?$/i.test(item) && !/^\(score_\d+(?:_(?:up|down))?:-?\d+(?:\.\d+)?\)$/i.test(item));
     }
     if (!pieces.length) return { text: user, source: 'user' };
     return { text: pieces.join(', '), source: 'converted' };
@@ -284,22 +284,47 @@
     }).join(', ');
   }
 
+  function explicitUserQualityTokens(sourceText) {
+    const raw = String(sourceText || '');
+    if (!raw.trim()) return [];
+    const found = [];
+    for (const piece of splitCommaOutsideQuotes(raw)) {
+      const trimmed = piece.trim();
+      if (!trimmed || /["“”']/.test(trimmed) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)) continue;
+      if (/(?:넣지\s*말|제외|빼|\b(?:without|exclude|do not include|don't include)\b)/i.test(trimmed)) continue;
+      const norm = trimmed.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+      if (AUTO_QUALITY_TOKEN.test(norm) && !found.some(item => item.toLowerCase() === norm.toLowerCase())) {
+        found.push(norm.toLowerCase());
+      }
+    }
+    return found;
+  }
+
   function assembleConvertedAnima(input) {
     const source = input || {};
     const profile = profileOf(source);
     const partsApi = root.PromptParts || require('./prompt-parts');
     const excludedScores = partsApi.excludedScoreTokens(source.sourceText || '');
+    const explicitQuality = profile.dropAutoQuality ? explicitUserQualityTokens(source.sourceText || '') : [];
+    const userTokenNorms = new Set(
+      splitCommaOutsideQuotes(source.userText || '')
+        .map(part => part.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const missingExplicitQuality = explicitQuality.filter(item => !userTokenNorms.has(item));
     const peeled = peelAutomaticPrefix(source.llmText || '');
     const withoutScores = dropExcludedScoreTokens(peeled.rest, excludedScores);
     const withoutProfileAutoScores = (profile.dropAutoScore || profile.dropAutoQuality)
       ? splitCommaOutsideQuotes(withoutScores).map(part => part.trim()).filter(part => {
         if (!part) return false;
-        if (profile.dropAutoScore && /^score_\d+$/i.test(part)) return false;
-        if (profile.dropAutoQuality && AUTO_QUALITY_TOKEN.test(part)) return false;
+        const norm = part.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (profile.dropAutoScore && /^score_\d+(?:_(?:up|down))?$/i.test(part.replace(/ /g, '_'))) return false;
+        if (profile.dropAutoQuality && AUTO_QUALITY_TOKEN.test(norm)) return false;
         return true;
       }).join(', ')
       : withoutScores;
-    const rest = dropPreservedFragments(withoutProfileAutoScores, source.userText || '');
+    const mergedUserText = [source.userText || '', ...missingExplicitQuality].filter(Boolean).join(', ');
+    const rest = dropPreservedFragments(withoutProfileAutoScores, mergedUserText);
     const llmParts = rest ? [{ kind: 'opaque', scope: 'scene', text: rest }] : [];
     const parts = partsApi.collectPromptParts({
       profile,
@@ -308,7 +333,7 @@
       chips: source.chips,
       snaprefCount: source.snaprefCount,
       knownTags: source.knownTags,
-      userText: source.userText || ''
+      userText: mergedUserText
     });
     return Object.assign(compileAnimaParts(parts, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores });
   }

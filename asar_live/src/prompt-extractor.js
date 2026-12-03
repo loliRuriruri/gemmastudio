@@ -5,7 +5,7 @@
 //   Qwen 2.1 : prompt_rewrite/prompts/system_prompt_t2i.txt & system_prompt_edit.txt
 //   Anima    : model card "Prompting" section (circlestone-labs/Anima)
 (function (root) {
-  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v2-20261203';
+  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3-20261203';
   const profiles = {
     real: {
       label: 'Krea 2 실사',
@@ -42,7 +42,7 @@
         'Prefer lowercase comma-separated tags with spaces instead of underscores. Score tags are the ONLY tags that keep underscores (score_7).',
         'Order tags as: [quality/meta/year/safety] [1girl/1boy/1other] [character] [series] [@artist] [general tags]. Order inside each section is free.',
         'Always prefix an artist tag with @ (e.g. "@artist name") or the effect is very weak.',
-        'Follow active checkpoint quality-tag policy: Base v1.0 uses masterpiece/best quality/score_7, Aesthetic v1.1 omits score_* tags, and Turbo v1.2 omits automatic quality/score tags unless explicitly requested by the user.',
+        'Follow active checkpoint quality-tag policy: Base v1.0 uses masterpiece/best quality/score_7, Aesthetic v1.1 omits score_* tags, and Turbo v1.2 omits automatic quality/score tags and over-emphasis boosters (high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) unless explicitly requested by the user.',
         'Mixing tags with one or two natural-language sentences is allowed and often better; extremely short prompts give unstable results.',
         'When a tag differs between Danbooru and Gelbooru, use the Gelbooru spelling.',
         'If a character is named, briefly describe hair, eyes and outfit too, otherwise multi-character prompts get confused.',
@@ -303,7 +303,7 @@
 
   // Checkpoint defaults from the Anima v1.1 guide. Primary scheduler is simple.
   // beta57 is a documented alternative and needs RES4LYF, which this ComfyUI build does not ship.
-  const ANIMA_QUALITY = /^(?:masterpiece|best quality|high quality|highres|absurdres|newest|recent|year \d{4}|score_\d+)$/i;
+  const ANIMA_QUALITY = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr|newest|recent|year \d{4}|score_\d+(?:_(?:up|down))?)$/i;
   const animaProfiles = {
     base: {
       id: 'base',
@@ -368,7 +368,7 @@
   function animaInstruction(profileId) {
     const profile = animaProfile(profileId);
     if (profile.id === 'aesthetic') return ' Active checkpoint: Anima Aesthetic v1.1 (30 steps, CFG 4, ER-SDE, Simple, Shift 3). Start the positive prompt with "masterpiece, best quality". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration".';
-    if (profile.id === 'turbo') return ' Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend automatic quality or score_* tags (quality is already distilled into Turbo); include only the safety tag if active and the scene/character/artist tags. Keep negative prompt default "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts" unless user overrides.';
+    if (profile.id === 'turbo') return ' Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, or over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) because quality is already distilled into Turbo; include only the safety tag if active, intentional art-style/medium terms requested by the user, and scene/character/artist tags. Keep negative prompt default "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts" unless user overrides.';
     return ' Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
   }
 
@@ -377,7 +377,7 @@
     const profile = animaProfile(profileId);
     const safety = /^(safe|sensitive|nsfw|explicit)$/i;
     let parts = String(prompt || '').split(',').map(item => item.trim()).filter(Boolean);
-    if (profile.dropScore) parts = parts.filter(part => !/^score_\d+$/i.test(part));
+    if (profile.dropScore) parts = parts.filter(part => !/^score_\d+(?:_(?:up|down))?$/i.test(part));
     const safetyTags = [];
     const rest = [];
     for (const part of parts) {
@@ -385,8 +385,9 @@
         if (!safetyTags.length) safetyTags.push(part.toLowerCase());
         continue;
       }
-      if (!rest.length && ANIMA_QUALITY.test(part)) continue;
-      if (profile.dropQuality && /^(?:masterpiece|best quality)$/i.test(part)) continue;
+      const normPart = part.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!rest.length && ANIMA_QUALITY.test(normPart)) continue;
+      if (profile.dropQuality && ANIMA_QUALITY.test(normPart) && !/^(?:newest|recent|year \d{4})$/i.test(normPart)) continue;
       rest.push(part);
     }
     const head = String(profile.positive || '').split(',').map(item => item.trim()).filter(Boolean);
@@ -398,7 +399,7 @@
     if (profile.emptyNegative) return '';
     const source = String(text || '').trim() || profile.negative;
     const parts = source.split(',').map(item => item.trim()).filter(Boolean);
-    return (profile.dropScore ? parts.filter(part => !/^score_\d+$/i.test(part)) : parts).join(', ');
+    return (profile.dropScore ? parts.filter(part => !/^score_\d+(?:_(?:up|down))?$/i.test(part)) : parts).join(', ');
   }
 
   // Default negative prompt for a model, used when the model returns none.
