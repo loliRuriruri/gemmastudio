@@ -19,13 +19,14 @@ function build(options, prefix, image = '') {
   const height = Math.round(bounded(h, 1024, 256, 2048) / 32) * 32;
   const seed = options.randomSeed || options.seed === '' || options.seed == null ? Math.floor(Math.random() * 1e15) : bounded(options.seed, 1, 0, Number.MAX_SAFE_INTEGER);
   const node = (class_type, inputs) => ({class_type, inputs});
+  const cfg = Number.isFinite(Number(options.cfg)) && Number(options.cfg) > 1 ? Math.min(5, Math.max(1, Number(options.cfg))) : 1;
   const graph = {
     '1': node('UNETLoader', {unet_name: options.modelName || files[0][1], weight_dtype: 'default'}),
     '2': node('CLIPLoader', {clip_name: files[1][1], type: 'qwen_image', device: 'default'}),
     '3': node('VAELoader', {vae_name: files[2][1]}),
     '4': node('TextEncodeQwenImage21', {clip: ['2', 0], vae: ['3', 0], prompt: options.prompt, negative_prompt: String(options.negativePrompt || options.negative || ''), resolution: 1024, ...(edit ? {'images.image_1': ['10', 0]} : {})}),
     '6': node('EmptyLatentImage', {width, height, batch_size: 1}),
-    '7': node('KSampler', {model: ['1', 0], positive: ['4', 0], negative: ['4', 1], latent_image: edit ? ['4', 2] : ['6', 0], seed, steps: bounded(options.steps, 40, 1, 80), cfg: 1, sampler_name: 'euler', scheduler: ['simple', 'beta', 'sgm_uniform', 'normal'].includes(options.scheduler) ? options.scheduler : 'simple', denoise: 1}),
+    '7': node('KSampler', {model: ['1', 0], positive: ['4', 0], negative: ['4', 1], latent_image: edit ? ['4', 2] : ['6', 0], seed, steps: bounded(options.steps, 25, 1, 80), cfg, sampler_name: 'euler', scheduler: ['simple', 'beta', 'sgm_uniform', 'normal'].includes(options.scheduler) ? options.scheduler : 'simple', denoise: 1}),
     '8': node('VAEDecode', {samples: ['7', 0], vae: ['3', 0]}),
     '9': node('SaveImage', {images: ['8', 0], filename_prefix: prefix})
   };

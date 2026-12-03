@@ -1943,8 +1943,8 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       throw new Error('Krea 2 Turbo 모델은 CFG 0 또는 1만 지원합니다. Raw 체크포인트를 선택하거나 CFG를 1 이하로 맞춰 주세요.');
     }
     const fineOptions = realTarget && realTarget.baseModelKey === 'real:raw'
-      ? { ...options, promptStrength: true }
-      : { ...options, promptStrength: false };
+      ? { ...options, useTextFusionLora: false, promptStrength: true }
+      : { ...options, useTextFusionLora: false, promptStrength: false };
     const built = FineV4.build(fineOptions, prefix, uploadedImage, uploadedReference);
     // FineV4 may route the sampler through a LoRA node (id '20'); patch whichever
     // UNETLoader feeds the sampling chain so the user's model choice takes effect.
@@ -2080,6 +2080,11 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     graph['61'] = creatorNode('RSAtelierSphereCameraControl', creatorCameraInputs(options, animaModelRef, creatorRef(60), null, internalWidth / internalHeight));
     graph['4'].inputs.text = creatorRef(61, 1);
     animaModelRef = creatorRef(61, 3);
+  }
+  const shiftValue = Number(options.shift);
+  if (!real && Number.isFinite(shiftValue) && shiftValue > 0 && Math.abs(shiftValue - 3) > 0.001) {
+    graph['14'] = creatorNode('ModelSamplingAuraFlow', { model: animaModelRef, shift: clampNumber(shiftValue, 1, 8), sampling: 'flow' });
+    animaModelRef = creatorRef(14);
   }
   if (useRsSampler) {
     const parts = creatorRsParts(options.prompt);
@@ -5086,11 +5091,11 @@ function containsSexualMinorRequest(value) {
 // 모델별 프롬프트 지침 요약. 설정/변환 결과 패널이 "어떤 규칙으로 영문 프롬프트가
 // 만들어졌는지" 를 사용자에게 그대로 보여 주기 위한 표시용 메타데이터입니다.
 const PROMPT_PROFILES = {
-  video: { label: 'MiniMax H3', guidance: '인물·장소·행동의 시간 흐름과 카메라 이동을 구체화하고 환경음·효과음을 audioPrompt 로 분리' },
-  real: { label: 'Krea 2 (Real)', guidance: '실사 충실 서술 · 하나의 응집된 영문 단락 · 계획 태그/품질 부스터 금지' },
-  anima: { label: 'Anima 2D', guidance: 'Base · Aesthetic · Turbo 체크포인트별 품질 태그. Aesthetic는 score 태그 없음. Turbo 네거티브는 Base와 같은 score 태그' },
-  moss: { label: 'MOSS-Image', guidance: '영문 캡션 산문(배치를 명시하면 Layout JSON) · 품질 태그 억제' },
-  qwen: { label: 'Qwen Image 2.1', guidance: '관찰자 시점 장문 · 위치 표현 약 1/3 · 조명은 별도 문장' }
+  video: { label: 'MiniMax H3', guidance: '시간 흐름·카메라·조명 영문 묘사(<Picture 1>/<Video 1>/<Audio 1>) · BasicGuider 네거티브 미사용 · 오디오 분리' },
+  real: { label: 'Krea 2 (Real)', guidance: '자연어 한 단락 · 계획 태그/품질 부스터 금지 · Turbo CFG=1 가이던스 OFF(네거티브 무시) / Raw CFG 3.5 활성' },
+  anima: { label: 'Anima 2D', guidance: 'Base/Aesthetic 품질태그 적용 · Aesthetic은 score_* 금지 · Turbo v1.2는 8스텝 Shift 3 & 자동 품질태그 OFF' },
+  moss: { label: 'MOSS-Image', guidance: '영문 캡션 산문(배치 시 xyxy Layout JSON) · Shift 5 · SLG 22 · SnapRef Base 28스텝/CFG 4 & SNAPREF_CONCISE' },
+  qwen: { label: 'Qwen Image 2.1', guidance: '관찰자 시점 장문(위치 ~1/3 · 별도 조명) · 공식 템플릿 25스텝/CFG=1(Noct-Q 파생 CFG 3 네거티브 활성)' }
 };
 
 let characterAppearanceIndex = null;
@@ -6167,13 +6172,15 @@ function creatorConversionRoute(kind, rsLayout, rsPeopleV2, rsSceneOnly) {
 }
 
 function creatorPromptDataRevision() {
+  const policyRev = PromptExtractor.PROMPT_POLICY_REVISION || '';
   try {
     const manifestPath = path.join(bundleDir, 'prompt-v2', 'noob-wiki', 'active', 'manifest.json');
-    if (!fs.existsSync(manifestPath)) return '';
+    if (!fs.existsSync(manifestPath)) return policyRev ? `policy:${policyRev}` : '';
     const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    return String(parsed.sourceRevision || '');
+    const dataRev = String(parsed.sourceRevision || '');
+    return policyRev ? `${dataRev}|${policyRev}` : dataRev;
   } catch {
-    return '';
+    return policyRev ? `policy:${policyRev}` : '';
   }
 }
 
@@ -6551,8 +6558,8 @@ async function expandCreatorPrompt(payload = {}) {
     moss: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS-Image 프롬프트를 작성하세요. 기본은 캡션(자연스러운 영문 산문, 공간 관계는 문장으로, 화면에 보일 문자는 정확히 인용)입니다. 사용자가 포스터·다중 패널·문자/객체 배치를 명시한 경우에만 같은 줄에 Layout JSON({"summary":{...},"items":[{"type":"text"|"image","text":"...","bbox":[x_min,y_min,x_max,y_max]}],"width":1024,"height":1024})을 출력하고, bbox는 좌상단 기준 실제 픽셀 xyxy로 적으세요. 캡션에는 좌표나 layout 필드를 절대 넣지 마세요. 품질 태그(masterpiece 등)를 남발하지 말고, 사용자의 피사체·개수·관계·매체·스타일·제외 조건·표시 문구를 보존하세요.',
     qwen: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Qwen Image 2.1 프롬프트를 작성하세요. 생성 요청이면 완성된 화면을 관찰자가 보고 묘사하듯 영문 장문 한 단락으로 쓰세요: 첫 문장에 매체·스타일·피사체·배경 팔레트를 밝히고, 이후 배경→상단→좌/중앙/우→하단(또는 배경→포즈·위치→얼굴→의상→소지품→가장자리) 순으로 훑으며 문장의 약 3분의 1은 위치 표현으로 시작하세요. 조명은 반드시 별도 문장으로 방향·성질·그림자까지 서술하고, 보이는 문자는 위치·모양과 함께 정확히 큰따옴표로 인용하며 원문 문자 체계를 유지하세요. masterpiece·8K·highly detailed 같은 품질 표현과 "create/make sure" 같은 지시 동사, 해상도·비율 언급은 금지입니다. 마지막은 전체 구도·팔레트·분위기를 정리하는 한 문장으로 닫으세요. 편집 요청이면 지시문 형태로: 사용자가 지목한 속성만 강하게 바꾸고 나머지는 입력 충실도로 유지, 유지할 것은 외형을 다시 묘사하지 말고 유형·위치·역할로만 지칭, 얼굴 정체성·제품 디자인·원본 매체는 암묵적 불변, 요청하지 않은 수정이나 결함 정리는 금지, 렌더링될 문자는 정확히 인용, 참조 이미지가 2장 이상이면 <image1>, <image2>로 지칭하고 각 이미지의 역할(캔버스/소재)을 명시하세요.',
     real: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Krea 2 프롬프트를 작성하세요. 충실성 우선: 사용자의 피사체·행동·색·공간 관계를 모두 보존하고, 명시되지 않은 사물·소품·인물·동물·의상·재질·장면 디테일을 새로 만들지 마세요. 텍스트→이미지 모델이 깔끔하게 파싱하도록 피사체별로 속성과 행동을 묶고 포즈·상호작용·배치는 구체적으로 서술하세요. 스타일·매체·구도·조명은 내부적으로만 결정하고 결과 문단에 계획 태그를 노출하지 마세요. 화면에 표시할 문구가 있으면 정확한 문자열을 큰따옴표로 감싸세요. 사용자가 매체를 지정했으면("사진", "일러스트", "3D 렌더" 등) 그대로 따르고 다른 매체로 바꾸지 마세요. 이미 상세한 요청은 크게 확장하지 말고 다듬어 완성하세요. 최종 출력은 불릿·JSON·마크다운 없는 하나의 응집된 영문 단락입니다. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 확정·수정된 프롬프트를 기반으로 하고 관련 없는 피사체를 새로 만들지 마세요.',
-    anima: 'JSON 한 줄로만 답하세요: {"prompt":"...","negativePrompt":"..."}. Anima(애니 특화, Danbooru 태그·자연어 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [1girl/1boy/1other] [캐릭터] [작품] [@아티스트] [일반 태그]이며 각 구간 내부 순서는 자유입니다. 아티스트 태그는 반드시 @를 앞에 붙이세요. 품질 태그는 masterpiece, best quality, highres, absurdres, newest, year 2025 등을 쓸 수 있고 안전 태그(safe/sensitive/nsfw/explicit)를 포함하세요. 태그와 짧은 영문 문장을 섞어도 됩니다. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 사용자 고유 결함만 추가하세요.',
-    video: 'JSON 한 줄로만 답하세요: {"prompt":"...","audioPrompt":"..."}. MiniMax H3 영상용으로 인물·장소·행동의 시간 흐름, 카메라 이동, 조명과 움직임을 구체화하고, audioPrompt에는 환경음과 효과음을 별도로 작성하세요. 대사나 내레이션은 사용자가 명시한 경우에만 포함하세요. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 사용자가 확정하거나 수정한 프롬프트를 우선하세요.'
+    anima: 'JSON 한 줄로만 답하세요: {"prompt":"...","negativePrompt":"..."}. Anima(애니 특화, Danbooru 태그·자연어 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [1girl/1boy/1other] [캐릭터] [작품] [@아티스트] [일반 태그]이며 각 구간 내부 순서는 자유입니다. 아티스트 태그는 반드시 @를 앞에 붙이세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2: 자동 품질·점수 태그 생략)을 따르고 안전 태그(safe/sensitive/nsfw/explicit)를 포함하세요. 태그와 짧은 영문 문장을 섞어도 됩니다. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요.',
+    video: 'JSON 한 줄로만 답하세요: {"prompt":"...","audioPrompt":"..."}. MiniMax H3 영상용으로 인물·장소·행동의 시간 흐름, 카메라 이동, 조명과 움직임을 구체화(<Picture 1>/<Video 1>/<Audio 1> 구분, BasicGuider 네거티브 미사용이므로 원치 않는 요소는 긍정 조건으로 회피)하고, audioPrompt에는 환경음과 효과음을 별도로 작성하세요. 대사나 내레이션은 사용자가 명시한 경우에만 포함하세요. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 사용자가 확정하거나 수정한 프롬프트를 우선하세요.'
   };
   if (rsLayout) {
     schemas.anima = 'JSON 한 줄로만 답하세요: {"people":["...","..."],"scene":"...","negativePrompt":"..."}. 다인 샘플러용으로 인물을 나눕니다. people는 2개 이상 6개 이하입니다. 각 항목은 서로 다른 한 사람만 담습니다. 소문자 쉼표 태그로 그 사람의 이름, 작품, 1girl 또는 1boy, 위치, 행동만 적으세요. 다른 사람의 이름이나 특징은 같은 항목에 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 시간, 모두가 함께 있는 상황만 적고 캐릭터 이름, 머리, 눈, 옷은 넣지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 사용자 고유 결함만 추가하세요.';
@@ -6609,6 +6616,7 @@ async function expandCreatorPrompt(payload = {}) {
     people: looks.map(hit => hit.subjectId || hit.tag),
     rsPath: route,
     dataRevision,
+    promptPolicyRevision: PromptExtractor.PROMPT_POLICY_REVISION || '',
     appearanceDigest: crypto.createHash('sha256').update(JSON.stringify((looks || []).map(hit => ({
       id: hit.subjectId || '',
       tag: hit.tag || '',

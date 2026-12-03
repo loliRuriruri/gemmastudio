@@ -4,9 +4,18 @@
   if (root) root.ModelPresets = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const APPLY_MODES = Object.freeze(['steps_cfg', 'full']);
+  const CHECKED_DATE = '2026-12-03';
 
   const PROVENANCE_LABELS = Object.freeze({
     official: '공식',
+    operational: '기존 운영',
+    experimental: '실험'
+  });
+
+  const PROVENANCE_TIER_LABELS = Object.freeze({
+    official: '공식',
+    official_template: '공식 템플릿',
+    derivative: '파생 모델 권장',
     operational: '기존 운영',
     experimental: '실험'
   });
@@ -86,57 +95,65 @@
     { value: 'normal', label: 'Normal' }
   ]);
 
-  function animaSnapRefMode(modeKey, label, { steps, cfg, provenance, basis }) {
+  function animaSnapRefMode(modeKey, label, { steps, cfg, shift = 3, provenance, provenanceTier, basis, legacyOperational }) {
     return {
       modeKey,
       label,
       provenance,
+      provenanceTier: provenanceTier || (provenance === 'official' ? 'official' : 'experimental'),
       basis,
+      ...(legacyOperational ? { legacyOperational } : {}),
       defaults: {
         steps,
         cfg,
         sampler: 'euler',
         scheduler: 'simple',
+        shift,
         snapRefStrength: 0,
         snapRefFidelity: 1
       },
-      editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'snapRefStrength', 'snapRefFidelity'],
+      editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'snapRefStrength', 'snapRefFidelity'],
       fixedFields: {
         ref_in_uncond: false,
         ref_megapixels: 1
       },
-      unsupportedFields: ['shift', 'slg', 'snapRefBackground'],
+      unsupportedFields: ['slg', 'snapRefBackground'],
       constraints: {
         steps: { min: 1, max: 100, step: 1, integer: true },
         cfg: cfg === 1 ? { min: 0, max: 10, step: 0.1 } : { min: 0, max: 30, step: 0.1 },
         sampler: { options: ANIMA_SAMPLER_OPTIONS },
         scheduler: { options: ANIMA_SCHEDULER_OPTIONS },
+        shift: { label: 'Shift (AuraFlow)', min: 1, max: 8, step: 0.25 },
         snapRefStrength: { label: 'SnapRef 참조 강도 (−3~3 로그 · 0=기본)', min: -3, max: 3, step: 0.1 },
         snapRefFidelity: { min: 0, max: 1, step: 0.05 }
       }
     };
   }
 
-  function animaModelEntry(modelKey, label, checkpoints, { textSteps, textCfg, textSampler, textBasis, snapSteps, snapCfg, snapProvenance, snapBasis }) {
+  function animaModelEntry(modelKey, label, checkpoints, { textSteps, textCfg, textSampler, textBasis, snapSteps, snapCfg, snapProvenance, snapProvenanceTier, snapBasis, textShift = 3, meta = {}, textLegacy, snapLegacy }) {
     const baseConstraints = {
       steps: { min: 1, max: 100, step: 1, integer: true },
       cfg: { min: 0, max: 30, step: 0.1 },
       sampler: { options: ANIMA_SAMPLER_OPTIONS },
-      scheduler: { options: ANIMA_SCHEDULER_OPTIONS }
+      scheduler: { options: ANIMA_SCHEDULER_OPTIONS },
+      shift: { label: 'Shift (AuraFlow)', min: 1, max: 8, step: 0.25 }
     };
     return {
       modelKey,
       tab: 'anima',
       label,
       checkpoints,
+      meta: { checkedDate: CHECKED_DATE, ...meta },
       modes: {
         text: {
           modeKey: 'text',
           label: '텍스트 → 이미지',
           provenance: 'official',
+          provenanceTier: meta.provenanceTier || 'official',
           basis: textBasis,
-          defaults: { steps: textSteps, cfg: textCfg, sampler: textSampler, scheduler: 'simple' },
-          editableFields: ['steps', 'cfg', 'sampler', 'scheduler'],
+          ...(textLegacy ? { legacyOperational: textLegacy } : {}),
+          defaults: { steps: textSteps, cfg: textCfg, sampler: textSampler, scheduler: 'simple', shift: textShift },
+          editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift'],
           fixedFields: {},
           unsupportedFields: ['denoise', 'snapRefStrength'],
           constraints: baseConstraints
@@ -145,20 +162,23 @@
           modeKey: 'image',
           label: '이미지 → 이미지 (i2i)',
           provenance: 'operational',
+          provenanceTier: 'operational',
           basis: `${label} 기본 프로필 + 기존 운영 i2i denoise 0.55`,
-          defaults: { steps: textSteps, cfg: textCfg, sampler: textSampler, scheduler: 'simple', denoise: 0.55 },
-          editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'denoise'],
+          ...(textLegacy ? { legacyOperational: { ...textLegacy, defaults: { ...textLegacy.defaults, denoise: 0.55 } } } : {}),
+          defaults: { steps: textSteps, cfg: textCfg, sampler: textSampler, scheduler: 'simple', shift: textShift, denoise: 0.55 },
+          editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'denoise'],
           fixedFields: {},
           unsupportedFields: ['snapRefStrength'],
           constraints: { ...baseConstraints, denoise: { min: 0.1, max: 1, step: 0.05 } }
         },
-        snapref_cs: animaSnapRefMode('snapref_cs', 'SnapRef · 캐릭터와 화풍 (cs)', { steps: snapSteps, cfg: snapCfg, provenance: snapProvenance, basis: snapBasis }),
-        snapref_char: animaSnapRefMode('snapref_char', 'SnapRef · 캐릭터만 (char)', { steps: snapSteps, cfg: snapCfg, provenance: snapProvenance, basis: snapBasis }),
-        snapref_style: animaSnapRefMode('snapref_style', 'SnapRef · 화풍만 (style)', { steps: snapSteps, cfg: snapCfg, provenance: snapProvenance, basis: snapBasis }),
+        snapref_cs: animaSnapRefMode('snapref_cs', 'SnapRef · 캐릭터와 화풍 (cs)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: snapProvenance, provenanceTier: snapProvenanceTier, basis: snapBasis, legacyOperational: snapLegacy }),
+        snapref_char: animaSnapRefMode('snapref_char', 'SnapRef · 캐릭터만 (char)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: snapProvenance, provenanceTier: snapProvenanceTier, basis: snapBasis, legacyOperational: snapLegacy }),
+        snapref_style: animaSnapRefMode('snapref_style', 'SnapRef · 화풍만 (style)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: 'experimental', provenanceTier: 'experimental', basis: `${snapBasis} · Style 모드는 v2s PRE1 프리뷰`, legacyOperational: snapLegacy }),
         nude: {
           modeKey: 'nude',
           label: '누드 필터 (고정 파이프라인)',
           provenance: 'operational',
+          provenanceTier: 'operational',
           basis: 'CosmosReferencePatch 누드 필터 전용 고정 파이프라인입니다. 파라미터는 수정할 수 없습니다.',
           defaults: { steps: 3, cfg: 1, sampler: 'euler_ancestral', scheduler: 'simple', denoise: 1 },
           editableFields: [],
@@ -170,7 +190,7 @@
     };
   }
 
-  function mossModelEntry(modelKey, label, checkpoints, { snapProvenance, snapBasis, textProvenance = 'official', textBasis }) {
+  function mossModelEntry(modelKey, label, checkpoints, { snapProvenance, snapBasis, textProvenance = 'official', textProvenanceTier, textBasis, meta = {} }) {
     const baseConstraints = {
       steps: { min: 1, max: 100, step: 1, integer: true },
       cfg: { min: 1, max: 10, step: 0.1 },
@@ -183,11 +203,13 @@
       tab: 'moss',
       label,
       checkpoints,
+      meta: { checkedDate: CHECKED_DATE, ...meta },
       modes: {
         text: {
           modeKey: 'text',
           label: '텍스트 → 이미지',
           provenance: textProvenance,
+          provenanceTier: textProvenanceTier || textProvenance,
           basis: textBasis,
           defaults: { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'sgm_uniform', shift: 5, slg: true },
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'slg'],
@@ -199,6 +221,7 @@
           modeKey: 'image',
           label: '이미지 → 이미지 (i2i)',
           provenance: 'operational',
+          provenanceTier: 'operational',
           basis: `${label} 기본값 + 기존 운영 i2i denoise 0.55`,
           defaults: { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'sgm_uniform', shift: 5, slg: true, denoise: 0.55 },
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'slg', 'denoise'],
@@ -210,6 +233,7 @@
           modeKey: 'inpaint',
           label: '이미지 편집 · 인페인트',
           provenance: 'operational',
+          provenanceTier: 'operational',
           basis: 'MOSS 인페인트 워크플로 기준 (50스텝 · CFG 3 · Shift 5 · Euler · Normal)',
           defaults: { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'normal', shift: 5, slg: true },
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'slg'],
@@ -221,6 +245,7 @@
           modeKey: 'snapref',
           label: 'MOSS SnapRef (PRE1)',
           provenance: snapProvenance,
+          provenanceTier: snapProvenance === 'official' ? 'official' : 'experimental',
           basis: snapBasis,
           defaults: {
             steps: 28,
@@ -247,36 +272,47 @@
     };
   }
 
-  function realModelEntry(modelKey, label, checkpoints, { raw }) {
-    const provenance = raw ? 'experimental' : 'operational';
+  function realModelEntry(modelKey, label, checkpoints, { raw, meta = {} }) {
+    const provenance = 'official';
+    const provenanceTier = raw ? 'official' : 'official_template';
     const stepsRange = raw ? { min: 20, max: 80, step: 1, integer: true } : { min: 8, max: 12, step: 1, integer: true };
     const cfgRange = raw ? { min: 2, max: 8, step: 0.1 } : { min: 0, max: 1, step: 1, integer: true, allowedValues: [0, 1] };
     const defSteps = raw ? 52 : 8;
-    const defEditSteps = raw ? 52 : 10;
+    const defEditSteps = raw ? 52 : 8;
     const defCfg = raw ? 3.5 : 1;
     const kindLabel = raw ? 'Krea 2 Raw (비증류)' : 'Krea 2 Turbo (증류 · CFG 0/1 전용)';
     const commonConstraints = {
       steps: stepsRange,
       cfg: cfgRange,
       sampler: { options: REAL_SAMPLER_OPTIONS },
-      scheduler: { options: REAL_SCHEDULER_OPTIONS }
+      scheduler: { options: REAL_SCHEDULER_OPTIONS },
+      ...(!raw ? { shift: { label: 'Shift / mu (Krea Flux)', min: 0.5, max: 2.0, step: 0.05 } } : {})
+    };
+    const turboLegacy = raw ? null : {
+      defaults: { steps: 10, cfg: 1, sampler: 'euler', scheduler: 'beta', shift: 1.15 },
+      note: '기존 GS108 운영값 (10스텝 · CFG 1 · Euler + Beta)'
     };
     return {
       modelKey,
       tab: 'real',
       label,
       checkpoints,
+      meta: { checkedDate: CHECKED_DATE, ...meta },
       modes: {
         text: {
           modeKey: 'text',
           label: '텍스트 → 이미지',
           provenance,
+          provenanceTier,
           basis: raw
-            ? `${kindLabel} · finev4-workflow Raw 분기 기준 (52스텝 · CFG 3.5 · Euler · Simple)`
-            : `${kindLabel} · ComfyUI Krea 2 Turbo 공식 블루프린트 기준 (8스텝 · CFG 1 · Euler · Simple; UI 직접 입력 기본은 10 · Beta)`,
-          defaults: { steps: defSteps, cfg: defCfg, sampler: 'euler', scheduler: 'simple' },
-          editableFields: ['steps', 'cfg', 'sampler', 'scheduler'],
-          fixedFields: raw ? {} : {},
+            ? `${kindLabel} · krea-ai/krea-2 CLI 공식 기준 (52스텝 · CFG 3.5 · Euler · Simple)`
+            : `${kindLabel} · Comfy-Org 공식 템플릿 및 krea-ai CLI 기준 (8스텝 · CFG 1[가이던스 OFF] · Euler · Simple · mu 1.15; A/B 실측 검증 완료)`,
+          ...(turboLegacy ? { legacyOperational: turboLegacy } : {}),
+          defaults: raw
+            ? { steps: defSteps, cfg: defCfg, sampler: 'euler', scheduler: 'simple' }
+            : { steps: defSteps, cfg: defCfg, sampler: 'euler', scheduler: 'simple', shift: 1.15 },
+          editableFields: raw ? ['steps', 'cfg', 'sampler', 'scheduler'] : ['steps', 'cfg', 'sampler', 'scheduler', 'shift'],
+          fixedFields: {},
           unsupportedFields: ['denoise', 'snapRefStrength'],
           constraints: commonConstraints
         },
@@ -284,9 +320,15 @@
           modeKey: 'reference',
           label: '레퍼런스 (R2I)',
           provenance,
-          basis: `${kindLabel} R2I 기준 (기본 referenceStrength 0.85)`,
-          defaults: { steps: defSteps, cfg: defCfg, sampler: 'euler', scheduler: 'simple', referenceStrength: 0.85 },
-          editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'referenceStrength'],
+          provenanceTier,
+          basis: raw
+            ? `${kindLabel} R2I 기준 (52스텝 · CFG 3.5 · referenceStrength 0.85)`
+            : `${kindLabel} Comfy-Org Style Reference 템플릿 기준 (8스텝 · CFG 1 · Euler · Simple · mu 1.15 · referenceStrength 0.85)`,
+          ...(turboLegacy ? { legacyOperational: { ...turboLegacy, defaults: { ...turboLegacy.defaults, referenceStrength: 0.85 } } } : {}),
+          defaults: raw
+            ? { steps: defSteps, cfg: defCfg, sampler: 'euler', scheduler: 'simple', referenceStrength: 0.85 }
+            : { steps: defSteps, cfg: defCfg, sampler: 'euler', scheduler: 'simple', shift: 1.15, referenceStrength: 0.85 },
+          editableFields: raw ? ['steps', 'cfg', 'sampler', 'scheduler', 'referenceStrength'] : ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'referenceStrength'],
           fixedFields: {},
           unsupportedFields: ['denoise', 'snapRefStrength'],
           constraints: { ...commonConstraints, referenceStrength: { min: 0, max: 1.2, step: 0.05 } }
@@ -295,9 +337,11 @@
           modeKey: 'edit',
           label: '이미지 편집 (Edit V2)',
           provenance,
+          provenanceTier: raw ? 'official' : 'operational',
           basis: raw
             ? `${kindLabel} 편집 모드 (Euler · Simple 고정 · Raw 20~80스텝)`
-            : `${kindLabel} 편집 모드 (Euler · Simple · CFG 1 고정 · 8~12스텝)`,
+            : `${kindLabel} 편집 모드 (8스텝 · Euler · Simple · CFG 1 고정 · Edit V2)`,
+          ...(!raw ? { legacyOperational: { defaults: { steps: 10, cfg: 1, editFidelity: 1, editGrounding: 1024 }, note: '기존 편집 10스텝 운영값' } } : {}),
           defaults: { steps: defEditSteps, cfg: defCfg, editFidelity: 1, editGrounding: 1024 },
           editableFields: raw ? ['steps', 'cfg', 'editFidelity', 'editGrounding'] : ['steps', 'editFidelity', 'editGrounding'],
           fixedFields: raw ? { sampler: 'euler', scheduler: 'simple' } : { cfg: 1, sampler: 'euler', scheduler: 'simple' },
@@ -312,10 +356,12 @@
         inpaint: {
           modeKey: 'inpaint',
           label: '이미지 편집 · 인페인트 (LanPaint)',
-          provenance,
+          provenance: raw ? 'experimental' : 'operational',
+          provenanceTier: raw ? 'experimental' : 'operational',
           basis: raw
             ? `${kindLabel} LanPaint (Euler · Normal 고정 · Raw 20~80스텝)`
-            : `${kindLabel} LanPaint (Euler · Normal · CFG 1 고정 · 8~12스텝)`,
+            : `${kindLabel} LanPaint (8스텝 · Euler · Normal · CFG 1 고정)`,
+          ...(!raw ? { legacyOperational: { defaults: { steps: 10, cfg: 1 }, note: '기존 인페인트 10스텝 운영값' } } : {}),
           defaults: { steps: defEditSteps, cfg: defCfg },
           editableFields: raw ? ['steps', 'cfg'] : ['steps'],
           fixedFields: raw ? { sampler: 'euler', scheduler: 'normal' } : { cfg: 1, sampler: 'euler', scheduler: 'normal' },
@@ -362,11 +408,21 @@
         textSteps: 40,
         textCfg: 4.5,
         textSampler: 'er_sde',
-        textBasis: 'Anima Base v1.0 공식/앱 기본 프로필 (40스텝 · CFG 4.5 · ER-SDE · Simple)',
-        snapSteps: 28,
+        textShift: 3,
+        textBasis: 'Anima Base v1.0 공식 기준 (30~50스텝 · 기본 40스텝 · CFG 4.5 · ER-SDE · Simple · Shift 3)',
+        snapSteps: 40,
         snapCfg: 4.5,
-        snapProvenance: 'experimental',
-        snapBasis: 'SnapRef v2s/v2a 운영 권장 (28스텝 · CFG 4.5 · Euler · Simple · strength 0 [-3~3 로그] · fidelity 1)'
+        snapProvenance: 'official',
+        snapProvenanceTier: 'official',
+        snapBasis: 'ArcAnima/SnapRef v2s/v2a 공식 Anima Base 기준 (40스텝 · CFG 4.5 · Euler · Simple · Shift 3 · strength 0 [-3~3 로그] · fidelity 1)',
+        snapLegacy: { defaults: { steps: 28, cfg: 4.5, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 }, note: '기존 GS108 운영값 (28스텝)' },
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/circlestone-labs/Anima',
+          teVae: { textEncoders: ['qwen_3_06b_base.safetensors'], vae: 'qwen_image_vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 4.5 · score_1~score_3 포함 권장)' },
+          promptPolicySummary: '소문자 쉼표 단부루 태그+문장 혼합 · 자동 prefix "masterpiece, best quality, score_7" + 수위 태그'
+        }
       }
     ),
     'anima:aesthetic': animaModelEntry(
@@ -377,11 +433,21 @@
         textSteps: 30,
         textCfg: 4,
         textSampler: 'er_sde',
-        textBasis: 'Anima Aesthetic v1.1 공식/앱 기본 프로필 (30스텝 · CFG 4 · ER-SDE · Simple)',
-        snapSteps: 28,
+        textShift: 3,
+        textBasis: 'Anima Aesthetic v1.1 공식 기준 (30스텝 · CFG 4 · ER-SDE · Simple · Shift 3 · score_* 태그 미사용)',
+        snapSteps: 30,
         snapCfg: 4,
         snapProvenance: 'experimental',
-        snapBasis: 'SnapRef v2s/v2a 운영 권장 + Aesthetic CFG 4 (28스텝 · Euler · Simple · strength 0)'
+        snapProvenanceTier: 'experimental',
+        snapBasis: 'SnapRef v2s/v2a 실험 조합 (어댑터는 Base 학습 · Aesthetic 30스텝 · CFG 4 · Euler · Simple · Shift 3 · strength 0)',
+        snapLegacy: { defaults: { steps: 28, cfg: 4, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 }, note: '기존 GS108 운영값 (28스텝)' },
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/circlestone-labs/Anima',
+          teVae: { textEncoders: ['qwen_3_06b_base.safetensors'], vae: 'qwen_image_vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 4 · Aesthetic은 score_* 태그 제외)' },
+          promptPolicySummary: '자동 prefix "masterpiece, best quality" (score_* 자동 삽입 금지)'
+        }
       }
     ),
     'anima:turbo': animaModelEntry(
@@ -389,14 +455,31 @@
       'Anima Turbo v1.2',
       ['anima-turbo-v1.2.safetensors', 'anima-turbo-v1.1.safetensors'],
       {
-        textSteps: 10,
+        textSteps: 8,
         textCfg: 1,
         textSampler: 'euler',
-        textBasis: 'Anima Turbo v1.2 공식 기준 (10스텝 · CFG 1 · Euler · Simple)',
-        snapSteps: 10,
+        textShift: 3,
+        textBasis: 'Anima Turbo v1.2 공식 기준 (8~12스텝 · 권장 8스텝 · CFG 1 · Euler · Simple · Shift 3 · 자동 품질태그 OFF; A/B 실측 검증)',
+        textLegacy: {
+          defaults: { steps: 10, cfg: 1, sampler: 'euler', scheduler: 'simple', shift: 3 },
+          note: '기존 GS108 운영값 (10스텝 · 당시 자동 품질태그 ON 정책)'
+        },
+        snapSteps: 8,
         snapCfg: 1,
         snapProvenance: 'experimental',
-        snapBasis: 'Turbo v1.2 증류 모델 권장 (10스텝 · CFG 1 · Euler · Simple · strength 0)'
+        snapProvenanceTier: 'experimental',
+        snapBasis: 'Turbo v1.2 + SnapRef 실험 권장 (8스텝 · CFG 1 · Euler · Simple · Shift 3 · strength 0; A/B 의상·디테일 보존 개선)',
+        snapLegacy: {
+          defaults: { steps: 10, cfg: 1, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 },
+          note: '기존 GS108 운영값 (10스텝)'
+        },
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/circlestone-labs/Anima',
+          teVae: { textEncoders: ['qwen_3_06b_base.safetensors'], vae: 'qwen_image_vae.safetensors' },
+          negativeSupport: { supported: false, mode: 'ignored_cfg1', summary: 'CFG=1에서는 KSampler가 네거티브 분기를 건너뜀 (수동 CFG 상향 시 작동 · 기본값 유지)' },
+          promptPolicySummary: 'Turbo v1.2 품질 증류 반영: 자동 "masterpiece, best quality, score_7" 생략 (수동 입력만 유지)'
+        }
       }
     ),
     'moss:sft_int8': mossModelEntry(
@@ -405,9 +488,17 @@
       ['moss_image_sft_int8_convrot.safetensors'],
       {
         textProvenance: 'official',
-        textBasis: 'MOSS-Image SFT 공식 가이드 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform · SLG)',
+        textProvenanceTier: 'official',
+        textBasis: 'OpenMOSS/MOSS-Image 공식 ComfyUI 가이드 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform · SLG 레이어 22; Comfy-Org 경량 템플릿은 25스텝 · CFG 2.5 · ER-SDE)',
         snapProvenance: 'experimental',
-        snapBasis: 'SFT INT8에서 SnapRef PRE1 사용 시 실험 권장 (28스텝 · CFG 4 · strength 1 [0~2 선형]; 공식 SnapRef는 Base 권장)'
+        snapBasis: 'SFT INT8에서 SnapRef PRE1 사용 시 실험 권장 (28스텝 · CFG 4 · strength 1 [0~2 선형]; 공식 SnapRef는 Base 권장)',
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT',
+          teVae: { textEncoders: ['qwen3.5_9b_int8_convrot.safetensors'], vae: 'flux2-vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 3 / SnapRef CFG 4 · SLG 단일 레이어 22 스킵)' },
+          promptPolicySummary: '자연스러운 영문 캡션 산문 (배치 명시 시에만 xyxy Layout JSON · SnapRef 모드에서는 SNAPREF_CONCISE 간결 문장)'
+        }
       }
     ),
     'moss:base_int8': mossModelEntry(
@@ -415,10 +506,18 @@
       'MOSS-Image Base INT8 ConvRot',
       ['moss_image_base_int8_convrot.safetensors'],
       {
-        textProvenance: 'operational',
-        textBasis: 'MOSS Base INT8 일반 생성 운영값 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform · SLG)',
+        textProvenance: 'official',
+        textProvenanceTier: 'official',
+        textBasis: 'OpenMOSS/MOSS-Image-Base 공식 ComfyUI 가이드 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform · SLG; Comfy-Org 템플릿 25스텝 · CFG 2.5)',
         snapProvenance: 'official',
-        snapBasis: 'SnapRef-Moss-PRE1 공식 기준 (MOSS Base 권장 · 28스텝 · CFG 4 · Euler · Simple · strength 1 [0~2 선형] · fidelity 1 · background auto)'
+        snapBasis: 'SnapRef-Moss-PRE1 공식 기준 (MOSS Base 권장 · 28스텝 · CFG 4 · Euler · Simple · Shift 5 · strength 1 [0~2 선형] · fidelity 1 · background auto)',
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1',
+          teVae: { textEncoders: ['qwen3.5_9b_int8_convrot.safetensors'], vae: 'flux2-vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (일반 CFG 3 / SnapRef CFG 4 · SLG 레이어 22)' },
+          promptPolicySummary: '일반: 영문 산문 캡션 · SnapRef: SNAPREF_CONCISE 15~45단어 장면 중심(원본 외형/실사 미사여구 금지)'
+        }
       }
     ),
     'moss:base_bf16': mossModelEntry(
@@ -426,10 +525,18 @@
       'MOSS-Image Base BF16',
       ['moss_image_base_bf16.safetensors'],
       {
-        textProvenance: 'experimental',
-        textBasis: 'MOSS Base BF16 일반 생성 실험 권장 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform)',
+        textProvenance: 'official',
+        textProvenanceTier: 'official',
+        textBasis: 'MOSS-Image Base BF16 공식 기준 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform · SLG)',
         snapProvenance: 'official',
-        snapBasis: 'SnapRef-Moss-PRE1 공식 Base 계열 기준 (28스텝 · CFG 4 · Euler · Simple · strength 1 [0~2 선형])'
+        snapBasis: 'SnapRef-Moss-PRE1 공식 Base BF16 기준 (28스텝 · CFG 4 · Euler · Simple · strength 1 [0~2 선형])',
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base',
+          teVae: { textEncoders: ['qwen3.5_9b_int8_convrot.safetensors'], vae: 'flux2-vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 3 / SnapRef CFG 4)' },
+          promptPolicySummary: '일반: 영문 산문 캡션 · SnapRef: SNAPREF_CONCISE 간결 장면 문장'
+        }
       }
     ),
     'moss:sft_bf16': mossModelEntry(
@@ -438,9 +545,17 @@
       ['moss_image_sft_bf16.safetensors'],
       {
         textProvenance: 'official',
-        textBasis: 'MOSS-Image SFT BF16 공식 기준 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform)',
+        textProvenanceTier: 'official',
+        textBasis: 'MOSS-Image SFT BF16 공식 기준 (50스텝 · CFG 3 · Shift 5 · Euler · SGM Uniform · SLG)',
         snapProvenance: 'experimental',
-        snapBasis: 'MOSS SFT BF16 SnapRef 실험 권장 (28스텝 · CFG 4 · strength 1)'
+        snapBasis: 'MOSS SFT BF16 SnapRef 실험 권장 (28스텝 · CFG 4 · strength 1)',
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT',
+          teVae: { textEncoders: ['qwen3.5_9b_int8_convrot.safetensors'], vae: 'flux2-vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 3 / SnapRef CFG 4)' },
+          promptPolicySummary: '영문 산문 캡션 (품질 태그 억제)'
+        }
       }
     ),
     'real:turbo': realModelEntry(
@@ -450,15 +565,40 @@
         'krea2_turbo_int8_convrot.safetensors',
         'krea2anime_v30_fp8.safetensors',
         'krea2_anime_tuned_turbo_fp8_scaled.safetensors',
-        'krea2_coloss_turbo_nsfw_int8_convrot.safetensors'
+        'krea2_coloss_turbo_nsfw_int8_convrot.safetensors',
+        'pornmasterkrea2_turbov2fp8.safetensors'
       ],
-      { raw: false }
+      {
+        raw: false,
+        meta: {
+          provenanceTier: 'official_template',
+          sourceUrl: 'https://github.com/krea-ai/krea-2',
+          teVae: { textEncoders: ['qwen3vl_4b_fp8_scaled.safetensors'], vae: 'qwen_image_vae.safetensors' },
+          negativeSupport: { supported: false, mode: 'ignored_cfg1', summary: 'ComfyUI CFG=1(가이던스 비활성 = CLI --cfg 0.0)으로 네거티브 무시 -> 긍정 문장에 원치 않는 요소 회피 서술' },
+          promptPolicySummary: '자연어 한 단락 산문 (태그 나열 금지 · 표시 문구 큰따옴표 · 매체 보존 · 무관 소품 창작 금지)',
+          derivativeFiles: [
+            'krea2anime_v30_fp8.safetensors',
+            'krea2_anime_tuned_turbo_fp8_scaled.safetensors',
+            'krea2_coloss_turbo_nsfw_int8_convrot.safetensors',
+            'pornmasterkrea2_turbov2fp8.safetensors'
+          ]
+        }
+      }
     ),
     'real:raw': realModelEntry(
       'real:raw',
       'Krea 2 Raw',
       ['krea2_raw_int8_convrot.safetensors'],
-      { raw: true }
+      {
+        raw: true,
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://github.com/krea-ai/krea-2',
+          teVae: { textEncoders: ['qwen3vl_4b_fp8_scaled.safetensors'], vae: 'qwen_image_vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 3.5 · 20~80스텝 비증류 모델)' },
+          promptPolicySummary: '자연어 한 단락 산문 + 네거티브 프롬프트 지원 (Raw 체크포인트 필요)'
+        }
+      }
     ),
     'qwen:default': {
       modelKey: 'qwen:default',
@@ -469,13 +609,24 @@
         'qwen-image-2.1-step90000-int8-convrot-comfy.safetensors',
         'qwen-image-2.1-uc-int8_convrot.safetensors'
       ],
+      meta: {
+        provenanceTier: 'official_template',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_2_1_t2i.json',
+        teVae: { textEncoders: ['qwen3vl_8b_int8_convrot.safetensors'], vae: 'qwen_image_2.1_vae_bf16.safetensors' },
+        negativeSupport: { supported: false, mode: 'ignored_cfg1', summary: 'ConditioningZeroOut · CFG=1 고정으로 네거티브 미사용 -> 긍정 서술로 배제 조건 표현' },
+        promptPolicySummary: '관찰자 시점 영문 장문(배경->부위/위치 ~1/3->별도 조명 문장->문자 큰따옴표 · RGBA 투명 지원) / 편집은 불변·변경만 지시',
+        installedLoras: ['fusal-qwen-image-2.1-turbo-e6-preview-r128.safetensors', 'fusal-qwen-image-2.1-v2-exact-r80.safetensors', 'qwen-image-2.1-uncensored-lora.safetensors']
+      },
       modes: {
         text: {
           modeKey: 'text',
           label: '이미지 생성',
           provenance: 'official',
-          basis: 'Qwen Image 2.1 워크플로 기준 (40스텝 · Simple · CFG=1 · Euler · denoise=1 고정)',
-          defaults: { steps: 40, scheduler: 'simple' },
+          provenanceTier: 'official_template',
+          basis: 'Comfy-Org 공식 템플릿 기준 (25스텝 · Simple · CFG=1 · Euler · denoise=1 · A/B 실측 완료). 제작자 Python 공식은 40스텝 정밀 모드',
+          legacyOperational: { defaults: { steps: 40, scheduler: 'simple' }, note: '기존 GS108 운영값 및 Qwen Python num_inference_steps=40 (정밀 모드)' },
+          defaults: { steps: 25, scheduler: 'simple' },
           editableFields: ['steps', 'scheduler'],
           fixedFields: { cfg: 1, sampler: 'euler', denoise: 1 },
           unsupportedFields: ['denoise'],
@@ -485,8 +636,10 @@
           modeKey: 'image',
           label: '이미지 편집',
           provenance: 'official',
-          basis: 'Qwen Image 2.1 편집 워크플로 기준 (40스텝 · Simple · CFG=1 · Euler · denoise=1 고정)',
-          defaults: { steps: 40, scheduler: 'simple' },
+          provenanceTier: 'official_template',
+          basis: 'Comfy-Org 공식 Qwen 2.1 편집 템플릿 (25스텝 · Simple · CFG=1 · Euler · denoise=1; 정밀 40스텝 선택 가능)',
+          legacyOperational: { defaults: { steps: 40, scheduler: 'simple' }, note: '기존 GS108 운영값 (40스텝)' },
+          defaults: { steps: 25, scheduler: 'simple' },
           editableFields: ['steps', 'scheduler'],
           fixedFields: { cfg: 1, sampler: 'euler', denoise: 1 },
           unsupportedFields: [],
@@ -496,12 +649,72 @@
           modeKey: 'composite',
           label: '이미지 합성',
           provenance: 'official',
-          basis: 'Qwen Image 2.1 합성 워크플로 기준 (40스텝 · Simple · CFG=1 · Euler · denoise=1 고정)',
-          defaults: { steps: 40, scheduler: 'simple' },
+          provenanceTier: 'official_template',
+          basis: 'Comfy-Org 공식 Qwen 2.1 다중 참조 합성 템플릿 (25스텝 · Simple · CFG=1 · Euler · denoise=1; 정밀 40스텝 선택 가능)',
+          legacyOperational: { defaults: { steps: 40, scheduler: 'simple' }, note: '기존 GS108 운영값 (40스텝)' },
+          defaults: { steps: 25, scheduler: 'simple' },
           editableFields: ['steps', 'scheduler'],
           fixedFields: { cfg: 1, sampler: 'euler', denoise: 1 },
           unsupportedFields: [],
           constraints: { steps: { min: 1, max: 80, step: 1, integer: true }, scheduler: { options: QWEN_SCHEDULER_OPTIONS } }
+        }
+      }
+    },
+    'qwen:noctq': {
+      modelKey: 'qwen:noctq',
+      tab: 'qwen',
+      label: 'Noct-Q V3/V4 Uncensored (Qwen 2.1 파생)',
+      checkpoints: [
+        'noctq_v4_int8_convrot.safetensors',
+        'noctq_v3_base_int8_convrot.safetensors'
+      ],
+      meta: {
+        provenanceTier: 'derivative',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://huggingface.co/Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1',
+        teVae: { textEncoders: ['qwen3vl_8b_int8_convrot.safetensors'], vae: 'qwen_image_2.1_vae_bf16.safetensors' },
+        negativeSupport: { supported: true, mode: 'active', summary: '제작자 권장 CFG 3에서 네거티브 프롬프트 활성 (CFG 1은 2배 빠르나 네거티브 무시)' },
+        promptPolicySummary: 'Qwen 2.1 영문 산문 캡션 (성인/언센서드 LoRA 불필요 · 전체 파라미터 적용 시 CFG 3 사용)'
+      },
+      modes: {
+        text: {
+          modeKey: 'text',
+          label: '이미지 생성',
+          provenance: 'official',
+          provenanceTier: 'derivative',
+          basis: 'Noctaluna 공식 권장 (25스텝 · CFG 3 · Euler · Simple · denoise 1; CFG 1 고속 대비 디테일·텍스트 A/B 우수)',
+          legacyOperational: { defaults: { steps: 40, cfg: 1, scheduler: 'simple' }, note: '기존 Qwen 범용 운영값 (40스텝 · CFG 1)' },
+          defaults: { steps: 25, cfg: 3, scheduler: 'simple' },
+          editableFields: ['steps', 'cfg', 'scheduler'],
+          fixedFields: { sampler: 'euler', denoise: 1 },
+          unsupportedFields: ['denoise'],
+          constraints: { steps: { min: 1, max: 80, step: 1, integer: true }, cfg: { min: 1, max: 5, step: 0.5 }, scheduler: { options: QWEN_SCHEDULER_OPTIONS } }
+        },
+        image: {
+          modeKey: 'image',
+          label: '이미지 편집',
+          provenance: 'official',
+          provenanceTier: 'derivative',
+          basis: 'Noctaluna 공식 Qwen 2.1 편집 권장 (25스텝 · CFG 3 · Euler · Simple)',
+          legacyOperational: { defaults: { steps: 40, cfg: 1, scheduler: 'simple' }, note: '기존 Qwen 범용 운영값 (40스텝 · CFG 1)' },
+          defaults: { steps: 25, cfg: 3, scheduler: 'simple' },
+          editableFields: ['steps', 'cfg', 'scheduler'],
+          fixedFields: { sampler: 'euler', denoise: 1 },
+          unsupportedFields: [],
+          constraints: { steps: { min: 1, max: 80, step: 1, integer: true }, cfg: { min: 1, max: 5, step: 0.5 }, scheduler: { options: QWEN_SCHEDULER_OPTIONS } }
+        },
+        composite: {
+          modeKey: 'composite',
+          label: '이미지 합성',
+          provenance: 'official',
+          provenanceTier: 'derivative',
+          basis: 'Noctaluna 공식 Qwen 2.1 합성 권장 (25스텝 · CFG 3 · Euler · Simple)',
+          legacyOperational: { defaults: { steps: 40, cfg: 1, scheduler: 'simple' }, note: '기존 Qwen 범용 운영값 (40스텝 · CFG 1)' },
+          defaults: { steps: 25, cfg: 3, scheduler: 'simple' },
+          editableFields: ['steps', 'cfg', 'scheduler'],
+          fixedFields: { sampler: 'euler', denoise: 1 },
+          unsupportedFields: [],
+          constraints: { steps: { min: 1, max: 80, step: 1, integer: true }, cfg: { min: 1, max: 5, step: 0.5 }, scheduler: { options: QWEN_SCHEDULER_OPTIONS } }
         }
       }
     },
@@ -510,6 +723,16 @@
       tab: 'video',
       label: 'MiniMax H3 (기본)',
       checkpoints: ['h3', 'minimax_h3_fl2va_pruned_int8_convrot.safetensors', 'minimax_h3_ref2va_pruned_int8_convrot.safetensors'],
+      meta: {
+        provenanceTier: 'official',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://huggingface.co/Comfy-Org/MiniMax-H3',
+        teVae: { textEncoders: ['qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors'], vae: 'minimax_h3_video_vae_fp16.safetensors + minimax_h3_audio_vae_fp32.safetensors' },
+        negativeSupport: { supported: false, mode: 'unused_guider', summary: 'BasicGuider 단일 분기로 네거티브 프롬프트 미사용 -> 원치 않는 요소를 긍정 제약으로 서술' },
+        promptPolicySummary: '시간대 [Shot 1 | 00:00.000-...] 구조 + <Picture 1>/<Video 1>/<Audio 1> 참조 구분 + 오디오 분리',
+        installedLoras: ['minimax_h3_pdmd_4nfe_lora_bf16.safetensors (FL2VA 4스텝)', 'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors (Ref2VA 4스텝)', 'H3_Motion_BoosterV2.safetensors', 'minimax_h3_turbo_v4_step600_ema.safetensors'],
+        videoSpecs: { fps: 24, lengthFormula: '5 + 17k 프레임', resolutions: ['768x768', '1024x576', '1280x768', '1344x768'] }
+      },
       modes: {
         text_quality: videoModeEntry('text_quality', '텍스트 → 영상 · 표준', { provenance: 'operational', basis: 'MiniMax H3 FL2VA 표준 기준 (20스텝 · res_multistep · Simple 고정)', steps: 20, fixedFields: { quality: 'quality', sampler: 'res_multistep', scheduler: 'simple' } }),
         text_turbo: videoModeEntry('text_turbo', '텍스트 → 영상 · Turbo', { provenance: 'official', basis: 'H3 PDMD 4NFE Turbo 기준 (4스텝 · Euler · Simple · BlockCache 고정)', steps: 4, fixedFields: { quality: 'turbo', sampler: 'euler', scheduler: 'simple' } }),
@@ -536,9 +759,18 @@
       tab: 'video',
       label: '10Eros-Max Beta5 TURBO (INT8)',
       checkpoints: ['10eros-beta5-turbo', '10eros_max_h3_turbo-hybrid_beta5_int8.safetensors'],
+      meta: {
+        provenanceTier: 'derivative',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://huggingface.co/TenStrip/10Eros-Max',
+        teVae: { textEncoders: ['qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors'], vae: 'minimax_h3_video_vae_fp16.safetensors + minimax_h3_audio_vae_fp32.safetensors' },
+        negativeSupport: { supported: false, mode: 'unused_guider', summary: 'BasicGuider 단일 분기 · 참조 모드에서 캐시/스펙트럼 비권장' },
+        promptPolicySummary: 'Beta5 하이브리드 Turbo 내장(외부 Turbo LoRA 없음 · 6~8스텝 res_multistep/simple · 동작/해부학 직접 서술)',
+        videoSpecs: { fps: 24, lengthFormula: '5 + 17k 프레임', resolutions: ['768x768', '1024x576', '1280x768'] }
+      },
       modes: {
-        text_turbo: videoModeEntry('text_turbo', '텍스트 → 영상 · Beta5 Turbo', { provenance: 'official', basis: '10Eros Beta5 TURBO 기준 (텍스트 · 8스텝 [UI 6~8 권장] · res_multistep · Simple 고정 · R2V/V2V/ControlNet 미지원)', steps: 8, fixedFields: { quality: 'turbo', sampler: 'res_multistep', scheduler: 'simple', turboLora: 'none' } }),
-        image_turbo: videoModeEntry('image_turbo', '이미지 → 영상 · Beta5 Turbo', { provenance: 'official', basis: '10Eros Beta5 TURBO 기준 (시작 이미지 · 8스텝 [UI 6~8 권장] · res_multistep · Simple 고정)', steps: 8, fixedFields: { quality: 'turbo', sampler: 'res_multistep', scheduler: 'simple', turboLora: 'none' } })
+        text_turbo: videoModeEntry('text_turbo', '텍스트 → 영상 · Beta5 Turbo', { provenance: 'official', basis: '10Eros Beta5 TURBO 기준 (텍스트 · 8스텝 [6~8 권장] · res_multistep · Simple 고정 · R2V/V2V/ControlNet 미지원)', steps: 8, fixedFields: { quality: 'turbo', sampler: 'res_multistep', scheduler: 'simple', turboLora: 'none' } }),
+        image_turbo: videoModeEntry('image_turbo', '이미지 → 영상 · Beta5 Turbo', { provenance: 'official', basis: '10Eros Beta5 TURBO 기준 (시작 이미지 · 8스텝 [6~8 권장] · res_multistep · Simple 고정)', steps: 8, fixedFields: { quality: 'turbo', sampler: 'res_multistep', scheduler: 'simple', turboLora: 'none' } })
       }
     },
     'video:h3-singularity': {
@@ -546,6 +778,15 @@
       tab: 'video',
       label: 'H3 Singularity Ref2VA (INT8)',
       checkpoints: ['h3-singularity', 'minimax-h3_singularity_ref2va_pruned_v1.3_int8.safetensors'],
+      meta: {
+        provenanceTier: 'derivative',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity',
+        teVae: { textEncoders: ['qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors'], vae: 'minimax_h3_video_vae_fp16.safetensors + minimax_h3_audio_vae_fp32.safetensors' },
+        negativeSupport: { supported: false, mode: 'unused_guider', summary: 'BasicGuider 단일 분기 · 반복/상충 지시 회피' },
+        promptPolicySummary: '5,000자 이내 명확한 피사체·행동·환경·카메라·스타일 키워드(photorealistic, East Asian realism, 3D CG, cinematic CG)',
+        videoSpecs: { fps: 24, lengthFormula: '5 + 17k 프레임', resolutions: ['768x768', '1024x576', '1280x768'] }
+      },
       modes: {
         text_quality: videoModeEntry('text_quality', '텍스트 → 영상 · 표준', { provenance: 'experimental', basis: 'H3 Singularity Ref2VA 표준 (20스텝 · res_multistep · Simple 고정 · 이미지 I2V/ControlNet 미지원)', steps: 20, fixedFields: { quality: 'quality', sampler: 'res_multistep', scheduler: 'simple' } }),
         text_turbo: videoModeEntry('text_turbo', '텍스트 → 영상 · Turbo', { provenance: 'experimental', basis: 'H3 Singularity + H3 Ref2V 4step Turbo (4스텝 · res_multistep · Simple 고정)', steps: 4, fixedFields: { quality: 'turbo', sampler: 'res_multistep', scheduler: 'simple' } }),
@@ -564,6 +805,15 @@
       tab: 'video',
       label: 'Tri-PRISM TurboFusion (INT8)',
       checkpoints: ['h3-triprism', 'sulphur3_10erosmax_singularityv2_triprism_turbofusion_realism_int8_convrot.safetensors'],
+      meta: {
+        provenanceTier: 'derivative',
+        checkedDate: CHECKED_DATE,
+        sourceUrl: 'https://huggingface.co/OliviaRossi/Minimax-H3-Sulphur3-10Erosmax-SingularityV2-TriPrism-TurboFusion',
+        teVae: { textEncoders: ['qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors'], vae: 'minimax_h3_video_vae_fp16.safetensors + minimax_h3_audio_vae_fp32.safetensors' },
+        negativeSupport: { supported: false, mode: 'unused_guider', summary: 'BasicGuider 단일 분기 · MiniMaxH3SigmaShift(12, 3) 고정' },
+        promptPolicySummary: '실사/영화적 장면·시간 흐름·카메라·조명 영문 묘사 (8스텝 Euler/Simple 내장 TurboFusion)',
+        videoSpecs: { fps: 24, lengthFormula: '5 + 17k 프레임', resolutions: ['768x768', '1024x576', '1280x768'] }
+      },
       modes: {
         text_quality: videoModeEntry('text_quality', '텍스트 → 영상', { provenance: 'official', basis: 'Tri-PRISM TurboFusion 기준 (8스텝 · Euler · Simple · SigmaShift(12, 3) 고정)', steps: 8, fixedFields: { quality: 'quality', sampler: 'euler', scheduler: 'simple', sigmaShift: '12/3' } }),
         image_quality: videoModeEntry('image_quality', '이미지 → 영상', { provenance: 'official', basis: 'Tri-PRISM TurboFusion I2V 기준 (8스텝 · Euler · Simple · SigmaShift(12, 3) 고정)', steps: 8, fixedFields: { quality: 'quality', sampler: 'euler', scheduler: 'simple', sigmaShift: '12/3' } }),
@@ -622,6 +872,9 @@
     if (cleanTab === 'real') {
       if (/(?:^|[_\-.])raw(?:$|[_\-.])/i.test(file)) return { modelKey: 'real:raw', baseModelKey: 'real:raw', isUnknownCustom: false, checkpointFile: file };
       if (file.includes('turbo') || file.startsWith('krea2')) return { modelKey: 'real:turbo', baseModelKey: 'real:turbo', isUnknownCustom: false, checkpointFile: file };
+    }
+    if (cleanTab === 'qwen' && file.includes('noctq')) {
+      return { modelKey: 'qwen:noctq', baseModelKey: 'qwen:noctq', isUnknownCustom: false, checkpointFile: file };
     }
     if (cleanTab === 'qwen' && file.includes('qwen')) {
       return { modelKey: 'qwen:default', baseModelKey: 'qwen:default', isUnknownCustom: false, checkpointFile: file };
@@ -721,8 +974,9 @@
     let modelRes = null;
     if (context.modelKey) {
       const keyStr = String(context.modelKey);
+      const passedCp = context.checkpointFile ? baseName(context.checkpointFile) : '';
       if (Object.prototype.hasOwnProperty.call(MODEL_CATALOG, keyStr)) {
-        modelRes = { modelKey: keyStr, baseModelKey: keyStr, isUnknownCustom: false, checkpointFile: '' };
+        modelRes = { modelKey: keyStr, baseModelKey: keyStr, isUnknownCustom: false, checkpointFile: passedCp };
       } else {
         const customMatch = keyStr.match(/^(anima|moss|real|qwen|video):custom:(.+)$/);
         if (customMatch) {
@@ -754,9 +1008,20 @@
     const modeSpec = catalogModel.modes[modeKey];
     if (!modeSpec) return null;
     const provenance = modelRes.isUnknownCustom ? 'experimental' : modeSpec.provenance;
+    const isRealDerivative = catalogModel.tab === 'real'
+      && Array.isArray(catalogModel.meta?.derivativeFiles)
+      && catalogModel.meta.derivativeFiles.includes(modelRes.checkpointFile);
+    const provenanceTier = modelRes.isUnknownCustom
+      ? 'experimental'
+      : isRealDerivative
+        ? 'derivative'
+        : (modeSpec.provenanceTier || (provenance === 'official' ? catalogModel.meta?.provenanceTier : provenance) || provenance);
     const basis = modelRes.isUnknownCustom
       ? `미인식 커스텀 체크포인트 (${modelRes.checkpointFile}) — ${catalogModel.label} 기본값을 기준으로 동작합니다. 제작자 권장 수치를 확인해 수정하세요.`
-      : modeSpec.basis;
+      : isRealDerivative
+        ? `${modeSpec.basis} (설치된 파생 체크포인트: ${modelRes.checkpointFile})`
+        : modeSpec.basis;
+    const catalogMeta = catalogModel.meta || {};
     return {
       tab: catalogModel.tab,
       modelKey: modelRes.modelKey,
@@ -767,7 +1032,17 @@
       modeKey: modeSpec.modeKey,
       modeLabel: modeSpec.label,
       provenance,
+      provenanceTier,
+      provenanceTierLabel: PROVENANCE_TIER_LABELS[provenanceTier] || PROVENANCE_LABELS[provenance] || provenance,
       provenanceLabel: PROVENANCE_LABELS[provenance] || provenance,
+      checkedDate: catalogMeta.checkedDate || CHECKED_DATE,
+      sourceUrl: catalogMeta.sourceUrl || '',
+      teVae: catalogMeta.teVae ? cloneValue(catalogMeta.teVae) : null,
+      negativeSupport: catalogMeta.negativeSupport ? cloneValue(catalogMeta.negativeSupport) : null,
+      promptPolicySummary: catalogMeta.promptPolicySummary || '',
+      installedLoras: Array.isArray(catalogMeta.installedLoras) ? catalogMeta.installedLoras.slice() : [],
+      videoSpecs: catalogMeta.videoSpecs ? cloneValue(catalogMeta.videoSpecs) : null,
+      legacyOperational: modeSpec.legacyOperational ? cloneValue(modeSpec.legacyOperational) : null,
       basis,
       defaults: cloneValue(modeSpec.defaults),
       editableFields: modeSpec.editableFields.slice(),
@@ -951,6 +1226,14 @@
     return nextStore;
   }
 
+  function restoreLegacyPreset(userStore, targetOrContext) {
+    const target = targetOrContext?.editableFields ? targetOrContext : resolveTarget(targetOrContext);
+    if (!target || !target.legacyOperational?.defaults) {
+      return { ok: false, errors: ['이 모델/모드에는 비교·복원할 이전 운영값이 없습니다.'], store: cloneValue(userStore || {}) };
+    }
+    return saveUserOverride(userStore, target, target.legacyOperational.defaults);
+  }
+
   function resetAllOverrides() {
     return {};
   }
@@ -999,7 +1282,9 @@
 
   return {
     APPLY_MODES,
+    CHECKED_DATE,
     PROVENANCE_LABELS,
+    PROVENANCE_TIER_LABELS,
     FIELD_SPECS,
     MODEL_CATALOG,
     DEFAULT_MODEL_BY_TAB,
@@ -1013,6 +1298,7 @@
     diffFromDefault,
     getEffectiveRecommendation,
     saveUserOverride,
+    restoreLegacyPreset,
     resetModelOverrides,
     resetAllOverrides,
     applyToOptions,

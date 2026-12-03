@@ -476,6 +476,7 @@
       people: source.people || [],
       rsPath: String(source.rsPath || source.path || ''),
       dataRevision: String(source.dataRevision || ''),
+      ...(source.promptPolicyRevision ? { promptPolicyRevision: String(source.promptPolicyRevision) } : {}),
       appearanceDigest: String(source.appearanceDigest || ''),
       aliasDigest: String(source.aliasDigest || ''),
       pinPolicy: source.pinPolicy == null ? '' : String(source.pinPolicy),
@@ -892,7 +893,11 @@
       add('writerIdentity', `변환 LLM (${prev.writerIdentity} → ${next.writerIdentity})`);
     }
     if (prev.contextHash !== next.contextHash) add('context', '대화 컨텍스트 변경');
-    if (prev.dataRevision && next.dataRevision && prev.dataRevision !== next.dataRevision) {
+    if (
+      prev.dataRevision !== next.dataRevision
+      && ((prev.dataRevision && next.dataRevision)
+        || String(next.dataRevision || '').includes('gs108-official-presets-'))
+    ) {
       add('dataRevision', '프롬프트 데이터 리비전 변경');
     }
     if (prev.contractVersion !== next.contractVersion) add('contractVersion', '변환 계약 버전 변경');

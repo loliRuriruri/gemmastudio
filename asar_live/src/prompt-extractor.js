@@ -5,16 +5,19 @@
 //   Qwen 2.1 : prompt_rewrite/prompts/system_prompt_t2i.txt & system_prompt_edit.txt
 //   Anima    : model card "Prompting" section (circlestone-labs/Anima)
 (function (root) {
+  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v2-20261203';
   const profiles = {
     real: {
       label: 'Krea 2 실사',
       field: 'creatorRealPrompt',
       mode: 'creatorRealMode',
+      negativeSupport: 'Turbo CFG=1(가이던스 비활성)에서는 네거티브 프롬프트가 무시됨. Raw(CFG 3.5)에서만 활성.',
       // Krea expansion.txt: faithfulness first, one cohesive paragraph, no bullets/JSON,
       // preserve stated medium, honour quoted text, avoid over-specification.
       instruction: [
         'Write one cohesive English paragraph for a Krea 2 text-to-image prompt.',
         'Krea 2 responds to natural language, not tag lists: prefer flowing descriptive prose over "masterpiece, 1girl"-style tags.',
+        'Note: Krea 2 Turbo runs with CFG disabled (ComfyUI CFG=1 / CLI --cfg 0.0), so express unwanted omissions naturally in positive wording rather than relying on negative prompts unless the user is on Krea 2 Raw (CFG 3.5).',
         'FAITHFULNESS FIRST: preserve every original subject, action, colour and spatial relationship; do not add objects, props, characters or animals the user did not imply.',
         'Do not invent specific clothing, colours, materials or scene details the input does not support.',
         'Structure it so a diffusion model parses cleanly: group each subject with its own attributes and actions, and use grounded phrasing for pose, interaction and layout.',
@@ -31,6 +34,7 @@
       label: 'Anima 2D',
       field: 'creatorAnimaPrompt',
       mode: 'creatorAnimaMode',
+      negativeSupport: '활성 (Base CFG 4.5 / Aesthetic CFG 4; Turbo CFG=1에서는 네거티브 미반영 · 기본값 유지)',
       // Anima model card: Danbooru-style tags, lowercase, spaces not underscores,
       // score_* keeps underscore, @artist prefix, fixed tag order.
       instruction: [
@@ -38,12 +42,12 @@
         'Prefer lowercase comma-separated tags with spaces instead of underscores. Score tags are the ONLY tags that keep underscores (score_7).',
         'Order tags as: [quality/meta/year/safety] [1girl/1boy/1other] [character] [series] [@artist] [general tags]. Order inside each section is free.',
         'Always prefix an artist tag with @ (e.g. "@artist name") or the effect is very weak.',
-        'Quality tags may include masterpiece, best quality, highres, absurdres, newest/recent, year 2025 and a safety tag (safe/sensitive/nsfw/explicit).',
+        'Follow active checkpoint quality-tag policy: Base v1.0 uses masterpiece/best quality/score_7, Aesthetic v1.1 omits score_* tags, and Turbo v1.2 omits automatic quality/score tags unless explicitly requested by the user.',
         'Mixing tags with one or two natural-language sentences is allowed and often better; extremely short prompts give unstable results.',
         'When a tag differs between Danbooru and Gelbooru, use the Gelbooru spelling.',
         'If a character is named, briefly describe hair, eyes and outfit too, otherwise multi-character prompts get confused.',
         'Do not invent artist names or characters the user did not mention.',
-        'Negative prompt: keep the active checkpoint default (see negativePrompt) and only add user-specific defects. Aesthetic v1.1 must not use score_* tags. Turbo v1.2 uses the same score negative as Base v1.0.'
+        'Negative prompt: keep the active checkpoint default (see negativePrompt) and only add user-specific defects. Aesthetic v1.1 must not use score_* tags.'
       ].join(' '),
       negative: 'worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts'
     },
@@ -51,12 +55,13 @@
       label: 'Qwen Image 2.1',
       field: 'creatorQwenPrompt',
       mode: 'creatorQwenMode',
+      negativeSupport: '표준 CFG=1에서는 네거티브 미사용(긍정 산문으로 배제 표현). Noct-Q V3/V4는 CFG 3에서 네거티브 지원.',
       // Qwen system_prompt_t2i.txt: observer reporting the finished frame,
       // ~20 sentences, explicit lighting sentence, no quality boosters, no ratios.
       instruction: [
         'Write one long English paragraph that describes the finished image as if you were looking at it — an observer reporting what is in the frame, never instructing anyone.',
         'Fixed details must survive unchanged: every string of visible text (character for character, in its own script), every named object, every count, every stated colour, every stated position.',
-        'Open with one sentence naming the medium (photograph / poster / illustration / 3D render / ...), the style, the subject and the background palette.',
+        'Open with one sentence naming the medium (photograph / poster / illustration / 3D render / ...), the style, the subject and the background palette. If transparent background/RGBA cutout is requested, state "This is an RGBA image with transparency." cleanly.',
         'Then walk the frame in order. If it is divided into regions, go background -> top band -> left/centre/right of the body -> bottom band. If one subject fills it, go background -> pose and placement -> head and face -> body and garments -> what is held -> edges. Roughly a third of sentences should open with a positional phrase ("In the upper-left corner, ...", "Across the lower third, ...").',
         'Give lighting its own explicit sentence: source, direction, quality, and the shadows/highlights it leaves.',
         'For each visible text string say where it sits, how it looks and exactly what it says in straight double quotes; keep Korean/Japanese/Chinese text in its original script.',
@@ -70,6 +75,7 @@
       label: 'MOSS-Image',
       field: 'creatorMossPrompt',
       mode: 'creatorMossMode',
+      negativeSupport: '활성 (CFG 3 / Shift 5 / SLG 레이어 22 네거티브 분기 스킵; SnapRef PRE1은 CFG 4)',
       // MOSS SKILL.md: caption by default, layout JSON only when placement matters.
       instruction: [
         'Write a MOSS-Image prompt. Default to a CAPTION: cohesive English prose with spatial relations in words and any visible wording quoted exactly.',
@@ -86,7 +92,8 @@
       label: 'MiniMax H3 영상',
       field: 'creatorTextVideoPrompt',
       mode: 'creatorVideoMode',
-      instruction: 'Write an English video prompt grounded in the image: subject, setting, starting composition, modest plausible movement and a stable camera. A still image does not establish actual motion; only add motion requested by the user or gentle natural motion. Do not invent scene cuts or dialogue.',
+      negativeSupport: '미사용 (BasicGuider 단일 분기 · 배제 요소는 긍정 문장으로 서술)',
+      instruction: 'Write an English video prompt grounded in the image: subject, action timeline, setting, starting composition, camera movement, lighting and modest plausible movement. Use clear subject/action/camera continuity for H3 structured slots (<Picture 1>, <Video 1>, <Audio 1> when referencing). Since BasicGuider uses no negative branch, avoid unwanted elements by phrasing desired states clearly. Do not invent scene cuts or dialogue unless asked.',
       negative: ''
     }
   };
@@ -306,11 +313,13 @@
       cfg: 4.5,
       sampler: 'er_sde',
       scheduler: 'simple',
+      shift: 3,
       samplerLabel: 'ER-SDE',
       schedulerLabel: 'Simple',
       positive: 'masterpiece, best quality, score_7',
       negative: 'worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts',
       dropScore: false,
+      dropQuality: false,
       emptyNegative: false
     },
     aesthetic: {
@@ -321,26 +330,30 @@
       cfg: 4,
       sampler: 'er_sde',
       scheduler: 'simple',
+      shift: 3,
       samplerLabel: 'ER-SDE',
       schedulerLabel: 'Simple',
       positive: 'masterpiece, best quality',
       negative: 'worst quality, low quality, blurry, jpeg artifacts, chromatic aberration',
       dropScore: true,
+      dropQuality: false,
       emptyNegative: false
     },
     turbo: {
       id: 'turbo',
       label: 'Turbo v1.2',
       file: 'anima-turbo-v1.2.safetensors',
-      steps: 10,
+      steps: 8,
       cfg: 1,
       sampler: 'euler',
       scheduler: 'simple',
+      shift: 3,
       samplerLabel: 'Euler',
       schedulerLabel: 'Simple',
-      positive: 'masterpiece, best quality, score_7',
+      positive: '',
       negative: 'worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts',
-      dropScore: false,
+      dropScore: true,
+      dropQuality: true,
       emptyNegative: false
     }
   };
@@ -354,9 +367,9 @@
 
   function animaInstruction(profileId) {
     const profile = animaProfile(profileId);
-    if (profile.id === 'aesthetic') return ' Active checkpoint: Anima Aesthetic v1.1. Start the positive prompt with "masterpiece, best quality". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration".';
-    if (profile.id === 'turbo') return ' Active checkpoint: Anima Turbo v1.2. Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
-    return ' Active checkpoint: Anima Base v1.0. Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
+    if (profile.id === 'aesthetic') return ' Active checkpoint: Anima Aesthetic v1.1 (30 steps, CFG 4, ER-SDE, Simple, Shift 3). Start the positive prompt with "masterpiece, best quality". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration".';
+    if (profile.id === 'turbo') return ' Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend automatic quality or score_* tags (quality is already distilled into Turbo); include only the safety tag if active and the scene/character/artist tags. Keep negative prompt default "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts" unless user overrides.';
+    return ' Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
   }
 
   // Put the checkpoint quality tags first, keep one safety tag, and keep the scene.
@@ -373,9 +386,10 @@
         continue;
       }
       if (!rest.length && ANIMA_QUALITY.test(part)) continue;
+      if (profile.dropQuality && /^(?:masterpiece|best quality)$/i.test(part)) continue;
       rest.push(part);
     }
-    const head = profile.positive.split(',').map(item => item.trim()).filter(Boolean);
+    const head = String(profile.positive || '').split(',').map(item => item.trim()).filter(Boolean);
     return [...head, ...safetyTags, ...rest].join(', ');
   }
 
@@ -1176,6 +1190,7 @@
   }
 
   const api = {
+    PROMPT_POLICY_REVISION,
     profiles, safetyLevels, safetyLevel, safetyInstruction, safetyNegative,
     fidelityLevels, fidelityLevel, fidelityInstruction, schema, messages, parse,
     isSimpleAnalysis, tagMessages, defaultNegative,

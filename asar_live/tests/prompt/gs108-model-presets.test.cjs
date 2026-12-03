@@ -33,8 +33,9 @@ test('Catalog covers all required models, modes, provenance labels, and SnapRef 
   const animaSnap = ModelPresets.resolveTarget({ kind: 'anima', modelName: 'anima-turbo-v1.2.safetensors', mode: 'text', useSnapRef: true, snapRefMode: 'style' });
   assert.equal(animaSnap.modelKey, 'anima:turbo');
   assert.equal(animaSnap.modeKey, 'snapref_style');
-  assert.equal(animaSnap.defaults.steps, 10);
+  assert.equal(animaSnap.defaults.steps, 8);
   assert.equal(animaSnap.defaults.cfg, 1);
+  assert.equal(animaSnap.defaults.shift, 3);
   assert.equal(animaSnap.defaults.snapRefStrength, 0);
   assert.equal(animaSnap.constraints.snapRefStrength.min, -3);
   assert.equal(animaSnap.constraints.snapRefStrength.max, 3);

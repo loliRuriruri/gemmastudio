@@ -1297,13 +1297,13 @@ function creatorSamplerRecommendation(kind = state.creatorTab, overrides = {}) {
     );
     if (rec) return rec;
   }
-  if (kind === 'real') return { steps: 8, cfg: 1, text: '8스텝 · CFG 1', detail: 'Krea 2 Turbo 템플릿 추천' };
+  if (kind === 'real') return { steps: 8, cfg: 1, text: '8스텝 · CFG 1', detail: 'Krea 2 Turbo 공식 템플릿 추천 (Euler · Simple · mu 1.15)' };
   if (kind === 'anima') {
     const profile = creatorAnimaProfile();
     const cfgText = Number.isInteger(profile.cfg) ? String(profile.cfg) : String(profile.cfg);
-    return { steps: profile.steps, cfg: profile.cfg, text: `${profile.steps}스텝 · CFG ${cfgText}`, detail: `${profile.label} 기본값` };
+    return { steps: profile.steps, cfg: profile.cfg, text: `${profile.steps}스텝 · CFG ${cfgText}`, detail: `${profile.label} 기본값 (Shift ${profile.shift || 3})` };
   }
-  if (kind === 'qwen') return { steps: 40, cfg: 1, text: '40스텝 · CFG 1', detail: 'Qwen Image 2.1 워크플로 추천. CFG는 1로 고정됩니다' };
+  if (kind === 'qwen') return { steps: 25, cfg: 1, text: '25스텝 · CFG 1', detail: 'Comfy-Org Qwen Image 2.1 공식 템플릿 추천 (정밀 40스텝 가능). CFG는 1로 고정됩니다' };
   if (kind === 'moss') {
     if (creatorInputValue('creatorMossMode') === 'text' && creatorChecked('creatorMossUseSnapRef')) {
       return { steps: 28, cfg: 4, text: '28스텝 · CFG 4', detail: 'MOSS SnapRef 권장' };
@@ -1345,7 +1345,13 @@ function buildCreatorRecommendationMeta(appliedOptions) {
     modeKey: rec?.modeKey || '',
     modeLabel: rec?.modeLabel || '',
     provenance: rec?.provenance || '',
+    provenanceTier: rec?.provenanceTier || '',
+    provenanceTierLabel: rec?.provenanceTierLabel || '',
     provenanceLabel: rec?.provenanceLabel || '',
+    checkedDate: rec?.checkedDate || '',
+    sourceUrl: rec?.sourceUrl || '',
+    negativeSupport: rec?.negativeSupport || null,
+    promptPolicySummary: rec?.promptPolicySummary || '',
     isUnknownCustom: rec?.isUnknownCustom === true,
     appliedFields,
     appliedValues: {
@@ -1353,6 +1359,7 @@ function buildCreatorRecommendationMeta(appliedOptions) {
       cfg: appliedOptions?.cfg,
       sampler: appliedOptions?.sampler,
       scheduler: appliedOptions?.scheduler,
+      shift: appliedOptions?.shift,
       snapRefStrength: appliedOptions?.snapRefStrength
     }
   };
@@ -1402,7 +1409,7 @@ function chatCreatorOptions(kind, expanded, fallback, sourceImage = '') {
   const prompt = String(expanded?.prompt || fallback || '').trim();
   const recommended = creatorUsesConvertedNegative() ? String(expanded?.negativePrompt || '').trim() : '';
   if (kind === 'moss') return {kind, mode:'text', prompt, negative: recommended, size:'1024x1024', steps:50, cfg:3, shift:5, slg:true, randomSeed:true};
-  if (kind === 'qwen') return {kind, mode: sourceImage ? 'image' : 'text', sourceImage, prompt, negativePrompt: recommended, size:'1024x1024', steps:40, cfg:1, randomSeed:true};
+  if (kind === 'qwen') return {kind, mode: sourceImage ? 'image' : 'text', sourceImage, prompt, negativePrompt: recommended, size:'1024x1024', steps:25, cfg:1, modelName: creatorModelSelection.qwen, randomSeed:true};
   if (kind === 'video') return {
     kind, mode: sourceImage ? 'image' : 'text', sourceImage, quality: 'quality', size: '736x416', duration: 5, seed: 1, randomSeed: true,
     prompt, audioPrompt: String(expanded?.audioPrompt || '장면에 어울리는 자연스러운 환경음. 음악과 내레이션 없음.'),
@@ -3526,8 +3533,11 @@ function renderPromptInspector() {
         : '꺼짐 · 수동 입력 사용')
       : '';
     const recSourceText = recInfo
-      ? `${recInfo.source === 'user' ? '사용자 수정' : recInfo.source === 'manual' ? '수동 입력' : (recInfo.provenanceLabel || '기본')}${recInfo.modelLabel ? ` · ${recInfo.modelLabel}` : ''}${recInfo.modeLabel ? ` · ${recInfo.modeLabel}` : ''}`
+      ? `${recInfo.source === 'user' ? '사용자 수정' : recInfo.source === 'manual' ? '수동 입력' : (recInfo.provenanceTierLabel || recInfo.provenanceLabel || '기본')}${recInfo.modelLabel ? ` · ${recInfo.modelLabel}` : ''}${recInfo.modeLabel ? ` · ${recInfo.modeLabel}` : ''}${recInfo.checkedDate ? ` (${recInfo.checkedDate})` : ''}`
       : '';
+    const negSupportText = recInfo?.negativeSupport?.summary
+      || (typeof PromptExtractor !== 'undefined' ? PromptExtractor : globalThis?.PromptExtractor)?.profiles?.[state.promptInspectorKind]?.negativeSupport
+      || '';
     const sentParamParts = [];
     if (record.submission?.steps != null) sentParamParts.push(`${record.submission.steps}스텝`);
     else if (recInfo?.appliedValues?.steps != null) sentParamParts.push(`${recInfo.appliedValues.steps}스텝`);
@@ -3537,6 +3547,7 @@ function renderPromptInspector() {
     else if (recInfo?.appliedValues?.sampler) sentParamParts.push(recInfo.appliedValues.sampler);
     if (record.submission?.scheduler) sentParamParts.push(record.submission.scheduler);
     else if (recInfo?.appliedValues?.scheduler) sentParamParts.push(recInfo.appliedValues.scheduler);
+    if (recInfo?.appliedValues?.shift != null) sentParamParts.push(`Shift ${recInfo.appliedValues.shift}`);
     const diffInfo = typeof creatorConversionDiffForKind === 'function'
       ? creatorConversionDiffForKind(state.promptInspectorKind)
       : { currentConfig: {}, reasons: [], manualEdits: null };
@@ -3575,6 +3586,8 @@ function renderPromptInspector() {
       ['권장값 적용', recAppliedText],
       ['권장 출처', recSourceText],
       ['적용 파라미터', sentParamParts.join(' · ')],
+      ['네거티브 작동', negSupportText],
+      ['프롬프트 규칙 요약', recInfo?.promptPolicySummary || ''],
       ['SnapRef 어댑터', snapInfo?.adapter || conversion.snapRefAdapter || ''],
       ['SnapRef 모드', snapInfo?.mode ? (snapModeLabels[snapInfo.mode] || snapInfo.mode) : ''],
       ['참조 이미지', snapRefCountText],
@@ -5229,7 +5242,7 @@ function syncCreatorImageModeFields(kind) {
     elements.creatorRealSourceRow.querySelector('strong').textContent = edit || inpaint ? '원본 이미지' : '레퍼런스 이미지';
     syncRealRawConstraintUi();
     const realSamplerName = { euler: 'Euler', er_sde: 'ER-SDE', res_multistep: 'Res Multistep' }[creatorInputValue('creatorRealSampler')] || 'Euler';
-    const realSchedulerName = { beta: 'Beta', simple: 'Simple', sgm_uniform: 'SGM Uniform', normal: 'Normal', linear_quadratic: 'Linear Quadratic' }[creatorInputValue('creatorRealScheduler')] || 'Beta';
+    const realSchedulerName = { beta: 'Beta', simple: 'Simple', sgm_uniform: 'SGM Uniform', normal: 'Normal', linear_quadratic: 'Linear Quadratic' }[creatorInputValue('creatorRealScheduler')] || 'Simple';
     const realModelInfo = window.ModelPresets?.resolveModelKey?.('real', creatorModelSelection.real);
     const realVariant = realModelInfo?.baseModelKey === 'real:raw' ? 'Krea 2 Raw' : 'Krea 2 Turbo INT8';
     const realCfgValue = realModelInfo?.baseModelKey === 'real:raw' ? (creatorInputValue('creatorRealCfg') || '3.5') : (creatorInputValue('creatorRealCfg') === '0' ? '0' : '1');
@@ -6239,7 +6252,7 @@ function syncCreatorModelNote(tab) {
     const profile = creatorAnimaProfile();
     const cfgText = Number.isInteger(profile.cfg) ? String(profile.cfg) : String(profile.cfg);
     noteEl.hidden = false;
-    noteEl.textContent = `${profile.label} · ${profile.steps}스텝 · CFG ${cfgText} · ${profile.samplerLabel} · ${profile.schedulerLabel}`;
+    noteEl.textContent = `${profile.label} · ${profile.steps}스텝 · CFG ${cfgText} · ${profile.samplerLabel} · ${profile.schedulerLabel} · Shift ${profile.shift || 3}${profile.dropQuality ? ' · 품질태그 자동추가 끔' : ''}`;
     syncAnimaPresetButtons();
     if (state.creatorTab === 'anima') syncCreatorSamplerRecommend();
     return;
@@ -6258,6 +6271,9 @@ function syncCreatorModelNote(tab) {
   if (tab === 'real') {
     syncRealRawConstraintUi();
     syncCreatorRealExtrasNote();
+  }
+  if (tab === 'qwen' && typeof syncQwenNoctQUi === 'function') {
+    syncQwenNoctQUi();
   }
 }
 
@@ -6418,7 +6434,28 @@ function creatorGenerationOptions() {
       modelName: creatorModelSelection.moss
     };
   }
-  if (state.creatorTab === 'qwen') return {kind:'qwen', useLoras: creatorChecked('creatorQwenUseLoras'), loras: creatorTabLoraSlots.qwen.filter(slot => slot.enabled && slot.name).map(slot => ({name: slot.name, strength: slot.strength})), sourceImages:[...(state.creatorQwenCompositeImages || [])], mode:creatorInputValue('creatorQwenMode'), sourceImage:state.creatorQwenSourceImage || '', prompt:creatorInputValue('creatorQwenPrompt'), size:creatorInputValue('creatorQwenSize'), steps:Number(creatorInputValue('creatorQwenSteps')), scheduler:creatorInputValue('creatorQwenScheduler'), ...creatorSeedChoice('creatorQwenSeed', 'creatorQwenRandomSeed')};
+  if (state.creatorTab === 'qwen') {
+    const qwenResolved = window.ModelPresets?.resolveModelKey?.('qwen', creatorModelSelection.qwen);
+    const isNoctQ = qwenResolved?.baseModelKey === 'qwen:noctq';
+    const qwenCfg = isNoctQ ? (Number(creatorInputValue('creatorQwenCfg')) || 3) : 1;
+    const qwenNeg = isNoctQ ? creatorInputValue('creatorQwenNegative') : '';
+    return {
+      kind: 'qwen',
+      modelName: creatorModelSelection.qwen,
+      useLoras: creatorChecked('creatorQwenUseLoras'),
+      loras: creatorTabLoraSlots.qwen.filter(slot => slot.enabled && slot.name).map(slot => ({ name: slot.name, strength: slot.strength })),
+      sourceImages: [...(state.creatorQwenCompositeImages || [])],
+      mode: creatorInputValue('creatorQwenMode'),
+      sourceImage: state.creatorQwenSourceImage || '',
+      prompt: creatorInputValue('creatorQwenPrompt'),
+      negativePrompt: qwenNeg,
+      size: creatorInputValue('creatorQwenSize'),
+      steps: Number(creatorInputValue('creatorQwenSteps')),
+      cfg: qwenCfg,
+      scheduler: creatorInputValue('creatorQwenScheduler'),
+      ...creatorSeedChoice('creatorQwenSeed', 'creatorQwenRandomSeed')
+    };
+  }
   if (state.creatorTab === 'real') {
     const isRealRaw = window.ModelPresets?.resolveModelKey?.('real', creatorModelSelection.real)?.baseModelKey === 'real:raw';
     const rawCfgValue = Number(creatorInputValue('creatorRealCfg'));
@@ -6467,7 +6504,7 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
   'creatorVideoBoosterTextSteps', 'creatorVideoBoosterTextTurboSteps', 'creatorVideoBoosterImageSteps', 'creatorVideoBoosterImageTurboSteps', 'creatorVideoMotionBoosterTurboSteps', 'creatorVideoBoosterControlSteps', 'creatorVideoBoosterControlTurboSteps',
   'creatorVideoMotionBoosterStrength', 'creatorVideoMotionBoosterSteps',
   'creatorVideoStandardSteps', 'creatorVideoTurboSteps', 'creatorVideoReferenceSteps', 'creatorVideoControlStandardSteps', 'creatorVideoControlTurboSteps', 'creatorControlStrength',
-  'creatorVideoMode', 'creatorVideoQuality', 'creatorVideoAspect', 'creatorVideoMegapixels', 'creatorVideoDuration', 'creatorVideoSeed', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAudioPrompt',
+  'creatorVideoMode', 'creatorVideoQuality', 'creatorVideoAspect', 'creatorVideoMegapixels', 'creatorVideoDuration', 'creatorVideoSeed', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAudioPrompt', 'creatorQwenCfg', 'creatorQwenNegative',
   'creatorDialogue', 'creatorVideoOutput', 'creatorRealMode', 'fineEditFidelity', 'fineEditGrounding', 'fineEditTask', 'fineEditPlacement', 'fineInpaintDenoise', 'fineInpaintInner', 'fineInpaintPromptMode', 'fineReferenceStrength', 'fineReferenceMethod', 'fineCropX', 'fineCropY', 'fineCropW', 'fineCropH', 'creatorRealSize', 'creatorRealWidth', 'creatorRealHeight', 'creatorRealSteps', 'creatorRealCfg', 'creatorRealSampler', 'creatorRealScheduler', 'creatorRealSeed', 'creatorRealPrompt', 'creatorRealMemo', 'creatorRealTextFusionStrength', 'creatorRealHiresUpscaler', 'creatorRealHiresDenoise', 'creatorRealHiresScale', 'creatorRealOutput',
   'creatorAnimaMode', 'creatorAnimaDenoise', 'creatorAnimaSize', 'creatorAnimaWidth', 'creatorAnimaHeight', 'creatorAnimaSteps', 'creatorAnimaCfg', 'creatorAnimaSampler', 'creatorAnimaScheduler', 'creatorAnimaSeed', 'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNudePrompt', 'creatorAnimaNegative', 'creatorAnimaMemo', 'creatorAnimaOutput', 'creatorAnimaSnapRefMode', 'creatorAnimaSnapRefStrength', 'creatorAnimaSnapRefFidelity', 'creatorAnimaSnapRefCount', 'creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3', 'creatorAnimaRsCommon', 'creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorMossSnapRefStrength', 'creatorMossSnapRefFidelity', 'creatorMossSnapRefBackground', 'creatorMossSnapRefWeight1', 'creatorMossSnapRefWeight2', 'creatorMossSnapRefWeight3', 'creatorMossSnapRefWeight4', 'creatorMossRsCommon', 'creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora',
   'creatorGenerateCount', 'creatorAnimaPostprocess'
@@ -8657,10 +8694,12 @@ document.getElementById('creatorAnimaSnapRefMode').addEventListener('change', ()
 document.getElementById('creatorAnimaSnapRefStrength').addEventListener('input', scheduleCreatorFormSave);
 document.getElementById('creatorAnimaSnapRefFidelity').addEventListener('input', () => { renderCreatorFeatureTests(); scheduleCreatorFormSave(); });
 document.getElementById('creatorAnimaSnapRefRecommended').addEventListener('click', () => {
-  document.getElementById('creatorAnimaSampler').value = 'euler';
-  document.getElementById('creatorAnimaScheduler').value = 'simple';
-  document.getElementById('creatorAnimaSteps').value = '28';
-  document.getElementById('creatorAnimaCfg').value = '4.5';
+  const profile = creatorAnimaProfile();
+  const snapTarget = window.ModelPresets?.resolveTarget?.({ kind: 'anima', modelName: creatorModelSelection.anima, mode: 'text', useSnapRef: true, snapRefMode: creatorInputValue('creatorAnimaSnapRefMode') });
+  document.getElementById('creatorAnimaSampler').value = snapTarget?.defaults?.sampler || 'euler';
+  document.getElementById('creatorAnimaScheduler').value = snapTarget?.defaults?.scheduler || 'simple';
+  document.getElementById('creatorAnimaSteps').value = String(snapTarget?.defaults?.steps ?? profile.steps);
+  document.getElementById('creatorAnimaCfg').value = String(snapTarget?.defaults?.cfg ?? profile.cfg);
   document.getElementById('creatorAnimaSnapRefStrength').value = '0';
   document.getElementById('creatorAnimaSnapRefFidelity').value = '1';
   for (const weightId of ['creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3']) document.getElementById(weightId).value = '1';
@@ -9769,6 +9808,21 @@ document.getElementById('creatorRealRecommended').addEventListener('click', () =
   saveCreatorForm();
 });
 
+function syncQwenNoctQUi() {
+  const qwenModelInfo = window.ModelPresets?.resolveModelKey?.('qwen', creatorModelSelection.qwen);
+  const isNoctQ = qwenModelInfo?.baseModelKey === 'qwen:noctq';
+  if ($('#creatorQwenCfgField')) $('#creatorQwenCfgField').hidden = !isNoctQ;
+  if ($('#creatorQwenNegativeField')) $('#creatorQwenNegativeField').hidden = !isNoctQ;
+  if (isNoctQ && $('#creatorQwenCfg') && Number($('#creatorQwenCfg').value) <= 1) $('#creatorQwenCfg').value = '3';
+  const qwenSamplerNote = document.getElementById('creatorQwenSamplerNote');
+  if (qwenSamplerNote) {
+    qwenSamplerNote.textContent = isNoctQ
+      ? 'Noct-Q V3/V4 파생 권장 25스텝 · CFG 3 · Simple · 네거티브 프롬프트 활성 (CFG 1은 고속 모드).'
+      : 'Comfy-Org 공식 템플릿 추천 25스텝 · Simple · CFG 1 (제작자 정밀 권장 40스텝).';
+  }
+  if (state.creatorTab === 'qwen') syncCreatorSamplerRecommend();
+}
+
 function syncQwenFields() {
   $('#creatorQwenSourceName').textContent = (state.creatorQwenSourceImage || '선택 안 됨').split(/[\\/]/).pop();
   const editing = creatorInputValue('creatorQwenMode') === 'image';
@@ -9776,6 +9830,7 @@ function syncQwenFields() {
   const composite = creatorInputValue('creatorQwenMode') === 'composite';
   $('#creatorQwenComposite').hidden = !composite;
   $('#creatorQwenSize').disabled = editing || composite;
+  syncQwenNoctQUi();
   renderQwenComposite();
   syncCreatorSourcePreviews();
   syncQwenReadiness();
@@ -13426,8 +13481,10 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   const modelSelect = document.getElementById('creatorPresetModelSelect');
   const modeSelect = document.getElementById('creatorPresetModeSelect');
   const provBadge = document.getElementById('creatorPresetProvenanceBadge');
+  const tierBadge = document.getElementById('creatorPresetTierBadge');
   const sourceBadge = document.getElementById('creatorPresetSourceBadge');
   const basisEl = document.getElementById('creatorPresetBasis');
+  const detailsEl = document.getElementById('creatorPresetDetails');
   const noticeEl = document.getElementById('creatorPresetNotice');
   const fieldsEl = document.getElementById('creatorPresetFields');
   const fixedEl = document.getElementById('creatorPresetFixed');
@@ -13436,6 +13493,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   const saveBtn = document.getElementById('creatorPresetSave');
   const captureBtn = document.getElementById('creatorPresetCaptureForm');
   const applyFormBtn = document.getElementById('creatorPresetApplyToForm');
+  const restoreLegacyBtn = document.getElementById('creatorPresetRestoreLegacy');
   const resetModelBtn = document.getElementById('creatorPresetResetModel');
   const resetAllBtn = document.getElementById('creatorPresetResetAll');
 
@@ -13448,9 +13506,17 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
   };
 
   function currentTarget() {
+    const baseTarget = window.ModelPresets.resolveTarget({ modelKey: modelSelect.value });
+    const tab = baseTarget?.tab || '';
+    const activeCtx = tab ? creatorPresetContext(tab) : {};
+    const activeResolved = tab ? window.ModelPresets.resolveModelKey(tab, activeCtx.modelName || '') : null;
+    const checkpointFile = activeResolved && activeResolved.modelKey === modelSelect.value
+      ? (activeCtx.modelName || '')
+      : '';
     return window.ModelPresets.resolveTarget({
       modelKey: modelSelect.value,
-      modeKey: modeSelect.value
+      modeKey: modeSelect.value,
+      checkpointFile
     });
   }
 
@@ -13549,9 +13615,60 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     );
     provBadge.textContent = target.provenanceLabel;
     provBadge.dataset.provenance = target.provenance;
-    sourceBadge.textContent = rec.source === 'user' ? '사용자 수정값' : '기본 권장값';
+    if (tierBadge) {
+      const showTier = Boolean(target.provenanceTierLabel && target.provenanceTierLabel !== target.provenanceLabel);
+      tierBadge.hidden = !showTier;
+      if (showTier) {
+        tierBadge.textContent = target.provenanceTierLabel;
+        tierBadge.dataset.tier = target.provenanceTier || '';
+      }
+    }
+    sourceBadge.textContent = rec.source === 'user' ? '사용자 수정값' : '공식/기준 기본값';
     sourceBadge.dataset.source = rec.source;
     basisEl.textContent = target.basis;
+
+    if (detailsEl) {
+      const detailRows = [];
+      if (target.sourceUrl || target.checkedDate) {
+        detailRows.push(['출처 · 확인일', `${target.checkedDate || '2026-12-03'} · ${target.sourceUrl || ''}`]);
+      }
+      if (target.teVae) {
+        detailRows.push(['TE / VAE', `${(target.teVae.textEncoders || []).join(', ')} · VAE ${target.teVae.vae || ''}`]);
+      }
+      if (target.negativeSupport?.summary) {
+        detailRows.push(['네거티브 작동', target.negativeSupport.summary]);
+      }
+      if (target.promptPolicySummary) {
+        detailRows.push(['프롬프트 정책', target.promptPolicySummary]);
+      }
+      if (target.videoSpecs) {
+        detailRows.push(['영상 규격', `${target.videoSpecs.fps}fps · ${target.videoSpecs.lengthFormula} · ${(target.videoSpecs.resolutions || []).join(', ')}`]);
+      }
+      if (target.installedLoras?.length) {
+        detailRows.push(['설치 가중치/LoRA', target.installedLoras.join(', ')]);
+      }
+      if (target.legacyOperational?.defaults) {
+        const legacyParts = Object.entries(target.legacyOperational.defaults)
+          .map(([k, v]) => `${window.ModelPresets.fieldSpecFor(target, k).label}: ${v}`)
+          .join(' · ');
+        const officialParts = Object.entries(target.defaults || {})
+          .filter(([k]) => Object.prototype.hasOwnProperty.call(target.legacyOperational.defaults, k))
+          .map(([k, v]) => `${window.ModelPresets.fieldSpecFor(target, k).label}: ${v}`)
+          .join(' · ');
+        detailRows.push(['기존 운영 비교', `현재 기본(${officialParts}) ← 이전(${legacyParts}) · ${target.legacyOperational.note || ''}`, true]);
+      }
+      detailsEl.hidden = detailRows.length === 0;
+      detailsEl.replaceChildren(...detailRows.map(([k, v, isLegacy]) => {
+        const row = document.createElement('div');
+        row.className = `preset-detail-row${isLegacy ? ' is-legacy' : ''}`;
+        const strong = document.createElement('strong');
+        strong.textContent = k;
+        const span = document.createElement('span');
+        span.textContent = v;
+        row.append(strong, span);
+        return row;
+      }));
+    }
 
     const notices = [];
     if (target.tab === 'anima' && target.modeKey.startsWith('snapref_')) {
@@ -13560,12 +13677,14 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       notices.push('MOSS SnapRef 강도는 0~2 선형 스케일이며 1이 기본값입니다. 공식 기준은 Base INT8 ConvRot입니다.');
     }
     if (target.baseModelKey === 'real:turbo') {
-      notices.push('Krea 2 Turbo는 스텝 8~12, CFG 0 또는 1만 허용됩니다 (Raw 20~80스텝/CFG 2~8과 엄격 분리).');
+      notices.push('Krea 2 Turbo는 스텝 8~12, CFG 0 또는 1(ComfyUI 가이던스 OFF = CLI --cfg 0.0)만 허용됩니다 (Raw 20~80스텝/CFG 2~8과 엄격 분리).');
     } else if (target.baseModelKey === 'real:raw') {
       notices.push('Krea 2 Raw는 스텝 20~80, CFG 2~8 범위입니다. Raw 체크포인트 파일이 설치되어 있어야 생성에 사용할 수 있습니다.');
     }
-    if (target.tab === 'qwen') {
-      notices.push('Qwen Image 2.1 워크플로는 CFG=1 · Euler · denoise=1이 고정되어 스텝과 스케줄러만 수정할 수 있습니다.');
+    if (target.baseModelKey === 'qwen:default') {
+      notices.push('Qwen Image 2.1 표준 워크플로는 CFG=1 · Euler · denoise=1이 고정되어 스텝과 스케줄러만 수정할 수 있습니다.');
+    } else if (target.baseModelKey === 'qwen:noctq') {
+      notices.push('Noct-Q V3/V4는 전체 파라미터 적용 시 제작자 권장 CFG 3(네거티브 활성)을 사용할 수 있습니다.');
     }
     if (target.isUnknownCustom) {
       notices.push('설치 폴더의 미인식 커스텀 모델입니다. 호환 탭 기본값을 임시 적용하므로 필요시 수치를 직접 저장하세요.');
@@ -13645,6 +13764,10 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
 
     saveBtn.disabled = target.editableFields.length === 0;
     captureBtn.disabled = target.editableFields.length === 0;
+    if (restoreLegacyBtn) {
+      restoreLegacyBtn.hidden = !target.legacyOperational?.defaults;
+      restoreLegacyBtn.disabled = !target.legacyOperational?.defaults;
+    }
     resetModelBtn.disabled = !hasModelOverrides;
     renderValidationAndPreview(target);
   }
@@ -13680,6 +13803,7 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       out.editGrounding = Number(creatorInputValue('fineEditGrounding'));
     } else if (target.tab === 'qwen') {
       out.steps = Number(creatorInputValue('creatorQwenSteps'));
+      if (target.editableFields.includes('cfg')) out.cfg = Number(creatorInputValue('creatorQwenCfg'));
       out.scheduler = creatorInputValue('creatorQwenScheduler');
     } else if (target.tab === 'video') {
       out.steps = currentCreatorVideoSteps();
@@ -13781,7 +13905,8 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       } else if (target.isUnknownCustom) {
         creatorModelSelection.real = findDiskCheckpoint([target.checkpointFile]) || target.checkpointFile;
       } else {
-        creatorModelSelection.real = '';
+        const curResolved = window.ModelPresets.resolveModelKey('real', creatorModelSelection.real);
+        if (curResolved?.baseModelKey !== 'real:turbo') creatorModelSelection.real = '';
       }
       setVal('creatorRealMode', target.modeKey);
       renderCreatorModelPicker('real');
@@ -13795,8 +13920,19 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
       setVal('fineEditGrounding', values.editGrounding);
       syncCreatorImageModeFields('real');
     } else if (target.tab === 'qwen') {
+      if (target.baseModelKey === 'qwen:noctq') {
+        const curQwenResolved = window.ModelPresets.resolveModelKey('qwen', creatorModelSelection.qwen);
+        if (curQwenResolved?.baseModelKey !== 'qwen:noctq') {
+          creatorModelSelection.qwen = findDiskCheckpoint(['NoctQ_V4_int8_convrot.safetensors', 'NoctQ_V3_base_int8_convrot.safetensors']) ?? creatorModelSelection.qwen;
+        }
+      } else if (!target.isUnknownCustom) {
+        const curQwenResolved = window.ModelPresets.resolveModelKey('qwen', creatorModelSelection.qwen);
+        if (curQwenResolved?.baseModelKey !== 'qwen:default') creatorModelSelection.qwen = '';
+      }
+      renderCreatorModelPicker('qwen');
       setVal('creatorQwenMode', target.modeKey);
       setVal('creatorQwenSteps', values.steps);
+      if (values.cfg != null) setVal('creatorQwenCfg', values.cfg);
       setVal('creatorQwenScheduler', values.scheduler);
       syncQwenFields();
     } else if (target.tab === 'video') {
@@ -13933,6 +14069,27 @@ $('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value
     applyValuesToCreatorForm(target, merged);
     showToast(`${target.modelLabel} · ${target.modeLabel} 설정을 생성 폼에 적용했습니다 (프롬프트·참조 이미지·시드 유지).`);
   });
+
+  if (restoreLegacyBtn) {
+    restoreLegacyBtn.addEventListener('click', async () => {
+      const target = currentTarget();
+      if (!target || !target.legacyOperational?.defaults) return;
+      const result = window.ModelPresets.restoreLegacyPreset(
+        state.settings?.creatorModelRecommendations || {},
+        target
+      );
+      if (!result.ok) {
+        errorsEl.hidden = false;
+        errorsEl.textContent = result.errors.join(' · ');
+        return;
+      }
+      try {
+        await persistPresetSettings(result.store, currentPolicy());
+        renderFields();
+        showToast(`${target.modelLabel} · ${target.modeLabel}을 이전 GS108 운영값으로 전환했습니다.`);
+      } catch (error) { showToast(error.message); }
+    });
+  }
 
   resetModelBtn.addEventListener('click', async () => {
     const target = currentTarget();

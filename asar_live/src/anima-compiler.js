@@ -3,12 +3,18 @@
 // Anima final assembly. The same structured parts render again without stacking escapes or quality tags.
 (function (root) {
   const PROFILES = {
-    base: { id: 'base', positive: ['masterpiece', 'best quality', 'score_7'], dropAutoScore: false },
-    aesthetic: { id: 'aesthetic', positive: ['masterpiece', 'best quality'], dropAutoScore: true },
-    turbo: { id: 'turbo', positive: ['masterpiece', 'best quality', 'score_7'], dropAutoScore: false }
+    base: { id: 'base', positive: ['masterpiece', 'best quality', 'score_7'], dropAutoScore: false, dropAutoQuality: false },
+    aesthetic: { id: 'aesthetic', positive: ['masterpiece', 'best quality'], dropAutoScore: true, dropAutoQuality: false },
+    turbo: { id: 'turbo', positive: [], dropAutoScore: true, dropAutoQuality: true }
   };
   const AUTO = new Set(['llm', 'profile', 'appearance']);
   const MANUAL = new Set(['user', 'user-chip']);
+  const AUTO_QUALITY_TOKEN = /^(?:masterpiece|best quality)$/i;
+
+  function isQualityToken(part) {
+    const key = canonicalKey(part);
+    return AUTO_QUALITY_TOKEN.test(key) || /^score_\d+$/i.test(key.replace(/ /g, '_'));
+  }
 
   function profileOf(policy) {
     const id = String(policy && policy.profile || 'base');
@@ -59,6 +65,10 @@
       }
       if (profile.dropAutoScore && item.kind === 'tag' && isScore(item) && AUTO.has(item.origin)) {
         reasons.push({ action: 'drop-auto-score', scope: item.scope, text: item.text, origin: item.origin });
+        return false;
+      }
+      if (profile.dropAutoQuality && item.kind === 'tag' && isQualityToken(item) && AUTO.has(item.origin)) {
+        reasons.push({ action: 'drop-auto-quality', scope: item.scope, text: item.text, origin: item.origin });
         return false;
       }
       return true;
@@ -281,8 +291,13 @@
     const excludedScores = partsApi.excludedScoreTokens(source.sourceText || '');
     const peeled = peelAutomaticPrefix(source.llmText || '');
     const withoutScores = dropExcludedScoreTokens(peeled.rest, excludedScores);
-    const withoutProfileAutoScores = profile.dropAutoScore
-      ? splitCommaOutsideQuotes(withoutScores).map(part => part.trim()).filter(part => part && !/^score_\d+$/i.test(part)).join(', ')
+    const withoutProfileAutoScores = (profile.dropAutoScore || profile.dropAutoQuality)
+      ? splitCommaOutsideQuotes(withoutScores).map(part => part.trim()).filter(part => {
+        if (!part) return false;
+        if (profile.dropAutoScore && /^score_\d+$/i.test(part)) return false;
+        if (profile.dropAutoQuality && AUTO_QUALITY_TOKEN.test(part)) return false;
+        return true;
+      }).join(', ')
       : withoutScores;
     const rest = dropPreservedFragments(withoutProfileAutoScores, source.userText || '');
     const llmParts = rest ? [{ kind: 'opaque', scope: 'scene', text: rest }] : [];

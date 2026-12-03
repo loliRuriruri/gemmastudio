@@ -36,11 +36,13 @@ test('Task 1: Turbo profile uses anima-turbo-v1.2.safetensors while keeping Turb
   assert.equal(turbo.id, 'turbo');
   assert.equal(turbo.label, 'Turbo v1.2');
   assert.equal(turbo.file, 'anima-turbo-v1.2.safetensors');
-  assert.equal(turbo.steps, 10);
+  assert.equal(turbo.steps, 8);
   assert.equal(turbo.cfg, 1);
   assert.equal(turbo.sampler, 'euler');
   assert.equal(turbo.scheduler, 'simple');
-  assert.equal(turbo.positive, 'masterpiece, best quality, score_7');
+  assert.equal(turbo.shift, 3);
+  assert.equal(turbo.positive, '');
+  assert.equal(turbo.dropQuality, true);
   assert.equal(turbo.negative, 'worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts');
   assert.match(extractor.animaInstruction('turbo'), /Anima Turbo v1\.2/);
 

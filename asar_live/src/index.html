@@ -1391,11 +1391,12 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   <div class="creator-field-grid qwen-generate">
     <label>작업<select id="creatorQwenMode"><option value="text">이미지 생성</option><option value="image">이미지 편집</option><option value="composite">이미지 합성</option></select></label>
     <label>생성 해상도<select id="creatorQwenSize"><option>1024x1024</option><option>1536x1024</option><option>1024x1536</option><option>2048x2048</option></select></label>
-    <label>스텝<input id="creatorQwenSteps" type="number" min="1" max="80" value="40"></label>
+    <label>스텝<input id="creatorQwenSteps" type="number" min="1" max="80" value="25"></label>
+    <label id="creatorQwenCfgField" hidden>CFG<input id="creatorQwenCfg" type="number" min="1" max="5" step="0.5" value="1"></label>
     <label>스케줄러<select id="creatorQwenScheduler"><option value="simple" selected>Simple · 권장 · 공식 템플릿</option><option value="beta">Beta</option><option value="sgm_uniform">SGM Uniform</option><option value="normal">Normal</option></select></label>
     <label>시드<input id="creatorQwenSeed" type="number" min="0" value="1"></label>
   </div>
-  <p class="creator-sampler-note" id="creatorQwenSamplerNote">Qwen Image 2.1 워크플로 추천 40스텝 · CFG 1. CFG는 워크플로에서 1로 고정되어 있습니다.</p>
+  <p class="creator-sampler-note" id="creatorQwenSamplerNote">Comfy-Org 공식 템플릿 추천 25스텝 · Simple · CFG 1 (제작자 정밀 권장 40스텝).</p>
   <label class="qwen-seed-toggle"><input id="creatorQwenRandomSeed" type="checkbox" checked> 무작위 시드 <output id="creatorQwenUsedSeed" class="creator-used-seed" aria-live="polite">사용 시드: —</output></label>
   <div class="creator-source-row creator-image-source-row" id="creatorQwenSourceRow" hidden>
     <div class="creator-source-preview" id="creatorQwenSourcePreview" hidden><img alt="Qwen 편집 원본 이미지 미리보기"><small hidden>이미지를 불러올 수 없습니다. 다시 선택해 주세요.</small></div>
@@ -1427,6 +1428,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                                   </section>
   </div>
   <label class="creator-field"><span>프롬프트</span><textarea id="creatorQwenPrompt" rows="8" placeholder="만들 이미지 또는 원본에서 변경할 내용을 입력하세요."></textarea><div class="creator-prompt-assist" data-assist="prose"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
+  <label class="creator-field" id="creatorQwenNegativeField" hidden><span>네거티브 프롬프트 (Noct-Q · CFG &gt; 1에서 작동)</span><textarea id="creatorQwenNegative" rows="2" placeholder="제외할 요소 (Noct-Q CFG 3에서 사용)"></textarea></label>
   <p data-deployment-only>모델 관리에서 Qwen Image 2.1 모델을 다운로드하세요. 출력 크기는 선택한 해상도 또는 원본 비율을 따릅니다.</p>
 
                   <label class="creator-field"><span>생성 모델 · models/diffusion_models</span><select id="creatorQwenModel" data-model-tab="qwen"><option value="">기본 · 내장 모델</option></select></label>
@@ -1579,10 +1581,10 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <details class="creator-memo"><summary>메모 · 생성에 반영되지 않음</summary><textarea id="creatorRealMemo" rows="2" placeholder="개인 메모를 적어 두세요. 프롬프트와 함께 자동 저장됩니다."></textarea></details>
                   <div class="creator-field-grid four creator-image-settings-grid">
                     <label><span>해상도 프리셋</span><select id="creatorRealSize"><option value="832x1216" selected>832 × 1216 · 워크플로 기본</option><option value="1024x1024">1024 × 1024 · 1:1</option><option value="1152x896">1152 × 896 · 4:3</option><option value="896x1152">896 × 1152 · 3:4</option><option value="1344x768">1344 × 768 · 16:9</option><option value="768x1344">768 × 1344 · 9:16</option><option value="1056x1584">1056 × 1584 · 2:3</option><option value="1584x1056">1584 × 1056 · 3:2</option><option value="1080x1920">1080 × 1920 · 세로 FHD</option><option value="1920x1080">1920 × 1080 · 가로 FHD</option></select></label>
-                    <label><span>스텝</span><input id="creatorRealSteps" type="number" min="8" max="12" value="10"></label>
+                    <label><span>스텝</span><input id="creatorRealSteps" type="number" min="8" max="12" value="8"></label>
                     <label><span>CFG</span><input id="creatorRealCfg" type="number" min="1" max="1" value="1" readonly></label>
                     <label><span>샘플러</span><select id="creatorRealSampler"><option value="euler">Euler · 권장 · 공식 템플릿</option><option value="res_multistep">Res Multistep · 권장 · 균형</option><option value="er_sde">ER-SDE</option></select></label>
-                    <label><span>스케줄러</span><select id="creatorRealScheduler"><option value="beta" selected>Beta · 권장</option><option value="simple">Simple · 권장 · 공식 템플릿</option><option value="linear_quadratic">Linear Quadratic · 권장</option><option value="sgm_uniform">SGM Uniform</option><option value="normal">Normal</option></select></label>
+                    <label><span>스케줄러</span><select id="creatorRealScheduler"><option value="simple" selected>Simple · 권장 · 공식 템플릿</option><option value="beta">Beta · 기존 운영</option><option value="linear_quadratic">Linear Quadratic · 권장</option><option value="sgm_uniform">SGM Uniform</option><option value="normal">Normal</option></select></label>
                     <label><span>너비</span><input id="creatorRealWidth" type="number" min="256" max="4096" value="832"></label>
                     <label><span>높이</span><input id="creatorRealHeight" type="number" min="256" max="4096" value="1216"></label>
                     <label><span>시드</span><input id="creatorRealSeed" type="number" min="0" value="1"></label>
@@ -1595,8 +1597,8 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <div class="creator-recommend-row" id="creatorRealRecommendRow">
                     <button class="creator-lora-add" id="creatorRealRecommended" type="button">Krea 2 권장값 적용</button>
                     <p class="creator-sampler-note" id="creatorRealRecommendedNote" title="편집과 인페인트는 이 조합을 쓰지 않습니다. 하단 추천이 켜져 있어도 스텝과 CFG는 8 · 1입니다.">Euler · Simple · 8스텝 · CFG 1</p>
-                    <p class="creator-preset-note" id="creatorRealPromptHint" title="Turbo는 CFG가 꺼져 프롬프트 지시를 약하게 따릅니다. TextFusion 강도 0.35~0.8.">CFG 1 고정 · 지시가 약하면 TextFusion</p>
-                    <div class="creator-preset-note" id="creatorRealWorkflowNote" title="Krea 2 Turbo INT8 · 10스텝 · CFG 1 · Euler + Beta · LoRA 없음">Krea 2 Turbo INT8 · 10스텝 · CFG 1 · Euler + Beta · LoRA 없음</div>
+                    <p class="creator-preset-note" id="creatorRealPromptHint" title="Turbo는 CFG가 꺼져(CFG=1, CLI --cfg 0.0) 프롬프트 지시를 약하게 따릅니다. TextFusion 강도 0.35~0.8.">CFG 1 고정 · 지시가 약하면 TextFusion</p>
+                    <div class="creator-preset-note" id="creatorRealWorkflowNote" title="Krea 2 Turbo INT8 · 8스텝 · CFG 1 · Euler + Simple · mu 1.15 · LoRA 없음">Krea 2 Turbo INT8 · 8스텝 · CFG 1 · Euler + Simple · mu 1.15 · LoRA 없음</div>
                   </div>
                   <section class="creator-anima-lora" id="creatorRealTextFusionPanel">
                     <label class="creator-lora-master"><input id="creatorRealUseTextFusionLora" type="checkbox" aria-controls="creatorRealTextFusionSettings"><span><strong>TextFusion</strong><small title="Krea 2 TextFusion Refusal-Reduction LoRA. 텍스트·랜덤·R2I·인페인트·편집에 적용됩니다.">프롬프트 반영 · 권장 0.35</small></span></label>
@@ -1698,7 +1700,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                       <label class="creator-field"><span>참조 강도 (−3~3 · 0이 학습값)</span><input id="creatorAnimaSnapRefStrength" type="number" min="-3" max="3" step="0.1" value="0"><small id="creatorAnimaSnapRefStrengthHint">0보다 크면 참조 전체를 더 따르고, 0보다 작으면 프롬프트를 더 따릅니다. 장마다 비중과는 다른 조절입니다.</small></label>
                       <label class="creator-field"><span>원본 유지도 · Fidelity (0~1 · 기본 1)</span><input id="creatorAnimaSnapRefFidelity" type="number" min="0" max="1" step="0.05" value="1"><small>1.0이면 참조 특징을 충실히 반영하고, 값을 낮추면 프롬프트 변화 여지를 더 줍니다.</small></label>
                       <button class="creator-lora-add" id="creatorAnimaSnapRefRecommended" type="button">SnapRef 권장값 적용</button>
-                      <small>예제와 같은 시작값입니다. Euler · Simple · 28스텝 · CFG 4.5 · 참조 강도 0 · Fidelity 1 · 장 비중 1. 아래 생성 설정의 샘플러도 같이 바뀝니다. 하단 추천이 켜져 있으면 스텝과 CFG만 30스텝 · CFG 4로 생성됩니다.</small>
+                      <small>활성 Anima 모델의 공식/권장 스텝·CFG(Base 40/4.5, Aesthetic 30/4, Turbo 8/1), Euler · Simple · 참조 강도 0 · Fidelity 1 · 장 비중 1로 맞춥니다.</small>
                       <label class="creator-field"><span>인원 태그 자동 삽입</span><select id="creatorAnimaSnapRefCount"><option value="">넣지 않음</option><option value="2girls">2girls</option><option value="2boys">2boys</option><option value="1boy, 1girl">1boy, 1girl</option></select><small>프롬프트에 같은 태그가 있으면 다시 넣지 않습니다. 기본은 넣지 않음입니다.</small></label>
                       <small id="creatorAnimaSnapRefStatus" role="status">가중치 확인 중</small>
                       <button class="creator-lora-add" id="creatorOpenSnapRefWeights" type="button" hidden>SnapRef 가중치 페이지 열기</button>
@@ -1786,7 +1788,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <div class="creator-recommend-row" id="creatorAnimaPresetRow">
                       <button class="creator-lora-add" id="creatorAnimaPresetAesthetic" type="button" data-anima-preset="aesthetic" title="30스텝 · CFG 4 · ER-SDE · Simple. 포지티브는 masterpiece, best quality. score 태그는 빼니다.">Aesthetic v1.1 기본값</button>
                       <button class="creator-lora-add is-active" id="creatorAnimaPresetBase" type="button" data-anima-preset="base" title="40스텝 · CFG 4.5 · ER-SDE · Simple. 포지티브는 masterpiece, best quality, score_7.">Base v1.0 기본값</button>
-                      <button class="creator-lora-add" id="creatorAnimaPresetTurbo" type="button" data-anima-preset="turbo" title="10스텝 · CFG 1 · Euler · Simple. 포지티브는 masterpiece, best quality, score_7. 네거티브는 worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts.">Turbo v1.2 기본값</button>
+                      <button class="creator-lora-add" id="creatorAnimaPresetTurbo" type="button" data-anima-preset="turbo" title="8스텝 · CFG 1 · Euler · Simple · Shift 3. Turbo 품질 증류로 자동 품질태그 생략. 네거티브는 worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts.">Turbo v1.2 기본값</button>
                     </div>
                     <label class="creator-field"><span>생성 모델 · models/diffusion_models</span><select id="creatorAnimaModel" data-model-tab="anima"><option value="">기본 모델</option></select></label>
                     <small class="creator-model-note" id="creatorAnimaModelNote">Base v1.0 · 40스텝 · CFG 4.5 · ER-SDE · Simple</small>
@@ -2405,9 +2407,11 @@ spellcheck="false" autocomplete="off">
           <div class="creator-preset-meta" id="creatorPresetMetaCard">
             <div class="creator-preset-badges">
               <span class="creator-preset-badge" id="creatorPresetProvenanceBadge">공식</span>
+              <span class="creator-preset-badge tier" id="creatorPresetTierBadge" hidden>공식 템플릿</span>
               <span class="creator-preset-badge source" id="creatorPresetSourceBadge">기본 권장값</span>
             </div>
             <p class="creator-preset-basis" id="creatorPresetBasis"></p>
+            <div class="creator-preset-details" id="creatorPresetDetails" hidden></div>
             <p class="creator-preset-notice" id="creatorPresetNotice" hidden></p>
           </div>
         </section>
@@ -2421,8 +2425,9 @@ spellcheck="false" autocomplete="off">
         <section class="settings-section creator-preset-quick-actions">
           <button type="button" class="secondary" id="creatorPresetCaptureForm">현재 생성 설정을 권장값으로 저장</button>
           <button type="button" class="secondary" id="creatorPresetApplyToForm">현재 생성 폼에 적용</button>
-          <button type="button" class="secondary" id="creatorPresetResetModel">선택 모델 기본값 복원</button>
-          <button type="button" class="secondary danger-text" id="creatorPresetResetAll">전체 기본값 복원</button>
+          <button type="button" class="secondary" id="creatorPresetRestoreLegacy" hidden>이전 운영값으로 전환</button>
+          <button type="button" class="secondary" id="creatorPresetResetModel">선택 모델 공식값 복원</button>
+          <button type="button" class="secondary danger-text" id="creatorPresetResetAll">전체 공식값 복원</button>
         </section>
       </div>
       <footer>

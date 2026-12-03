@@ -15,7 +15,7 @@ function build(options, prefix, uploadedImage = '', uploadedMask = '') {
     const fidelity = Number(options.editFidelity ?? 1);
     const grounding = Number(options.editGrounding ?? 1024);
     if (!Number.isFinite(fidelity) || fidelity < 0.5 || fidelity > 8 || ![384,512,768,1024].includes(grounding)) throw new Error('이미지 편집 참조 설정을 확인해 주세요.');
-    const built = build({...options,mode:'text',sampler:'euler'},prefix);
+    const built = build({...options,shift:undefined,mode:'text',sampler:'euler'},prefix);
     if (built.width * built.height > 2097152) throw new Error('이미지 편집은 2메가픽셀 이하로 설정해 주세요.');
     const task = options.editTask === 'general' ? 'general' : 'identity';
     const placementNames = ['aligned (trained)', 'beside (right of target)', 'bag of features'];
@@ -130,6 +130,11 @@ function build(options, prefix, uploadedImage = '', uploadedMask = '') {
       model: r(1), lora_name: TEXTFUSION_LORA, strength_model: strength
     });
     graph['7'].inputs.model = r(20);
+  }
+  if (options.shift != null && Number.isFinite(Number(options.shift)) && Math.abs(Number(options.shift) - 1.15) > 0.001) {
+    const maxShift = Math.max(0.5, Math.min(2.0, Number(options.shift)));
+    graph['91'] = n('ModelSamplingFlux', { model: graph['7'].inputs.model, max_shift: maxShift, base_shift: 0.5, width, height });
+    graph['7'].inputs.model = r(91);
   }
   return {graph, seed, width, height, mode, denoise, referenceStrength:useReference ? referenceStrength : 0, sampler, scheduler};
 }
