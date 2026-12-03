@@ -2771,6 +2771,121 @@ async function copyCreatorResult(result, kind, requestedDirectory = '') {
   return creatorMediaItem(source, kind);
 }
 
+const creatorImageMetaCache = new Map();
+
+async function inspectCreatorImageMeta(filePath) {
+  const safePath = path.resolve(String(filePath || ''));
+  if (!safePath || !creatorImageExtensions.has(path.extname(safePath).toLowerCase()) || !fs.existsSync(safePath) || !fs.statSync(safePath).isFile()) {
+    return { ok: false, path: safePath, width: 0, height: 0, size: 0, mtimeMs: 0, sha256: '' };
+  }
+  const stat = fs.statSync(safePath);
+  if (stat.size > 128 * 1024 * 1024) {
+    return { ok: false, path: safePath, width: 0, height: 0, size: stat.size, mtimeMs: stat.mtimeMs, sha256: '' };
+  }
+  const cached = creatorImageMetaCache.get(safePath);
+  if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs && cached.width > 0) {
+    return cached;
+  }
+  const buf = await fs.promises.readFile(safePath);
+  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+  let width = 0;
+  let height = 0;
+  let hasAlpha = false;
+  if (buf.length >= 26 && buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71) {
+    width = buf.readUInt32BE(16);
+    height = buf.readUInt32BE(20);
+    const colorType = buf[25];
+    hasAlpha = colorType === 4 || colorType === 6;
+  } else {
+    try {
+      const img = nativeImage.createFromBuffer(buf);
+      if (!img.isEmpty()) {
+        const sz = img.getSize();
+        width = sz.width || 0;
+        height = sz.height || 0;
+      }
+    } catch {}
+  }
+  if ((!width || !height) && fs.existsSync(creatorPython)) {
+    try {
+      const dims = await new Promise(resolve => {
+        const child = spawn(
+          creatorPython,
+          ['-c', 'import json, sys; from PIL import Image; im = Image.open(sys.argv[1]); print(json.dumps({"w": im.width, "h": im.height, "a": "A" in im.getbands()}))', safePath],
+          { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+        );
+        let out = '';
+        child.stdout.on('data', d => { out += String(d); });
+        child.once('close', code => {
+          if (code !== 0) return resolve(null);
+          try { resolve(JSON.parse(out.trim())); } catch { resolve(null); }
+        });
+        child.once('error', () => resolve(null));
+      });
+      if (dims && dims.w > 0 && dims.h > 0) {
+        width = Number(dims.w);
+        height = Number(dims.h);
+        hasAlpha = Boolean(dims.a);
+      }
+    } catch {}
+  }
+  const entry = { ok: width > 0 && height > 0, path: safePath, width, height, hasAlpha, size: stat.size, mtimeMs: stat.mtimeMs, sha256 };
+  if (creatorImageMetaCache.size > 200) creatorImageMetaCache.clear();
+  creatorImageMetaCache.set(safePath, entry);
+  return entry;
+}
+
+async function prepareMingLayerSource(sourcePath, options = {}, signal) {
+  const safePath = path.resolve(String(sourcePath || ''));
+  if (!safePath || !fs.existsSync(safePath)) throw new Error('레이어 분해할 원본 이미지를 찾을 수 없습니다.');
+  const meta = await inspectCreatorImageMeta(safePath);
+  const origW = meta.width || 0;
+  const origH = meta.height || 0;
+  const longEdge = Number(options.layerLongEdge ?? 1024) || 1024;
+  const keepAspect = options.layerKeepAspect !== false;
+  const layerPlan = Ming.planLayerCanvas(origW, origH, {
+    longEdge,
+    keepAspect,
+    explicitSize: options.size
+  });
+  if (!fs.existsSync(creatorPython)) {
+    return { layerPlan, uploadPath: safePath, refPath: '', cleanupDir: '', prePadded: false };
+  }
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'ming-layer-prep-'));
+  const refPath = path.join(tmpDir, 'ref_scaled.png');
+  const uploadPath = path.join(tmpDir, 'upload_padded.png');
+  const py = [
+    'import sys',
+    'from PIL import Image',
+    'src, ref_p, up_p = sys.argv[1], sys.argv[2], sys.argv[3]',
+    'sw, sh, mw, mh = int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), int(sys.argv[7])',
+    'im = Image.open(src).convert("RGBA")',
+    'scaled = im.resize((sw, sh), Image.Resampling.LANCZOS)',
+    'scaled.save(ref_p, "PNG")',
+    'if mw != sw or mh != sh:',
+    '    canvas = Image.new("RGBA", (mw, mh), (0, 0, 0, 0))',
+    '    canvas.paste(scaled, (0, 0))',
+    '    canvas.save(up_p, "PNG")',
+    'else:',
+    '    scaled.save(up_p, "PNG")'
+  ].join('\n');
+  await new Promise((resolve, reject) => {
+    const child = spawn(
+      creatorPython,
+      ['-c', py, safePath, refPath, uploadPath, String(layerPlan.scaledWidth), String(layerPlan.scaledHeight), String(layerPlan.modelWidth), String(layerPlan.modelHeight)],
+      { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal }
+    );
+    let err = '';
+    child.stderr.on('data', d => { err += String(d); });
+    child.once('error', reject);
+    child.once('close', code => code === 0 ? resolve() : reject(new Error(err.trim() || `Ming 레이어 전처리 실패 (${code})`)));
+  });
+  return { layerPlan, uploadPath, refPath, cleanupDir: tmpDir, prePadded: true };
+}
+
+function mingMetaRoot() { return path.join(creatorOutputRoot, '.ming_meta'); }
+function mingRecompositeRoot() { return path.join(creatorOutputRoot, '.ming_recomposite'); }
+
 async function preserveCreatorOriginalAudio(videoPath, sourcePath, signal) {
   const script = path.join(creatorRoot, 'Settings', 'creator_original_audio.py');
   await fs.promises.mkdir(path.dirname(script), { recursive: true });
@@ -2887,6 +3002,7 @@ async function generateCreator(options = {}) {
   let kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(options.kind) ? options.kind : 'real';
   creatorGeneration = { controller, promptId: '', kind, requestId: String(options.trace && options.trace.requestId || ''), mossLogs: [], captureMossLogs: false };
   let timingRun;
+  let mingLayerPrep = null;
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
   const prefix = `CreatorHub/${kind === 'video' ? options.videoModel === '10eros-beta5-turbo' ? 'MiniMaxH3_10ErosBeta5' : options.videoModel === 'h3-singularity' ? 'MiniMaxH3_Singularity' : options.videoModel === 'h3-triprism' ? 'MiniMaxH3_TriPrism' : 'MiniMaxH3' : kind === 'real' ? 'RealImage' : kind === 'moss' ? 'MOSS' : kind === 'qwen' ? 'Qwen' : kind === 'ming' ? 'Ming' : 'Anima'}_${stamp}`;
   try {
@@ -2897,8 +3013,12 @@ async function generateCreator(options = {}) {
   if (kind === 'ming') {
     const mingMode = options.mode || 'text';
     if (!['text', 'image', 'layer'].includes(mingMode)) throw new Error('Ming 생성 방식을 확인해 주세요.');
-    if ((mingMode === 'image' || mingMode === 'layer') && !options.sourceImage) {
+    const hasMingSource = Boolean(options.sourceImage || (Array.isArray(options.sourceImages) && options.sourceImages.some(Boolean)));
+    if ((mingMode === 'image' || mingMode === 'layer') && !hasMingSource) {
       throw new Error(mingMode === 'layer' ? '레이어 분해할 원본 이미지를 선택해 주세요.' : '편집할 원본 이미지를 선택해 주세요.');
+    }
+    if (mingMode === 'image' && Array.isArray(options.sourceImages) && options.sourceImages.length > 8) {
+      throw new Error('Ming 편집 참조 이미지는 최대 8장까지 선택할 수 있습니다.');
     }
     const info = await (await creatorFetch('object_info/TextEncodeMingImageEdit')).json();
     if (!info.TextEncodeMingImageEdit) throw new Error('Ming-Image 지원 ComfyUI 구성요소(TextEncodeMingImageEdit)가 필요합니다.');
@@ -3118,8 +3238,13 @@ async function generateCreator(options = {}) {
         if (kind === 'ming' && options.mode === 'image' && Array.isArray(options.sourceImages) && options.sourceImages.length > 0) {
           uploaded = [];
           for (const source of options.sourceImages.slice(0, 8)) uploaded.push(await uploadCreatorFile(source, controller.signal, 'image'));
+        } else if (kind === 'ming' && options.mode === 'layer') {
+          const primarySource = options.sourceImage || (Array.isArray(options.sourceImages) ? options.sourceImages[0] : '');
+          mingLayerPrep = await prepareMingLayerSource(primarySource, options, controller.signal);
+          uploaded = await uploadCreatorFile(mingLayerPrep.uploadPath, controller.signal, 'image');
         } else {
-          uploaded = await uploadCreatorFile(options.sourceImage, controller.signal, 'image');
+          const primarySource = options.sourceImage || (Array.isArray(options.sourceImages) ? options.sourceImages[0] : '');
+          uploaded = await uploadCreatorFile(primarySource, controller.signal, 'image');
         }
       }
       if (kind === 'qwen' && options.mode === 'composite') {
@@ -3174,7 +3299,10 @@ async function generateCreator(options = {}) {
         uploadedReference = await uploadCreatorFile(options.referenceImage, controller.signal, 'image');
       }
 
-      built = buildCreatorImageGraph(options, prefix, uploaded, uploadedReference);
+      const imageBuildOptions = mingLayerPrep
+        ? { ...options, layerPlan: mingLayerPrep.layerPlan, layerPrePadded: mingLayerPrep.prePadded }
+        : options;
+      built = buildCreatorImageGraph(imageBuildOptions, prefix, uploaded, uploadedReference);
     }
     let submission = null;
     try {
@@ -3267,33 +3395,85 @@ async function generateCreator(options = {}) {
       });
     }
     let item = { ...(await copyCreatorResult(result, kind, options.outputDir)), prompt: String(options.prompt || '').trim() };
-      // GS-10: PNG 에 프롬프트 정보를 기록한다
-      if (typeof globalThis.GemmaAttachMeta === 'function') {
-        const outputOptions = built.generationWidth ? {
-          ...options, width: built.width, height: built.height,
-          generationSize: built.generationWidth + 'x' + built.generationHeight
-        } : options;
-        try { globalThis.GemmaAttachMeta(item, outputOptions); } catch (attachError) {}
-      }
+    if (kind === 'ming' && built?.mode === 'layer' && mingLayerPrep?.prePadded && mingLayerPrep?.layerPlan?.needsPad) {
+      try {
+        Ming.cropPngFileInPlace(item.path, 0, 0, mingLayerPrep.layerPlan.scaledWidth, mingLayerPrep.layerPlan.scaledHeight);
+        item.size = fs.statSync(item.path).size;
+      } catch {}
+    }
+    // GS-10: PNG 에 프롬프트 정보를 기록한다
+    if (typeof globalThis.GemmaAttachMeta === 'function') {
+      const outputOptions = built.generationWidth ? {
+        ...options, width: built.width, height: built.height,
+        generationSize: built.generationWidth + 'x' + built.generationHeight
+      } : options;
+      try { globalThis.GemmaAttachMeta(item, outputOptions); } catch (attachError) {}
+    }
     if (kind === 'ming') {
       try { item.alphaInfo = Ming.inspectPngRgba(item.path, false); } catch {}
-      if (built.mode === 'layer' && Array.isArray(allResults) && allResults.length > 1) {
+      if (built.mode === 'layer' && Array.isArray(allResults) && allResults.length >= 1) {
         const layerItems = [];
         for (let idx = 0; idx < allResults.length; idx += 1) {
-          const copied = idx === 0 ? item : { ...(await copyCreatorResult(allResults[idx], kind, options.outputDir)), prompt: item.prompt };
+          let copied = idx === 0 ? item : { ...(await copyCreatorResult(allResults[idx], kind, options.outputDir)), prompt: item.prompt };
+          if (idx > 0 && mingLayerPrep?.prePadded && mingLayerPrep?.layerPlan?.needsPad) {
+            try {
+              Ming.cropPngFileInPlace(copied.path, 0, 0, mingLayerPrep.layerPlan.scaledWidth, mingLayerPrep.layerPlan.scaledHeight);
+              copied.size = fs.statSync(copied.path).size;
+            } catch {}
+          }
           if (idx > 0 && typeof globalThis.GemmaAttachMeta === 'function') {
             try { globalThis.GemmaAttachMeta(copied, { ...options, mingLayerIndex: idx }); } catch {}
           }
           layerItems.push(copied);
         }
         try {
-          const verified = Ming.verifyLayeredExports(layerItems.map(entry => entry.path), built.layers);
+          const verified = Ming.verifyLayeredExports(layerItems.map(entry => entry.path), built.layers, {
+            sourceRefPath: mingLayerPrep?.refPath || '',
+            returnRecompositeBuffer: true
+          });
+          const recompBuf = verified.recompositePngBuffer || null;
+          delete verified.recompositePngBuffer;
           item.layerVerification = verified;
+          if (mingLayerPrep?.layerPlan) item.layerPlan = mingLayerPrep.layerPlan;
           item.mingLayers = layerItems.map((entry, idx) => ({
             ...entry,
             layerRole: idx === 0 ? 'composite' : `layer_${idx}`,
             alphaInfo: idx === 0 ? verified.composite : (verified.layers[idx - 1] || null)
           }));
+          const stem = path.basename(item.path, path.extname(item.path));
+          let recompositeItem = null;
+          if (recompBuf) {
+            fs.mkdirSync(mingRecompositeRoot(), { recursive: true });
+            const recompPath = path.join(mingRecompositeRoot(), `${stem}_recomposite.png`);
+            fs.writeFileSync(recompPath, recompBuf);
+            recompositeItem = {
+              ...creatorMediaItem(recompPath, 'ming'),
+              layerRole: 'actual_recomposite',
+              alphaInfo: verified.recompositeInfo || null
+            };
+            item.recompositeItem = recompositeItem;
+          }
+          const manifest = Ming.buildLayeredManifest({
+            compositeItem: item.mingLayers[0],
+            actualRecompositeItem: recompositeItem,
+            layerItems: item.mingLayers.slice(1),
+            verification: verified,
+            layerPlan: mingLayerPrep?.layerPlan || built.layerPlan || null,
+            prompt: item.prompt
+          });
+          item.mingManifest = manifest;
+          fs.mkdirSync(mingMetaRoot(), { recursive: true });
+          const metaPath = path.join(mingMetaRoot(), `${stem}.json`);
+          fs.writeFileSync(metaPath, JSON.stringify({
+            schemaVersion: '1.0',
+            compositePath: item.path,
+            recompositePath: recompositeItem ? recompositeItem.path : '',
+            layerPaths: item.mingLayers.slice(1).map(l => l.path),
+            expectedLayers: built.layers,
+            sourceFidelityMae: verified.sourceFidelityMae ?? null,
+            layerPlan: mingLayerPrep?.layerPlan || built.layerPlan || null,
+            manifest
+          }, null, 2), 'utf8');
         } catch {}
       }
     }
@@ -3317,6 +3497,9 @@ async function generateCreator(options = {}) {
     if (canceled) return { ok: false, canceled: true };
     throw error;
   } finally {
+    if (mingLayerPrep?.cleanupDir) {
+      try { fs.rmSync(mingLayerPrep.cleanupDir, { recursive: true, force: true }); } catch {}
+    }
     if (creatorGeneration && creatorGeneration.controller === controller) creatorGeneration = null;
     if (kind === 'video' && !options.keepVideoModelLoaded) await releaseCreatorMemory();
     else scheduleCreatorModelUnload();
@@ -3341,9 +3524,85 @@ async function cancelCreatorGeneration() {
   return { ok: true };
 }
 
+function readMingLayerGroupsIndex() {
+  const byComposite = new Map();
+  const childSet = new Set();
+  const metaDir = mingMetaRoot();
+  if (!fs.existsSync(metaDir)) return { byComposite, childSet };
+  for (const entry of fs.readdirSync(metaDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(path.join(metaDir, entry.name), 'utf8'));
+      const comp = parsed?.compositePath ? path.resolve(String(parsed.compositePath)) : '';
+      if (!comp || !fs.existsSync(comp)) continue;
+      const layerPaths = Array.isArray(parsed.layerPaths) ? parsed.layerPaths.map(p => path.resolve(String(p))) : [];
+      byComposite.set(comp, parsed);
+      for (const lp of layerPaths) childSet.add(lp);
+    } catch {}
+  }
+  return { byComposite, childSet };
+}
+
+function hydrateMingGalleryItem(item, groupMeta) {
+  if (!item || item.kind !== 'ming') return item;
+  if (!groupMeta) {
+    try { item.alphaInfo = Ming.inspectPngRgba(item.path, false); } catch {}
+    return item;
+  }
+  const compPath = path.resolve(item.path);
+  const existingLayers = (Array.isArray(groupMeta.layerPaths) ? groupMeta.layerPaths : [])
+    .map(p => path.resolve(String(p)))
+    .filter(p => fs.existsSync(p));
+  try {
+    const verified = Ming.verifyLayeredExports([compPath, ...existingLayers], groupMeta.expectedLayers ?? existingLayers.length);
+    if (groupMeta.sourceFidelityMae != null && verified.sourceFidelityMae == null) {
+      verified.sourceFidelityMae = groupMeta.sourceFidelityMae;
+    }
+    item.alphaInfo = verified.composite || null;
+    item.layerVerification = verified;
+    if (groupMeta.layerPlan) item.layerPlan = groupMeta.layerPlan;
+    item.mingLayers = [compPath, ...existingLayers].map((filePath, idx) => ({
+      ...creatorMediaItem(filePath, 'ming'),
+      layerRole: idx === 0 ? 'composite' : `layer_${idx}`,
+      alphaInfo: idx === 0 ? verified.composite : (verified.layers[idx - 1] || null)
+    }));
+    const recompPath = groupMeta.recompositePath ? path.resolve(String(groupMeta.recompositePath)) : '';
+    if (recompPath && fs.existsSync(recompPath)) {
+      item.recompositeItem = {
+        ...creatorMediaItem(recompPath, 'ming'),
+        layerRole: 'actual_recomposite',
+        alphaInfo: verified.recompositeInfo || null
+      };
+    }
+    item.mingManifest = groupMeta.manifest
+      ? {
+        ...groupMeta.manifest,
+        metrics: {
+          ...(groupMeta.manifest.metrics || {}),
+          recompositeMae: verified.recompositeMae,
+          actualLayers: verified.layerCount,
+          layerCountMatch: verified.orderValid,
+          allHasAlpha: verified.allHasAlpha,
+          warnings: verified.warnings
+        }
+      }
+      : Ming.buildLayeredManifest({
+        compositeItem: item.mingLayers[0],
+        actualRecompositeItem: item.recompositeItem || null,
+        layerItems: item.mingLayers.slice(1),
+        verification: verified,
+        layerPlan: groupMeta.layerPlan || null,
+        prompt: groupMeta.manifest?.prompt || ''
+      });
+  } catch {}
+  return item;
+}
+
 function listCreatorGallery(extraDirectories = []) {
+  const { byComposite, childSet } = readMingLayerGroupsIndex();
   const items = [];
   const directories = [['', creatorOutputRoot]];
+  const skipDirs = new Set(['h3_cache', '.ming_meta', '.ming_recomposite']);
   for (const [kind, directory] of directories) {
     if (!fs.existsSync(directory)) continue;
     const pending = [directory];
@@ -3351,14 +3610,30 @@ function listCreatorGallery(extraDirectories = []) {
       const current = pending.pop();
       for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
         const full = path.join(current, entry.name);
-        if (entry.isDirectory() && entry.name !== 'h3_cache') pending.push(full);
-        else if (creatorImageExtensions.has(path.extname(entry.name).toLowerCase()) || creatorVideoExtensions.has(path.extname(entry.name).toLowerCase())) {
-          try { items.push(creatorMediaItem(full, kind)); } catch {}
+        if (entry.isDirectory()) {
+          if (!skipDirs.has(entry.name)) pending.push(full);
+        } else if (creatorImageExtensions.has(path.extname(entry.name).toLowerCase()) || creatorVideoExtensions.has(path.extname(entry.name).toLowerCase())) {
+          const resolved = path.resolve(full);
+          if (childSet.has(resolved)) continue;
+          try { items.push(creatorMediaItem(resolved, kind)); } catch {}
         }
       }
     }
   }
-  return items.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200);
+  const sorted = items.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200);
+  let mingInspectBudget = 20;
+  for (const entry of sorted) {
+    if (entry.kind === 'ming') {
+      const groupMeta = byComposite.get(path.resolve(entry.path)) || null;
+      if (groupMeta) {
+        hydrateMingGalleryItem(entry, groupMeta);
+      } else if (mingInspectBudget > 0) {
+        mingInspectBudget -= 1;
+        hydrateMingGalleryItem(entry, null);
+      }
+    }
+  }
+  return sorted;
 }
 
 function validatedCreatorOutputPath(payload = {}) {
@@ -3397,6 +3672,93 @@ async function copyCreatorOutputToDesktop(payload = {}) {
   const destination = availableDesktopPath(path.basename(target));
   await fs.promises.copyFile(target, destination);
   return { ok: true, path: destination, name: path.basename(destination) };
+}
+
+async function saveCreatorPngAs(payload = {}) {
+  const target = validatedCreatorOutputPath({ path: payload.sourcePath || payload.path || '' });
+  if (path.extname(target).toLowerCase() !== '.png' || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
+    throw new Error('저장할 PNG 파일을 찾지 못했습니다.');
+  }
+  const suggested = path.basename(String(payload.suggestedName || path.basename(target)));
+  const saveResult = await dialog.showSaveDialog(mainWindow, {
+    title: 'PNG 저장',
+    defaultPath: path.join(app.getPath('desktop'), suggested),
+    filters: [{ name: 'PNG 이미지', extensions: ['png'] }]
+  });
+  if (saveResult.canceled || !saveResult.filePath) return { ok: false, canceled: true };
+  await fs.promises.copyFile(target, saveResult.filePath);
+  return { ok: true, path: saveResult.filePath, name: path.basename(saveResult.filePath) };
+}
+
+async function exportMingLayerZip(payload = {}) {
+  const compositePath = validatedCreatorOutputPath({ path: payload.compositePath || '' });
+  const { byComposite } = readMingLayerGroupsIndex();
+  const groupMeta = byComposite.get(path.resolve(compositePath)) || null;
+  const item = hydrateMingGalleryItem(creatorMediaItem(compositePath, 'ming'), groupMeta);
+  const layers = Array.isArray(item.mingLayers) ? item.mingLayers : [];
+  if (!layers.length) throw new Error('내보낼 레이어 그룹을 찾지 못했습니다.');
+  const entries = [];
+  const manifest = item.mingManifest || Ming.buildLayeredManifest({
+    compositeItem: layers[0],
+    actualRecompositeItem: item.recompositeItem || null,
+    layerItems: layers.slice(1),
+    verification: item.layerVerification || null,
+    layerPlan: item.layerPlan || null,
+    prompt: ''
+  });
+  // Keep explicit roles cleanly named in ZIP + manifest filenames matching ZIP entries.
+  const zipManifest = { ...manifest };
+  if (layers[0]?.path && fs.existsSync(layers[0].path)) {
+    const compName = 'generated_composite.png';
+    entries.push({ name: compName, data: await fs.promises.readFile(layers[0].path) });
+    if (zipManifest.generatedComposite) zipManifest.generatedComposite = { ...zipManifest.generatedComposite, archivePath: compName };
+  }
+  if (item.layerVerification?.orderValid !== false && item.recompositeItem?.path && fs.existsSync(item.recompositeItem.path)) {
+    const recompName = 'actual_recomposite.png';
+    entries.push({ name: recompName, data: await fs.promises.readFile(item.recompositeItem.path) });
+    if (zipManifest.actualRecomposite) zipManifest.actualRecomposite = { ...zipManifest.actualRecomposite, archivePath: recompName };
+  } else if (layers.length > 1) {
+    try {
+      const tempVer = Ming.verifyLayeredExports(layers.map(l => l.path), groupMeta?.expectedLayers, { returnRecompositeBuffer: true });
+      if (tempVer.recompositePngBuffer) {
+        const recompName = 'actual_recomposite.png';
+        entries.push({ name: recompName, data: tempVer.recompositePngBuffer });
+        if (zipManifest.actualRecomposite) {
+          zipManifest.actualRecomposite = {
+            ...zipManifest.actualRecomposite,
+            archivePath: recompName,
+            staleFromMissingLayers: item.layerVerification?.orderValid === false
+          };
+        }
+      }
+    } catch {}
+  }
+  for (let i = 1; i < layers.length; i += 1) {
+    const lp = layers[i]?.path;
+    if (!lp || !fs.existsSync(lp)) continue;
+    const archivePath = `layer_${String(i).padStart(2, '0')}.png`;
+    entries.push({ name: archivePath, data: await fs.promises.readFile(lp) });
+    if (Array.isArray(zipManifest.layers) && zipManifest.layers[i - 1]) {
+      zipManifest.layers[i - 1] = { ...zipManifest.layers[i - 1], archivePath };
+    }
+  }
+  entries.push({ name: 'manifest.json', data: Buffer.from(JSON.stringify(zipManifest, null, 2), 'utf8') });
+  const zipBuffer = Ming.buildZipBuffer(entries);
+  const stem = path.basename(compositePath, path.extname(compositePath));
+  const saveResult = await dialog.showSaveDialog(mainWindow, {
+    title: 'Ming 레이어 패키지(ZIP) 저장',
+    defaultPath: path.join(app.getPath('desktop'), `${stem}_layers.zip`),
+    filters: [{ name: 'ZIP 아카이브', extensions: ['zip'] }]
+  });
+  if (saveResult.canceled || !saveResult.filePath) return { ok: false, canceled: true };
+  await fs.promises.writeFile(saveResult.filePath, zipBuffer);
+  return {
+    ok: true,
+    path: saveResult.filePath,
+    name: path.basename(saveResult.filePath),
+    entryNames: entries.map(e => e.name),
+    manifest: zipManifest
+  };
 }
 
 function setServerState(state, detail = '') {
@@ -6604,13 +6966,28 @@ async function expandCreatorPrompt(payload = {}) {
   const modelName = ['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind) ? String(payload.modelName || '').trim() : '';
   const mingFormat = kind === 'ming' ? (String(payload.mingFormat || '').toLowerCase() === 'json' ? 'json' : 'natural') : '';
   const transparentBg = kind === 'ming' && payload.transparentBg === true;
-  const sourceImageDigest = String(payload.sourceImageDigest || '');
+  const effMingMode = kind === 'ming' ? String(payload.mode || 'text') : String(payload.mode || 'text');
+  const mingSourceImages = kind === 'ming' && effMingMode !== 'text' && Array.isArray(payload.sourceImages)
+    ? payload.sourceImages.filter(p => typeof p === 'string' && p.trim()).slice(0, 8)
+    : [];
+  let sourceImageDigest = kind === 'ming' && effMingMode !== 'text' ? String(payload.sourceImageDigest || '') : '';
+  let serverSourceImageDigest = sourceImageDigest;
+  if (kind === 'ming' && mingSourceImages.length) {
+    try {
+      const parts = [];
+      for (const p of mingSourceImages) {
+        const meta = await inspectCreatorImageMeta(p);
+        parts.push({ path: path.resolve(p), sha256: meta.sha256 || '', size: meta.size || 0 });
+      }
+      serverSourceImageDigest = crypto.createHash('sha256').update(JSON.stringify({ client: sourceImageDigest, images: parts })).digest('hex').slice(0, 24);
+      if (!sourceImageDigest) sourceImageDigest = serverSourceImageDigest;
+    } catch {}
+  }
   const mingRegions = kind === 'ming' ? String(payload.mingRegions || '').trim() : '';
   const mingSize = kind === 'ming' ? String(payload.mingSize || payload.size || '1024x1024').trim() : '';
-  const mingLayers = kind === 'ming' && String(payload.mode || 'text') === 'layer'
+  const mingLayers = kind === 'ming' && effMingMode === 'layer'
     ? Math.max(1, Math.min(12, Math.round(Number(payload.layers ?? payload.mingLayers) || 5)))
     : null;
-  const effMingMode = kind === 'ming' ? String(payload.mode || 'text') : String(payload.mode || 'text');
   const fallback = creatorPromptFallback(kind, payload.fallback || request, animaProfile.id);
   let looks = [];
   let writerIdentity = '';
@@ -6708,14 +7085,17 @@ async function expandCreatorPrompt(payload = {}) {
     qwen: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Qwen Image 2.1 프롬프트를 작성하세요. 생성 요청이면 완성된 화면을 관찰자가 보고 묘사하듯 영문 장문 한 단락으로 쓰세요: 첫 문장에 매체·스타일·피사체·배경 팔레트를 밝히고, 이후 배경→상단→좌/중앙/우→하단(또는 배경→포즈·위치→얼굴→의상→소지품→가장자리) 순으로 훑으며 문장의 약 3분의 1은 위치 표현으로 시작하세요. 조명은 반드시 별도 문장으로 방향·성질·그림자까지 서술하고, 보이는 문자는 위치·모양과 함께 정확히 큰따옴표로 인용하며 원문 문자 체계를 유지하세요. masterpiece·8K·highly detailed 같은 품질 표현과 "create/make sure" 같은 지시 동사, 해상도·비율 언급은 금지입니다. 마지막은 전체 구도·팔레트·분위기를 정리하는 한 문장으로 닫으세요. 편집 요청이면 지시문 형태로: 사용자가 지목한 속성만 강하게 바꾸고 나머지는 입력 충실도로 유지, 유지할 것은 외형을 다시 묘사하지 말고 유형·위치·역할로만 지칭, 얼굴 정체성·제품 디자인·원본 매체는 암묵적 불변, 요청하지 않은 수정이나 결함 정리는 금지, 렌더링될 문자는 정확히 인용, 참조 이미지가 2장 이상이면 <image1>, <image2>로 지칭하고 각 이미지의 역할(캔버스/소재)을 명시하세요.',
     ming: (() => {
       if (mingFormat === 'json' && effMingMode === 'text') {
-        return `JSON 한 줄로만 답하세요: {"prompt": {"canvas_settings":{"aspect_ratio":"...","ambient_lighting":"...","image_style":"..."},"layers":[{"description":"...","coordinates":"cx: 0.500, cy: 0.500, w: 1.000, h: 1.000","hierarchy_and_relation":"...","color_specs":["#FFFFFF"]}]}}. 공식 Ming-Image 0.2 Design Figma 구조화 JSON을 작성하세요. canvas_settings.aspect_ratio는 요청 해상도(${mingSize || '1024x1024'})에 맞추세요. layers는 배경부터 최상단 오버레이 순서로 작성하고, 모든 coordinates는 0~1 정규화된 "cx: 0.500, cy: 0.500, w: 1.000, h: 1.000" 문자열 형식이며 캔버스를 벗어나지 않아야 합니다. 사용자가 인용("...")한 표시 문구는 description에만 한 글자도 바꾸지 않고 1회 정확히 보존하며 hierarchy_and_relation에는 넣지 마세요. color_specs는 유효한 #HEX 배열이어야 합니다.${mingRegions ? ` 사용자 지정 영역/배치: ${mingRegions}.` : ''}${transparentBg ? ' 배경 투명화가 켜져 있으므로 canvas_settings.image_style에 RGBA, 4-channel, transparent background를 반영하세요.' : ''}`;
+        return `JSON 객체 하나만 한 줄로 답하세요(바깥 prompt 감싸기 불필요, 반드시 canvas_settings의 중괄호 } 를 닫은 뒤 ,"layers":[ 를 시작하세요): {"canvas_settings":{"aspect_ratio":"...","ambient_lighting":"...","image_style":"..."},"layers":[{"description":"...","coordinates":"cx: 0.500, cy: 0.500, w: 1.000, h: 1.000","hierarchy_and_relation":"...","color_specs":["#FFFFFF"]}]}. 공식 Ming-Image 0.2 Design Figma 구조화 JSON을 3~5개 레이어로 간결히 작성하세요. ambient_lighting, image_style, description, hierarchy_and_relation 값은 모두 간결한 영문으로 작성하세요. 문자열 값 안의 큰따옴표(")는 반드시 \\" 로 이스케이프하세요(예: "description":"Text \\"HELLO\\" centered"). canvas_settings.aspect_ratio는 요청 해상도(${mingSize || '1024x1024'})에 맞추세요. layers는 배경부터 최상단 오버레이 순서로 작성하고, 모든 coordinates는 0~1 정규화된 "cx: 0.500, cy: 0.500, w: 1.000, h: 1.000" 문자열 형식이며 캔버스를 벗어나지 않아야 합니다. 사용자가 인용("...")한 표시 문구는 description에만 한 글자도 바꾸지 않고 1회 정확히 보존하며 hierarchy_and_relation에는 넣지 마세요. color_specs는 유효한 #HEX 배열이어야 합니다.${mingRegions ? ` 사용자 지정 영역/배치: ${mingRegions}.` : ''}${transparentBg ? ' 배경 투명화가 켜져 있으므로 canvas_settings.image_style에 RGBA, 4-channel, transparent background를 반영하세요.' : ''}`;
       }
       if (effMingMode === 'layer') {
         const layerCount = mingLayers || 5;
         return `JSON 한 줄로만 답하세요(줄바꿈은 반드시 \\n 이스케이프): {"prompt":"..."}. Ming-Image 0.2 Design Layer 분해 명세를 작성하세요. 반드시 "Decompose this image into ${layerCount} layers with the following specifications:\\n\\nNumber of layers: ${layerCount}\\nLayer 1: ...\\nLayer ${layerCount}: The remaining background." 형식의 간결한 영문(각 레이어 1문장, 실제 표시 문구만 원문 인용 유지)으로 작성하세요. 앞(Layer 1)에서 뒤(Layer ${layerCount}) 순서로 겹침을 반영하세요.${mingRegions ? ` 사용자 지정 영역/bbox(0-999 xyxy): ${mingRegions}.` : ''}`;
       }
       if (effMingMode === 'image') {
-        return `JSON 한 줄로만 답하세요: {"prompt":"..."}. Ming-Image 0.2 Design 이미지 편집(Edit) 영문 지시문을 작성하세요. 사용자가 바꿀 대상·색상·문구만 명확히 지정하고 나머지는 원본을 그대로 유지하도록 적으세요. 화면에 들어갈 문구는 큰따옴표("...")로 원문 문자 그대로 인용하세요. BasicGuider CFG=1이므로 배제할 요소는 긍정 문장으로 표현하세요.${mingRegions ? ` 편집 대상 영역: ${mingRegions}.` : ''}`;
+        const refNote = mingSourceImages.length > 1
+          ? ` 현재 참조 이미지 ${mingSourceImages.length}장(1번이 기준 이미지, 2~${mingSourceImages.length}번이 순서대로 추가 참조)이 주어졌으므로 각 참조의 역할을 분명히 적으세요.`
+          : '';
+        return `JSON 한 줄로만 답하세요: {"prompt":"..."}. Ming-Image 0.2 Design 이미지 편집(Edit) 영문 지시문을 작성하세요. 사용자가 바꿀 대상·색상·문구만 명확히 지정하고 나머지는 원본을 그대로 유지하도록 적으세요. 화면에 들어갈 문구는 큰따옴표("...")로 원문 문자 그대로 인용하세요. BasicGuider CFG=1이므로 배제할 요소는 긍정 문장으로 표현하세요.${refNote}${mingRegions ? ` 편집 대상 영역(Bounding Box 조건 힌트, 인페인트 마스크 아님): ${mingRegions}.` : ''}`;
       }
       return `JSON 한 줄로만 답하세요: {"prompt":"..."}. Ming-Image 0.2 Design 자연어 디자인 영문 프롬프트를 작성하세요. 레이아웃·섹션·타이포그래피·배경·색상·조명을 구체적으로 적고, 이미지 안에 렌더링될 텍스트("...")는 원문 언어 그대로 정확히 큰따옴표로 인용하세요. BasicGuider CFG=1 단일 분기이므로 배제 조건은 긍정 서술로 표현하세요.${mingRegions ? ` 사용자 지정 영역/배치: ${mingRegions}.` : ''}${transparentBg ? ' 투명 배경(RGBA)이 켜졌으므로 첫머리에 공식 구문 "RGBA, 4-channel, transparent background" 1개만 넣고, white/studio/backdrop/table/floor 같은 불투명 배경·바닥·그림자 묘사는 절대 넣지 말고 고립된 피사체만 간결히 묘사하세요.' : ''}`;
     })(),
@@ -6788,7 +7168,7 @@ async function expandCreatorPrompt(payload = {}) {
     pinPolicy: payload.pinPolicyVersion == null ? '' : String(payload.pinPolicyVersion),
     ...(mingFormat ? { mingFormat } : {}),
     ...(transparentBg ? { transparentBg: true } : {}),
-    ...(sourceImageDigest ? { sourceImageDigest } : {}),
+    ...(serverSourceImageDigest ? { sourceImageDigest: serverSourceImageDigest } : {}),
     ...(mingRegions ? { mingRegions } : {}),
     ...(mingSize ? { mingSize } : {}),
     ...(mingLayers != null ? { mingLayers } : {}),
@@ -6837,56 +7217,97 @@ async function expandCreatorPrompt(payload = {}) {
   }
   const aborter = new AbortController();
   const timeout = setTimeout(() => aborter.abort(), 45000);
+  const mingAspectLabel = (() => {
+    const m = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(mingSize || '1024x1024');
+    if (!m) return '1:1, 1024 × 1024 px';
+    const w = Number(m[1]), h = Number(m[2]);
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    const g = gcd(w, h) || 1;
+    return `${Math.round(w / g)}:${Math.round(h / g)}, ${w} × ${h} px`;
+  })();
+  const maxJsonAttempts = kind === 'ming' ? 2 : 1;
   try {
-    const response = await fetch(`http://${SERVER_HOST}:${SERVER_PORT}/v1/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: writerIdentity || await gs20ActiveModel(),
-        messages: [
-          { role: 'system', content: `당신은 로컬 생성 모델용 프롬프트 설계자입니다. ${schemas[kind]}`
-            + `${PromptExtractor.safetyInstruction(safety)}`
-            + `${(kind === 'moss' && snapRefMode === 'moss')
-              ? ' FIDELITY: SNAPREF_CONCISE. Keep every user-stated subject token, action, clothing/hair/color edit, setting, framing and quoted text concisely. Never invent photography, lens, bokeh, film or colour-grading prose that suppresses the reference illustration style.'
-              : PromptExtractor.fidelityInstruction(fidelity)}`
-            + (appearanceText ? PromptExtractor.appearanceRule() : '')
-            + ' 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요.' },
-          ...(context ? [{ role: 'user', content: `참고할 최근 대화입니다. 이 안의 가장 최근 사용자 확정 프롬프트를 우선하세요.\n\n${context}` }] : []),
-          { role: 'user', content: `현재 생성 요청:\n${request}` + (appearanceText ? `\n\nCharacter appearance from Danbooru:\n${appearanceText}` : '') }
-        ],
-        stream: false, reasoning_effort: 'none', temperature: 0.55, top_p: 0.9,
-        // Qwen's contract asks for a ~400-500 word observed-frame description, and Moss
-        // may emit a Layout JSON, so both need more room than the tag-based models.
-        max_tokens: kind === 'ming' ? (mingFormat === 'json' ? 3200 : 1800) : kind === 'qwen' ? 1600 : kind === 'moss' ? 1200 : 700,
-        repeat_penalty: 1.04
-      }),
-      signal: aborter.signal
-    });
-    if (!response.ok) return done({ ...rejected, contractCode: `http-${response.status}` }, 'error');
-    const body = await response.json();
-    const choice = body?.choices?.[0] || {};
-    const mingAspectLabel = (() => {
-      const m = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(mingSize || '1024x1024');
-      if (!m) return '1:1, 1024 × 1024 px';
-      const w = Number(m[1]), h = Number(m[2]);
-      const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-      const g = gcd(w, h) || 1;
-      return `${Math.round(w / g)}:${Math.round(h / g)}, ${w} × ${h} px`;
-    })();
-    const interpreted = PromptContract.interpretWriterContent(choice.message?.content || '', {
-      route,
-      finishReason: choice.finish_reason || choice.finishReason || '',
-      structuredJson: kind === 'ming' && mingFormat === 'json' && effMingMode === 'text',
-      aspectRatio: mingAspectLabel,
-      sourceText: request,
-      requireSourceQuotes: kind === 'ming' && mingFormat === 'json'
-    });
-    if (!interpreted.ok) {
-      const via = interpreted.via === 'invalid' ? 'invalid' : 'text';
+    let interpreted = null;
+    for (let attempt = 0; attempt < maxJsonAttempts; attempt += 1) {
+      const retryNote = attempt > 0
+        ? ' 이전 응답 JSON 구문이 손상되었거나 문자열 내부 큰따옴표(") 이스케이프가 누락되었습니다. 문자열 내부의 큰따옴표는 반드시 \\" 로 이스케이프하고 닫는 괄호까지 유효한 단일 JSON 객체로 한 줄로 출력하세요.'
+        : '';
+      const response = await fetch(`http://${SERVER_HOST}:${SERVER_PORT}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: writerIdentity || await gs20ActiveModel(),
+          messages: [
+            { role: 'system', content: `당신은 로컬 생성 모델용 프롬프트 설계자입니다. ${schemas[kind]}`
+              + `${PromptExtractor.safetyInstruction(safety)}`
+              + `${(kind === 'moss' && snapRefMode === 'moss')
+                ? ' FIDELITY: SNAPREF_CONCISE. Keep every user-stated subject token, action, clothing/hair/color edit, setting, framing and quoted text concisely. Never invent photography, lens, bokeh, film or colour-grading prose that suppresses the reference illustration style.'
+                : PromptExtractor.fidelityInstruction(fidelity)}`
+              + (appearanceText ? PromptExtractor.appearanceRule() : '')
+              + ' 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요.' + retryNote },
+            ...(context ? [{ role: 'user', content: `참고할 최근 대화입니다. 이 안의 가장 최근 사용자 확정 프롬프트를 우선하세요.\n\n${context}` }] : []),
+            { role: 'user', content: `현재 생성 요청:\n${request}` + (appearanceText ? `\n\nCharacter appearance from Danbooru:\n${appearanceText}` : '') }
+          ],
+          stream: false, reasoning_effort: 'none', temperature: attempt > 0 ? 0.0 : (kind === 'ming' && mingFormat === 'json' ? 0.2 : 0.55), top_p: 0.9,
+          // Qwen's contract asks for a ~400-500 word observed-frame description, and Moss
+          // may emit a Layout JSON, so both need more room than the tag-based models.
+          max_tokens: kind === 'ming' ? (mingFormat === 'json' ? 3200 : 1800) : kind === 'qwen' ? 1600 : kind === 'moss' ? 1200 : 700,
+          repeat_penalty: 1.04
+        }),
+        signal: aborter.signal
+      });
+      if (!response.ok) return done({ ...rejected, contractCode: `http-${response.status}` }, 'error');
+      const body = await response.json();
+      const choice = body?.choices?.[0] || {};
+      const finishReason = choice.finish_reason || choice.finishReason || '';
+      let rawContent = String(choice.message?.content || '');
+      const interpretOpts = {
+        route,
+        finishReason,
+        structuredJson: kind === 'ming' && mingFormat === 'json' && effMingMode === 'text',
+        aspectRatio: mingAspectLabel,
+        sourceText: request,
+        requireSourceQuotes: kind === 'ming' && mingFormat === 'json'
+      };
+      interpreted = PromptContract.interpretWriterContent(rawContent, interpretOpts);
+      if (!interpreted.ok && interpretOpts.structuredJson && finishReason !== 'length') {
+        let candidate = rawContent.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        for (const literal of PromptContract.extractMingQuotedLiterals(request)) {
+          if (!literal) continue;
+          const esc = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          candidate = candidate.replace(
+            new RegExp(`([^\\\\:\\[,])"${esc}"(?!\\s*:)`, 'g'),
+            (_, prefixChar) => `${prefixChar}\\"${literal}\\"`
+          );
+        }
+        if (candidate !== rawContent.trim()) {
+          const quoteRecovered = PromptContract.interpretWriterContent(candidate, interpretOpts);
+          if (quoteRecovered.ok) interpreted = quoteRecovered;
+        }
+        if (!interpreted.ok && /^\{\s*"(?:prompt|canvas_settings)"\s*:/.test(candidate) && /(?:\]|\}\s*\]|\}\s*\]\s*\})$/.test(candidate)) {
+          for (const trial of [`${candidate}}`, candidate]) {
+            try {
+              const obj = JSON.parse(trial);
+              if (obj?.canvas_settings?.layers && !obj.layers) {
+                const { layers: nestedLayers, ...restCs } = obj.canvas_settings;
+                const hoisted = JSON.stringify({ canvas_settings: restCs, layers: nestedLayers });
+                const rec = PromptContract.interpretWriterContent(hoisted, interpretOpts);
+                if (rec.ok) { interpreted = rec; break; }
+              }
+              const recDirect = PromptContract.interpretWriterContent(trial, interpretOpts);
+              if (recDirect.ok) { interpreted = recDirect; break; }
+            } catch {}
+          }
+        }
+      }
+      if (interpreted.ok) break;
+    }
+    if (!interpreted || !interpreted.ok) {
+      const via = interpreted?.via === 'invalid' ? 'invalid' : 'text';
       return done({
         ...rejected,
-        contractCode: interpreted.code || via,
-        contractErrors: Array.isArray(interpreted.errors) ? interpreted.errors : [],
+        contractCode: interpreted?.code || via,
+        contractErrors: Array.isArray(interpreted?.errors) ? interpreted.errors : [],
         contractValidated: false
       }, via);
     }
@@ -7624,8 +8045,13 @@ ipcMain.handle('creator:cancel', () => cancelCreatorGeneration());
 ipcMain.handle('creator:gallery', (_, directories) => listCreatorGallery(directories));
 ipcMain.handle('creator:delete-output', (_, payload) => deleteCreatorOutput(payload || {}));
 ipcMain.handle('creator:copy-to-desktop', (_, payload) => copyCreatorOutputToDesktop(payload || {}));
-ipcMain.handle('creator:pick-images', async () => {
-  const result = await dialog.showOpenDialog(mainWindow, {title:'합성할 이미지 선택 (2~4장)', properties:['openFile','multiSelections'], filters:[{name:'이미지',extensions:['png','jpg','jpeg','webp','bmp']}]});
+ipcMain.handle('creator:save-png-as', (_, payload) => saveCreatorPngAs(payload || {}));
+ipcMain.handle('creator:export-ming-zip', (_, payload) => exportMingLayerZip(payload || {}));
+ipcMain.handle('creator:inspect-image', (_, filePath) => inspectCreatorImageMeta(filePath));
+ipcMain.handle('creator:pick-images', async (_, options = {}) => {
+  const maxCount = Math.max(1, Math.min(8, Number(options?.maxCount) || 4));
+  const title = String(options?.title || (maxCount >= 8 ? '편집할 이미지 선택 (최대 8장)' : '합성할 이미지 선택 (2~4장)'));
+  const result = await dialog.showOpenDialog(mainWindow, { title, properties: ['openFile', 'multiSelections'], filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }] });
   return result.canceled ? [] : result.filePaths;
 });
 ipcMain.handle('creator:pick-image', async () => {

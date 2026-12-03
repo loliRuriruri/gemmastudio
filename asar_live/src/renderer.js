@@ -304,6 +304,10 @@ let state = {
   creatorMossSnapRefFolded: false,
   creatorMossSnapRefExtrasFolded: true,
   creatorMingSourceImage: '',
+  creatorMingSourceImages: [],
+  creatorMingImageMeta: {},
+  creatorMingRegionsList: [],
+  creatorMingSelectedRegionId: '',
   creatorMingModePrompts: { text: '', image: '', layer: '' },
   creatorAnimaRsFolded: false,
   creatorLatestItem: null,
@@ -2691,11 +2695,14 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
     : (kind === 'anima'
       ? document.getElementById('creatorAnimaUseRsSampler')?.checked === true
       : (kind === 'moss' ? document.getElementById('creatorMossUseRsSampler')?.checked === true : false));
-  const modelName = String(
+  const rawModelName = String(
     options?.modelName
     ?? (typeof creatorModelSelection !== 'undefined' ? creatorModelSelection?.[kind] : '')
     ?? ''
   );
+  const modelName = (kind === 'ming' && mode === 'layer' && !rawModelName)
+    ? 'ming_image_0.2_design_layer_int8_convrot.safetensors'
+    : rawModelName;
   const animaProfile = kind === 'anima' && typeof creatorAnimaProfileId === 'function'
     ? String(creatorAnimaProfileId() || '')
     : '';
@@ -2714,10 +2721,26 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
     ?? ''
   );
   const pins = extractPinsForConfig(pinSource, fallbackRecord);
-  const mingSourcePath = kind === 'ming' ? String(options?.sourceImage ?? state.creatorMingSourceImage ?? '') : '';
-  const sourceImageDigest = kind === 'ming' && mingSourcePath
-    ? (window.PromptContract?.browserHash ? window.PromptContract.browserHash(mingSourcePath) : mingSourcePath)
+  const mingSourceList = kind === 'ming' && mode !== 'text'
+    ? (Array.isArray(options?.sourceImages) && options.sourceImages.length
+      ? options.sourceImages.filter(Boolean)
+      : (mode === 'image' && Array.isArray(state.creatorMingSourceImages) && state.creatorMingSourceImages.length
+        ? state.creatorMingSourceImages.filter(Boolean)
+        : ((options?.sourceImage || state.creatorMingSourceImage) ? [String(options?.sourceImage || state.creatorMingSourceImage)] : [])))
+    : [];
+  const mingDigestMaterial = mingSourceList.map(p => {
+    const meta = state.creatorMingImageMeta?.[p];
+    return meta ? `${p}:${meta.sha256 || ''}:${meta.size || ''}` : p;
+  });
+  const sourceImageDigest = kind === 'ming' && mingDigestMaterial.length
+    ? (window.PromptContract?.browserHash ? window.PromptContract.browserHash(JSON.stringify(mingDigestMaterial)) : JSON.stringify(mingDigestMaterial))
     : '';
+  const mingKeepAspect = mode === 'layer' ? (options?.layerKeepAspect != null ? Boolean(options.layerKeepAspect) : creatorChecked('creatorMingKeepAspect')) : false;
+  const mingLongEdge = mode === 'layer' ? Number(options?.layerLongEdge ?? (creatorInputValue('creatorMingLayerLongEdge') || 1024)) : 0;
+  const primaryMingMeta = mingSourceList[0] ? state.creatorMingImageMeta?.[mingSourceList[0]] : null;
+  const effectiveMingSize = kind === 'ming' && mode === 'layer' && mingKeepAspect
+    ? `${mingLongEdge}:keep:${primaryMingMeta?.width || 0}x${primaryMingMeta?.height || 0}`
+    : String(options?.mingSize ?? options?.size ?? creatorInputValue('creatorMingSize') ?? '1024x1024').trim();
   const raw = {
     kind,
     mode,
@@ -2741,7 +2764,7 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
       transparentBg: mode === 'text' && (options?.transparentBg != null ? Boolean(options.transparentBg) : creatorChecked('creatorMingTransparent')),
       sourceImageDigest,
       mingRegions: String(options?.mingRegions ?? creatorInputValue('creatorMingRegions') ?? '').trim(),
-      mingSize: String(options?.mingSize ?? options?.size ?? creatorInputValue('creatorMingSize') ?? '1024x1024').trim(),
+      mingSize: effectiveMingSize,
       mingLayers: mode === 'layer' ? Math.max(1, Math.min(12, Math.round(Number(options?.layers ?? creatorInputValue('creatorMingLayers') ?? 5) || 5))) : null
     } : {})
   };
@@ -3875,7 +3898,7 @@ function syncCreatorSourcePreviews() {
     ['creatorAnimaSourcePreview', state.creatorAnimaSourceImage, elements.creatorAnimaMode.value === 'image' || elements.creatorAnimaMode.value === 'nude'],
     ['creatorMossSourcePreview', state.creatorMossSourceImage, creatorInputValue('creatorMossMode') !== 'text'],
     ['creatorQwenSourcePreview', state.creatorQwenSourceImage, creatorInputValue('creatorQwenMode') === 'image'],
-    ['creatorMingSourcePreview', state.creatorMingSourceImage, creatorInputValue('creatorMingMode') !== 'text']
+    ['creatorMingSourcePreview', state.creatorMingSourceImage, creatorInputValue('creatorMingMode') === 'layer']
   ]) {
     const preview = document.getElementById(id);
     const media = preview.querySelector('img, video');
@@ -6543,6 +6566,17 @@ function creatorGenerationOptions() {
     const mingFormat = creatorInputValue('creatorMingFormat') === 'json' ? 'json' : 'natural';
     const mingPrompt = creatorInputValue('creatorMingPrompt');
     const isStructuredJson = mingMode === 'text' && (mingFormat === 'json' || String(mingPrompt || '').trim().startsWith('{'));
+    const multiImgs = Array.isArray(state.creatorMingSourceImages) ? state.creatorMingSourceImages.filter(Boolean).slice(0, 8) : [];
+    const primarySource = (mingMode === 'image' ? (multiImgs[0] || state.creatorMingSourceImage) : state.creatorMingSourceImage) || multiImgs[0] || '';
+    const sourceImages = mingMode === 'image'
+      ? (multiImgs.length ? multiImgs : (primarySource ? [primarySource] : []))
+      : (primarySource ? [primarySource] : []);
+    const layerKeepAspect = mingMode === 'layer' ? creatorChecked('creatorMingKeepAspect') : false;
+    const layerLongEdge = Number(creatorInputValue('creatorMingLayerLongEdge') || 1024);
+    const layerPlanned = mingMode === 'layer' && layerKeepAspect && primarySource && typeof plannedMingLayerSize === 'function'
+      ? plannedMingLayerSize(primarySource, layerLongEdge)
+      : '';
+    const effectiveSize = layerPlanned || creatorInputValue('creatorMingSize') || '1024x1024';
     return {
       kind: 'ming',
       mode: mingMode,
@@ -6550,12 +6584,15 @@ function creatorGenerationOptions() {
       mingFormat,
       structuredJson: isStructuredJson,
       transparentBg: mingMode === 'text' && creatorChecked('creatorMingTransparent'),
-      sourceImage: state.creatorMingSourceImage || '',
+      sourceImage: primarySource,
+      sourceImages,
+      layerKeepAspect,
+      layerLongEdge,
       mingRegions: creatorInputValue('creatorMingRegions'),
       prompt: mingPrompt,
       negativePrompt: mingMode === 'layer' ? creatorInputValue('creatorMingNegative') : '',
-      size: creatorInputValue('creatorMingSize') || '1024x1024',
-      mingSize: creatorInputValue('creatorMingSize') || '1024x1024',
+      size: effectiveSize,
+      mingSize: effectiveSize,
       steps: Number(creatorInputValue('creatorMingSteps')) || 12,
       sampler: creatorInputValue('creatorMingSampler') || (mingMode === 'image' ? 'lcm' : 'euler'),
       scheduler: creatorInputValue('creatorMingScheduler') || 'simple',
@@ -6613,7 +6650,7 @@ function creatorGenerationOptions() {
   };
 }
 
-const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMossSampler','creatorMossScheduler','creatorMossPrompt','creatorMossNegative','creatorMossSize','creatorMossSteps','creatorMossCfg','creatorMossShift','creatorMossSeed','creatorMossMemo','creatorMingMode','creatorMingSize','creatorMingFormat','creatorMingSteps','creatorMingSampler','creatorMingScheduler','creatorMingCfg','creatorMingBaseShift','creatorMingMaxShift','creatorMingLayers','creatorMingAttention','creatorMingSeed','creatorMingRegions','creatorMingPrompt','creatorMingNegative','creatorVideoModel', 'creatorVideoBeta5Steps', 'creatorVideoTriPrismSteps', 'creatorRealRolledTags', 'creatorRealFixedTags', 'creatorRealRandomCount', 'creatorVideoRolledTags', 'creatorVideoFixedTags', 'creatorVideoRandomCount', 'creatorRealRandomNegative', 'creatorVideoRandomAudio', 'creatorAnimaRolledTags', 'creatorAnimaRandomNegative', 'creatorAnimaFixedTags', 'creatorAnimaRandomCount', 'creatorQwenClothingScope','creatorQwenMode','creatorQwenSize','creatorQwenSteps','creatorQwenScheduler','creatorQwenSeed','creatorQwenPrompt','fineNegativePrompt','creatorAnimaReferenceStrength', 'creatorReferencePriority',
+const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMossSampler','creatorMossScheduler','creatorMossPrompt','creatorMossNegative','creatorMossSize','creatorMossSteps','creatorMossCfg','creatorMossShift','creatorMossSeed','creatorMossMemo','creatorMingMode','creatorMingSize','creatorMingLayerLongEdge','creatorMingFormat','creatorMingSteps','creatorMingSampler','creatorMingScheduler','creatorMingCfg','creatorMingBaseShift','creatorMingMaxShift','creatorMingLayers','creatorMingAttention','creatorMingSeed','creatorMingRegions','creatorMingPrompt','creatorMingNegative','creatorVideoModel', 'creatorVideoBeta5Steps', 'creatorVideoTriPrismSteps', 'creatorRealRolledTags', 'creatorRealFixedTags', 'creatorRealRandomCount', 'creatorVideoRolledTags', 'creatorVideoFixedTags', 'creatorVideoRandomCount', 'creatorRealRandomNegative', 'creatorVideoRandomAudio', 'creatorAnimaRolledTags', 'creatorAnimaRandomNegative', 'creatorAnimaFixedTags', 'creatorAnimaRandomCount', 'creatorQwenClothingScope','creatorQwenMode','creatorQwenSize','creatorQwenSteps','creatorQwenScheduler','creatorQwenSeed','creatorQwenPrompt','fineNegativePrompt','creatorAnimaReferenceStrength', 'creatorReferencePriority',
   'creatorVideoBoosterTextSteps', 'creatorVideoBoosterTextTurboSteps', 'creatorVideoBoosterImageSteps', 'creatorVideoBoosterImageTurboSteps', 'creatorVideoMotionBoosterTurboSteps', 'creatorVideoBoosterControlSteps', 'creatorVideoBoosterControlTurboSteps',
   'creatorVideoMotionBoosterStrength', 'creatorVideoMotionBoosterSteps',
   'creatorVideoStandardSteps', 'creatorVideoTurboSteps', 'creatorVideoReferenceSteps', 'creatorVideoControlStandardSteps', 'creatorVideoControlTurboSteps', 'creatorControlStrength',
@@ -6623,7 +6660,7 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
   'creatorGenerateCount', 'creatorAnimaPostprocess'
 ];
 
-const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorMingRandomSeed','creatorMingTransparent','creatorMingUseLoras','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras'];
+const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorMingRandomSeed','creatorMingTransparent','creatorMingKeepAspect','creatorMingUseLoras','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras'];
 let creatorSaveTimer = 0;
 
 function saveCreatorForm(options = {}) {
@@ -6636,7 +6673,8 @@ function saveCreatorForm(options = {}) {
   values.creatorQwenCompositeImages = state.creatorQwenCompositeImages || [];
   values.creatorMossSourceImage = state.creatorMossSourceImage || '';
   values.creatorQwenSourceImage = state.creatorQwenSourceImage || '';
-  values.creatorMingSourceImage = state.creatorMingSourceImage || '';
+  values.creatorMingSourceImages = (state.creatorMingSourceImages || []).filter(p => typeof p === 'string' && p).slice(0, 8);
+  values.creatorMingSourceImage = state.creatorMingSourceImage || values.creatorMingSourceImages[0] || '';
   const activeMingMode = typeof lastCreatorMingMode === 'string' && lastCreatorMingMode ? lastCreatorMingMode : (creatorInputValue('creatorMingMode') || 'text');
   if (activeMingMode === (creatorInputValue('creatorMingMode') || 'text')) {
     state.creatorMingModePrompts = { ...(state.creatorMingModePrompts || {}), [activeMingMode]: creatorInputValue('creatorMingPrompt') };
@@ -6753,7 +6791,22 @@ function restoreCreatorForm() {
     if (Array.isArray(values.creatorQwenCompositeImages)) state.creatorQwenCompositeImages = values.creatorQwenCompositeImages.filter(p => typeof p === 'string').slice(0,4);
     if (typeof values.creatorMossSourceImage === 'string') state.creatorMossSourceImage = values.creatorMossSourceImage;
     if (typeof values.creatorQwenSourceImage === 'string') state.creatorQwenSourceImage = values.creatorQwenSourceImage;
-    if (typeof values.creatorMingSourceImage === 'string') state.creatorMingSourceImage = values.creatorMingSourceImage;
+    if (Array.isArray(values.creatorMingSourceImages)) {
+      state.creatorMingSourceImages = values.creatorMingSourceImages.filter(p => typeof p === 'string' && p).slice(0, 8);
+    } else if (typeof values.creatorMingSourceImage === 'string' && values.creatorMingSourceImage) {
+      state.creatorMingSourceImages = [values.creatorMingSourceImage];
+    } else {
+      state.creatorMingSourceImages = [];
+    }
+    state.creatorMingSourceImage = typeof values.creatorMingSourceImage === 'string' && values.creatorMingSourceImage
+      ? values.creatorMingSourceImage
+      : (state.creatorMingSourceImages[0] || '');
+    if (state.creatorMingSourceImage && !state.creatorMingSourceImages.length) {
+      state.creatorMingSourceImages = [state.creatorMingSourceImage];
+    }
+    if (window.PromptContract?.parseMingRegionsText) {
+      state.creatorMingRegionsList = window.PromptContract.parseMingRegionsText(document.getElementById('creatorMingRegions')?.value || '');
+    }
     if (values.creatorMingModePrompts && typeof values.creatorMingModePrompts === 'object') {
       state.creatorMingModePrompts = {
         text: String(values.creatorMingModePrompts.text || ''),
@@ -6958,35 +7011,104 @@ function renderCreatorMingAlphaBadge(item) {
 function renderCreatorMingLayerStrip(item) {
   const strip = document.getElementById('creatorMingLayerStrip');
   if (!strip) return;
-  const layers = item?.kind === 'ming' && Array.isArray(item.mingLayers) && item.mingLayers.length > 1 ? item.mingLayers : null;
+  const layers = item?.kind === 'ming' && Array.isArray(item.mingLayers) && item.mingLayers.length >= 1 && item.layerVerification
+    ? item.mingLayers
+    : (item?.kind === 'ming' && Array.isArray(item.mingLayers) && item.mingLayers.length > 1 ? item.mingLayers : null);
   if (!layers) {
     strip.hidden = true;
     strip.replaceChildren();
     return;
   }
   strip.replaceChildren();
+  const ver = item.layerVerification || {};
+  const mae = ver.recompositeMae;
+  const srcMae = ver.sourceFidelityMae;
+  const plan = item.layerPlan || item.mingManifest?.sourceImage;
+  const aspectLabel = plan?.aspectPreserved && plan?.originalWidth && plan?.originalHeight
+    ? ` · 원본 ${plan.originalWidth}×${plan.originalHeight} → ${ver.composite?.width || plan.workingWidth || ''}×${ver.composite?.height || plan.workingHeight || ''}`
+    : '';
   const header = document.createElement('div');
   header.className = 'creator-ming-layer-head';
-  const mae = item.layerVerification?.recompositeMae;
-  header.textContent = `분해 레이어 ${layers.length - 1}개${Number.isFinite(mae) ? ` · 재합성 MAE ${mae}` : ''}`;
+  header.textContent = `분해 레이어 ${Math.max(0, layers.length - 1)}개${Number.isFinite(mae) ? ` · 재합성 오차 MAE ${mae}` : ''}${Number.isFinite(srcMae) ? ` · 원본 충실도 MAE ${srcMae}` : ''}${aspectLabel}`;
   strip.append(header);
+
+  const warnings = Array.isArray(ver.warnings) ? ver.warnings : [];
+  if (warnings.length) {
+    const warnEl = document.createElement('div');
+    warnEl.className = 'creator-ming-layer-warning';
+    warnEl.textContent = `검증 경고: ${warnings.join(' / ')}`;
+    strip.append(warnEl);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'creator-ming-layer-actions';
+  if (item.recompositeItem?.url) {
+    const recompBtn = document.createElement('button');
+    recompBtn.type = 'button';
+    recompBtn.textContent = '실제 재합성 보기';
+    recompBtn.title = 'L1..LN Alpha-Over 실제 재합성 이미지를 모델 합성본과 구분해 확인합니다.';
+    recompBtn.addEventListener('click', () => {
+      openCreatorLightbox({ url: item.recompositeItem.url, name: `${item.recompositeItem.name || 'recomposite.png'} (L1..LN 실제 재합성)`, isVideo: false });
+    });
+    actions.append(recompBtn);
+  }
+  const zipBtn = document.createElement('button');
+  zipBtn.type = 'button';
+  zipBtn.id = 'creatorMingExportZipButton';
+  zipBtn.textContent = '전체 레이어 ZIP 내보내기';
+  zipBtn.title = '모델 합성본, 실제 재합성, L1..LN PNG 및 manifest.json을 ZIP으로 저장합니다.';
+  zipBtn.addEventListener('click', async () => {
+    try {
+      const res = await window.gemma.exportMingLayerZip({ compositePath: item.path });
+      if (res?.canceled) return;
+      showToast(`레이어 패키지 저장 완료: ${res.name} (${res.entryNames?.length || 0}개 항목)`);
+    } catch (error) {
+      showToast(`레이어 ZIP 내보내기 실패: ${error.message}`);
+    }
+  });
+  actions.append(zipBtn);
+  strip.append(actions);
+
   const grid = document.createElement('div');
   grid.className = 'creator-ming-layer-grid';
-  for (const entry of layers) {
+  const displayEntries = item.recompositeItem ? [...layers, item.recompositeItem] : layers;
+  for (const entry of displayEntries) {
+    const wrap = document.createElement('div');
+    wrap.className = 'creator-ming-layer-item';
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'creator-ming-layer-card';
-    card.title = `${entry.layerRole || entry.name} 클릭하여 확대 보기`;
+    const roleText = entry.layerRole === 'composite'
+      ? '모델 합성본'
+      : entry.layerRole === 'actual_recomposite'
+        ? '실제 재합성'
+        : String(entry.layerRole || '').replace('layer_', 'L');
+    const alphaText = entry.alphaInfo?.isTransparent ? '투명' : (entry.alphaInfo?.hasAlphaChannel ? '불투명RGBA' : 'RGB');
+    const dimText = entry.alphaInfo?.width && entry.alphaInfo?.height ? `${entry.alphaInfo.width}×${entry.alphaInfo.height}` : '';
+    card.title = `${roleText} (${dimText || entry.name}) 클릭하여 확대 보기`;
     const img = document.createElement('img');
     img.src = entry.url;
     img.alt = entry.layerRole || entry.name || 'layer';
     const label = document.createElement('span');
-    const roleText = entry.layerRole === 'composite' ? '합성본' : String(entry.layerRole || '').replace('layer_', 'L');
-    const alphaText = entry.alphaInfo?.isTransparent ? '투명' : (entry.alphaInfo?.hasAlphaChannel ? '불투명RGBA' : 'RGB');
     label.textContent = `${roleText} · ${alphaText}`;
     card.append(img, label);
-    card.addEventListener('click', () => openCreatorLightbox({ url: entry.url, name: `${entry.name || roleText} (${alphaText})`, isVideo: false }));
-    grid.append(card);
+    card.addEventListener('click', () => openCreatorLightbox({ url: entry.url, name: `${entry.name || roleText} · ${roleText} (${alphaText}${dimText ? ` ${dimText}` : ''})`, isVideo: false }));
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'creator-ming-layer-card-save';
+    saveBtn.textContent = 'PNG 저장';
+    saveBtn.addEventListener('click', async event => {
+      event.stopPropagation();
+      try {
+        const res = await window.gemma.saveCreatorPngAs({ sourcePath: entry.path, suggestedName: entry.name || `${roleText}.png` });
+        if (!res?.canceled && res?.ok) showToast(`PNG 저장 완료: ${res.name}`);
+      } catch (error) {
+        showToast(`PNG 저장 실패: ${error.message}`);
+      }
+    });
+    wrap.append(card, saveBtn);
+    grid.append(wrap);
   }
   strip.append(grid);
   strip.hidden = false;
@@ -7102,14 +7224,18 @@ function renderCreatorGallery(items) {
   for (const kind of ['video', 'real', 'anima', 'qwen', 'moss', 'ming']) {
     const prev = state.creatorLatestByKind[kind];
     const fresh = state.creatorGalleryItems.find(item => item.kind === kind) || null;
-    if (kind === 'ming' && prev && Array.isArray(prev.mingLayers) && prev.mingLayers.length > 1 && fresh && prev.mingLayers.some(l => l.path === fresh.path)) {
+    const freshHasHydratedGroup = Boolean(fresh && (fresh.layerVerification || (Array.isArray(fresh.mingLayers) && fresh.mingLayers.length > 1)));
+    if (kind === 'ming' && prev && Array.isArray(prev.mingLayers) && prev.mingLayers.length > 1 && fresh && !freshHasHydratedGroup && prev.mingLayers.some(l => l.path === fresh.path)) {
       state.creatorLatestByKind[kind] = prev;
       continue;
     }
     if (fresh && prev && prev.path === fresh.path) {
-      if (prev.alphaInfo) fresh.alphaInfo = prev.alphaInfo;
-      if (prev.mingLayers) fresh.mingLayers = prev.mingLayers;
-      if (prev.layerVerification) fresh.layerVerification = prev.layerVerification;
+      if (prev.alphaInfo && !fresh.alphaInfo) fresh.alphaInfo = prev.alphaInfo;
+      if (prev.mingLayers && !freshHasHydratedGroup) fresh.mingLayers = prev.mingLayers;
+      if (prev.layerVerification && !fresh.layerVerification) fresh.layerVerification = prev.layerVerification;
+      if (prev.recompositeItem && !fresh.recompositeItem) fresh.recompositeItem = prev.recompositeItem;
+      if (prev.mingManifest && !fresh.mingManifest) fresh.mingManifest = prev.mingManifest;
+      if (prev.layerPlan && !fresh.layerPlan) fresh.layerPlan = prev.layerPlan;
     }
     state.creatorLatestByKind[kind] = fresh;
   }
@@ -7762,8 +7888,9 @@ async function startCreatorGeneration(control = {}) {
             mingFormat: options.mingFormat || 'natural',
             transparentBg: options.transparentBg === true,
             sourceImageDigest: currentConfig.sourceImageDigest || '',
+            sourceImages: Array.isArray(options.sourceImages) ? options.sourceImages : (options.sourceImage ? [options.sourceImage] : []),
             mingRegions: options.mingRegions || '',
-            mingSize: options.size || '1024x1024',
+            mingSize: currentConfig.mingSize || options.size || '1024x1024',
             layers: currentConfig.mingLayers || undefined
           } : {}),
           pinPolicyVersion: creatorPinPolicyVersion(),
@@ -9384,12 +9511,15 @@ creatorPersistedIds.forEach(id => {
       const m = typeof lastCreatorMingMode === 'string' && lastCreatorMingMode ? lastCreatorMingMode : (creatorInputValue('creatorMingMode') || 'text');
       state.creatorMingModePrompts = { ...(state.creatorMingModePrompts || {}), [m]: creatorInputValue('creatorMingPrompt') };
     }
+    if (id === 'creatorMingRegions' && typeof syncMingRegionsFromInput === 'function') syncMingRegionsFromInput();
     scheduleCreatorFormSave();
     if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMingRegions')) syncPromptConversionStatus();
   });
   document.getElementById(id)?.addEventListener('change', () => {
     saveCreatorForm();
-    if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMossMode' || id === 'creatorQwenMode' || ['creatorMingMode', 'creatorMingFormat', 'creatorMingSize', 'creatorMingRegions', 'creatorMingLayers'].includes(id))) {
+    if (id === 'creatorMingRegions' && typeof syncMingRegionsFromInput === 'function') syncMingRegionsFromInput();
+    if (id === 'creatorMingLayerLongEdge' && typeof syncMingFields === 'function') syncMingFields({ skipModePromptSwap: true });
+    if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMossMode' || id === 'creatorQwenMode' || ['creatorMingMode', 'creatorMingFormat', 'creatorMingSize', 'creatorMingLayerLongEdge', 'creatorMingRegions', 'creatorMingLayers'].includes(id))) {
       creatorConversionEpoch += 1;
       syncPromptConversionStatus();
     }
@@ -9398,7 +9528,8 @@ creatorPersistedIds.forEach(id => {
 bindCreatorPromptAssist();
 creatorPersistedChecks.forEach(id => document.getElementById(id)?.addEventListener('change', () => {
   saveCreatorForm();
-  if (creatorFormSilentDepth === 0 && id === 'creatorMingTransparent') {
+  if (id === 'creatorMingKeepAspect' && typeof syncMingFields === 'function') syncMingFields({ skipModePromptSwap: true });
+  if (creatorFormSilentDepth === 0 && (id === 'creatorMingTransparent' || id === 'creatorMingKeepAspect')) {
     creatorConversionEpoch += 1;
     if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   }
@@ -9554,6 +9685,21 @@ function handleCreatorFileDrop(event) {
     }
     syncQwenFields();
     if (!accepted) return;
+  } else if (state.creatorTab === 'ming' && images.length) {
+    const modeNow = creatorInputValue('creatorMingMode') || 'text';
+    if (modeNow === 'layer') {
+      state.creatorMingSourceImage = images[0];
+      state.creatorMingSourceImages = [images[0], ...(state.creatorMingSourceImages || []).filter(p => p && p !== images[0])].slice(0, 8);
+      if (typeof refreshMingImagesMeta === 'function') refreshMingImagesMeta([images[0]]);
+      syncMingFields({ skipModePromptSwap: true });
+      accepted = 1;
+    } else {
+      if (modeNow === 'text') setMingMode('image');
+      accepted = typeof addMingSourceImages === 'function' ? addMingSourceImages(images) : 0;
+      if (!accepted) return;
+    }
+    creatorConversionEpoch += 1;
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   } else if (state.creatorTab === 'anima' && images.length) {
     if (elements.creatorAnimaMode.value === 'random') return showToast('랜덤 모드에서는 고정 태그로 원하는 특징을 지정해 주세요.');
     if (elements.creatorAnimaMode.value === 'text') {
@@ -10408,6 +10554,328 @@ function setMingMode(nextMode) {
   syncMingFields({ modeChanged: true });
 }
 
+function mingPathToFileUrl(filePath) {
+  const normalized = String(filePath || '').replace(/\\/g, '/');
+  const encoded = normalized.split('/').map((part, i) => (i === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part))).join('/');
+  return 'file:///' + encoded;
+}
+
+function plannedMingLayerSize(filePath, longEdge = 1024) {
+  const meta = filePath ? state.creatorMingImageMeta?.[filePath] : null;
+  if (!meta || !meta.width || !meta.height) return '';
+  const edge = Number(longEdge) || 1024;
+  const scale = edge / Math.max(meta.width, meta.height);
+  const sw = Math.max(64, Math.min(edge, Math.round(meta.width * scale)));
+  const sh = Math.max(64, Math.min(edge, Math.round(meta.height * scale)));
+  const mw = Math.min(1024, Math.max(64, Math.ceil(sw / 16) * 16));
+  const mh = Math.min(1024, Math.max(64, Math.ceil(sh / 16) * 16));
+  return `${mw}x${mh}`;
+}
+
+async function refreshMingImagesMeta(paths) {
+  const list = Array.isArray(paths) ? paths.filter(Boolean) : [];
+  if (!list.length || !window.gemma?.inspectCreatorImage) return;
+  let updated = false;
+  for (const p of list) {
+    try {
+      const info = await window.gemma.inspectCreatorImage(p);
+      if (info && info.ok) {
+        state.creatorMingImageMeta = { ...(state.creatorMingImageMeta || {}), [p]: info };
+        updated = true;
+      }
+    } catch {}
+  }
+  if (updated) {
+    syncCreatorMingLayerSizeInfo();
+    renderCreatorMingRegionEditor();
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  }
+}
+
+function syncCreatorMingLayerSizeInfo() {
+  const infoEl = document.getElementById('creatorMingLayerSizeInfo');
+  if (!infoEl) return;
+  const mode = creatorInputValue('creatorMingMode') || 'text';
+  if (mode !== 'layer') {
+    infoEl.hidden = true;
+    infoEl.textContent = '';
+    return;
+  }
+  const src = state.creatorMingSourceImage || state.creatorMingSourceImages?.[0] || '';
+  const keepAspect = creatorChecked('creatorMingKeepAspect');
+  const longEdge = Number(creatorInputValue('creatorMingLayerLongEdge') || 1024);
+  if (!src) {
+    infoEl.textContent = keepAspect ? `원본 미선택 · 긴 변 ${longEdge}px (원본 비율 유지 · 16px 정렬)` : '원본 미선택';
+    infoEl.hidden = false;
+    return;
+  }
+  const meta = state.creatorMingImageMeta?.[src];
+  if (!meta || !meta.width || !meta.height) {
+    infoEl.textContent = '원본 이미지 크기 확인 중…';
+    infoEl.hidden = false;
+    refreshMingImagesMeta([src]);
+    return;
+  }
+  if (!keepAspect) {
+    const explicit = creatorInputValue('creatorMingSize') || '1024x1024';
+    infoEl.textContent = `원본 ${meta.width}×${meta.height} → 강제 크기 ${explicit} (비율 유지 꺼짐 · 변형 가능)`;
+    infoEl.hidden = false;
+    return;
+  }
+  const scale = longEdge / Math.max(meta.width, meta.height);
+  const sw = Math.max(64, Math.min(longEdge, Math.round(meta.width * scale)));
+  const sh = Math.max(64, Math.min(longEdge, Math.round(meta.height * scale)));
+  const mw = Math.min(1024, Math.max(64, Math.ceil(sw / 16) * 16));
+  const mh = Math.min(1024, Math.max(64, Math.ceil(sh / 16) * 16));
+  const padR = Math.max(0, mw - sw);
+  const padB = Math.max(0, mh - sh);
+  infoEl.textContent = padR || padB
+    ? `원본 ${meta.width}×${meta.height} → 비율 맞춤 ${sw}×${sh} (16px 정렬 ${mw}×${mh} 투명 패딩 우${padR}·하${padB}px 후 크롭 복원)`
+    : `원본 ${meta.width}×${meta.height} → 모델 정렬 ${mw}×${mh} (패딩 없음 · 비율 보존)`;
+  infoEl.hidden = false;
+}
+
+let mingDraggedIndex = null;
+
+function moveMingSourceImage(from, to) {
+  const images = state.creatorMingSourceImages || [];
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= images.length || to >= images.length || from === to) return;
+  const [item] = images.splice(from, 1);
+  images.splice(to, 0, item);
+  state.creatorMingSourceImage = images[0] || '';
+  creatorConversionEpoch += 1;
+  syncMingFields({ skipModePromptSwap: true });
+  saveCreatorForm();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+}
+
+function addMingSourceImages(paths) {
+  const incoming = (Array.isArray(paths) ? paths : []).filter(p => typeof p === 'string' && p.trim());
+  if (!incoming.length) return 0;
+  const existing = (state.creatorMingSourceImages || []).filter(Boolean);
+  const combined = [...new Set([...existing, ...incoming])];
+  if (combined.length > 8) {
+    showToast('Ming 편집 참조 이미지는 최대 8장까지 선택할 수 있습니다.');
+    return 0;
+  }
+  const added = combined.length - existing.length;
+  state.creatorMingSourceImages = combined;
+  state.creatorMingSourceImage = combined[0] || '';
+  creatorConversionEpoch += 1;
+  refreshMingImagesMeta(incoming);
+  syncMingFields({ skipModePromptSwap: true });
+  saveCreatorForm();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  return added;
+}
+
+function renderCreatorMingEditImages() {
+  const wrap = document.getElementById('creatorMingEditMulti');
+  const list = document.getElementById('creatorMingEditImageList');
+  const countEl = document.getElementById('creatorMingMultiCount');
+  const mode = creatorInputValue('creatorMingMode') || 'text';
+  if (!wrap || !list) return;
+  if (mode !== 'image') {
+    wrap.hidden = true;
+    list.replaceChildren();
+    return;
+  }
+  const images = (state.creatorMingSourceImages || []).filter(Boolean);
+  wrap.hidden = false;
+  if (countEl) {
+    countEl.textContent = images.length >= 5
+      ? `참조 이미지 ${images.length} / 8 (다중 참조 · VRAM 주의)`
+      : `참조 이미지 ${images.length} / 8`;
+  }
+  list.replaceChildren();
+  images.forEach((file, index) => {
+    const card = document.createElement('div');
+    card.className = 'qwen-composite-card';
+    card.draggable = true;
+    card.dataset.mingIndex = String(index);
+    card.tabIndex = 0;
+    card.title = '드래그 또는 ▲▼/Alt+방향키로 순서 변경';
+    card.ondragstart = event => {
+      mingDraggedIndex = index;
+      event.dataTransfer.setData('application/x-gemma-ming-order', String(index));
+      event.dataTransfer.effectAllowed = 'move';
+      card.classList.add('qwen-dragging');
+    };
+    card.ondragend = () => {
+      mingDraggedIndex = null;
+      list.querySelectorAll('.qwen-dragging, .qwen-insert-target').forEach(el => el.classList.remove('qwen-dragging', 'qwen-insert-target'));
+    };
+    card.ondragover = event => {
+      if (mingDraggedIndex === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      list.querySelectorAll('.qwen-insert-target').forEach(el => el.classList.remove('qwen-insert-target'));
+      if (mingDraggedIndex !== index) card.classList.add('qwen-insert-target');
+    };
+    card.ondrop = event => {
+      if (mingDraggedIndex === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      moveMingSourceImage(mingDraggedIndex, index);
+      mingDraggedIndex = null;
+    };
+    card.onkeydown = event => {
+      if (!event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      const target = index + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1);
+      moveMingSourceImage(index, target);
+    };
+    const name = file.split(/[\\/]/).pop();
+    const role = document.createElement('span');
+    role.className = 'qwen-image-role';
+    role.textContent = index === 0 ? '1번 · 기준' : `${index + 1}번 · 참고`;
+    const img = document.createElement('img');
+    img.draggable = false;
+    img.alt = `${index + 1}번 참조 이미지`;
+    img.src = mingPathToFileUrl(file);
+    img.onclick = () => openCreatorLightbox({ url: img.src, name, isVideo: false });
+    const label = document.createElement('strong');
+    label.textContent = name;
+    label.title = name;
+    const controls = document.createElement('div');
+    controls.className = 'creator-ming-card-actions';
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.textContent = '◀';
+    upBtn.title = '앞으로 이동';
+    upBtn.disabled = index === 0;
+    upBtn.onclick = () => moveMingSourceImage(index, index - 1);
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.textContent = '▶';
+    downBtn.title = '뒤로 이동';
+    downBtn.disabled = index === images.length - 1;
+    downBtn.onclick = () => moveMingSourceImage(index, index + 1);
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.textContent = '제거';
+    removeBtn.onclick = () => {
+      state.creatorMingSourceImages.splice(index, 1);
+      state.creatorMingSourceImage = state.creatorMingSourceImages[0] || '';
+      creatorConversionEpoch += 1;
+      syncMingFields({ skipModePromptSwap: true });
+      saveCreatorForm();
+      if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+    };
+    controls.append(upBtn, downBtn, removeBtn);
+    card.append(role, img, label, controls);
+    list.append(card);
+  });
+}
+
+function syncMingRegionsFromInput() {
+  const input = document.getElementById('creatorMingRegions');
+  if (!input || !window.PromptContract?.parseMingRegionsText) return;
+  state.creatorMingRegionsList = window.PromptContract.parseMingRegionsText(input.value);
+  renderCreatorMingRegionEditor();
+}
+
+function commitMingRegions(regions) {
+  state.creatorMingRegionsList = Array.isArray(regions) ? regions : [];
+  const input = document.getElementById('creatorMingRegions');
+  const mode = creatorInputValue('creatorMingMode') || 'text';
+  if (input && window.PromptContract?.serializeMingRegions) {
+    creatorFormSilentDepth += 1;
+    try {
+      input.value = window.PromptContract.serializeMingRegions(state.creatorMingRegionsList, mode === 'layer' ? 'xyxy1000' : 'cxcywh');
+    } finally {
+      creatorFormSilentDepth = Math.max(0, creatorFormSilentDepth - 1);
+    }
+  }
+  creatorConversionEpoch += 1;
+  renderCreatorMingRegionEditor();
+  saveCreatorForm();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+}
+
+function renderCreatorMingRegionEditor() {
+  const toggleBtn = document.getElementById('creatorMingToggleRegionEditor');
+  const editor = document.getElementById('creatorMingRegionEditor');
+  const stageImg = document.getElementById('creatorMingRegionImage');
+  const overlay = document.getElementById('creatorMingRegionOverlay');
+  const listEl = document.getElementById('creatorMingRegionList');
+  const labelInput = document.getElementById('creatorMingRegionLabel');
+  const mode = creatorInputValue('creatorMingMode') || 'text';
+  const primary = (mode === 'image' ? state.creatorMingSourceImages?.[0] : state.creatorMingSourceImage) || state.creatorMingSourceImage || '';
+  if (!toggleBtn || !editor) return;
+  const eligible = (mode === 'image' || mode === 'layer') && Boolean(primary);
+  toggleBtn.hidden = !eligible;
+  if (!eligible) {
+    editor.hidden = true;
+    return;
+  }
+  toggleBtn.textContent = state.creatorMingRegionOpen ? '영역 박스 편집 닫기' : '영역 박스 편집 열기';
+  editor.hidden = !state.creatorMingRegionOpen;
+  if (!state.creatorMingRegionOpen) return;
+  if (stageImg) {
+    const nextUrl = mingPathToFileUrl(primary);
+    if (stageImg.dataset.srcPath !== primary) {
+      stageImg.dataset.srcPath = primary;
+      stageImg.src = nextUrl;
+    }
+  }
+  const boxes = Array.isArray(state.creatorMingRegionsList) ? state.creatorMingRegionsList : [];
+  if (overlay) {
+    overlay.replaceChildren();
+    boxes.forEach((box, idx) => {
+      const selected = box.id === state.creatorMingSelectedRegionId;
+      const x = Math.round((box.x1 ?? (box.cx - box.w / 2)) * 1000);
+      const y = Math.round((box.y1 ?? (box.cy - box.h / 2)) * 1000);
+      const w = Math.max(10, Math.round((box.w ?? ((box.x2 ?? 0) - (box.x1 ?? 0))) * 1000));
+      const h = Math.max(10, Math.round((box.h ?? ((box.y2 ?? 0) - (box.y1 ?? 0))) * 1000));
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', String(x));
+      rect.setAttribute('y', String(y));
+      rect.setAttribute('width', String(w));
+      rect.setAttribute('height', String(h));
+      rect.setAttribute('fill', selected ? 'rgba(92, 184, 138, 0.24)' : 'rgba(120, 170, 255, 0.14)');
+      rect.setAttribute('stroke', selected ? '#66bb6a' : '#90caf9');
+      rect.setAttribute('stroke-width', selected ? '6' : '4');
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', String(Math.min(960, x + 8)));
+      text.setAttribute('y', String(Math.max(26, y + 24)));
+      text.setAttribute('fill', '#ffffff');
+      text.setAttribute('font-size', '28');
+      text.setAttribute('font-weight', '700');
+      text.textContent = `${idx + 1}. ${box.label || `영역 ${idx + 1}`}`;
+      overlay.append(rect, text);
+    });
+  }
+  if (listEl) {
+    listEl.replaceChildren();
+    boxes.forEach((box, idx) => {
+      const chip = document.createElement('span');
+      chip.className = `creator-ming-region-chip${box.id === state.creatorMingSelectedRegionId ? ' active' : ''}`;
+      chip.textContent = `${idx + 1}. ${box.label} (${box.cx},${box.cy},${box.w},${box.h})`;
+      chip.onclick = () => {
+        state.creatorMingSelectedRegionId = box.id;
+        if (labelInput) labelInput.value = box.label || '';
+        renderCreatorMingRegionEditor();
+      };
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = '×';
+      rm.onclick = event => {
+        event.stopPropagation();
+        const next = boxes.filter(b => b.id !== box.id);
+        if (state.creatorMingSelectedRegionId === box.id) state.creatorMingSelectedRegionId = next[0]?.id || '';
+        commitMingRegions(next);
+      };
+      chip.append(rm);
+      listEl.append(chip);
+    });
+  }
+  if (labelInput && state.creatorMingSelectedRegionId) {
+    const sel = boxes.find(b => b.id === state.creatorMingSelectedRegionId);
+    if (sel && document.activeElement !== labelInput) labelInput.value = sel.label || '';
+  }
+}
+
 function syncMingFields({ skipModePromptSwap = false, modeChanged = false } = {}) {
   const mode = ['text', 'image', 'layer'].includes(creatorInputValue('creatorMingMode')) ? creatorInputValue('creatorMingMode') : 'text';
   const promptEl = document.getElementById('creatorMingPrompt');
@@ -10440,27 +10908,52 @@ function syncMingFields({ skipModePromptSwap = false, modeChanged = false } = {}
     }
   }
 
+  if (mode === 'image' && state.creatorMingSourceImages?.length) {
+    state.creatorMingSourceImage = state.creatorMingSourceImages[0] || '';
+  } else if (state.creatorMingSourceImage && !(state.creatorMingSourceImages || []).length) {
+    state.creatorMingSourceImages = [state.creatorMingSourceImage];
+  }
+
+  const primary = (mode === 'image' ? state.creatorMingSourceImages?.[0] : state.creatorMingSourceImage) || '';
   const nameEl = document.getElementById('creatorMingSourceName');
-  if (nameEl) nameEl.textContent = (state.creatorMingSourceImage || '선택 안 됨').split(/[\\/]/).pop();
+  if (nameEl) nameEl.textContent = (primary || '선택 안 됨').split(/[\\/]/).pop();
+  const pickBtn = document.getElementById('creatorPickMingImageButton');
+  if (pickBtn) pickBtn.textContent = mode === 'image' ? '이미지 추가 (최대 8장)' : '원본 이미지 선택';
+  const clearBtn = document.getElementById('creatorClearMingImageButton');
+  if (clearBtn) clearBtn.textContent = mode === 'image' ? '전체 비우기' : '제거';
+
   if (document.getElementById('creatorMingSourceRow')) document.getElementById('creatorMingSourceRow').hidden = mode === 'text';
   if (document.getElementById('creatorMingFormatField')) document.getElementById('creatorMingFormatField').hidden = mode !== 'text';
   if (document.getElementById('creatorMingTransparentField')) document.getElementById('creatorMingTransparentField').hidden = mode !== 'text';
   if (document.getElementById('creatorMingCfgField')) document.getElementById('creatorMingCfgField').hidden = mode !== 'layer';
   if (document.getElementById('creatorMingLayersField')) document.getElementById('creatorMingLayersField').hidden = mode !== 'layer';
   if (document.getElementById('creatorMingNegativeField')) document.getElementById('creatorMingNegativeField').hidden = mode !== 'layer';
+  if (document.getElementById('creatorMingLayerLongEdgeField')) document.getElementById('creatorMingLayerLongEdgeField').hidden = mode !== 'layer';
+  if (document.getElementById('creatorMingKeepAspectField')) document.getElementById('creatorMingKeepAspectField').hidden = mode !== 'layer';
 
+  const keepAspect = mode === 'layer' && creatorChecked('creatorMingKeepAspect');
+  const sizeField = document.getElementById('creatorMingSizeField');
+  if (sizeField) sizeField.hidden = keepAspect;
   const sizeEl = document.getElementById('creatorMingSize');
-  if (sizeEl && mode === 'layer') {
-    const firstOpt = sizeEl.options[0];
-    if (firstOpt && !sizeEl.value) sizeEl.value = '1024x1024';
-  }
+  if (sizeEl && mode === 'layer' && !sizeEl.value) sizeEl.value = '1024x1024';
+
   const sourceHint = document.getElementById('creatorMingSourceHint');
+  const multiCount = (state.creatorMingSourceImages || []).length;
   if (sourceHint) {
-    sourceHint.textContent = mode === 'layer'
-      ? 'Design Layer는 원본 이미지를 비율 맞춤 후 N개 RGBA 레이어로 분해합니다(실험 · 80GiB BF16 기준 대비 INT8 1024이하 권장).'
-      : 'Edit 모드는 JoinImageWithAlpha + TextEncodeMingImageEdit를 사용하며, 참조 이미지 변경 시 변환 캐시를 무효화합니다.';
+    if (mode === 'layer') {
+      sourceHint.textContent = 'Design Layer는 원본 비율을 보존(긴 변 512/768/1024 · 16px 정렬 · 필요시 투명 패딩 후 복원)해 N개 RGBA 레이어로 분해합니다.';
+    } else if (multiCount >= 5) {
+      sourceHint.textContent = `Edit 모드 다중 참조 ${multiCount}/8장 선택됨 — 5장 이상이나 2K 조합은 24GB+ VRAM 및 처리 시간 증가가 발생할 수 있습니다.`;
+    } else {
+      sourceHint.textContent = 'Edit 모드는 JoinImageWithAlpha + TextEncodeMingImageEdit로 최대 8장 참조 편집을 지원하며, 이미지·개수·순서 변경 시 변환 캐시를 무효화합니다.';
+    }
   }
+  const missingMeta = (state.creatorMingSourceImages || []).filter(p => p && !state.creatorMingImageMeta?.[p]);
+  if (missingMeta.length) refreshMingImagesMeta(missingMeta);
   syncCreatorModelNote('ming');
+  renderCreatorMingEditImages();
+  syncCreatorMingLayerSizeInfo();
+  renderCreatorMingRegionEditor();
   syncCreatorSourcePreviews();
   syncMingReadiness();
   if (typeof syncActiveConversionForKind === 'function') syncActiveConversionForKind('ming');
@@ -10477,10 +10970,18 @@ document.getElementById('creatorMingMode')?.addEventListener('change', () => {
 document.getElementById('creatorMingSetup')?.addEventListener('click', openMingModelSetup);
 document.getElementById('creatorPickMingImageButton')?.addEventListener('click', async () => {
   try {
+    const mode = creatorInputValue('creatorMingMode') || 'text';
+    if (mode === 'image') {
+      const selected = await window.gemma.pickCreatorImages({ maxCount: 8, title: 'Ming 편집 이미지 선택 (최대 8장)' });
+      if (Array.isArray(selected) && selected.length) addMingSourceImages(selected);
+      return;
+    }
     const selected = await window.gemma.pickCreatorImage();
     if (!selected) return;
     state.creatorMingSourceImage = selected;
+    state.creatorMingSourceImages = [selected, ...(state.creatorMingSourceImages || []).filter(p => p && p !== selected)].slice(0, 8);
     creatorConversionEpoch += 1;
+    refreshMingImagesMeta([selected]);
     syncMingFields({ skipModePromptSwap: true });
     saveCreatorForm();
     if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
@@ -10488,6 +10989,7 @@ document.getElementById('creatorPickMingImageButton')?.addEventListener('click',
 });
 document.getElementById('creatorClearMingImageButton')?.addEventListener('click', () => {
   state.creatorMingSourceImage = '';
+  state.creatorMingSourceImages = [];
   creatorConversionEpoch += 1;
   syncMingFields({ skipModePromptSwap: true });
   saveCreatorForm();
@@ -10497,6 +10999,109 @@ document.querySelector('#creatorMingSourcePreview img')?.addEventListener('click
   if (state.creatorMingSourceImage && !event.target.hidden) {
     openCreatorLightbox({ url: event.target.src, name: document.getElementById('creatorMingSourceName')?.textContent || 'Ming 원본 이미지', isVideo: false });
   }
+});
+
+document.getElementById('creatorMingToggleRegionEditor')?.addEventListener('click', () => {
+  state.creatorMingRegionOpen = !state.creatorMingRegionOpen;
+  if (state.creatorMingRegionOpen && !state.creatorMingRegionsList?.length && window.PromptContract?.parseMingRegionsText) {
+    state.creatorMingRegionsList = window.PromptContract.parseMingRegionsText(document.getElementById('creatorMingRegions')?.value || '');
+  }
+  renderCreatorMingRegionEditor();
+});
+
+(() => {
+  const stage = document.getElementById('creatorMingRegionStage');
+  const overlay = document.getElementById('creatorMingRegionOverlay');
+  if (!stage || !overlay) return;
+  let dragStart = null;
+  let previewRect = null;
+  const relCoords = event => {
+    const rect = stage.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width)));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / Math.max(1, rect.height)));
+    return { x, y };
+  };
+  stage.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    dragStart = relCoords(event);
+    stage.setPointerCapture?.(event.pointerId);
+    previewRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    previewRect.setAttribute('fill', 'rgba(255, 213, 79, 0.18)');
+    previewRect.setAttribute('stroke', '#ffd54f');
+    previewRect.setAttribute('stroke-width', '5');
+    previewRect.setAttribute('stroke-dasharray', '12 8');
+    overlay.append(previewRect);
+  });
+  stage.addEventListener('pointermove', event => {
+    if (!dragStart || !previewRect) return;
+    const cur = relCoords(event);
+    const x1 = Math.min(dragStart.x, cur.x);
+    const y1 = Math.min(dragStart.y, cur.y);
+    const w = Math.max(0.01, Math.abs(cur.x - dragStart.x));
+    const h = Math.max(0.01, Math.abs(cur.y - dragStart.y));
+    previewRect.setAttribute('x', String(Math.round(x1 * 1000)));
+    previewRect.setAttribute('y', String(Math.round(y1 * 1000)));
+    previewRect.setAttribute('width', String(Math.round(w * 1000)));
+    previewRect.setAttribute('height', String(Math.round(h * 1000)));
+  });
+  const finishDrag = event => {
+    if (!dragStart) return;
+    const end = relCoords(event);
+    if (previewRect) previewRect.remove();
+    previewRect = null;
+    const x1 = Number(Math.min(dragStart.x, end.x).toFixed(3));
+    const y1 = Number(Math.min(dragStart.y, end.y).toFixed(3));
+    const x2 = Number(Math.max(dragStart.x, end.x).toFixed(3));
+    const y2 = Number(Math.max(dragStart.y, end.y).toFixed(3));
+    dragStart = null;
+    if ((x2 - x1) < 0.015 || (y2 - y1) < 0.015) return;
+    const labelInput = document.getElementById('creatorMingRegionLabel');
+    const existing = Array.isArray(state.creatorMingRegionsList) ? [...state.creatorMingRegionsList] : [];
+    const customLabel = String(labelInput?.value || '').trim();
+    const id = `r${Date.now().toString(36).slice(-4)}${existing.length + 1}`;
+    const box = {
+      id,
+      label: customLabel || `영역 ${existing.length + 1}`,
+      x1, y1, x2, y2,
+      cx: Number(((x1 + x2) / 2).toFixed(3)),
+      cy: Number(((y1 + y2) / 2).toFixed(3)),
+      w: Number((x2 - x1).toFixed(3)),
+      h: Number((y2 - y1).toFixed(3))
+    };
+    existing.push(box);
+    state.creatorMingSelectedRegionId = id;
+    commitMingRegions(existing);
+    if (labelInput) labelInput.focus();
+  };
+  stage.addEventListener('pointerup', finishDrag);
+  stage.addEventListener('pointercancel', finishDrag);
+})();
+
+document.getElementById('creatorMingRegionApply')?.addEventListener('click', () => {
+  const boxes = Array.isArray(state.creatorMingRegionsList) ? [...state.creatorMingRegionsList] : [];
+  if (!boxes.length) return showToast('먼저 이미지 위를 드래그해 영역 박스를 추가해 주세요.');
+  const targetId = state.creatorMingSelectedRegionId || boxes[boxes.length - 1].id;
+  const text = String(document.getElementById('creatorMingRegionLabel')?.value || '').trim();
+  if (!text) return showToast('영역 대상 설명을 입력해 주세요.');
+  const updated = boxes.map(b => (b.id === targetId ? { ...b, label: text } : b));
+  commitMingRegions(updated);
+});
+
+document.getElementById('creatorMingRegionDelete')?.addEventListener('click', () => {
+  const boxes = Array.isArray(state.creatorMingRegionsList) ? state.creatorMingRegionsList : [];
+  if (!boxes.length) return;
+  const targetId = state.creatorMingSelectedRegionId || boxes[boxes.length - 1].id;
+  const next = boxes.filter(b => b.id !== targetId);
+  state.creatorMingSelectedRegionId = next[0]?.id || '';
+  commitMingRegions(next);
+});
+
+document.getElementById('creatorMingRegionClear')?.addEventListener('click', () => {
+  state.creatorMingSelectedRegionId = '';
+  const labelInput = document.getElementById('creatorMingRegionLabel');
+  if (labelInput) labelInput.value = '';
+  commitMingRegions([]);
 });
 ;
 ;

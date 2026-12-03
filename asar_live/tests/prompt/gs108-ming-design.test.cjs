@@ -593,3 +593,226 @@ test('QA fixes verified: sha256 downloads, layer negative/dimensions, 6-img+LoRA
     fs.rmSync(laDir, { recursive: true, force: true });
   }
 });
+
+test('v1.7.1 TASK 1-4: 8-image Edit digest/reorder, Design Layer aspect padding/crop, ZIP+manifest, warnings, and Bounding Box regions', () => {
+  // 1. 8-image Edit graph + LoRAs without ID collision
+  const eight = ['1.png', '2.png', '3.png', '4.png', '5.png', '6.png', '7.png', '8.png'];
+  const edit8 = Ming.build({
+    mode: 'image',
+    prompt: 'Combine all 8 assets cleanly',
+    sampler: 'lcm',
+    useLoras: true,
+    loras: [{ name: 'l1.safetensors', strength: 0.7 }, { name: 'l2.safetensors', strength: 0.5 }]
+  }, 'CreatorHub/Ming', eight);
+  assert.deepEqual(edit8.graph['4'].inputs['images.image_8'], ['35', 0]);
+  assert.equal(edit8.graph['80'].class_type, 'LoraLoaderModelOnly');
+  assert.equal(edit8.graph['81'].class_type, 'LoraLoaderModelOnly');
+
+  // 2. Design Layer aspect preservation across landscape, portrait, square & 512/768/1024 long edges
+  const land1024 = Ming.planLayerCanvas(1920, 1080, { longEdge: 1024, keepAspect: true });
+  assert.equal(land1024.aspectPreserved, true);
+  assert.equal(land1024.scaledWidth, 1024);
+  assert.equal(land1024.scaledHeight, 576);
+  assert.equal(land1024.modelWidth % 16, 0);
+  assert.equal(land1024.modelHeight % 16, 0);
+  assert.equal(land1024.needsPad, false);
+
+  const port768 = Ming.planLayerCanvas(700, 1200, { longEdge: 768, keepAspect: true });
+  assert.equal(port768.aspectPreserved, true);
+  assert.equal(port768.scaledHeight, 768);
+  assert.equal(port768.scaledWidth, 448); // exact 448 = 16*28
+  assert.equal(port768.modelWidth, 448);
+
+  const oddLand512 = Ming.planLayerCanvas(1000, 610, { longEdge: 512, keepAspect: true });
+  assert.equal(oddLand512.scaledWidth, 512);
+  assert.equal(oddLand512.scaledHeight, 312);
+  assert.equal(oddLand512.modelHeight, 320); // ceil(312/16)*16
+  assert.equal(oddLand512.padBottom, 8);
+  assert.equal(oddLand512.needsPad, true);
+
+  const prePaddedLayer = Ming.build({
+    mode: 'layer',
+    prompt: 'Decompose odd landscape cleanly',
+    layers: 4,
+    layerPlan: oddLand512,
+    layerPrePadded: true
+  }, 'CreatorHub/Ming', 'pre.png');
+  assert.equal(prePaddedLayer.width, 512);
+  assert.equal(prePaddedLayer.height, 320);
+  assert.equal(prePaddedLayer.graph['21'], undefined);
+  assert.deepEqual(prePaddedLayer.graph['4'].inputs['images.image_1'], ['20', 0]);
+
+  // 3. Pad + Crop round-trip, verifyLayeredExports (sourceFidelityMae + recompositeMae + warnings), manifest + ZIP
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ming-v171-'));
+  try {
+    const w = 16;
+    const h = 12;
+    const padW = 16;
+    const padH = 16;
+    const srcPx = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i += 1) {
+      srcPx[i * 4] = 200;
+      srcPx[i * 4 + 1] = 100;
+      srcPx[i * 4 + 2] = 50;
+      srcPx[i * 4 + 3] = 255;
+    }
+    const padded = Ming.padRgbaCanvas(srcPx, w, h, padW, padH);
+    assert.equal(padded.pixels[(14 * padW + 4) * 4 + 3], 0); // transparent bottom pad
+    const compPath = path.join(tmpDir, 'comp.png');
+    const l1Path = path.join(tmpDir, 'l1.png');
+    const l2Path = path.join(tmpDir, 'l2.png');
+    const refPath = path.join(tmpDir, 'ref.png');
+    fs.writeFileSync(refPath, Ming.writePngRgba(w, h, srcPx));
+    fs.writeFileSync(compPath, Ming.writePngRgba(padW, padH, padded.pixels));
+    Ming.cropPngFileInPlace(compPath, 0, 0, w, h);
+    const croppedInfo = Ming.inspectPngRgba(compPath, false);
+    assert.equal(croppedInfo.width, w);
+    assert.equal(croppedInfo.height, h);
+
+    // Layer 1: opaque box at center, Layer 2: full background
+    fs.writeFileSync(l1Path, encodeTestPng(w, h, 6, (x, y) => (x >= 4 && x < 12 && y >= 2 && y < 10 ? [220, 80, 40, 255] : [0, 0, 0, 0])));
+    fs.writeFileSync(l2Path, encodeTestPng(w, h, 6, () => [200, 100, 50, 255]));
+    const ver = Ming.verifyLayeredExports([compPath, l1Path, l2Path], 2, { sourceRefPath: refPath, returnRecompositeBuffer: true });
+    assert.equal(ver.orderValid, true);
+    assert.equal(ver.allHasAlpha, true);
+    assert.equal(ver.sourceFidelityMae, 0);
+    assert.ok(ver.recompositeMae > 0); // distinguishes self-recomposite MAE from source fidelity MAE!
+    assert.deepEqual(ver.layers[0].bboxPx, [4, 2, 12, 10]);
+    assert.ok(Buffer.isBuffer(ver.recompositePngBuffer));
+
+    // Layer count mismatch & RGB warning check
+    const rgbLayer = path.join(tmpDir, 'rgb.png');
+    fs.writeFileSync(rgbLayer, encodeTestPng(w, h, 2, () => [10, 20, 30]));
+    const warnVer = Ming.verifyLayeredExports([compPath, rgbLayer], 3);
+    assert.equal(warnVer.orderValid, false);
+    assert.equal(warnVer.allHasAlpha, false);
+    assert.ok(warnVer.warnings.some(wText => wText.includes('레이어 수 불일치')));
+    assert.ok(warnVer.warnings.some(wText => wText.includes('알파 채널 검증 실패')));
+
+    const manifest = Ming.buildLayeredManifest({
+      compositeItem: { name: 'comp.png', alphaInfo: ver.composite },
+      actualRecompositeItem: { name: 'recomposite.png' },
+      layerItems: [{ name: 'l1.png', layerRole: 'layer_1' }, { name: 'l2.png', layerRole: 'layer_2' }],
+      verification: ver,
+      layerPlan: { originalWidth: 320, originalHeight: 240, scaledWidth: w, scaledHeight: h, modelWidth: padW, modelHeight: padH, padRight: 0, padBottom: 4, aspectPreserved: true },
+      prompt: 'test layer prompt'
+    });
+    assert.equal(manifest.generatedComposite.role, 'generated_composite');
+    assert.equal(manifest.actualRecomposite.role, 'actual_recomposite');
+    assert.equal(manifest.metrics.sourceFidelityMae, 0);
+    assert.deepEqual(manifest.layers[0].bboxPx, [4, 2, 12, 10]);
+
+    const zipBuf = Ming.buildZipBuffer([
+      { name: 'generated_composite.png', data: fs.readFileSync(compPath) },
+      { name: 'actual_recomposite.png', data: ver.recompositePngBuffer },
+      { name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest), 'utf8') }
+    ]);
+    assert.equal(zipBuf.readUInt32BE(0), 0x504b0304);
+    const eocdOff = zipBuf.length - 22;
+    assert.equal(zipBuf.readUInt32BE(eocdOff), 0x504b0506);
+    const cdOff = zipBuf.readUInt32LE(eocdOff + 16);
+    assert.equal(zipBuf.readUInt32BE(cdOff), 0x504b0102);
+    assert.ok(zipBuf.includes(Buffer.from('manifest.json', 'utf8')));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 4. Region parser/serializer, quoted literal export & multi-image digest invalidation in renderer
+  assert.deepEqual(PromptContract.extractMingQuotedLiterals('중앙 문구 "PURE LEAF"'), ['PURE LEAF']);
+  const parsedRegions = PromptContract.parseMingRegionsText('간판(cx:0.250,cy:0.300,w:0.400,h:0.150) | 고양이 [100,200,500,700]');
+  assert.equal(parsedRegions.length, 2);
+  assert.equal(parsedRegions[0].label, '간판');
+  assert.equal(parsedRegions[1].label, '고양이');
+  assert.equal(parsedRegions[1].cx, 0.3);
+  const serialized = PromptContract.serializeMingRegions(parsedRegions, 'cxcywh');
+  assert.match(serialized, /간판\(cx:0\.250,cy:0\.300,w:0\.400,h:0\.150\)/);
+
+  // Extract buildCreatorConversionConfig, addMingSourceImages, moveMingSourceImage from renderer.js
+  function extractFn(src, name) {
+    const start = src.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `Missing ${name}`);
+    const bodyStart = src.indexOf('{', start);
+    let depth = 0;
+    let quote = '';
+    for (let i = bodyStart; i < src.length; i += 1) {
+      const ch = src[i];
+      if (quote) { if (ch === quote && src[i - 1] !== '\\') quote = ''; continue; }
+      if (ch === '\'' || ch === '"' || ch === '`') { quote = ch; continue; }
+      if (ch === '{') depth += 1;
+      else if (ch === '}') { depth -= 1; if (depth === 0) return src.slice(start, i + 1); }
+    }
+    throw new Error(`Unclosed ${name}`);
+  }
+  const elements = new Map([
+    ['creatorMingMode', { value: 'image' }],
+    ['creatorMingFormat', { value: 'natural' }],
+    ['creatorMingRegions', { value: '' }],
+    ['creatorMingSize', { value: '1024x1024' }],
+    ['creatorMingLayerLongEdge', { value: '1024' }],
+    ['creatorMingKeepAspect', { checked: true }],
+    ['creatorMingTransparent', { checked: false }]
+  ]);
+  const rSandbox = {
+    state: {
+      creatorTab: 'ming',
+      creatorMingSourceImage: '',
+      creatorMingSourceImages: [],
+      creatorMingImageMeta: {
+        'C:\\a.png': { sha256: 'hashA1', size: 100 },
+        'C:\\b.png': { sha256: 'hashB1', size: 200 }
+      },
+      creator: {},
+      backend: {},
+      settings: { creatorSafetyLevel: 'sfw', creatorFidelityLevel: 'balanced', creatorPromptTranslate: true }
+    },
+    creatorModelSelection: { ming: '' },
+    creatorConversionEpoch: 0,
+    window: { PromptContract, gemma: {} },
+    document: { getElementById: id => elements.get(id) || null },
+    creatorInputValue: id => elements.get(id)?.value || '',
+    creatorChecked: id => Boolean(elements.get(id)?.checked),
+    creatorActiveModeForKind: () => elements.get('creatorMingMode').value,
+    creatorActiveSnapInfo: () => ({ activeSnapMode: '', activeSnapAdapter: '' }),
+    creatorAppearanceOption: () => true,
+    creatorPinPolicyVersion: () => 2,
+    extractPinsForConfig: () => [],
+    recentCreatorContext: () => '',
+    activeConversation: () => null,
+    PromptContract,
+    showToast: msg => { rSandbox.lastToast = msg; },
+    refreshMingImagesMeta: () => {},
+    syncMingFields: () => {},
+    saveCreatorForm: () => {},
+    syncPromptConversionStatus: () => {}
+  };
+  vm.createContext(rSandbox);
+  vm.runInContext(
+    ['addMingSourceImages', 'moveMingSourceImage', 'buildCreatorConversionConfig'].map(n => extractFn(rendererSource, n)).join('\n\n'),
+    rSandbox
+  );
+  assert.equal(rSandbox.addMingSourceImages(['C:\\a.png', 'C:\\b.png']), 2);
+  assert.equal(rSandbox.state.creatorMingSourceImage, 'C:\\a.png');
+  const d1 = rSandbox.buildCreatorConversionConfig('ming').sourceImageDigest;
+  // Order change invalidates digest
+  rSandbox.moveMingSourceImage(0, 1);
+  assert.equal(rSandbox.state.creatorMingSourceImage, 'C:\\b.png');
+  const dOrder = rSandbox.buildCreatorConversionConfig('ming').sourceImageDigest;
+  assert.notEqual(dOrder, d1);
+  // Content change invalidates digest even at same path
+  rSandbox.state.creatorMingImageMeta['C:\\a.png'].sha256 = 'hashA2_modified';
+  const dContent = rSandbox.buildCreatorConversionConfig('ming').sourceImageDigest;
+  assert.notEqual(dContent, dOrder);
+  // Layer mode default modelName stays aligned with creatorGenerationOptions
+  elements.set('creatorMingMode', { value: 'layer' });
+  const layerCfgDefault = rSandbox.buildCreatorConversionConfig('ming');
+  const layerCfgExplicit = rSandbox.buildCreatorConversionConfig('ming', { modelName: 'ming_image_0.2_design_layer_int8_convrot.safetensors' });
+  assert.equal(layerCfgDefault.modelName, 'ming_image_0.2_design_layer_int8_convrot.safetensors');
+  assert.equal(PromptContract.diffConversionConfigs(layerCfgDefault, layerCfgExplicit).stale, false);
+  assert.match(mainSource, /\.\.\.\(sourceImageDigest \? \{ sourceImageDigest \} : \{\}\)/);
+  assert.match(mainSource, /\.\.\.\(serverSourceImageDigest \? \{ sourceImageDigest: serverSourceImageDigest \} : \{\}\)/);
+  // Overflow > 8 rejected
+  assert.equal(rSandbox.addMingSourceImages(['3', '4', '5', '6', '7', '8', '9']), 0);
+  assert.match(rSandbox.lastToast, /최대 8장/);
+  assert.match(mainSource, /readMingLayerGroupsIndex/);
+  assert.match(indexHtml, /creatorMingRegionOverlay/);
+});

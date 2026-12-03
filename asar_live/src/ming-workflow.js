@@ -77,6 +77,85 @@ function clampNumber(value, fallback, min, max) {
   return Number.isFinite(num) ? Math.max(min, Math.min(max, num)) : fallback;
 }
 
+function alignDim(v, minDim = 16, maxDim = 1024, stepAlign = 16) {
+  return Math.max(minDim, Math.min(maxDim, Math.round(v / stepAlign) * stepAlign));
+}
+
+function planLayerCanvas(origW, origH, options = {}) {
+  const stepAlign = Math.max(8, Math.round(clampNumber(options.stepAlign, 16, 8, 64)));
+  const minDim = Math.max(stepAlign, 64);
+  const longEdgeRaw = Number(options.longEdge ?? 1024);
+  const longEdge = [512, 768, 1024].includes(longEdgeRaw)
+    ? longEdgeRaw
+    : alignDim(clampNumber(longEdgeRaw, 1024, 256, 1024), 256, 1024, stepAlign);
+  const keepAspect = options.keepAspect !== false;
+  const wIn = Number(origW);
+  const hIn = Number(origH);
+
+  if (!keepAspect || !Number.isFinite(wIn) || !Number.isFinite(hIn) || wIn <= 0 || hIn <= 0) {
+    const parsed = parseDimensions(options.explicitSize || `${longEdge}x${longEdge}`, 'layer');
+    return {
+      originalWidth: Number.isFinite(wIn) && wIn > 0 ? Math.round(wIn) : null,
+      originalHeight: Number.isFinite(hIn) && hIn > 0 ? Math.round(hIn) : null,
+      longEdge,
+      keepAspect: false,
+      aspectPreserved: Number.isFinite(wIn) && Number.isFinite(hIn) && wIn > 0 && hIn > 0
+        ? Math.abs((wIn / hIn) - (parsed.width / parsed.height)) < 0.02
+        : false,
+      scaledWidth: parsed.width,
+      scaledHeight: parsed.height,
+      modelWidth: parsed.width,
+      modelHeight: parsed.height,
+      padLeft: 0,
+      padTop: 0,
+      padRight: 0,
+      padBottom: 0,
+      needsPad: false,
+      stepAlign,
+      coordRestore: {
+        cropBoxPx: [0, 0, parsed.width, parsed.height],
+        normContentBox: [0, 0, 1, 1]
+      }
+    };
+  }
+
+  const scale = longEdge / Math.max(wIn, hIn);
+  const scaledW = Math.max(minDim, Math.min(longEdge, Math.round(wIn * scale)));
+  const scaledH = Math.max(minDim, Math.min(longEdge, Math.round(hIn * scale)));
+  const modelWidth = Math.min(1024, Math.max(minDim, Math.ceil(scaledW / stepAlign) * stepAlign));
+  const modelHeight = Math.min(1024, Math.max(minDim, Math.ceil(scaledH / stepAlign) * stepAlign));
+  const padRight = Math.max(0, modelWidth - scaledW);
+  const padBottom = Math.max(0, modelHeight - scaledH);
+  return {
+    originalWidth: Math.round(wIn),
+    originalHeight: Math.round(hIn),
+    longEdge,
+    keepAspect: true,
+    aspectPreserved: true,
+    scaledWidth: scaledW,
+    scaledHeight: scaledH,
+    modelWidth,
+    modelHeight,
+    padLeft: 0,
+    padTop: 0,
+    padRight,
+    padBottom,
+    needsPad: padRight > 0 || padBottom > 0,
+    stepAlign,
+    coordRestore: {
+      scaleX: Number((scaledW / wIn).toFixed(6)),
+      scaleY: Number((scaledH / hIn).toFixed(6)),
+      cropBoxPx: [0, 0, scaledW, scaledH],
+      normContentBox: [
+        0,
+        0,
+        Number((scaledW / modelWidth).toFixed(4)),
+        Number((scaledH / modelHeight).toFixed(4))
+      ]
+    }
+  };
+}
+
 function parseDimensions(sizeText, mode = 'text') {
   const raw = String(sizeText || (mode === 'layer' ? '640x480' : '1024x1024')).trim();
   const match = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(raw);
@@ -100,8 +179,7 @@ function parseDimensions(sizeText, mode = 'text') {
     wNum *= scale;
     hNum *= scale;
   }
-  const align = v => Math.max(minDim, Math.min(maxDim, Math.round(v / stepAlign) * stepAlign));
-  return { width: align(wNum), height: align(hNum) };
+  return { width: alignDim(wNum, minDim, maxDim, stepAlign), height: alignDim(hNum, minDim, maxDim, stepAlign) };
 }
 
 function resolveTextEncoder(modelName, mode) {
@@ -136,7 +214,20 @@ function build(options = {}, prefix = 'CreatorHub/Ming', image = '') {
   }
 
   const prompt = mode === 'text' ? applyTransparentPrefix(rawPrompt, options.transparentBg === true) : rawPrompt;
-  const { width, height } = parseDimensions(options.size, mode);
+  const layerPlan = mode === 'layer'
+    ? (options.layerPlan && Number(options.layerPlan.modelWidth) > 0
+      ? options.layerPlan
+      : (options.sourceDimensions?.width > 0 && options.sourceDimensions?.height > 0
+        ? planLayerCanvas(options.sourceDimensions.width, options.sourceDimensions.height, {
+          longEdge: options.layerLongEdge ?? 1024,
+          keepAspect: options.layerKeepAspect !== false,
+          explicitSize: options.size
+        })
+        : null))
+    : null;
+  const { width, height } = layerPlan
+    ? { width: layerPlan.modelWidth, height: layerPlan.modelHeight }
+    : parseDimensions(options.size, mode);
   const seed = options.randomSeed || options.seed === '' || options.seed == null
     ? crypto.randomInt(0, 2 ** 48 - 1)
     : Math.floor(clampNumber(options.seed, 1, 0, Number.MAX_SAFE_INTEGER));
@@ -219,8 +310,12 @@ function build(options = {}, prefix = 'CreatorHub/Ming', image = '') {
   } else {
     // Design Layer: keep spatial dimensions matched & decode frames independently via LatentCutToBatch(dim="t").
     graph['20'] = node('LoadImage', { image: images[0] });
-    graph['21'] = node('ImageScale', { image: ['20', 0], upscale_method: 'lanczos', width, height, crop: 'disabled' });
-    graph['4'] = node('TextEncodeMingImageEdit', { clip: ['2', 0], vae: ['3', 0], prompt, 'images.image_1': ['21', 0] });
+    if (options.layerPrePadded === true) {
+      graph['4'] = node('TextEncodeMingImageEdit', { clip: ['2', 0], vae: ['3', 0], prompt, 'images.image_1': ['20', 0] });
+    } else {
+      graph['21'] = node('ImageScale', { image: ['20', 0], upscale_method: 'lanczos', width, height, crop: 'disabled' });
+      graph['4'] = node('TextEncodeMingImageEdit', { clip: ['2', 0], vae: ['3', 0], prompt, 'images.image_1': ['21', 0] });
+    }
     graph['4n'] = node('CLIPTextEncode', { clip: ['2', 0], text: String(options.negativePrompt || '').trim() });
     graph['10'] = node('CFGGuider', { model: ['6', 0], positive: ['4', 0], negative: ['4n', 0], cfg });
     graph['11'] = node('EmptyQwenImageLayeredLatentImage', { width, height, layers, batch_size: 1 });
@@ -250,7 +345,8 @@ function build(options = {}, prefix = 'CreatorHub/Ming', image = '') {
     maxShift,
     attention,
     layers: mode === 'layer' ? layers : 0,
-    guider: mode === 'layer' ? 'CFGGuider' : 'BasicGuider'
+    guider: mode === 'layer' ? 'CFGGuider' : 'BasicGuider',
+    ...(layerPlan ? { layerPlan } : {})
   };
 }
 
@@ -394,9 +490,163 @@ function inspectPngRgba(filePath, includePixels = false) {
   return { filePath, ...parsed };
 }
 
-function verifyLayeredExports(filePaths, expectedLayers = null) {
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let c = i;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) {
+    c = CRC32_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function writePngRgba(width, height, rgba) {
+  const w = Math.max(1, Math.round(Number(width)));
+  const h = Math.max(1, Math.round(Number(height)));
+  const stride = w * 4;
+  if (!rgba || rgba.length < w * h * 4) throw new Error('RGBA 픽셀 버퍼 크기가 부족합니다.');
+  const raw = Buffer.allocUnsafe(h * (1 + stride));
+  for (let y = 0; y < h; y += 1) {
+    const dst = y * (1 + stride);
+    raw[dst] = 0;
+    Buffer.from(rgba.buffer, rgba.byteOffset + y * stride, stride).copy(raw, dst + 1);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const idat = zlib.deflateSync(raw);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
+function cropRgbaPixels(pixels, srcW, srcH, cropX, cropY, cropW, cropH) {
+  const x0 = Math.max(0, Math.min(srcW - 1, Math.round(cropX)));
+  const y0 = Math.max(0, Math.min(srcH - 1, Math.round(cropY)));
+  const w = Math.max(1, Math.min(srcW - x0, Math.round(cropW)));
+  const h = Math.max(1, Math.min(srcH - y0, Math.round(cropH)));
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y += 1) {
+    const srcStart = ((y0 + y) * srcW + x0) * 4;
+    out.set(pixels.subarray(srcStart, srcStart + w * 4), y * w * 4);
+  }
+  return { width: w, height: h, pixels: out };
+}
+
+function padRgbaCanvas(pixels, srcW, srcH, targetW, targetH) {
+  const w = Math.max(srcW, Math.round(targetW));
+  const h = Math.max(srcH, Math.round(targetH));
+  const out = new Uint8Array(w * h * 4); // Zero-initialized => transparent black outside scaled content.
+  for (let y = 0; y < srcH; y += 1) {
+    const srcStart = y * srcW * 4;
+    out.set(pixels.subarray(srcStart, srcStart + srcW * 4), y * w * 4);
+  }
+  return { width: w, height: h, pixels: out };
+}
+
+function cropPngFileInPlace(filePath, cropX, cropY, cropW, cropH) {
+  const decoded = inspectPngRgba(filePath, true);
+  if (!decoded.pixels || (decoded.width === cropW && decoded.height === cropH && cropX === 0 && cropY === 0)) {
+    return { width: decoded.width, height: decoded.height, cropped: false };
+  }
+  const cropped = cropRgbaPixels(decoded.pixels, decoded.width, decoded.height, cropX, cropY, cropW, cropH);
+  fs.writeFileSync(filePath, writePngRgba(cropped.width, cropped.height, cropped.pixels));
+  return { width: cropped.width, height: cropped.height, cropped: true };
+}
+
+function computeLayerBbox(rgbaPixels, width, height, alphaThreshold = 8) {
+  if (!rgbaPixels || !width || !height) return { empty: true, bboxPx: null, bboxNormalized: null };
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (rgbaPixels[(y * width + x) * 4 + 3] > alphaThreshold) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return { empty: true, bboxPx: null, bboxNormalized: null };
+  return {
+    empty: false,
+    bboxPx: [minX, minY, maxX + 1, maxY + 1],
+    bboxNormalized: [
+      Number((minX / width).toFixed(4)),
+      Number((minY / height).toFixed(4)),
+      Number(((maxX + 1) / width).toFixed(4)),
+      Number(((maxY + 1) / height).toFixed(4))
+    ]
+  };
+}
+
+function recompositeLayerPixels(layerBuffers, width, height) {
+  const n = width * height;
+  const accum = new Float32Array(n * 4);
+  // Stack back-to-front (Layer N background ... Layer 1 front-most).
+  for (let li = layerBuffers.length - 1; li >= 0; li -= 1) {
+    const lp = layerBuffers[li];
+    if (!lp || lp.length < n * 4) continue;
+    for (let i = 0; i < n; i += 1) {
+      const idx = i * 4;
+      const sa = lp[idx + 3] / 255;
+      const da = accum[idx + 3] / 255;
+      const outA = sa + da * (1 - sa);
+      if (outA > 1e-6) {
+        accum[idx] = (lp[idx] * sa + accum[idx] * da * (1 - sa)) / outA;
+        accum[idx + 1] = (lp[idx + 1] * sa + accum[idx + 1] * da * (1 - sa)) / outA;
+        accum[idx + 2] = (lp[idx + 2] * sa + accum[idx + 2] * da * (1 - sa)) / outA;
+        accum[idx + 3] = outA * 255;
+      }
+    }
+  }
+  const pixels = new Uint8Array(n * 4);
+  for (let i = 0; i < accum.length; i += 1) {
+    pixels[i] = Math.max(0, Math.min(255, Math.round(accum[i])));
+  }
+  return { accum, pixels };
+}
+
+function computeMaeRgb(pixelsA, pixelsB, pixelCount) {
+  if (!pixelsA || !pixelsB || !pixelCount) return null;
+  let absSum = 0;
+  for (let i = 0; i < pixelCount; i += 1) {
+    const idx = i * 4;
+    absSum += Math.abs(pixelsA[idx] - pixelsB[idx]);
+    absSum += Math.abs(pixelsA[idx + 1] - pixelsB[idx + 1]);
+    absSum += Math.abs(pixelsA[idx + 2] - pixelsB[idx + 2]);
+  }
+  return Number((absSum / (pixelCount * 3)).toFixed(2));
+}
+
+function verifyLayeredExports(filePaths, expectedLayers = null, options = {}) {
   const paths = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
-  if (!paths.length) return { ok: false, reason: 'no-files', frames: [] };
+  if (!paths.length) return { ok: false, reason: 'no-files', frames: [], warnings: ['분해 결과 파일이 없습니다.'] };
   const decoded = paths.map(p => inspectPngRgba(p, true));
   const composite = decoded[0];
   const layers = decoded.slice(1);
@@ -404,47 +654,214 @@ function verifyLayeredExports(filePaths, expectedLayers = null) {
   const w = composite.width;
   const h = composite.height;
   const dimensionsValid = Boolean(composite.pixels && w > 0 && h > 0 && layers.every(l => l.pixels && l.width === w && l.height === h));
+  const allHasAlpha = decoded.every(d => d.hasAlphaChannel);
   let recompositeMae = null;
+  let recompositePixels = null;
+  let sourceFidelityMae = null;
   if (dimensionsValid && layers.length >= 1) {
-    const n = w * h;
-    const canvas = new Float32Array(n * 4);
-    // Stack layers back-to-front (Layer N background ... Layer 1 front-most)
-    for (let li = layers.length - 1; li >= 0; li -= 1) {
-      const lp = layers[li].pixels;
-      for (let i = 0; i < n; i += 1) {
-        const idx = i * 4;
-        const sa = lp[idx + 3] / 255;
-        const da = canvas[idx + 3] / 255;
-        const outA = sa + da * (1 - sa);
-        if (outA > 1e-6) {
-          canvas[idx] = (lp[idx] * sa + canvas[idx] * da * (1 - sa)) / outA;
-          canvas[idx + 1] = (lp[idx + 1] * sa + canvas[idx + 1] * da * (1 - sa)) / outA;
-          canvas[idx + 2] = (lp[idx + 2] * sa + canvas[idx + 2] * da * (1 - sa)) / outA;
-          canvas[idx + 3] = outA * 255;
-        }
-      }
-    }
-    let absSum = 0;
-    for (let i = 0; i < n; i += 1) {
-      const idx = i * 4;
-      absSum += Math.abs(composite.pixels[idx] - canvas[idx]);
-      absSum += Math.abs(composite.pixels[idx + 1] - canvas[idx + 1]);
-      absSum += Math.abs(composite.pixels[idx + 2] - canvas[idx + 2]);
-    }
-    recompositeMae = Number((absSum / (n * 3)).toFixed(2));
+    const recomp = recompositeLayerPixels(layers.map(l => l.pixels), w, h);
+    recompositePixels = recomp.pixels;
+    recompositeMae = computeMaeRgb(composite.pixels, recomp.accum, w * h);
   }
+  if (dimensionsValid && options.sourceRefPath && fs.existsSync(options.sourceRefPath)) {
+    try {
+      const refPng = inspectPngRgba(options.sourceRefPath, true);
+      if (refPng.pixels && refPng.width === w && refPng.height === h) {
+        sourceFidelityMae = computeMaeRgb(composite.pixels, refPng.pixels, w * h);
+      }
+    } catch {}
+  } else if (dimensionsValid && options.sourceRefPixels && options.sourceRefPixels.length >= w * h * 4) {
+    sourceFidelityMae = computeMaeRgb(composite.pixels, options.sourceRefPixels, w * h);
+  }
+  const transparentLayerCount = layers.filter(l => l.isTransparent).length;
+  const warnings = [];
+  if (!orderValid) warnings.push(`레이어 수 불일치: 예상 ${expectedLayers}개 중 ${layers.length}개만 수신되었습니다.`);
+  if (!allHasAlpha) warnings.push('알파 채널 검증 실패: 일부 레이어가 RGB 불투명 포맷입니다.');
+  if (layers.length > 1 && transparentLayerCount === 0) warnings.push('투명 배경이 감지된 레이어가 없습니다.');
+  if (!dimensionsValid) warnings.push('레이어 간 해상도가 일치하지 않습니다.');
+
   const summarize = ({ pixels, ...rest }) => rest;
-  return {
-    ok: orderValid && dimensionsValid && recompositeMae !== null && decoded.every(d => d.hasAlphaChannel),
+  const layerSummaries = layers.map((l, idx) => ({
+    index: idx + 1,
+    ...summarize(l),
+    ...computeLayerBbox(l.pixels, l.width, l.height)
+  }));
+  const recompositeInfo = recompositePixels
+    ? (() => {
+      let minA = 255;
+      let maxA = 0;
+      let tr = 0;
+      for (let i = 3; i < recompositePixels.length; i += 4) {
+        const a = recompositePixels[i];
+        if (a < minA) minA = a;
+        if (a > maxA) maxA = a;
+        if (a < 250) tr += 1;
+      }
+      const ratio = Number((tr / Math.max(1, w * h)).toFixed(4));
+      return {
+        width: w,
+        height: h,
+        bitDepth: 8,
+        colorType: 6,
+        colorMode: 'RGBA',
+        hasAlphaChannel: true,
+        isTransparent: tr > 0 && minA < 250 && ratio >= 0.005,
+        alphaMin: minA,
+        alphaMax: maxA,
+        transparentRatio: ratio
+      };
+    })()
+    : null;
+  const result = {
+    ok: orderValid && dimensionsValid && recompositeMae !== null && allHasAlpha,
     composite: summarize(composite),
-    layers: layers.map((l, idx) => ({ index: idx + 1, ...summarize(l) })),
+    recompositeInfo,
+    layers: layerSummaries,
     layerCount: layers.length,
     expectedLayers,
     orderValid,
     dimensionsValid,
-    transparentLayerCount: layers.filter(l => l.isTransparent).length,
-    recompositeMae
+    allHasAlpha,
+    transparentLayerCount,
+    recompositeMae,
+    sourceFidelityMae,
+    warnings
   };
+  if (options.returnRecompositeBuffer === true && recompositePixels) {
+    result.recompositePngBuffer = writePngRgba(w, h, recompositePixels);
+  }
+  return result;
+}
+
+function buildLayeredManifest({ compositeItem, actualRecompositeItem, layerItems, verification, layerPlan, prompt }) {
+  return {
+    schemaVersion: '1.0',
+    generatedAt: new Date().toISOString(),
+    prompt: String(prompt || ''),
+    sourceImage: layerPlan ? {
+      originalWidth: layerPlan.originalWidth ?? null,
+      originalHeight: layerPlan.originalHeight ?? null,
+      workingWidth: layerPlan.scaledWidth ?? compositeItem?.alphaInfo?.width ?? null,
+      workingHeight: layerPlan.scaledHeight ?? compositeItem?.alphaInfo?.height ?? null,
+      modelWidth: layerPlan.modelWidth ?? null,
+      modelHeight: layerPlan.modelHeight ?? null,
+      aspectPreserved: layerPlan.aspectPreserved !== false,
+      padding: { right: layerPlan.padRight || 0, bottom: layerPlan.padBottom || 0 },
+      coordRestore: layerPlan.coordRestore || null
+    } : null,
+    generatedComposite: compositeItem ? {
+      filename: compositeItem.name || 'composite.png',
+      role: 'generated_composite',
+      note: '모델이 직접 디코딩한 기준 합성본 (프레임 0)',
+      width: verification?.composite?.width || compositeItem.alphaInfo?.width || null,
+      height: verification?.composite?.height || compositeItem.alphaInfo?.height || null,
+      alphaChannel: Boolean(verification?.composite?.hasAlphaChannel),
+      isTransparent: Boolean(verification?.composite?.isTransparent),
+      transparentRatio: verification?.composite?.transparentRatio ?? null
+    } : null,
+    actualRecomposite: actualRecompositeItem ? {
+      filename: actualRecompositeItem.name || 'recomposite.png',
+      role: 'actual_recomposite',
+      note: '분해된 L1..LN 레이어를 Alpha-Over로 실제 재합성한 이미지',
+      width: verification?.recompositeInfo?.width || verification?.composite?.width || null,
+      height: verification?.recompositeInfo?.height || verification?.composite?.height || null,
+      alphaChannel: true,
+      isTransparent: Boolean(verification?.recompositeInfo?.isTransparent),
+      transparentRatio: verification?.recompositeInfo?.transparentRatio ?? null
+    } : null,
+    metrics: {
+      recompositeMae: verification?.recompositeMae ?? null,
+      recompositeMaeNote: '분해 레이어 L1..LN 재합성 대비 모델 기준 합성본 오차 (자가 일관성)',
+      sourceFidelityMae: verification?.sourceFidelityMae ?? null,
+      sourceFidelityMaeNote: '모델 기준 합성본 대비 비율 보존 입력 이미지 오차 (원본 충실도)',
+      expectedLayers: verification?.expectedLayers ?? null,
+      actualLayers: verification?.layerCount ?? layerItems.length,
+      layerCountMatch: verification?.orderValid !== false,
+      allHasAlpha: verification?.allHasAlpha !== false,
+      transparentLayerCount: verification?.transparentLayerCount ?? 0,
+      warnings: Array.isArray(verification?.warnings) ? verification.warnings : []
+    },
+    layers: (layerItems || []).map((entry, idx) => {
+      const vLayer = verification?.layers?.[idx] || entry.alphaInfo || {};
+      return {
+        index: idx + 1,
+        order: idx + 1,
+        name: entry.layerRole || `layer_${idx + 1}`,
+        filename: entry.name || `layer_${String(idx + 1).padStart(2, '0')}.png`,
+        width: vLayer.width || null,
+        height: vLayer.height || null,
+        alphaChannel: Boolean(vLayer.hasAlphaChannel),
+        colorType: vLayer.colorType ?? null,
+        colorMode: vLayer.colorMode || null,
+        isTransparent: Boolean(vLayer.isTransparent),
+        transparentRatio: vLayer.transparentRatio ?? null,
+        bboxPx: vLayer.bboxPx || null,
+        bboxNormalized: vLayer.bboxNormalized || null
+      };
+    })
+  };
+}
+
+function buildZipBuffer(entries = []) {
+  const localChunks = [];
+  const centralChunks = [];
+  let offset = 0;
+  for (const rawEntry of entries) {
+    const name = String(rawEntry?.name || 'file.bin').replace(/^[/\\]+/, '');
+    const data = Buffer.isBuffer(rawEntry?.data) ? rawEntry.data : Buffer.from(rawEntry?.data || '');
+    const nameBuf = Buffer.from(name, 'utf8');
+    const compressed = zlib.deflateRawSync(data);
+    const useStore = compressed.length >= data.length;
+    const body = useStore ? data : compressed;
+    const method = useStore ? 0 : 8;
+    const crc = crc32(data);
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32BE(0x504b0304, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+    localHeader.writeUInt16LE(method, 8);
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0x5421, 12);
+    localHeader.writeUInt32LE(crc, 14);
+    localHeader.writeUInt32LE(body.length, 18);
+    localHeader.writeUInt32LE(data.length, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+    localChunks.push(localHeader, nameBuf, body);
+
+    const centralHeader = Buffer.alloc(46);
+    centralHeader.writeUInt32BE(0x504b0102, 0);
+    centralHeader.writeUInt16LE(20, 4);
+    centralHeader.writeUInt16LE(20, 6);
+    centralHeader.writeUInt16LE(0x0800, 8);
+    centralHeader.writeUInt16LE(method, 10);
+    centralHeader.writeUInt16LE(0, 12);
+    centralHeader.writeUInt16LE(0x5421, 14);
+    centralHeader.writeUInt32LE(crc, 16);
+    centralHeader.writeUInt32LE(body.length, 20);
+    centralHeader.writeUInt32LE(data.length, 24);
+    centralHeader.writeUInt16LE(nameBuf.length, 28);
+    centralHeader.writeUInt16LE(0, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(offset, 42);
+    centralChunks.push(centralHeader, nameBuf);
+
+    offset += localHeader.length + nameBuf.length + body.length;
+  }
+  const centralBuf = Buffer.concat(centralChunks);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32BE(0x504b0506, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  return Buffer.concat([...localChunks, centralBuf, eocd]);
 }
 
 module.exports = {
@@ -452,10 +869,19 @@ module.exports = {
   layerFiles,
   RGBA_PREFIX,
   applyTransparentPrefix,
+  planLayerCanvas,
   parseDimensions,
   resolveTextEncoder,
   build,
   readPngBuffer,
   inspectPngRgba,
-  verifyLayeredExports
+  writePngRgba,
+  cropRgbaPixels,
+  padRgbaCanvas,
+  cropPngFileInPlace,
+  computeLayerBbox,
+  recompositeLayerPixels,
+  verifyLayeredExports,
+  buildLayeredManifest,
+  buildZipBuffer
 };

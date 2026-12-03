@@ -2047,7 +2047,7 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   gap: 6px;
-  max-height: 170px;
+  max-height: 240px;
   overflow-y: auto;
 }
 .creator-job-status > .creator-ming-layer-strip[hidden] { display: none; }
@@ -2069,4 +2069,183 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   object-fit: contain;
   border-radius: 4px;
   display: block;
+}
+.creator-ming-layer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.creator-ming-layer-actions button,
+.creator-ming-layer-card-save {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.creator-ming-layer-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.creator-ming-layer-warning {
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 138, 101, .55);
+  background: rgba(255, 138, 101, .12);
+  color: #ffab91;
+}
+.creator-source-row > .creator-ming-edit-multi,
+.creator-ming-edit-multi {
+  flex: 1 0 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.creator-ming-edit-multi[hidden] { display: none; }
+.creator-source-row > .creator-ming-edit-multi .creator-ming-multi-head,
+.creator-ming-multi-head {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+#creatorMingEditImageList.creator-ming-edit-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+#creatorMingEditImageList .qwen-composite-card {
+  padding: 5px;
+  gap: 4px;
+}
+#creatorMingEditImageList .qwen-composite-card img {
+  height: 54px;
+}
+#creatorMingEditImageList .creator-ming-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 3px;
+  width: 100%;
+}
+#creatorMingEditImageList .creator-ming-card-actions button {
+  width: auto;
+  min-width: 0;
+  padding: 2px 5px;
+  font-size: 11px;
+}
+.creator-ming-size-info {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-soft);
+}
+.creator-ming-size-info[hidden] { display: none; }
+.creator-ming-region-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.creator-ming-region-wrap input[type="text"] {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.creator-ming-region-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.creator-ming-region-editor {
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  padding: 8px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.creator-ming-region-editor[hidden] { display: none; }
+.creator-ming-region-note {
+  font-size: 11px;
+  color: var(--text-soft);
+}
+.creator-ming-region-stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 0 auto;
+  user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.creator-ming-region-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 258px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.creator-ming-region-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.creator-ming-region-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.creator-ming-region-controls input { flex: 1 1 180px; }
+.creator-ming-region-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.creator-ming-region-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.creator-ming-region-chip.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+}
+.creator-ming-region-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
 }
