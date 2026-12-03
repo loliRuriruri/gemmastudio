@@ -171,6 +171,18 @@
     lines.forEach((line, index) => {
       if (/^```(?:json)?\s*$/i.test(line.trim())) marks.push(index);
     });
+    if (marks.length === 1) {
+      for (let i = lines.length - 1; i > marks[0]; i -= 1) {
+        const trimmed = lines[i].trim();
+        if (!trimmed) continue;
+        const tailMatch = /^(.*?)```+\s*$/.exec(lines[i]);
+        if (tailMatch && tailMatch[1].trim()) {
+          lines.splice(i, 1, tailMatch[1], '```');
+          marks.push(i + 1);
+        }
+        break;
+      }
+    }
     return { lines, marks };
   }
 
@@ -623,6 +635,105 @@
       parsed: normalized,
       jsonText: validated.ok ? JSON.stringify(normalized, null, 2) : ''
     };
+  }
+
+  function clamp01(num, fallback = 0) {
+    const v = Number(num);
+    if (!Number.isFinite(v)) return fallback;
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function parseMingRegionsText(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    const chunks = raw.split(/\s*[|\n;]+\s*/).map(s => s.trim()).filter(Boolean);
+    const out = [];
+    for (let idx = 0; idx < chunks.length; idx += 1) {
+      const chunk = chunks[idx];
+      const cxMatch = /^([^\(\[\]]*?)\s*\(\s*cx\s*[:=]\s*([0-9.]+)\s*,\s*cy\s*[:=]\s*([0-9.]+)\s*,\s*w\s*[:=]\s*([0-9.]+)\s*,\s*h\s*[:=]\s*([0-9.]+)\s*\)$/i.exec(chunk);
+      if (cxMatch) {
+        const w = Math.max(0.01, clamp01(cxMatch[4], 0.2));
+        const h = Math.max(0.01, clamp01(cxMatch[5], 0.2));
+        const cx = clamp01(cxMatch[2], 0.5);
+        const cy = clamp01(cxMatch[3], 0.5);
+        const x1 = clamp01(cx - w / 2, 0);
+        const y1 = clamp01(cy - h / 2, 0);
+        const x2 = clamp01(cx + w / 2, 1);
+        const y2 = clamp01(cy + h / 2, 1);
+        out.push({
+          id: `r${idx + 1}`,
+          label: cxMatch[1].trim() || `영역 ${idx + 1}`,
+          cx: Number(cx.toFixed(3)),
+          cy: Number(cy.toFixed(3)),
+          w: Number(w.toFixed(3)),
+          h: Number(h.toFixed(3)),
+          x1: Number(x1.toFixed(3)),
+          y1: Number(y1.toFixed(3)),
+          x2: Number(x2.toFixed(3)),
+          y2: Number(y2.toFixed(3)),
+          bbox1000: [Math.round(x1 * 999), Math.round(y1 * 999), Math.round(x2 * 999), Math.round(y2 * 999)]
+        });
+        continue;
+      }
+      const boxMatch = /^(.*?)\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]\s*$/.exec(chunk);
+      if (boxMatch) {
+        let rx1 = Number(boxMatch[2]);
+        let ry1 = Number(boxMatch[3]);
+        let rx2 = Number(boxMatch[4]);
+        let ry2 = Number(boxMatch[5]);
+        if (Math.max(rx1, ry1, rx2, ry2) > 1.5) {
+          rx1 /= 1000;
+          ry1 /= 1000;
+          rx2 /= 1000;
+          ry2 /= 1000;
+        }
+        const x1 = clamp01(Math.min(rx1, rx2), 0);
+        const y1 = clamp01(Math.min(ry1, ry2), 0);
+        const x2 = clamp01(Math.max(rx1, rx2), 1);
+        const y2 = clamp01(Math.max(ry1, ry2), 1);
+        const w = Math.max(0.01, Number((x2 - x1).toFixed(3)));
+        const h = Math.max(0.01, Number((y2 - y1).toFixed(3)));
+        const cx = Number(((x1 + x2) / 2).toFixed(3));
+        const cy = Number(((y1 + y2) / 2).toFixed(3));
+        out.push({
+          id: `r${idx + 1}`,
+          label: boxMatch[1].trim() || `영역 ${idx + 1}`,
+          cx,
+          cy,
+          w,
+          h,
+          x1: Number(x1.toFixed(3)),
+          y1: Number(y1.toFixed(3)),
+          x2: Number(x2.toFixed(3)),
+          y2: Number(y2.toFixed(3)),
+          bbox1000: [Math.round(x1 * 999), Math.round(y1 * 999), Math.round(x2 * 999), Math.round(y2 * 999)]
+        });
+      }
+    }
+    return out;
+  }
+
+  function serializeMingRegions(regions = [], format = 'cxcywh') {
+    const list = Array.isArray(regions) ? regions : [];
+    return list.map((item, idx) => {
+      const label = String(item?.label || `영역 ${idx + 1}`).replace(/[|;\n\r()\[\]]/g, ' ').trim() || `영역 ${idx + 1}`;
+      const x1 = clamp01(item?.x1 != null ? item.x1 : (Number(item?.cx ?? 0.5) - Number(item?.w ?? 0.2) / 2), 0);
+      const y1 = clamp01(item?.y1 != null ? item.y1 : (Number(item?.cy ?? 0.5) - Number(item?.h ?? 0.2) / 2), 0);
+      const x2 = clamp01(item?.x2 != null ? item.x2 : (Number(item?.cx ?? 0.5) + Number(item?.w ?? 0.2) / 2), 1);
+      const y2 = clamp01(item?.y2 != null ? item.y2 : (Number(item?.cy ?? 0.5) + Number(item?.h ?? 0.2) / 2), 1);
+      const left = Math.min(x1, x2);
+      const top = Math.min(y1, y2);
+      const right = Math.max(x1, x2);
+      const bottom = Math.max(y1, y2);
+      if (format === 'xyxy1000') {
+        return `${label} [${Math.round(left * 999)},${Math.round(top * 999)},${Math.round(right * 999)},${Math.round(bottom * 999)}]`;
+      }
+      const w = Math.max(0.01, right - left);
+      const h = Math.max(0.01, bottom - top);
+      const cx = (left + right) / 2;
+      const cy = (top + bottom) / 2;
+      return `${label}(cx:${cx.toFixed(3)},cy:${cy.toFixed(3)},w:${w.toFixed(3)},h:${h.toFixed(3)})`;
+    }).join(' | ');
   }
 
   function resolvePinPolicyVersion(savedForm) {
@@ -1375,8 +1486,11 @@
     validateModelPayload,
     interpretWriterContent,
     parseMingCoordinates,
+    parseMingRegionsText,
+    serializeMingRegions,
     validateMingSchema,
     repairMingSchema,
+    extractMingQuotedLiterals,
     isMingStructuredJsonString,
     resolvePinPolicyVersion,
     pinPolicyForSave,

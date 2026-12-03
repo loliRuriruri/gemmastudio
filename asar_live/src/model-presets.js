@@ -811,7 +811,7 @@
           label: '레이어 분해 (Design Layer)',
           provenance: 'experimental',
           provenanceTier: 'experimental',
-          basis: 'inclusionAI 공식 CFG 2.0 / 12스텝 / 512~1024 버킷 + ComfyUI 0.46.3 LatentCutToBatch(dim=t) 프레임 분리 디코딩 (RTX 5090 INT8 실험 검증)',
+          basis: 'inclusionAI 공식 CFG 2.0 / 12스텝 / 긴 변 512·768·1024 원본 비율 보존(16px 정렬) + ComfyUI 0.46.3 LatentCutToBatch(dim=t) 프레임 분리 디코딩 (RTX 5090 INT8 실험 검증)',
           defaults: { steps: 12, cfg: 2, sampler: 'euler', scheduler: 'simple', baseShift: 0.5, maxShift: 1.15, layers: 5 },
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'baseShift', 'maxShift', 'layers'],
           fixedFields: { guider: 'CFGGuider', denoise: 1 },
