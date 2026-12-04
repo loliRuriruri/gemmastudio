@@ -203,6 +203,19 @@
           unsupportedFields: ['snapRefStrength'],
           constraints: { ...baseConstraints, denoise: { min: 0.1, max: 1, step: 0.05 } }
         },
+        random: {
+          modeKey: 'random',
+          label: '기존 랜덤 태그 생성',
+          provenance: 'operational',
+          provenanceTier: 'operational',
+          basis: `${label} 기본 샘플링 파라미터 기반 랜덤 태그 조합 (자동 품질태그 정책 동일 적용)`,
+          ...(textLegacy ? { legacyOperational: textLegacy } : {}),
+          defaults: { steps: textSteps, cfg: textCfg, sampler: textSampler, scheduler: 'simple', shift: textShift },
+          editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift'],
+          fixedFields: {},
+          unsupportedFields: ['denoise', 'snapRefStrength'],
+          constraints: baseConstraints
+        },
         snapref_cs: animaSnapRefMode('snapref_cs', 'SnapRef · 캐릭터와 화풍 (cs)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: snapProvenance, provenanceTier: snapProvenanceTier, basis: snapBasis, legacyOperational: snapLegacy }),
         snapref_char: animaSnapRefMode('snapref_char', 'SnapRef · 캐릭터만 (char)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: snapProvenance, provenanceTier: snapProvenanceTier, basis: snapBasis, legacyOperational: snapLegacy }),
         snapref_style: animaSnapRefMode('snapref_style', 'SnapRef · 화풍만 (style)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: 'experimental', provenanceTier: 'experimental', basis: `${snapBasis} · Style 모드는 v2s PRE1 프리뷰`, legacyOperational: snapLegacy }),
@@ -529,6 +542,33 @@
           teVae: { textEncoders: ['qwen_3_06b_base.safetensors'], vae: 'qwen_image_vae.safetensors' },
           negativeSupport: { supported: false, mode: 'ignored_cfg1', summary: 'CFG=1에서는 KSampler가 네거티브 분기를 건너뜀 (수동 CFG 상향 시 작동 · 기본값 유지)' },
           promptPolicySummary: 'Turbo v1.2 품질 증류 반영: 자동 "masterpiece, best quality, score_7" 생략 (수동 입력만 유지)'
+        }
+      }
+    ),
+    'anima:turbo_b': animaModelEntry(
+      'anima:turbo_b',
+      'Anima Turbo v1.2b',
+      ['anima-turbo-v1.2b.safetensors'],
+      {
+        textSteps: 8,
+        textCfg: 1,
+        textSampler: 'euler',
+        textShift: 3,
+        textBasis: 'Anima Turbo v1.2b 공식 기준 (v1.2 동일 증류 · RL/미적 강도 완화 · 8~12스텝 · 기본 8스텝 · CFG 1 · Euler [Euler A 선택] · Simple · Shift 3 · 자동 품질태그 OFF)',
+        snapSteps: 8,
+        snapCfg: 1,
+        snapProvenance: 'experimental',
+        snapProvenanceTier: 'experimental',
+        snapBasis: 'Turbo v1.2b + SnapRef 실험 권장 (8스텝 · CFG 1 · Euler · Simple · Shift 3 · strength 0)',
+        mixProvenance: 'experimental',
+        mixProvenanceTier: 'experimental',
+        mixBasis: 'Turbo v1.2b + SnapRef Mix 실험 조합 (8스텝 · CFG 1 · Euler · Simple · Shift 3 · 선형 Strength 1 · Fidelity 1 · 자동 품질태그 OFF)',
+        meta: {
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/circlestone-labs/Anima/blob/main/split_files/diffusion_models/anima-turbo-v1.2b.safetensors',
+          teVae: { textEncoders: ['qwen_3_06b_base.safetensors'], vae: 'qwen_image_vae.safetensors' },
+          negativeSupport: { supported: false, mode: 'ignored_cfg1', summary: 'CFG=1에서는 KSampler가 네거티브 분기를 건너뜀 (수동 CFG 상향 시 작동 · 기본값 유지)' },
+          promptPolicySummary: 'Turbo v1.2b 중립 화풍 정책: 자동 "masterpiece, best quality, score_7" 및 무의미한 스타일 과장 태그 자동 삽입 제외 (수동/LoRA 트리거 유지)'
         }
       }
     ),
@@ -1005,6 +1045,7 @@
     }
     if (cleanTab === 'anima') {
       if (file === 'aesthetic' || file.includes('aesthetic')) return { modelKey: 'anima:aesthetic', baseModelKey: 'anima:aesthetic', isUnknownCustom: false, checkpointFile: file };
+      if (file.includes('turbo_b') || file === 'anima-turbo-v1.2b.safetensors' || file.includes('1.2b')) return { modelKey: 'anima:turbo_b', baseModelKey: 'anima:turbo_b', isUnknownCustom: false, checkpointFile: file };
       if (file === 'turbo' || file.includes('turbo')) return { modelKey: 'anima:turbo', baseModelKey: 'anima:turbo', isUnknownCustom: false, checkpointFile: file };
       if (file === 'base' || file.includes('anima-base')) return { modelKey: 'anima:base', baseModelKey: 'anima:base', isUnknownCustom: false, checkpointFile: file };
     }
@@ -1050,6 +1091,7 @@
     if (model.tab === 'anima') {
       if (rawMode === 'nude') return 'nude';
       if (rawMode === 'image') return 'image';
+      if (rawMode === 'random' && modes.random) return 'random';
       if (context.useSnapRef) {
         const snap = String(context.snapRefMode || 'cs').toLowerCase();
         const key = snap === 'mix' ? 'snapref_mix' : snap === 'char' ? 'snapref_char' : snap === 'style' ? 'snapref_style' : 'snapref_cs';

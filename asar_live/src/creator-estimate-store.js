@@ -42,7 +42,7 @@ function createEstimateStore(file, statsUrl, model) {
     async context() { await detect(); return { hardware, samples, model }; },
     async begin(options) {
       await detect();
-      return { ...workload({ ...options, model }), version: 1, hardware: hardware.id, startedAt: Date.now() };
+      return { ...workload({ model, ...options }), version: 1, hardware: hardware.id, startedAt: Date.now() };
     },
     record(run) {
       if (!run) return;
