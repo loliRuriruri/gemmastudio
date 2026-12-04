@@ -4055,6 +4055,10 @@ function creatorEstimateOptions(kind) {
         return plan ? `${plan.width}x${plan.height}` : `${value(`${prefix}Width`)}x${value(`${prefix}Height`)}`;
       })()
     : `${value(`${prefix}Width`)}x${value(`${prefix}Height`)}`;
+  const estimatePipeline = creatorAnimaPipeline();
+  const effectivePostprocess = animaMode === 'image' && estimatePipeline.mode !== 'detail'
+    ? creatorInputValue('creatorAnimaPostprocess')
+    : 'none';
   return {
     kind,
     mode: animaMode,
@@ -4062,7 +4066,8 @@ function creatorEstimateOptions(kind) {
     model: creatorEstimateContext.model,
     modelName: creatorModelSelection.anima,
     animaProfile: creatorAnimaProfileId(),
-    animaPostprocess: animaMode === 'image' ? creatorInputValue('creatorAnimaPostprocess') : 'none',
+    animaPostprocess: effectivePostprocess,
+    animaQuality: estimatePipeline,
     size: animaSize,
     steps: estimateSteps(value(`${prefix}Steps`)),
     sampler: value(`${prefix}Sampler`),
@@ -6101,6 +6106,213 @@ function renderCreatorAnimaSnapRefMix() {
   });
 }
 
+function creatorAnimaPipeline(forSubmit = false) {
+  const modeVal = elements.creatorAnimaMode.value;
+  if (modeVal === 'nude') return { mode: 'fast', method: 'general', productionMode: 'fast', scale: 1.5, hiresDenoise: 0.15, face: false, eyes: false, upscale: false, hires: false, spectrum: false };
+  const qMode = creatorInputValue('creatorAnimaQualityMode') === 'detail' ? 'detail' : 'fast';
+  const method = creatorInputValue('creatorAnimaQualityMethod') === 'dedicated' ? 'dedicated' : 'general';
+  const scale = Number(creatorInputValue('creatorAnimaQualityScale')) === 2 ? 2 : 1.5;
+  const hdRaw = Number(creatorInputValue('creatorAnimaHiresDenoise'));
+  const hiresDenoise = Number.isFinite(hdRaw) ? Math.max(0.08, Math.min(0.30, hdRaw)) : 0.15;
+  const detailOn = qMode === 'detail';
+  const face = detailOn && creatorChecked('creatorAnimaQualityFace');
+  const eyes = detailOn && creatorChecked('creatorAnimaQualityEyes') && (method !== 'dedicated' || face);
+  const hires = detailOn && creatorChecked('creatorAnimaQualityHires');
+  const upscale = detailOn && !hires && creatorChecked('creatorAnimaQualityUpscale');
+  const spectrum = qMode === 'fast' && creatorChecked('creatorAnimaSpectrum');
+  const facePolicy = creatorInputValue('creatorAnimaQualityFacePolicy') || 'auto';
+  const scopeProfile = creatorInputValue('creatorAnimaQualityScopeProfile') || 'fast_freq';
+  const faceGuideSize = Number(creatorInputValue('creatorAnimaQualityFaceSize')) === 512 ? 512 : 768;
+  const faceMaxSize = faceGuideSize === 512 ? 768 : 1280;
+  const multiFaceQuality = creatorChecked('creatorAnimaQualityMultiFace');
+  if (forSubmit && detailOn && !face && !eyes && !upscale && !hires) {
+    return { mode: 'detail', method, productionMode: method, scale, hiresDenoise, face: true, eyes: true, upscale: true, hires: false, spectrum: false, facePolicy, scopeProfile, faceGuideSize, faceMaxSize, multiFaceQuality };
+  }
+  return {
+    mode: qMode,
+    method,
+    productionMode: detailOn ? method : 'fast',
+    scale,
+    hiresDenoise,
+    face,
+    eyes,
+    upscale,
+    hires,
+    spectrum,
+    facePolicy,
+    scopeProfile,
+    faceGuideSize,
+    faceMaxSize,
+    multiFaceQuality
+  };
+}
+
+function applyCreatorAnimaQualityPreset(preset) {
+  const modeEl = document.getElementById('creatorAnimaQualityMode');
+  const methodEl = document.getElementById('creatorAnimaQualityMethod');
+  const faceEl = document.getElementById('creatorAnimaQualityFace');
+  const eyesEl = document.getElementById('creatorAnimaQualityEyes');
+  const upEl = document.getElementById('creatorAnimaQualityUpscale');
+  const hrEl = document.getElementById('creatorAnimaQualityHires');
+  const specEl = document.getElementById('creatorAnimaSpectrum');
+  if (!modeEl || !methodEl) return;
+  if (preset === 'general' || preset === 'dedicated') {
+    modeEl.value = 'detail';
+    methodEl.value = preset;
+    if (faceEl) faceEl.checked = true;
+    if (eyesEl) eyesEl.checked = true;
+    if (upEl) upEl.checked = true;
+    if (hrEl) hrEl.checked = false;
+    if (specEl) specEl.checked = false;
+  } else {
+    modeEl.value = 'fast';
+    if (faceEl) faceEl.checked = false;
+    if (eyesEl) eyesEl.checked = false;
+    if (upEl) upEl.checked = false;
+    if (hrEl) hrEl.checked = false;
+  }
+  syncCreatorAnimaQuality();
+  if (state.creatorTab === 'anima') renderCreatorEstimates();
+}
+
+function syncCreatorAnimaQuality(capsOverride = null) {
+  const panel = document.getElementById('creatorAnimaQualityPanel');
+  if (!panel) return;
+  const nudeMode = elements.creatorAnimaMode.value === 'nude';
+  panel.hidden = nudeMode;
+  const caps = capsOverride || creatorLastFeatureStatus?.animaQualityCaps || null;
+  let q = creatorAnimaPipeline();
+  const cameraBlocksDetail = elements.creatorAnimaMode.value === 'text'
+    && creatorChecked('creatorAnimaUseCamera')
+    && !(creatorChecked('creatorAnimaUseSnapRef') && creatorInputValue('creatorAnimaSnapRefMode') === 'mix');
+  if (cameraBlocksDetail && q.mode === 'detail') {
+    const modeEl = document.getElementById('creatorAnimaQualityMode');
+    if (modeEl) modeEl.value = 'fast';
+    q = creatorAnimaPipeline();
+  }
+  const detailOn = q.mode === 'detail';
+  const dedicatedOn = detailOn && q.method === 'dedicated';
+
+  // Sync production mode pill active states + readiness availability
+  const genReady = caps ? Boolean(caps.generalFace || caps.generalUpscale) : true;
+  const dedReady = caps ? Boolean(caps.dedicatedFace || caps.dedicatedUpscale) : true;
+  document.querySelectorAll('#creatorAnimaQualityModeButtons [data-quality-preset]').forEach(btn => {
+    const p = btn.dataset.qualityPreset;
+    const isAct = (p === 'fast' && !detailOn) || (p === 'general' && detailOn && !dedicatedOn) || (p === 'dedicated' && dedicatedOn);
+    btn.classList.toggle('is-active', isAct);
+    if (p === 'general') btn.disabled = cameraBlocksDetail || Boolean(caps && !genReady);
+    else if (p === 'dedicated') btn.disabled = cameraBlocksDetail || Boolean(caps && !dedReady);
+    else btn.disabled = false;
+  });
+
+  // Lancaster/Lanczos mutual exclusion with DETAIL without leaking inactive state across modes
+  const postSel = document.getElementById('creatorAnimaPostprocess');
+  if (postSel) {
+    if (detailOn && postSel.value !== 'none') postSel.value = 'none';
+    postSel.disabled = detailOn;
+    postSel.title = detailOn ? 'DETAIL 모드에서는 AI 확대/HighRez가 출력 크기를 제어합니다.' : '';
+  }
+
+  // Toggle option visibility cleanly
+  const detailOpts = document.getElementById('creatorAnimaDetailOptions');
+  if (detailOpts) detailOpts.hidden = !detailOn;
+  const hiresField = document.getElementById('creatorAnimaHiresDenoiseField');
+  if (hiresField) hiresField.hidden = !(detailOn && q.hires);
+
+  // Per-checkbox capability gating
+  const faceEl = document.getElementById('creatorAnimaQualityFace');
+  const eyesEl = document.getElementById('creatorAnimaQualityEyes');
+  const upEl = document.getElementById('creatorAnimaQualityUpscale');
+  const hrEl = document.getElementById('creatorAnimaQualityHires');
+  const specEl = document.getElementById('creatorAnimaSpectrum');
+  const modelNow = String(creatorModelSelection.anima || '').toLowerCase();
+  const rawCfgNow = Number(creatorInputValue('creatorAnimaCfg'));
+  const recNow = creatorUsesRecommendedSampler() && typeof creatorSamplerRecommendation === 'function'
+    ? creatorSamplerRecommendation('anima', { kind: 'anima', mode: elements.creatorAnimaMode.value === 'image' ? 'image' : 'text', modelName: creatorModelSelection.anima })
+    : null;
+  const effectiveCfgNow = recNow && Number.isFinite(Number(recNow.cfg)) ? Number(recNow.cfg) : rawCfgNow;
+  const turboNow = modelNow.includes('turbo') || (Number.isFinite(effectiveCfgNow) && effectiveCfgNow <= 1);
+  if (faceEl) faceEl.disabled = !detailOn || Boolean(caps && !(dedicatedOn ? caps.dedicatedFace : caps.generalFace));
+  if (eyesEl) eyesEl.disabled = !detailOn || (dedicatedOn && !q.face) || Boolean(caps && !(dedicatedOn ? caps.dedicatedFace : caps.generalEyes));
+  if (upEl) upEl.disabled = !detailOn || q.hires || Boolean(caps && !(dedicatedOn ? caps.dedicatedUpscale : caps.generalUpscale));
+  if (hrEl) hrEl.disabled = !detailOn || q.upscale || Boolean(caps && !caps.hires);
+  if (specEl) {
+    const blockedReason = detailOn || turboNow || elements.creatorAnimaMode.value !== 'text'
+      || creatorChecked('creatorAnimaUseLoras') || creatorChecked('creatorAnimaUseSnapRef')
+      || creatorChecked('creatorAnimaUseRsSampler') || creatorChecked('creatorAnimaUseCamera')
+      || Boolean(caps && !caps.spectrum);
+    if (blockedReason && specEl.checked) specEl.checked = false;
+    specEl.disabled = blockedReason;
+  }
+  const facePolicyEl = document.getElementById('creatorAnimaQualityFacePolicy');
+  if (facePolicyEl) {
+    const freqOpt = facePolicyEl.querySelector('option[value="frequency_eye"]');
+    const aesOpt = facePolicyEl.querySelector('option[value="aesthetic_refiner"]');
+    if (freqOpt) freqOpt.disabled = !dedicatedOn;
+    if (aesOpt) aesOpt.disabled = Boolean(caps && !caps.aestheticRefiner);
+    const chosenOpt = facePolicyEl.selectedOptions?.[0];
+    if (chosenOpt && chosenOpt.disabled) {
+      facePolicyEl.value = 'auto';
+      q = creatorAnimaPipeline();
+    }
+  }
+
+  // Clear status + explicit refiner model disclosure
+  const statusEl = document.getElementById('creatorAnimaQualityStatus');
+  if (statusEl) {
+    if (cameraBlocksDetail) {
+      statusEl.textContent = 'Sphere Camera 사용 중에는 DETAIL/Spectrum을 사용할 수 없습니다 (FAST만 지원)';
+    } else if (!caps) {
+      statusEl.textContent = detailOn ? `${dedicatedOn ? 'DETAIL 전용' : 'DETAIL 일반'} 활성 · 노드 확인 중` : 'FAST 기본 생성 · 원본/Lanczos 1.5x';
+    } else if (!detailOn) {
+      const readinessParts = [];
+      if (caps.dedicatedFace && caps.dedicatedUpscale) readinessParts.push('전용(LAKIS) 준비됨');
+      if (caps.generalFace && caps.generalUpscale) readinessParts.push('DETAIL 일반 준비됨');
+      if (!readinessParts.length) readinessParts.push('DETAIL 노드/가중치 미준비');
+      statusEl.textContent = `FAST 기본 · ${readinessParts.join(' · ')}`;
+    } else {
+      const stages = [];
+      if (q.face) stages.push(dedicatedOn ? 'LAKIS_DETAIL' : 'DetailerForEach');
+      if (q.eyes) stages.push(dedicatedOn ? '눈 주파수' : '눈 확산');
+      if (q.upscale) stages.push(dedicatedOn ? `LAKIS_SCOPE ${q.scale}x` : `USDU ${q.scale}x`);
+      if (q.hires) stages.push(`HighRez ${q.scale}x`);
+      const missing = [];
+      if (q.face && !(dedicatedOn ? caps.dedicatedFace : caps.generalFace)) missing.push(dedicatedOn ? 'LAKIS_DETAIL/SAM3' : 'DetailerForEach/SAM3');
+      if (q.upscale && !(dedicatedOn ? caps.dedicatedUpscale : caps.generalUpscale)) missing.push(dedicatedOn ? 'LAKIS_SCOPE/RealESRGAN' : 'UltimateSDUpscale/RealESRGAN');
+      statusEl.textContent = missing.length
+        ? `미준비: ${missing.join(', ')} (생성 시 FAST로 대체하지 않음)`
+        : `${dedicatedOn ? 'DETAIL 전용' : 'DETAIL 일반'} 준비됨 · ${stages.join(' → ') || '단계 선택 필요'}`;
+    }
+  }
+  const refNote = document.getElementById('creatorAnimaQualityRefinerNote');
+  if (refNote) {
+    if (!detailOn || !(q.face || q.eyes)) {
+      refNote.hidden = true;
+      refNote.textContent = '';
+    } else {
+      const effectivePolicy = q.facePolicy === 'auto'
+        ? (turboNow ? (dedicatedOn ? 'frequency_eye' : (caps?.aestheticRefiner ? 'aesthetic_refiner' : 'self_diffusion')) : 'self_diffusion')
+        : q.facePolicy;
+      if (effectivePolicy === 'aesthetic_refiner') {
+        refNote.hidden = false;
+        refNote.textContent = '명시적 보정 모델 전환: Turbo 본 패스 후 얼굴·눈 보정은 anima-aesthetic-v1.1.safetensors (CFG 4.0 · ER-SDE · Denoise 0.24)로 실행합니다.';
+      } else if (effectivePolicy === 'frequency_eye' && dedicatedOn) {
+        refNote.hidden = false;
+        refNote.textContent = `Turbo 표정·피부 보존 정책: LAKIS_DETAIL 눈 주파수 보정(얼굴 재확산 최소) + ${q.scopeProfile === 'fast_freq' ? 'LAKIS_SCOPE 고속 주파수(2st·0.06·Quality ON)' : q.scopeProfile}.`;
+      } else if (turboNow && effectivePolicy === 'self_diffusion') {
+        refNote.hidden = false;
+        refNote.textContent = '주의: Turbo(CFG 1) 자체 모델 저디노이즈 얼굴 확산은 미세 질감/표정 편차가 생길 수 있습니다. 눈 주파수 전용 또는 Aesthetic 보정 모델을 권장합니다.';
+      } else {
+        refNote.hidden = false;
+        const upscaleNote = q.upscale
+          ? (dedicatedOn ? (q.scopeProfile === 'fast_freq' ? 'LAKIS_SCOPE 고속 B(2st·0.06·ON)' : q.scopeProfile) : 'UltimateSDUpscale')
+          : (q.hires ? `HighRez(${q.scale}x)` : '원본 해상도');
+        refNote.textContent = `${q.multiFaceQuality ? '다인 얼굴 분리 보정 활성 · ' : ''}Guide ${q.faceGuideSize}px · ${upscaleNote}`;
+      }
+    }
+  }
+}
+
 function renderCreatorFeatureTests() {
   const textMode = elements.creatorAnimaMode.value === 'text';
   const promptMode = elements.creatorAnimaMode.value !== 'image' && elements.creatorAnimaMode.value !== 'nude';
@@ -6204,7 +6416,8 @@ function renderCreatorFeatureTests() {
   const weightsButton = document.getElementById('creatorOpenSnapRefWeights');
   const cameraButton = document.getElementById('creatorOpenCameraWeights');
   refreshCreatorRsSplit();
-  if (!snapOn && !rsOn && !cameraOn) return;
+  syncCreatorAnimaQuality();
+  if (!snapOn && !rsOn && !cameraOn && creatorLastFeatureStatus) return;
   if (snapOn) {
     snapStatus.textContent = '가중치 확인 중';
     weightsButton.hidden = true;
@@ -6232,6 +6445,7 @@ function renderCreatorFeatureTests() {
   };
   const apply = feature => {
     if (feature) creatorLastFeatureStatus = feature;
+    syncCreatorAnimaQuality(feature?.animaQualityCaps || null);
     const modeSelect = document.getElementById('creatorAnimaSnapRefMode');
     const styleMissing = Boolean(feature && !feature.snapRefStyleAdapter);
     if (modeSelect) {
@@ -6535,6 +6749,7 @@ function renderCreatorMossFeatureTests() {
   }
   const apply = feature => {
     if (feature) creatorLastFeatureStatus = feature;
+    syncCreatorAnimaQuality(feature?.animaQualityCaps || null);
     if (snapRefOn && snapMossStatus) {
       if (!feature?.snapRefMossNode) {
         snapMossStatus.textContent = 'MOSS SnapRef 노드가 없습니다. Creator 엔진을 다시 시작해 주세요.';
@@ -7282,7 +7497,9 @@ function creatorGenerationOptions() {
   return {
     kind: 'anima', size: `${creatorInputValue('creatorAnimaWidth')}x${creatorInputValue('creatorAnimaHeight')}`, steps: Number(creatorInputValue('creatorAnimaSteps')),
     cfg: Number(creatorInputValue('creatorAnimaCfg')), ...creatorSeedChoice('creatorAnimaSeed', 'creatorAnimaRandomSeed'),
-    animaPostprocess: elements.creatorAnimaMode.value === 'nude' ? 'none' : creatorInputValue('creatorAnimaPostprocess') || 'none',
+    animaPostprocess: elements.creatorAnimaMode.value === 'nude' || creatorAnimaPipeline(true).mode === 'detail' ? 'none' : creatorInputValue('creatorAnimaPostprocess') || 'none',
+    animaPipeline: creatorAnimaPipeline(true),
+    animaQuality: creatorAnimaPipeline(true),
     mode: elements.creatorAnimaMode.value === 'random' ? 'text' : creatorInputValue('creatorAnimaMode'),
     ...(elements.creatorAnimaMode.value === 'random' ? { presetMode: 'random' } : {}),
     sourceImage: state.creatorAnimaSourceImage,
@@ -7335,10 +7552,13 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
   'creatorVideoMode', 'creatorVideoQuality', 'creatorVideoAspect', 'creatorVideoMegapixels', 'creatorVideoDuration', 'creatorVideoSeed', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAudioPrompt', 'creatorQwenCfg', 'creatorQwenNegative',
   'creatorDialogue', 'creatorVideoOutput', 'creatorRealMode', 'fineEditFidelity', 'fineEditGrounding', 'fineEditTask', 'fineEditPlacement', 'fineInpaintDenoise', 'fineInpaintInner', 'fineInpaintPromptMode', 'fineReferenceStrength', 'fineReferenceMethod', 'fineCropX', 'fineCropY', 'fineCropW', 'fineCropH', 'creatorRealSize', 'creatorRealWidth', 'creatorRealHeight', 'creatorRealSteps', 'creatorRealCfg', 'creatorRealSampler', 'creatorRealScheduler', 'creatorRealSeed', 'creatorRealPrompt', 'creatorRealMemo', 'creatorRealTextFusionStrength', 'creatorRealHiresUpscaler', 'creatorRealHiresDenoise', 'creatorRealHiresScale', 'creatorRealOutput',
   'creatorAnimaMode', 'creatorAnimaDenoise', 'creatorAnimaImageSizeBasis', 'creatorAnimaImageFitMode', 'creatorAnimaSize', 'creatorAnimaWidth', 'creatorAnimaHeight', 'creatorAnimaSteps', 'creatorAnimaCfg', 'creatorAnimaSampler', 'creatorAnimaScheduler', 'creatorAnimaSeed', 'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNudePrompt', 'creatorAnimaNegative', 'creatorAnimaMemo', 'creatorAnimaOutput', 'creatorAnimaSnapRefMode', 'creatorAnimaSnapRefStrength', 'creatorAnimaSnapRefFidelity', 'creatorAnimaSnapRefCount', 'creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3', 'creatorAnimaRsCommon', 'creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorMossSnapRefStrength', 'creatorMossSnapRefFidelity', 'creatorMossSnapRefBackground', 'creatorMossSnapRefWeight1', 'creatorMossSnapRefWeight2', 'creatorMossSnapRefWeight3', 'creatorMossSnapRefWeight4', 'creatorMossRsCommon', 'creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora',
-  'creatorGenerateCount', 'creatorAnimaPostprocess'
+  'creatorGenerateCount', 'creatorAnimaPostprocess',
+  'creatorAnimaQualityMode', 'creatorAnimaQualityMethod', 'creatorAnimaQualityScale', 'creatorAnimaQualityFacePolicy', 'creatorAnimaQualityScopeProfile', 'creatorAnimaQualityFaceSize', 'creatorAnimaHiresDenoise'
 ];
 
-const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorMingRandomSeed','creatorMingTransparent','creatorMingKeepAspect','creatorAnimaKeepAspect','creatorMingUseLoras','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras'];
+const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorMingRandomSeed','creatorMingTransparent','creatorMingKeepAspect','creatorAnimaKeepAspect','creatorMingUseLoras','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras',
+  'creatorAnimaQualityFace', 'creatorAnimaQualityEyes', 'creatorAnimaQualityUpscale', 'creatorAnimaQualityHires', 'creatorAnimaQualityMultiFace', 'creatorAnimaSpectrum'
+];
 let creatorSaveTimer = 0;
 
 function saveCreatorForm(options = {}) {
@@ -10053,6 +10273,7 @@ elements.creatorAnimaUseLoras.addEventListener('change', () => {
     creatorAnimaLoraSlots.push({ id: uid(), name: creatorAnimaLoraCatalog[0], strength: 1, enabled: true });
   }
   renderCreatorAnimaLoras();
+  syncCreatorAnimaQuality();
   saveCreatorForm();
 });
 elements.creatorRefreshAnimaLoras.addEventListener('click', loadCreatorAnimaLoras);
@@ -10061,6 +10282,7 @@ elements.creatorAddAnimaLora.addEventListener('click', () => {
   const unused = creatorAnimaLoraCatalog.find(name => !creatorAnimaLoraSlots.some(slot => slot.name === name)) || creatorAnimaLoraCatalog[0];
   creatorAnimaLoraSlots.push({ id: uid(), name: unused, strength: 1, enabled: true });
   renderCreatorAnimaLoras();
+  syncCreatorAnimaQuality();
   saveCreatorForm();
 });
 elements.creatorAnimaLoraList.addEventListener('click', event => {
@@ -10080,6 +10302,7 @@ elements.creatorAnimaLoraList.addEventListener('change', event => {
   if (event.target.classList.contains('creator-lora-enabled')) slot.enabled = event.target.checked;
   if (event.target.classList.contains('creator-lora-select')) slot.name = event.target.value;
   renderCreatorAnimaLoras();
+  syncCreatorAnimaQuality();
   saveCreatorForm();
 });
 elements.creatorAnimaLoraList.addEventListener('input', event => {
@@ -10175,6 +10398,28 @@ for (const id of ['creatorAnimaKeepAspect', 'creatorAnimaImageSizeBasis', 'creat
     saveCreatorForm();
   });
 }
+document.getElementById('creatorAnimaQualityModeButtons')?.addEventListener('click', event => {
+  const btn = event.target.closest('[data-quality-preset]');
+  if (!btn || btn.disabled) return;
+  applyCreatorAnimaQualityPreset(btn.dataset.qualityPreset);
+  saveCreatorForm();
+});
+document.getElementById('creatorAnimaQualityPanel')?.addEventListener('change', event => {
+  const targetId = event.target?.id || '';
+  if (targetId === 'creatorAnimaQualityHires' && event.target.checked) {
+    const upEl = document.getElementById('creatorAnimaQualityUpscale');
+    if (upEl) upEl.checked = false;
+  } else if (targetId === 'creatorAnimaQualityUpscale' && event.target.checked) {
+    const hrEl = document.getElementById('creatorAnimaQualityHires');
+    if (hrEl) hrEl.checked = false;
+  } else if (targetId === 'creatorAnimaQualityFace' && !event.target.checked && creatorInputValue('creatorAnimaQualityMethod') === 'dedicated') {
+    const eyesEl = document.getElementById('creatorAnimaQualityEyes');
+    if (eyesEl) eyesEl.checked = false;
+  }
+  syncCreatorAnimaQuality();
+  if (state.creatorTab === 'anima') renderCreatorEstimates();
+  saveCreatorForm();
+});
 for (const id of ['creatorAnimaCfg']) {
   document.getElementById(id)?.addEventListener('input', () => {
     renderCreatorFeatureTests();

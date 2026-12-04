@@ -446,10 +446,11 @@
   // ordinary words such as "소녀" or "빨간 눈" are not treated as characters.
   const APPEARANCE_EXTRACT_PROMPT = [
     'You map named fictional characters in an image prompt to Danbooru character tags.',
-    'Return ONLY JSON: {"characters":[{"tag":"hatsune_miku","name":"Hatsune Miku"}]}',
+    'Return ONLY JSON: {"characters":[{"tag":"hatsune_miku","name":"Hatsune Miku","sourceName":"하츠네 미쿠"}]}',
     'Rules:',
     '- tag is the Danbooru character tag: lowercase, underscores, no spaces.',
     '- Include at most 3 characters who are actually named in the prompt.',
+    '- Copy each actual name or alias from the prompt verbatim in sourceName. Ordinary objects with the same spelling as a character are not people.',
     '- If there is no specific named character, return {"characters":[]}.',
     '- Do not invent a character from a generic description.'
   ].join('\n');
@@ -517,7 +518,8 @@
       if (!/^[a-z0-9_()]{2,80}$/.test(tag)) continue;
       const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 80) : displayName(tag);
       if (found.some(entry => entry.tag === tag)) continue;
-      found.push({ tag, name });
+      const sourceName = typeof item.sourceName === 'string' ? item.sourceName.trim().slice(0, 80) : '';
+      found.push({ tag, name, sourceName });
       if (found.length === 3) break;
     }
     return found;
@@ -610,7 +612,7 @@
     return records;
   }
 
-  function buildCharacterIndex(csvText) {
+  function buildCharacterIndex(csvText, generalTagCsv = '') {
     const grouped = new Map();
     const add = (key, tag, count) => {
       const clean = String(key || '').trim().toLowerCase();
@@ -665,7 +667,43 @@
       if (!buckets.has(bucket)) buckets.set(bucket, []);
       buckets.get(bucket).push(entry);
     }
-    return { byTag, buckets };
+    const generalNames = new Set(['lantern']);
+    for (const row of String(generalTagCsv || '').split(/\r?\n/)) {
+      const [, name, category] = row.split(',');
+      if (category === '0' && name) generalNames.add(toDanbooruTag(name));
+    }
+    return { byTag, buckets, generalNames };
+  }
+
+  function candidateHasCharacterContext(text, at, key, tag, index) {
+    const [bare, franchise = ''] = toDanbooruTag(tag).split('_(');
+    const general = index?.generalNames;
+    if (!general?.has(toDanbooruTag(key)) && !general?.has(bare) && bare !== 'lantern') return true;
+    const before = text.slice(Math.max(0, at - 35), at);
+    const after = text.slice(at + key.length, at + key.length + 70);
+    if (franchise && toDanbooruTag(key) === toDanbooruTag(tag)) return true;
+    if (/(?:\b(?:character|named)\s*[:：]?|캐릭터\s*[:：]|인물\s*[:：])\s*$/.test(before)
+        || /^\s*(?:캐릭터|이라는\s*인물|the character\b)/.test(after)) return true;
+    if (!franchise) return false;
+    const qualifier = franchise.replace(/\)$/, '').replace(/_/g, ' ');
+    const work = after.replace(/^\s*(?:from\s+(?:the\s+)?|\(\s*)/, '');
+    return work !== after && work.startsWith(qualifier) && !/[a-z0-9]/i.test(work[qualifier.length] || '');
+  }
+
+  function confirmExtractedCharacters(prompt, candidates, index) {
+    const text = String(prompt || '').toLowerCase();
+    return (candidates || []).filter(item => {
+      const bare = String(item.tag || '').split('_(')[0].replace(/_/g, ' ');
+      const names = [item.sourceName, item.name, bare].filter(Boolean).map(value => value.toLowerCase());
+      return names.some(key => {
+        let at = text.indexOf(key);
+        while (at >= 0) {
+          if (nameBoundaryOk(text, at, key) && candidateHasCharacterContext(text, at, key, item.tag, index)) return true;
+          at = text.indexOf(key, at + key.length);
+        }
+        return false;
+      });
+    });
   }
 
   function nameBoundaryOk(haystack, at, key) {
@@ -706,6 +744,7 @@
       for (const entry of list) {
         if (!haystack.startsWith(entry.key, i)) continue;
         if (!nameBoundaryOk(haystack, i, entry.key)) continue;
+        if (!candidateHasCharacterContext(haystack, i, entry.key, entry.tag, index)) continue;
         hits.push({ key: entry.key, tag: entry.tag, count: entry.count, at: i, exact: haystack.trim() === entry.key ? 1 : 0 });
       }
     }
@@ -741,6 +780,7 @@
       for (const entry of list) {
         if (!haystack.startsWith(entry.key, i)) continue;
         if (!nameBoundaryOk(haystack, i, entry.key)) continue;
+        if (!candidateHasCharacterContext(haystack, i, entry.key, entry.tag, index)) continue;
         hits.push({ key: entry.key, tag: entry.tag, count: entry.count, at: i });
       }
     }
@@ -779,6 +819,21 @@
       push(item);
     }
     return found.slice(0, 3);
+  }
+
+  function stripGeneratedRsBackground(prompt, source) {
+    const user = String(source || '').toLowerCase().replace(/_/g, ' ');
+    const backdrop = '(?:simple|neutral|plain|solid(?: colou?r)?) background';
+    const standalone = new RegExp(`^(?:a )?(${backdrop})[.!]?$`, 'i');
+    const suffix = new RegExp(`\\s+(?:against|on|with) (?:a )?(${backdrop})[.!]?$`, 'i');
+    const requested = name => user.includes(name.toLowerCase()) || /(?:단순|간단|중립|단색|무채색)(?:한|의)?\s*배경/.test(user);
+    const chunks = String(prompt || '').match(/(?:[^,"“‘]+|"(?:\\.|[^"\\])*"|“[^”]*”|‘[^’]*’)+/g) || [];
+    return chunks.map(chunk => {
+      const text = chunk.trim().replace(/_/g, ' ');
+      if (standalone.test(text)) return requested(text.match(standalone)[1]) ? chunk.trim() : '';
+      const tail = text.match(suffix);
+      return tail && !requested(tail[1]) ? chunk.trim().slice(0, tail.index).trim() : chunk.trim();
+    }).filter(Boolean).join(', ');
   }
 
   function appearanceAliases(hit) {
@@ -1240,7 +1295,7 @@
     appearanceExtractPrompt: APPEARANCE_EXTRACT_PROMPT,
     appearanceRule, parseCharacterList, traitsFromRelated, appearanceBlock,
     requestsNoClothing, appearanceIsClothing, omitClothingTraits,
-    buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, matchCharacterOccurrences, mergeCharacterNames, stabilizeAppearance, toDanbooruTag, displayName,
+    buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, matchCharacterOccurrences, confirmExtractedCharacters, mergeCharacterNames, stripGeneratedRsBackground, stabilizeAppearance, toDanbooruTag, displayName,
     adjustEmphasis, emphasisWeight, emphasisPhrase, promptWords, tokenBounds, artistSpan, emphasisBounds, artistQuery, artistInsert, artistWeight, artistSuggestions, appendArtists,
     tagQuery, tagSuggestions, appendTags, styleSuggestions, appendStyles
   };

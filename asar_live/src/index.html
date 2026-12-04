@@ -1711,6 +1711,42 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                     <small id="creatorAnimaDenoiseHint" hidden>낮을수록 원본을 유지하고, 높을수록 프롬프트의 변화를 강하게 반영합니다. 자동 권장값 켜짐 상태에서도 사용자 변형 강도는 덮어쓰지 않습니다.</small>
                   </div>
+                  <section class="creator-anima-lora creator-anima-quality-panel" id="creatorAnimaQualityPanel">
+                    <div class="creator-lora-head">
+                      <div class="creator-quality-title">
+                        <strong>Anima 품질 엔진 (FAST · DETAIL 일반 · DETAIL 전용)</strong>
+                        <small id="creatorAnimaQualityStatus" role="status">노드·가중치 상태 확인 중</small>
+                      </div>
+                      <div class="creator-denoise-presets" id="creatorAnimaQualityModeButtons" role="group" aria-label="Anima 제작 모드">
+                        <button type="button" class="creator-lora-add is-active" data-quality-preset="fast" title="기존 Anima 기본 생성 (Lanczos 1.5배 호환)">FAST</button>
+                        <button type="button" class="creator-lora-add" data-quality-preset="general" title="SAM3 얼굴·눈 확산 보정 + Real-ESRGAN Ultimate SD Upscale">DETAIL 일반</button>
+                        <button type="button" class="creator-lora-add" data-quality-preset="dedicated" title="LAKIS_DETAIL + LAKIS_SCOPE 고속 주파수 정밀 보정">DETAIL 전용</button>
+                      </div>
+                    </div>
+                    <input id="creatorAnimaQualityMode" type="hidden" value="fast">
+                    <input id="creatorAnimaQualityMethod" type="hidden" value="dedicated">
+                    <small class="creator-model-note" id="creatorAnimaQualityRefinerNote" hidden></small>
+                    <details id="creatorAnimaQualityAdvanced" class="creator-quality-advanced">
+                      <summary>고급 품질 설정</summary>
+                      <div class="creator-lora-settings">
+                        <div class="creator-field-grid four" id="creatorAnimaDetailOptions">
+                          <label><span>확대 배율</span><select id="creatorAnimaQualityScale"><option value="1.5" selected>1.5배</option><option value="2">2배</option></select></label>
+                          <label><span>얼굴 보정 방식</span><select id="creatorAnimaQualityFacePolicy"><option value="auto" selected>자동 (Turbo 주파수 / Base·Aes 확산)</option><option value="frequency_eye">눈 주파수 전용 (표정·피부 보존)</option><option value="aesthetic_refiner">명시적 Aesthetic 보정 (CFG 4.0)</option><option value="self_diffusion">생성 모델 자체 확산 (Denoise 0.24)</option></select></label>
+                          <label><span>LAKIS SCOPE 경로</span><select id="creatorAnimaQualityScopeProfile"><option value="fast_freq" selected>고속 주파수 B (2st · 0.06 · Quality ON)</option><option value="fast_freq_soft">고속 주파수 부드럽게 (Quality OFF)</option><option value="fine_diffusion">정밀 확산 C (4st · 0.12 · 실험)</option></select></label>
+                          <label><span>얼굴 가이드 크기</span><select id="creatorAnimaQualityFaceSize"><option value="768" selected>768 / 1280 (권장)</option><option value="512">512 / 768 (경량)</option></select></label>
+                        </div>
+                        <div class="creator-quality-checks">
+                          <label class="creator-inline-check"><input id="creatorAnimaQualityFace" type="checkbox"><span>얼굴 보정</span></label>
+                          <label class="creator-inline-check"><input id="creatorAnimaQualityEyes" type="checkbox"><span>눈 보정</span></label>
+                          <label class="creator-inline-check"><input id="creatorAnimaQualityUpscale" type="checkbox"><span>학습형 AI 확대</span></label>
+                          <label class="creator-inline-check"><input id="creatorAnimaQualityHires" type="checkbox"><span>HighRez 확산 확대</span></label>
+                          <label class="creator-inline-check"><input id="creatorAnimaQualityMultiFace" type="checkbox" checked><span>다인 얼굴 품질 분리</span></label>
+                          <label class="creator-inline-check"><input id="creatorAnimaSpectrum" type="checkbox"><span>Spectrum 가속 (FAST · Base/Aesthetic 전용)</span></label>
+                        </div>
+                        <label class="creator-field" id="creatorAnimaHiresDenoiseField" hidden><span>HighRez 디노이즈 (0.08–0.30)</span><input id="creatorAnimaHiresDenoise" type="number" min="0.08" max="0.30" step="0.01" value="0.15"></label>
+                      </div>
+                    </details>
+                  </section>
                   <div class="creator-anima-random" id="creatorAnimaRandomPanel" hidden>
                     <strong>전체 태그 랜덤</strong>
                     <input id="creatorAnimaRolledTags" type="hidden" value="">

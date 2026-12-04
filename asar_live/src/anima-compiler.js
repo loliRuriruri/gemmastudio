@@ -10,7 +10,14 @@
   };
   const AUTO = new Set(['llm', 'profile', 'appearance']);
   const MANUAL = new Set(['user', 'user-chip']);
+  const SAFETY_TOKEN = /^(?:safe|sensitive|nsfw|explicit)$/i;
+  const WEIGHTED_SAFETY = /^\((safe|sensitive|nsfw|explicit):-?\d+(?:\.\d+)?\)$/i;
   const AUTO_QUALITY_TOKEN = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr)$/i;
+
+  function safetyToken(text) {
+    const value = String(text || '').trim();
+    return SAFETY_TOKEN.test(value) || WEIGHTED_SAFETY.test(value);
+  }
 
   function isQualityToken(part) {
     const key = canonicalKey(part);
@@ -58,7 +65,10 @@
     const reasons = [];
     const excludedScores = new Set((policy && policy.excludedScores || []).map(item => String(item).toLowerCase().replace(/ /g, '_')));
     const incoming = Array.isArray(parts) ? parts.map(item => Object.assign({}, item)) : [];
+    const manualSafety = incoming.some(item => MANUAL.has(item.origin)
+      && (safetyToken(item.text) || safetyToken(item.canonicalTag)));
     let list = incoming.filter(item => {
+      if (AUTO.has(item.origin) && safetyToken(item.text || item.canonicalTag)) return false;
       const scoreName = canonicalKey(item).replace(/ /g, '_');
       if (item.kind === 'tag' && isScore(item) && excludedScores.has(scoreName) && !MANUAL.has(item.origin)) {
         reasons.push({ action: 'drop-excluded-score', scope: item.scope, text: item.text, origin: item.origin });
@@ -114,7 +124,7 @@
       });
       reasons.push({ action: 'add-profile', text: tag });
     }
-    if (policy && policy.safety && /^(safe|sensitive|nsfw|explicit)$/.test(policy.safety)) {
+    if (!manualSafety && policy && SAFETY_TOKEN.test(policy.safety || '')) {
       const safetyKey = `global|${policy.safety}`;
       const already = kept.some(item => item.kind === 'tag' && canonicalKey(item) === policy.safety);
       if (!already && !present.has(safetyKey)) {
@@ -315,16 +325,22 @@
     const missingExplicitQuality = explicitQuality.filter(item => !userTokenNorms.has(item));
     const peeled = peelAutomaticPrefix(source.llmText || '');
     const withoutScores = dropExcludedScoreTokens(peeled.rest, excludedScores);
-    const withoutProfileAutoScores = (profile.dropAutoScore || profile.dropAutoQuality)
-      ? splitCommaOutsideQuotes(withoutScores).map(part => part.trim()).filter(part => {
-        if (!part) return false;
-        const norm = part.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-        if (profile.dropAutoScore && /^score_\d+(?:_(?:up|down))?$/i.test(part.replace(/ /g, '_'))) return false;
-        if (profile.dropAutoQuality && AUTO_QUALITY_TOKEN.test(norm)) return false;
-        return true;
-      }).join(', ')
-      : withoutScores;
-    const mergedUserText = [source.userText || '', ...missingExplicitQuality].filter(Boolean).join(', ');
+    const withoutProfileAutoScores = splitCommaOutsideQuotes(withoutScores).map(part => part.trim()).filter(part => {
+      if (!part) return false;
+      if (safetyToken(part)) return false;
+      const norm = part.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (profile.dropAutoScore && /^score_\d+(?:_(?:up|down))?$/i.test(part.replace(/ /g, '_'))) return false;
+      if (profile.dropAutoQuality && AUTO_QUALITY_TOKEN.test(norm)) return false;
+      return true;
+    }).join(', ');
+    const manualSafetyTokens = splitCommaOutsideQuotes(source.sourceText || '').map(part => part.trim()).filter(safetyToken);
+    const mergedUserParts = [source.userText || '', ...missingExplicitQuality];
+    for (const token of manualSafetyTokens) {
+      if (!mergedUserParts.some(item => String(item).toLowerCase().includes(token.toLowerCase()))) {
+        mergedUserParts.push(token);
+      }
+    }
+    const mergedUserText = mergedUserParts.filter(Boolean).join(', ');
     const rest = dropPreservedFragments(withoutProfileAutoScores, mergedUserText);
     const llmParts = rest ? [{ kind: 'opaque', scope: 'scene', text: rest }] : [];
     const parts = partsApi.collectPromptParts({
