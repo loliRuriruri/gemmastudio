@@ -1222,6 +1222,19 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 </div>
               </section>
               <div class="creator-editor">
+                <div class="creator-prompt-quickbar" id="creatorPromptQuickBar">
+                  <div class="ux u471 u471-inline">
+                    <button type="button" class="u471-b" id="creatorQuickSearchBtn" aria-keyshortcuts="Control+K">
+                      <svg class="u471-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+                      <span class="u471-l">프롬프트·태그 통합 검색</span>
+                      <span class="u471-ks" aria-hidden="true"><kbd class="u471-k is-wide"><span class="u471-t">Ctrl</span></kbd><kbd class="u471-k"><span class="u471-t">K</span></kbd></span>
+                    </button>
+                  </div>
+                  <div class="creator-quickbar-meta">
+                    <strong id="creatorQuickBarTitle">캐릭터 · 작가 · 작품 · 태그 빠른 삽입</strong>
+                    <small id="creatorQuickBarDesc">현재 편집 중인 프롬프트나 태그 슬롯에 즉시 넣습니다</small>
+                  </div>
+                </div>
 <section class="creator-form-panel" data-creator-panel="moss" hidden>
   <div class="creator-section-heading"><div><h3>MOSS-Image SFT</h3><p>장면 묘사, 이미지 속 문자와 레이아웃을 프롬프트로 지정하세요.</p></div></div>
   <div class="qwen-readiness" role="status"><span id="creatorMossReadiness">모델 준비 상태 확인 중</span><button id="creatorMossSetup" data-deployment-only>모델 관리</button>
@@ -2305,6 +2318,13 @@ spellcheck="false" autocomplete="off">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v10H3Z"/></svg>
                 <span id="workspaceLabel">작업 폴더</span>
               </button>
+              <div class="ux u471 u471-composer">
+                <button type="button" class="u471-b is-compact" id="chatQuickSearchBtn" aria-keyshortcuts="Control+K" title="프롬프트·태그·캐릭터 통합 검색 (Ctrl+K)">
+                  <svg class="u471-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+                  <span class="u471-l">태그 검색</span>
+                  <span class="u471-ks" aria-hidden="true"><kbd class="u471-k is-wide"><span class="u471-t">Ctrl</span></kbd><kbd class="u471-k"><span class="u471-t">K</span></kbd></span>
+                </button>
+              </div>
               <div class="popover-menu mode-menu" id="modeMenu" role="menu" hidden>
                 <button data-mode="assistant"><strong>일반 비서</strong><small>질문과 일상 작업</small></button>
                 <button data-mode="writer"><strong>글쓰기</strong><small>집필과 편집 중심</small></button>
@@ -2593,6 +2613,28 @@ spellcheck="false" autocomplete="off">
         <button class="primary" id="creatorAnimaDropToSnapRef" value="snapref">SnapRef 참조로 사용</button>
       </footer>
     </form>
+  </dialog>
+
+  <dialog class="ux u471-dialog" id="u471SearchDialog" aria-labelledby="u471DialogTitle">
+    <div class="u471-dlg-head">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+      <h2 id="u471DialogTitle" hidden>프롬프트·태그 통합 검색</h2>
+      <input id="u471SearchInput" class="u471-dlg-input" type="search" placeholder="캐릭터(예: 미쿠, 미사카), 작가, 작품, 태그 검색…" autocomplete="off" spellcheck="false">
+      <button type="button" class="u471-dlg-close" id="u471CloseBtn">Esc</button>
+    </div>
+    <div class="u471-dlg-tabs" id="u471FilterTabs" role="tablist" aria-label="검색 분류">
+      <button type="button" role="tab" data-u471-scope="all" class="is-active" aria-selected="true">전체</button>
+      <button type="button" role="tab" data-u471-scope="character" aria-selected="false">캐릭터</button>
+      <button type="button" role="tab" data-u471-scope="artist" aria-selected="false">작가</button>
+      <button type="button" role="tab" data-u471-scope="work" aria-selected="false">작품·시리즈</button>
+      <button type="button" role="tab" data-u471-scope="tag" aria-selected="false">일반 태그</button>
+    </div>
+    <div class="u471-dlg-status" id="u471Status" role="status" aria-live="polite">검색어를 입력하거나 추천 항목을 고르세요.</div>
+    <div class="u471-dlg-list" id="u471Results" role="listbox" aria-label="통합 검색 결과"></div>
+    <div class="u471-dlg-foot">
+      <span id="u471TargetLabel">대상: 프롬프트 입력창</span>
+      <span>↑↓ 이동 · Enter 적용 · Shift+Enter 연속 추가 · Tab 분류 전환 · Esc 닫기</span>
+    </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
