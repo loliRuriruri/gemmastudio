@@ -1403,8 +1403,10 @@ html[data-theme="light"] { --creator-floater: rgba(63, 118, 88, .14); }
   --ux-line: var(--border-soft);
   --ux-line-2: var(--border);
   --ux-accent: var(--accent);
+  --ux-accent-2: #3a859e;
   --ux-accent-soft: var(--accent-soft);
   --ux-accent-ink: var(--accent-ink);
+  --ux-mint: #16a376;
   --ux-shadow: rgba(0, 0, 0, .35);
   --ux-shadow-strong: rgba(0, 0, 0, .62);
   --ux-ease: cubic-bezier(.2, .8, .2, 1);
@@ -1413,6 +1415,8 @@ html[data-theme="light"] { --creator-floater: rgba(63, 118, 88, .14); }
   -webkit-tap-highlight-color: transparent;
 }
 html[data-theme="light"] .ux {
+  --ux-accent-2: #2d6788;
+  --ux-mint: #118c65;
   --ux-shadow: rgba(40, 55, 45, .14);
   --ux-shadow-strong: rgba(40, 55, 45, .28);
 }
@@ -1730,6 +1734,354 @@ dialog.u471-dialog::backdrop { background: var(--backdrop); backdrop-filter: blu
   background: var(--panel);
   font-size: 11.5px;
   color: var(--text-dim);
+}
+
+/* Lucian UX/UI Prompt #001 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#001 */
+.u001 {
+  --u001-g1: color-mix(in srgb, var(--accent-strong) 88%, #ffffff 12%);
+  --u001-g2: color-mix(in srgb, var(--accent) 72%, rgba(16, 28, 22, .62));
+  --u001-g3: color-mix(in srgb, var(--accent) 84%, var(--ux-accent-2) 16%);
+  --u001-hi: rgba(255, 255, 255, .36);
+  --u001-rim: color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, .24));
+  --u001-drop: rgba(8, 16, 12, .56);
+  --u001-ink: #f7faf7;
+  --u001-blob: .34;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  isolation: isolate;
+}
+html[data-theme="light"] .u001 {
+  --u001-g1: color-mix(in srgb, var(--accent) 86%, #ffffff 14%);
+  --u001-g2: color-mix(in srgb, var(--accent-strong) 78%, #264837 22%);
+  --u001-g3: color-mix(in srgb, var(--accent) 82%, var(--ux-accent-2) 18%);
+  --u001-hi: rgba(255, 255, 255, .56);
+  --u001-rim: color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, .62));
+  --u001-drop: rgba(29, 54, 41, .32);
+  --u001-ink: #ffffff;
+  --u001-blob: .24;
+}
+.creator-preview-generate .u001.is-cta {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+.u001-mag {
+  display: inline-grid;
+  place-items: center;
+  transition: translate .72s var(--ux-spring);
+}
+.u001.is-cta .u001-mag,
+.u001.is-cta .u001-float {
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+.u001-float {
+  animation: u001-float 6s ease-in-out infinite;
+}
+.u001.is-action .u001-float,
+.u001.is-icon .u001-float,
+.u001:has(.u001-btn:disabled) .u001-float,
+.u001[data-state="load"] .u001-float {
+  animation: none;
+}
+@keyframes u001-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+.u001-blobs {
+  position: absolute;
+  inset: -14px -18px;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .5s var(--ux-ease);
+}
+.u001.is-cta:not(:has(.u001-btn:disabled)):hover .u001-blobs,
+.u001.is-cta[data-state="load"] .u001-blobs,
+.u001.is-cta[data-state="ok"] .u001-blobs {
+  opacity: 1;
+}
+.u001-blobs i {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(20px);
+  opacity: var(--u001-blob);
+  animation: u001-drift 10s ease-in-out infinite alternate;
+}
+.u001-blobs i:nth-child(1) { left: 10%; top: 10%; width: 76px; height: 54px; background: var(--accent); }
+.u001-blobs i:nth-child(2) { right: 8%; bottom: 4%; width: 82px; height: 52px; background: var(--ux-accent-2); animation-delay: -3.5s; }
+.u001-blobs i:nth-child(3) { left: 42%; top: 14%; width: 52px; height: 48px; background: var(--ux-mint); opacity: calc(var(--u001-blob) * .72); animation-delay: -7s; }
+@keyframes u001-drift {
+  from { transform: translate3d(-6px, -4px, 0) scale(1); }
+  to { transform: translate3d(8px, 5px, 0) scale(1.1); }
+}
+.u001 .u001-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--u001-ink);
+  font-weight: 700;
+  background: linear-gradient(150deg, var(--u001-g1), var(--u001-g2) 55%, var(--u001-g3));
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+    inset 0 1.5px 0 var(--u001-hi),
+    inset 0 -10px 18px -12px var(--u001-hi),
+    inset 0 0 0 1px var(--u001-rim),
+    0 16px 32px -18px var(--u001-drop),
+    0 3px 8px -4px var(--u001-drop);
+  transition: width .62s var(--ux-ease), min-width .62s var(--ux-ease), padding .5s var(--ux-ease), transform .5s var(--ux-spring), box-shadow .5s var(--ux-ease), background .35s var(--ux-ease), border-color .35s var(--ux-ease);
+}
+.u001.is-cta .u001-btn {
+  width: 100%;
+  min-width: 148px;
+  height: 44px;
+  font-size: 13.5px;
+}
+.u001.is-action .u001-btn {
+  width: auto;
+  min-width: 112px;
+  height: 38px;
+  padding: 0 18px;
+  font-size: 12.5px;
+}
+.u001.is-icon .u001-btn {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.u001 .u001-btn::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 7%;
+  height: 42%;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0));
+}
+.u001 .u001-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: auto;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transform: none;
+  animation: none !important;
+  transition: opacity .35s var(--ux-ease);
+  background: radial-gradient(120px 64px at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, .38), transparent 70%);
+}
+.u001 .u001-btn:not(:disabled):hover::after {
+  opacity: 1;
+  animation: none !important;
+}
+.u001 .u001-btn:not(:disabled):hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1.5px 0 var(--u001-hi),
+    inset 0 -10px 18px -12px var(--u001-hi),
+    inset 0 0 0 1px var(--u001-rim),
+    0 20px 36px -18px var(--u001-drop),
+    0 4px 12px -4px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.u001 .u001-btn:not(:disabled):active { transform: scale(1.03, .92); }
+.u001 .u001-btn:focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 4px; }
+.u001 .u001-btn:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-text);
+  box-shadow: none;
+  cursor: default;
+}
+.u001 .u001-btn:disabled::before,
+.u001 .u001-btn:disabled .u001-sheen { opacity: 0; }
+.u001 .u001-btn > .u001-sheen {
+  position: absolute;
+  display: block;
+  top: -40%;
+  bottom: -40%;
+  left: 0;
+  width: 38%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .42) 50%, transparent);
+  transform: translateX(-160%) skewX(-12deg);
+  transition: transform .95s var(--ux-ease);
+}
+.u001 .u001-btn:not(:disabled):hover > span { transform: none; }
+.u001 .u001-btn:not(:disabled):hover > .u001-sheen {
+  transform: translateX(320%) skewX(-12deg);
+}
+.u001 .u001-btn > .u001-txt,
+.u001 .u001-btn > .u001-done {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity .3s var(--ux-ease), transform .48s var(--ux-ease), filter .35s var(--ux-ease);
+}
+.u001-glyph {
+  display: inline-block;
+  transition: transform .5s var(--ux-spring);
+}
+.u001 .u001-btn:not(:disabled):hover .u001-glyph {
+  transform: rotate(180deg) scale(1.16);
+}
+.u001 .u001-btn > .u001-done {
+  opacity: 0;
+  transform: translateY(12px);
+  filter: blur(4px);
+}
+.u001 .u001-btn > .u001-done b {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  background: var(--ux-mint);
+  color: #ffffff;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ux-mint) 24%, transparent);
+}
+.u001.is-icon .u001-btn > .u001-done b {
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ux-mint) 26%, transparent);
+}
+.u001-done svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.u001-done path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  transition: stroke-dashoffset .45s var(--ux-ease) .2s;
+}
+.u001 .u001-btn > .u001-spin {
+  position: absolute;
+  display: block;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  opacity: 0;
+  transform: scale(.55);
+  pointer-events: none;
+  transition: opacity .28s var(--ux-ease), transform .5s var(--ux-spring);
+}
+.u001.is-icon .u001-spin {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+}
+.u001-spin svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  animation: u001-rot 1s linear infinite;
+}
+.u001-spin circle {
+  stroke-dasharray: 1 56;
+  animation: u001-arc 1.4s ease-in-out infinite;
+}
+@keyframes u001-rot { to { transform: rotate(360deg); } }
+@keyframes u001-arc {
+  0%, 100% { stroke-dasharray: 1 56; }
+  50% { stroke-dasharray: 38 19; }
+}
+.u001[data-state="load"]:not(.is-icon) .u001-btn {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  cursor: progress;
+}
+.u001[data-state="load"].is-action .u001-btn {
+  width: 38px;
+  min-width: 38px;
+  padding: 0;
+}
+.u001[data-state="load"] .u001-btn > .u001-txt,
+.u001[data-state="load"].is-icon .u001-btn > .send-icon {
+  opacity: 0;
+  transform: translateY(-12px);
+  filter: blur(4px);
+}
+.u001[data-state="load"] .u001-btn > .u001-spin {
+  opacity: 1;
+  transform: none;
+}
+.u001.is-icon[data-state="load"] .send-button.busy {
+  background: linear-gradient(150deg, var(--surface-3), var(--panel));
+  color: var(--text);
+  box-shadow:
+    inset 0 1px 0 var(--u001-hi),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, var(--border)),
+    0 12px 24px -14px var(--u001-drop);
+}
+.u001[data-state="ok"] .u001-btn,
+.u001[data-state="ok"].is-icon .u001-btn:disabled {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--ux-mint) 68%, var(--u001-g1)), color-mix(in srgb, var(--ux-mint) 46%, var(--u001-g2)));
+  color: #ffffff;
+  transition-timing-function: var(--ux-spring);
+  box-shadow:
+    inset 0 1.5px 0 var(--u001-hi),
+    inset 0 0 0 1px color-mix(in srgb, var(--ux-mint) 60%, #ffffff 30%),
+    0 18px 34px -16px var(--u001-drop),
+    0 0 38px -6px color-mix(in srgb, var(--ux-mint) 65%, transparent);
+}
+.u001[data-state="ok"] .u001-btn > .u001-txt,
+.u001[data-state="ok"].is-icon .u001-btn > .send-icon,
+.u001[data-state="ok"].is-icon .u001-btn > .stop-icon {
+  opacity: 0;
+  transform: translateY(-12px);
+  filter: blur(4px);
+}
+.u001[data-state="ok"] .u001-btn > .u001-done {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.u001[data-state="ok"] .u001-btn > .u001-done path {
+  stroke-dashoffset: 0;
+}
+.u001.is-icon .send-button:not(:disabled):not(.busy) {
+  animation: none;
+}
+.u001-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
   .ux, .ux *, .ux *::before, .ux *::after {
