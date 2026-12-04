@@ -180,3 +180,24 @@ test('GS108 v1.9.1 Maintenance: TASK 1 UI fidelity, live object_info caps & TASK
   assert.equal(pFinal.key, pOrig.key);
   assert.notEqual(pOrphanOrig.key, pFinal.key);
 });
+
+test('Lucian UX/UI #471 Prompt Input UI: Creator & Chat Ctrl+K tactile buttons, palette modal & theme CSS', () => {
+  const htmlSrc = readSrc('index.html');
+  const cssSrc = readSrc('studio.css');
+  const rendererSrc = readSrc('renderer.js');
+
+  assert.equal(htmlSrc.includes('id="creatorPromptQuickBar"'), true);
+  assert.equal(htmlSrc.includes('id="creatorQuickSearchBtn"'), true);
+  assert.equal(htmlSrc.includes('id="chatQuickSearchBtn"'), true);
+  assert.equal(htmlSrc.includes('id="u471SearchDialog"'), true);
+  assert.equal(htmlSrc.includes('id="u471SearchInput"'), true);
+  assert.equal(cssSrc.includes('Lucian UX/UI Prompt #471'), true);
+  assert.equal(cssSrc.includes('.u471-b.is-compact'), true);
+  assert.equal(cssSrc.includes('dialog.u471-dialog'), true);
+  assert.equal(rendererSrc.includes('function initU471PromptSearch()'), true);
+  assert.equal(rendererSrc.includes("aria-keyshortcuts"), true);
+  assert.equal(rendererSrc.includes("e.key.toLowerCase() === 'k'"), true);
+  assert.equal(rendererSrc.includes("const bucketOrder = ['character', 'artist', 'work', 'tag']"), true);
+  assert.equal(rendererSrc.includes('const buildOrderedRows = () => {'), true);
+  assert.equal(rendererSrc.includes('setTimeout(() => { if (dialog.open) searchInput.focus(); }, 0);'), true);
+});

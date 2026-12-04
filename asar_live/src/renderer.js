@@ -3971,6 +3971,17 @@ function setCreatorTab(tab) {
   document.getElementById('creatorAmbient')?.setAttribute('data-tab', next);
   const previewGenerate = document.getElementById('creatorPreviewGenerate');
   const hideGenerate = next === 'gallery' || next === 'comic' || next === 'meta';
+  const quickBar = document.getElementById('creatorPromptQuickBar');
+  if (quickBar) {
+    quickBar.hidden = hideGenerate;
+    const qbTitle = document.getElementById('creatorQuickBarTitle');
+    const qbDesc = document.getElementById('creatorQuickBarDesc');
+    const isSlotKind = CREATOR_ARTIST_KINDS.includes(next);
+    if (qbTitle) qbTitle.textContent = isSlotKind ? '캐릭터 · 작가 · 작품 · 태그 빠른 삽입' : '프롬프트·태그 빠른 삽입';
+    if (qbDesc) qbDesc.textContent = isSlotKind
+      ? '캐릭터는 프롬프트 커서에, 작가·작품·태그는 고정 슬롯에 즉시 들어갑니다'
+      : '검색한 태그·캐릭터·작품을 현재 프롬프트 커서 위치에 즉시 넣습니다';
+  }
   elements.creatorGenerateButton.hidden = hideGenerate;
   if (previewGenerate) previewGenerate.hidden = hideGenerate;
   if (next !== 'qwen' && !state.creatorGenerating) {
@@ -16474,3 +16485,577 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   });
 })();
 /* ===== GS108 모델별 권장값 관리 UI 끝 ===== */
+
+/* ===== Lucian UX/UI Prompt #471 · Ctrl+K 프롬프트·태그 통합 검색 팔레트 ===== */
+(function initU471PromptSearch() {
+  const dialog = document.getElementById('u471SearchDialog');
+  const searchInput = document.getElementById('u471SearchInput');
+  const resultsBox = document.getElementById('u471Results');
+  const statusEl = document.getElementById('u471Status');
+  const targetLabelEl = document.getElementById('u471TargetLabel');
+  const closeBtn = document.getElementById('u471CloseBtn');
+  const filterTabs = document.getElementById('u471FilterTabs');
+  const triggerButtons = [
+    document.getElementById('creatorQuickSearchBtn'),
+    document.getElementById('chatQuickSearchBtn')
+  ].filter(Boolean);
+  if (!dialog || !searchInput || !resultsBox || !triggerButtons.length) return;
+
+  const isMac = /mac|iphone|ipad|ipod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+  const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scopeState = { scope: 'all', items: [], active: 0, seq: 0, timer: 0, targetField: null, selStart: null, selEnd: null, lastTrigger: null };
+
+  const controllers = triggerButtons.map(btn => {
+    const root = btn.closest('.u471') || btn;
+    const caps = root.querySelectorAll('.u471-k');
+    const mod = caps[0];
+    const key = caps[1];
+    if (mod) {
+      mod.classList.toggle('is-wide', !isMac);
+      const face = mod.querySelector('.u471-t');
+      if (face) face.textContent = isMac ? '⌘' : 'Ctrl';
+    }
+    btn.setAttribute('aria-keyshortcuts', isMac ? 'Meta+K' : 'Control+K');
+
+    let hovered = false;
+    let modHeld = false;
+    let pressed = false;
+    const later = (fn, ms) => setTimeout(() => { if (root.isConnected) fn(); }, ms);
+    const down = cap => { if (!cap) return; cap.classList.add('is-down'); cap._at = performance.now(); };
+    const up = cap => {
+      if (!cap) return;
+      const left = 150 - (performance.now() - (cap._at || 0));
+      clearTimeout(cap._t);
+      if (left > 0) cap._t = later(() => cap.classList.remove('is-down'), left);
+      else cap.classList.remove('is-down');
+    };
+    const answer = () => {
+      const ks = root.querySelector('.u471-ks');
+      if (ks && btn.offsetWidth) {
+        const br = btn.getBoundingClientRect();
+        const kr = ks.getBoundingClientRect();
+        const sc = br.width / btn.offsetWidth || 1;
+        const rp = document.createElement('span');
+        rp.className = 'u471-rp';
+        rp.style.left = ((kr.left + kr.width / 2 - br.left) / sc) + 'px';
+        rp.style.top = ((kr.top + kr.height / 2 - br.top) / sc) + 'px';
+        btn.appendChild(rp);
+        later(() => rp.remove(), 800);
+      }
+      btn.classList.remove('is-pop');
+      void btn.offsetWidth;
+      btn.classList.add('is-hit', 'is-pop');
+      clearTimeout(btn._t);
+      btn._t = later(() => btn.classList.remove('is-hit'), 420);
+      later(() => btn.classList.remove('is-pop'), 600);
+    };
+    const chord = () => {
+      if (key) key.classList.remove('is-ask');
+      const wasHeld = mod?.classList.contains('is-down');
+      if (!wasHeld) down(mod);
+      later(() => {
+        down(key);
+        answer();
+        later(() => {
+          up(key);
+          if (!modHeld) up(mod);
+        }, reducedMotion() ? 120 : 170);
+      }, wasHeld || reducedMotion() ? 0 : 70);
+    };
+    const isModKey = e => e.key === 'Meta' || e.key === 'Control' || e.key === 'OS';
+    btn.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      pressed = true;
+      btn.classList.add('is-down');
+      down(mod);
+      later(() => { if (pressed) down(key); }, reducedMotion() ? 0 : 50);
+    });
+    const release = () => {
+      if (!pressed) return;
+      pressed = false;
+      btn.classList.remove('is-down');
+      up(key);
+      later(() => { if (!modHeld) up(mod); }, reducedMotion() ? 0 : 40);
+    };
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => btn.addEventListener(t, release));
+    root.addEventListener('pointerenter', () => { hovered = true; });
+    root.addEventListener('pointerleave', () => {
+      hovered = false;
+      if (modHeld) { modHeld = false; key?.classList.remove('is-ask'); up(mod); }
+    });
+    window.addEventListener('keydown', e => {
+      if (!isModKey(e) || e.repeat || !hovered || !btn.offsetParent) return;
+      modHeld = true;
+      down(mod);
+      key?.classList.add('is-ask');
+    }, true);
+    window.addEventListener('keyup', e => {
+      if (!isModKey(e) || !modHeld) return;
+      modHeld = false;
+      key?.classList.remove('is-ask');
+      up(mod);
+    }, true);
+    window.addEventListener('blur', () => {
+      modHeld = false;
+      hovered = false;
+      pressed = false;
+      key?.classList.remove('is-ask');
+      mod?.classList.remove('is-down');
+      key?.classList.remove('is-down');
+      btn.classList.remove('is-down');
+    });
+    btn.addEventListener('click', e => {
+      if (e.detail === 0) chord();
+      else answer();
+      openPalette(btn);
+    });
+    return { btn, chord };
+  });
+
+  function activePromptField(preferredEl = null) {
+    const editableIds = new Set([
+      'promptInput',
+      'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaFixedTags', 'creatorAnimaRsCommon',
+      'creatorRealPrompt', 'creatorRealFixedTags', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorVideoFixedTags',
+      'creatorMossPrompt', 'creatorMossRsCommon', 'creatorQwenPrompt', 'creatorMingPrompt',
+      'comicScenePrompt', 'comicPanelImagePrompt'
+    ]);
+    if (preferredEl && editableIds.has(preferredEl.id) && preferredEl.offsetParent !== null) return preferredEl;
+    if (!state.creatorOpen) return document.getElementById('promptInput');
+    const tabMap = {
+      anima: ['creatorAnimaFixedTags', 'creatorAnimaImagePrompt', 'creatorAnimaPrompt', 'creatorAnimaRsCommon'],
+      real: ['creatorRealFixedTags', 'creatorRealPrompt'],
+      video: ['creatorVideoFixedTags', 'creatorImageVideoPrompt', 'creatorTextVideoPrompt'],
+      moss: ['creatorMossPrompt', 'creatorMossRsCommon'],
+      qwen: ['creatorQwenPrompt'],
+      ming: ['creatorMingPrompt'],
+      comic: ['comicPanelImagePrompt', 'comicScenePrompt']
+    };
+    const candidates = tabMap[state.creatorTab] || [];
+    for (const id of candidates) {
+      const el = document.getElementById(id);
+      if (el && el.offsetParent !== null && !el.closest('[hidden]')) return el;
+    }
+    return null;
+  }
+
+  function insertTokenAtCaret(field, tokenText) {
+    if (!field || !tokenText) return false;
+    const rawVal = String(field.value || '');
+    const start = Number.isInteger(scopeState.selStart) && scopeState.targetField === field ? scopeState.selStart : (field.selectionStart ?? rawVal.length);
+    const end = Number.isInteger(scopeState.selEnd) && scopeState.targetField === field ? scopeState.selEnd : (field.selectionEnd ?? start);
+    const before = rawVal.slice(0, start);
+    const after = rawVal.slice(end);
+    const isChatProse = field.id === 'promptInput' && !rawVal.includes(',');
+    const sepBefore = !before ? '' : (isChatProse ? (/\s$/.test(before) ? '' : ' ') : (/[,;\n]\s*$/.test(before) ? (/^\s/.test(tokenText) ? '' : (/\s$/.test(before) ? '' : ' ')) : ', '));
+    const sepAfter = !after ? '' : (isChatProse ? (/^\s/.test(after) ? '' : ' ') : (/^\s*[,;\n]/.test(after) ? '' : ', '));
+    const insertion = `${sepBefore}${tokenText}${sepAfter}`;
+    field.focus();
+    field.setRangeText(insertion, start, end, 'end');
+    const nextPos = start + insertion.length;
+    scopeState.selStart = nextPos;
+    scopeState.selEnd = nextPos;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+
+  function applyResultItem(item, { keepOpen = false } = {}) {
+    if (!item) return;
+    const inCreatorSlotTab = Boolean(state.creatorOpen && CREATOR_ARTIST_KINDS.includes(state.creatorTab));
+    const canSlotArtist = inCreatorSlotTab && item.kind === 'artist' && typeof addCreatorArtist === 'function';
+    const canSlotWork = inCreatorSlotTab && item.kind === 'work' && typeof addCreatorStyle === 'function';
+    const canSlotTag = inCreatorSlotTab && item.kind === 'tag' && typeof addCreatorTag === 'function';
+    let appliedLabel = item.tag;
+    if (canSlotArtist) {
+      addCreatorArtist({ tag: item.tag, name: item.name || item.tag, count: item.count || 0 });
+      appliedLabel = `작가 슬롯 추가: ${item.tag}`;
+    } else if (canSlotWork) {
+      addCreatorStyle({ tag: item.tag, name: item.name || item.tag, count: item.count || 0 });
+      appliedLabel = `작품 슬롯 추가: ${item.tag}`;
+    } else if (canSlotTag) {
+      addCreatorTag({ tag: item.tag, name: item.name || item.tag, category: item.category ?? 0, count: item.count || 0 });
+      appliedLabel = `태그 슬롯 추가: ${item.tag}`;
+    } else {
+      const target = activePromptField(scopeState.targetField);
+      if (!target) {
+        navigator.clipboard?.writeText?.(item.tag).catch(() => {});
+        showToast(`복사됨: ${item.tag}`);
+        if (!keepOpen) closePalette();
+        return;
+      }
+      insertTokenAtCaret(target, item.tag);
+      appliedLabel = `프롬프트 삽입: ${item.tag}`;
+    }
+    showToast(appliedLabel);
+    if (keepOpen) {
+      searchInput.focus();
+      setTimeout(() => { if (dialog.open) searchInput.focus(); }, 0);
+    } else {
+      closePalette();
+    }
+  }
+
+  function renderPaletteRows(items) {
+    scopeState.items = items;
+    resultsBox.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'u471-dlg-empty';
+      empty.textContent = searchInput.value.trim()
+        ? '일치하는 항목이 없습니다. 영문 태그 또는 다른 분류로 검색해 보세요.'
+        : '검색어를 입력하면 캐릭터·작가·작품·일반 태그를 즉시 찾습니다.';
+      resultsBox.appendChild(empty);
+      return;
+    }
+    const badgeLabels = { character: '캐릭터', artist: '작가', work: '작품', tag: '태그' };
+    items.forEach((item, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'u471-row' + (index === scopeState.active ? ' is-active' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', String(index === scopeState.active));
+
+      const main = document.createElement('div');
+      main.className = 'u471-row-main';
+      const top = document.createElement('div');
+      top.className = 'u471-row-top';
+      const badge = document.createElement('span');
+      badge.className = `u471-row-badge kind-${item.kind}`;
+      badge.textContent = badgeLabels[item.kind] || '태그';
+      const tagCode = document.createElement('code');
+      tagCode.className = 'u471-row-tag';
+      tagCode.textContent = item.tag;
+      top.append(badge, tagCode);
+      if (item.name && item.name !== item.tag) {
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'u471-row-name';
+        nameSpan.textContent = item.name;
+        top.appendChild(nameSpan);
+      }
+      main.appendChild(top);
+      if (item.desc) {
+        const desc = document.createElement('small');
+        desc.className = 'u471-row-desc';
+        desc.textContent = item.desc;
+        main.appendChild(desc);
+      }
+
+      const side = document.createElement('div');
+      side.className = 'u471-row-side';
+      if (item.count) {
+        const countEl = document.createElement('small');
+        countEl.className = 'u471-row-count';
+        countEl.textContent = Number(item.count).toLocaleString('ko-KR');
+        side.appendChild(countEl);
+      }
+      const inSlot = Boolean(state.creatorOpen && CREATOR_ARTIST_KINDS.includes(state.creatorTab) && ['artist', 'work', 'tag'].includes(item.kind));
+      const actionBadge = document.createElement('span');
+      actionBadge.className = 'u471-row-action';
+      actionBadge.textContent = inSlot ? '슬롯 추가' : '프롬프트 삽입';
+      side.appendChild(actionBadge);
+
+      btn.append(main, side);
+      btn.addEventListener('mouseenter', () => markActiveRow(index));
+      btn.addEventListener('click', e => applyResultItem(item, { keepOpen: e.shiftKey }));
+      resultsBox.appendChild(btn);
+    });
+  }
+
+  function markActiveRow(index) {
+    if (!scopeState.items.length) return;
+    const len = scopeState.items.length;
+    scopeState.active = ((index % len) + len) % len;
+    Array.from(resultsBox.children).forEach((el, idx) => {
+      const on = idx === scopeState.active;
+      el.classList.toggle('is-active', on);
+      el.setAttribute('aria-selected', String(on));
+      if (on) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  async function ensureCharDictLoaded() {
+    const CS = window.GemmaCharSearch;
+    if (!CS) return false;
+    if (CS.ready) return true;
+    if (window.gemma && typeof window.gemma.loadCharacterData === 'function') {
+      try {
+        const res = await window.gemma.loadCharacterData();
+        if (res && res.ok && res.text) return Boolean(CS.loadFromText(res.text));
+      } catch {}
+    }
+    return Boolean(CS.ready);
+  }
+
+  async function runUnifiedSearch(seq) {
+    const raw = String(searchInput.value || '').trim();
+    const scope = scopeState.scope;
+    const wantChar = scope === 'all' || scope === 'character';
+    const wantArtist = scope === 'all' || scope === 'artist';
+    const wantWork = scope === 'all' || scope === 'work';
+    const wantTag = scope === 'all' || scope === 'tag';
+
+    statusEl.textContent = raw ? `'${raw}' 통합 검색 중…` : '추천 작가 · 작품 · 캐릭터 불러오는 중…';
+    const seen = new Set();
+    const buckets = { character: [], artist: [], work: [], tag: [] };
+    const bucketOrder = ['character', 'artist', 'work', 'tag'];
+    const buildOrderedRows = () => {
+      if (scope !== 'all') return [...(buckets[scope] || [])];
+      const out = [];
+      const cursors = { character: 0, artist: 0, work: 0, tag: 0 };
+      for (let round = 0; round < 3; round++) {
+        for (const kind of bucketOrder) {
+          const list = buckets[kind];
+          if (cursors[kind] < list.length) {
+            out.push(list[cursors[kind]++]);
+          }
+        }
+      }
+      for (const kind of bucketOrder) {
+        const list = buckets[kind];
+        while (cursors[kind] < list.length) {
+          out.push(list[cursors[kind]++]);
+        }
+      }
+      return out;
+    };
+    const flush = (done = false) => {
+      if (seq !== scopeState.seq || !dialog.open) return;
+      const ordered = buildOrderedRows();
+      scopeState.active = Math.min(scopeState.active, Math.max(0, ordered.length - 1));
+      renderPaletteRows(ordered);
+      if (done) {
+        statusEl.textContent = ordered.length
+          ? `${ordered.length}개 항목 찾음`
+          : (raw ? `'${raw}' 검색 결과 없음` : '검색어를 입력하세요.');
+      } else if (ordered.length) {
+        statusEl.textContent = `${ordered.length}개 항목 표시 중 · 추가 검색 중…`;
+      }
+    };
+    const pushRows = rows => {
+      let added = false;
+      for (const entry of rows || []) {
+        if (!entry?.tag) continue;
+        const kind = bucketOrder.includes(entry.kind) ? entry.kind : 'tag';
+        const k = `${kind}::${entry.tag}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        buckets[kind].push({ ...entry, kind });
+        added = true;
+      }
+      if (added) flush(false);
+    };
+    const withTimeout = (promise, ms = 1800) => Promise.race([
+      promise,
+      new Promise(resolve => setTimeout(() => resolve([]), ms))
+    ]);
+    const tasks = [];
+
+    if (wantChar) {
+      tasks.push((async () => {
+        if (!raw) return;
+        await ensureCharDictLoaded();
+        const CS = window.GemmaCharSearch;
+        const localHits = CS && CS.ready ? CS.search(raw, 8).map(hit => ({
+          kind: 'character',
+          tag: hit.tag,
+          name: hit.desc ? `${hit.path || ''} · ${hit.reason || '캐릭터'}` : (hit.path || ''),
+          desc: hit.desc || '',
+          category: 4,
+          count: hit.count || 0
+        })) : [];
+        pushRows(localHits);
+      })());
+    }
+
+    if (wantArtist) {
+      tasks.push((async () => {
+        const sub = [];
+        if (window.gemma?.searchDanbooruArtists) {
+          const q = raw && window.PromptExtractor ? PromptExtractor.artistQuery('anima', raw) : '';
+          sub.push(window.gemma.searchDanbooruArtists(q).then(rows => {
+            pushRows((Array.isArray(rows) ? rows : []).slice(0, raw ? 6 : 5).map(r => ({
+              kind: 'artist', tag: r.tag, name: r.name || r.tag, category: 1, count: r.count || 0
+            })));
+          }).catch(() => {}));
+        }
+        if (raw && typeof creatorSearchV2 === 'function') {
+          sub.push(withTimeout(creatorSearchV2('artist', raw, seq).then(v2 => {
+            if (v2.status !== 'ok') return;
+            pushRows(v2.rows.filter(r => r.category === 1).slice(0, 6).map(r => ({ kind: 'artist', ...r })));
+          }).catch(() => {})));
+        }
+        await Promise.allSettled(sub);
+      })());
+    }
+
+    if (wantWork) {
+      tasks.push((async () => {
+        const sub = [];
+        if (window.gemma?.searchDanbooruStyles) {
+          const q = raw && window.PromptExtractor ? PromptExtractor.tagQuery(raw) : '';
+          sub.push(window.gemma.searchDanbooruStyles(q).then(rows => {
+            pushRows((Array.isArray(rows) ? rows : []).slice(0, raw ? 6 : 5).map(r => ({
+              kind: 'work', tag: r.tag, name: r.name || r.tag, category: 3, count: r.count || 0
+            })));
+          }).catch(() => {}));
+        }
+        if (raw && typeof creatorSearchV2 === 'function') {
+          sub.push(withTimeout(creatorSearchV2('work', raw, seq).then(v2 => {
+            if (v2.status !== 'ok') return;
+            pushRows(v2.rows.filter(r => r.category === 3).slice(0, 6).map(r => ({ kind: 'work', ...r })));
+          }).catch(() => {})));
+        }
+        await Promise.allSettled(sub);
+      })());
+    }
+
+    if (wantTag) {
+      tasks.push((async () => {
+        if (!raw) {
+          pushRows([
+            { kind: 'tag', tag: '1girl', name: '여성 1인', category: 0, count: 0 },
+            { kind: 'tag', tag: 'solo', name: '단독 인물', category: 0, count: 0 },
+            { kind: 'tag', tag: 'cinematic lighting', name: '영화 같은 조명', category: 0, count: 0 },
+            { kind: 'tag', tag: 'depth of field', name: '피사계 심도', category: 0, count: 0 }
+          ]);
+          return;
+        }
+        const sub = [];
+        if (window.gemma?.searchDanbooruTags && window.PromptExtractor) {
+          const q = PromptExtractor.tagQuery(raw);
+          if (q) {
+            sub.push(window.gemma.searchDanbooruTags(q).then(rows => {
+              pushRows((Array.isArray(rows) ? rows : []).slice(0, 8).map(r => ({
+                kind: 'tag', tag: r.tag, name: r.name || r.tag, category: Number(r.category) || 0, count: r.count || 0
+              })));
+            }).catch(() => {}));
+          }
+        }
+        if (typeof creatorSearchV2 === 'function') {
+          sub.push(withTimeout(creatorSearchV2('general', raw, seq).then(v2 => {
+            if (v2.status !== 'ok') return;
+            pushRows(v2.rows.filter(r => r.category !== 4).slice(0, 8).map(r => ({ kind: 'tag', ...r })));
+          }).catch(() => {})));
+        }
+        await Promise.allSettled(sub);
+      })());
+    }
+
+    await Promise.allSettled(tasks);
+    flush(true);
+  }
+
+  function scheduleUnifiedSearch(delayMs = 160) {
+    clearTimeout(scopeState.timer);
+    const seq = ++scopeState.seq;
+    if (delayMs <= 0) {
+      runUnifiedSearch(seq);
+    } else {
+      scopeState.timer = setTimeout(() => runUnifiedSearch(seq), delayMs);
+    }
+  }
+
+  function updateScopeTabUi(nextScope) {
+    scopeState.scope = nextScope;
+    scopeState.active = 0;
+    scopeState.items = [];
+    resultsBox.replaceChildren();
+    filterTabs?.querySelectorAll('[data-u471-scope]').forEach(tabBtn => {
+      const on = tabBtn.dataset.u471Scope === nextScope;
+      tabBtn.classList.toggle('is-active', on);
+      tabBtn.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  function openPalette(sourceTrigger = null) {
+    if (dialog.open) return;
+    const prevActive = document.activeElement;
+    const resolvedTarget = activePromptField(prevActive);
+    scopeState.targetField = resolvedTarget;
+    scopeState.selStart = resolvedTarget && Number.isInteger(resolvedTarget.selectionStart) ? resolvedTarget.selectionStart : null;
+    scopeState.selEnd = resolvedTarget && Number.isInteger(resolvedTarget.selectionEnd) ? resolvedTarget.selectionEnd : null;
+    scopeState.lastTrigger = sourceTrigger;
+    if (targetLabelEl) {
+      targetLabelEl.textContent = resolvedTarget
+        ? (resolvedTarget.id === 'promptInput' ? '대상: 채팅 프롬프트 입력창' : `대상: Creator (${state.creatorTab}) 프롬프트`)
+        : '대상: 클립보드 복사';
+    }
+    dialog.showModal();
+    searchInput.focus();
+    searchInput.select();
+    ensureCharDictLoaded();
+    scheduleUnifiedSearch(0);
+  }
+
+  function closePalette() {
+    if (!dialog.open) return;
+    dialog.close();
+    const field = scopeState.targetField;
+    if (field && field.isConnected && field.offsetParent !== null) {
+      field.focus();
+      if (Number.isInteger(scopeState.selStart) && Number.isInteger(scopeState.selEnd)) {
+        try { field.setSelectionRange(scopeState.selStart, scopeState.selEnd); } catch {}
+      }
+    }
+  }
+
+  filterTabs?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-u471-scope]');
+    if (!btn) return;
+    updateScopeTabUi(btn.dataset.u471Scope);
+    searchInput.focus();
+    scheduleUnifiedSearch(0);
+  });
+
+  searchInput.addEventListener('input', () => scheduleUnifiedSearch(160));
+  searchInput.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      markActiveRow(scopeState.active + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const item = scopeState.items[scopeState.active];
+      if (item) applyResultItem(item, { keepOpen: e.shiftKey });
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const tabs = Array.from(filterTabs?.querySelectorAll('[data-u471-scope]') || []);
+      const curIdx = tabs.findIndex(t => t.dataset.u471Scope === scopeState.scope);
+      if (tabs.length) {
+        const nextBtn = tabs[(curIdx + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length];
+        updateScopeTabUi(nextBtn.dataset.u471Scope);
+        scheduleUnifiedSearch(0);
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closePalette();
+    }
+  });
+  closeBtn?.addEventListener('click', closePalette);
+  dialog.addEventListener('click', e => {
+    if (e.target === dialog) closePalette();
+  });
+  dialog.addEventListener('cancel', e => {
+    e.preventDefault();
+    closePalette();
+  });
+
+  window.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (dialog.open) {
+        closePalette();
+        return;
+      }
+      const preferredId = state.creatorOpen ? 'creatorQuickSearchBtn' : 'chatQuickSearchBtn';
+      const activeCtrl = controllers.find(c => c.btn.id === preferredId && c.btn.offsetParent !== null)
+        || controllers.find(c => c.btn.offsetParent !== null)
+        || controllers[0];
+      activeCtrl?.chord();
+      openPalette(activeCtrl?.btn || null);
+    }
+  }, true);
+})();
+/* ===== Lucian UX/UI Prompt #471 끝 ===== */
