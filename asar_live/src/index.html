@@ -1959,8 +1959,95 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   .gs58-track,
   .gs58-slide,
   .gs58-dot,
-  .gs87-handle {
+  .gs87-handle,
+  .gs94-track {
     transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Motion Prompt #094 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#094 */
+#cpiConfigCompare.cpi-config-strip.gs94-marquee {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  margin: 0 0 8px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg);
+}
+#cpiConfigCompare.cpi-config-strip.gs94-marquee.stale {
+  border-color: rgba(214, 162, 60, .48);
+  background: rgba(214, 162, 60, .09);
+}
+#cpiConfigCompare.cpi-config-strip.gs94-marquee[hidden] {
+  display: none !important;
+}
+.gs94-viewport {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 22px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22px, #000 calc(100% - 22px), transparent 100%);
+}
+.gs94-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: gs94-marquee-scroll var(--gs94-dur, 24s) linear infinite;
+}
+#cpiConfigCompare.gs94-marquee:hover .gs94-track,
+#cpiConfigCompare.gs94-marquee:focus-within .gs94-track {
+  animation-play-state: paused;
+}
+@keyframes gs94-marquee-scroll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+.gs94-group {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.gs94-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--text);
+}
+.gs94-item strong {
+  color: var(--text-soft);
+  font-weight: 700;
+}
+.gs94-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin: 0 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: .9;
+}
+#cpiConfigCompare.gs94-marquee.stale .gs94-dot {
+  background: #e0b357;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gs94-viewport {
+    overflow-x: auto;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .gs94-group[aria-hidden="true"] {
+    display: none;
   }
 }
 </style></head>

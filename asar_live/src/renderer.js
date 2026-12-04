@@ -3712,6 +3712,7 @@ function syncPromptConversionStatus() {
   if (compare) {
     if (!diff.record || diff.status === 'empty') {
       compare.hidden = true;
+      if (compare.dataset) delete compare.dataset.gs94Signature;
       compare.textContent = '';
     } else {
       const cur = diff.currentConfig || {};
@@ -3734,9 +3735,69 @@ function syncPromptConversionStatus() {
       ];
       if (diff.reasons.length) parts.push(`사유: ${diff.reasons.join(', ')}`);
       if (diff.record?.lastError?.message) parts.push(`최근 오류: ${diff.record.lastError.message}`);
+      const checkpointName = cur.checkpoint || cur.modelName || prev.checkpoint || prev.modelName || diff.record?.modelName || '';
+      if (checkpointName) parts.push(`체크포인트: ${checkpointName}`);
+      const recSummary = diff.record?.recommendedMeta?.appliedText || (diff.record?.recommendedApplied ? '권장값 적용' : '');
+      if (recSummary) parts.push(`권장 수치: ${recSummary}`);
+      if (diff.record?.writerIdentity) parts.push(`변환 LLM: ${diff.record.writerIdentity}`);
+      if (diff.record?.via) parts.push(`방식: ${PROMPT_VIA_TEXT[diff.record.via] || diff.record.via}`);
+      if (cur.snapRefMode && cur.snapRefMode !== 'none') parts.push(`SnapRef: ${cur.snapRefMode}`);
+      if (typeof cur.useRsSampler === 'boolean') parts.push(`RS 샘플러: ${cur.useRsSampler ? 'ON' : 'OFF'}`);
+      if (diff.record?.pinPolicyVersion) parts.push(`고정 정책: v${diff.record.pinPolicyVersion}`);
+      if (diff.record?.submission?.stage) parts.push(`제출 단계: ${diff.record.submission.stage}`);
+      if (diff.record?.at) parts.push(`변환 시각: ${new Date(diff.record.at).toLocaleTimeString('ko-KR')}`);
+
       compare.hidden = false;
       compare.classList.toggle('stale', diff.stale || diff.status === 'error');
-      compare.textContent = parts.join('  |  ');
+
+      if (typeof compare.replaceChildren === 'function' && typeof document?.createElement === 'function') {
+        // Motion Prompt #094 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#094
+        compare.classList.add('gs94-marquee');
+        compare.title = parts.join(' | ');
+        const sig = `${diff.stale ? '1' : '0'}::${parts.join('||')}`;
+        if (compare.dataset?.gs94Signature !== sig) {
+          compare.dataset.gs94Signature = sig;
+          const makeGroup = cloned => {
+            const grp = document.createElement('div');
+            grp.className = 'gs94-group';
+            if (cloned) grp.setAttribute('aria-hidden', 'true');
+            parts.forEach(entry => {
+              const colonIdx = entry.indexOf(':');
+              const span = document.createElement('span');
+              span.className = 'gs94-item';
+              if (colonIdx > 0 && colonIdx < 16) {
+                const k = document.createElement('strong');
+                k.textContent = entry.slice(0, colonIdx + 1);
+                span.append(k, document.createTextNode(' ' + entry.slice(colonIdx + 1).trim()));
+              } else {
+                span.textContent = entry;
+              }
+              const dot = document.createElement('i');
+              dot.className = 'gs94-dot';
+              dot.setAttribute('aria-hidden', 'true');
+              grp.append(span, dot);
+            });
+            return grp;
+          };
+          const viewport = document.createElement('div');
+          viewport.className = 'gs94-viewport';
+          const track = document.createElement('div');
+          track.className = 'gs94-track';
+          const firstGroup = makeGroup(false);
+          track.append(firstGroup, makeGroup(true));
+          viewport.append(track);
+          compare.replaceChildren(viewport);
+          requestAnimationFrame(() => {
+            const unitWidth = firstGroup.getBoundingClientRect().width;
+            if (unitWidth > 0) {
+              const dur = Math.max(12, Math.min(48, Math.round((unitWidth / 64) * 10) / 10));
+              compare.style.setProperty('--gs94-dur', `${dur}s`);
+            }
+          });
+        }
+      } else {
+        compare.textContent = parts.join('  |  ');
+      }
     }
   }
 }
