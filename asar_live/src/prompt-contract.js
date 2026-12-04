@@ -813,6 +813,11 @@
       ...(source.modelName ? { modelName: String(source.modelName) } : {}),
       ...(source.snapRefMode ? { snapRefMode: String(source.snapRefMode) } : {}),
       ...(source.snapRefAdapter ? { snapRefAdapter: String(source.snapRefAdapter) } : {}),
+      ...(source.snapRefRoles ? { snapRefRoles: String(source.snapRefRoles) } : {}),
+      ...(source.snapRefHasChar === true ? { snapRefHasChar: true } : {}),
+      ...(source.snapRefHasStyle === true ? { snapRefHasStyle: true } : {}),
+      ...(source.snapRefImageDigest ? { snapRefImageDigest: String(source.snapRefImageDigest) } : {}),
+      ...(source.snapRefNodeRevision ? { snapRefNodeRevision: String(source.snapRefNodeRevision) } : {}),
       writerIdentity: String(source.writerIdentity || ''),
       schemaVersion: source.schemaVersion || SCHEMA_VERSION,
       policy: CACHE_POLICY_VERSION,
@@ -1206,6 +1211,11 @@
       modelProfile: String(s.modelProfile || s.animaProfile || (target === 'anima' ? 'base' : '')),
       snapRefMode: String(s.snapRefMode || ''),
       snapRefAdapter: String(s.snapRefAdapter || ''),
+      snapRefRoles: String(s.snapRefRoles || ''),
+      snapRefHasChar: s.snapRefHasChar === true,
+      snapRefHasStyle: s.snapRefHasStyle === true,
+      snapRefImageDigest: String(s.snapRefImageDigest || ''),
+      snapRefNodeRevision: String(s.snapRefNodeRevision || ''),
       safety: String(s.safety || 'sfw'),
       fidelity: String(s.fidelity || 'balanced'),
       translateEnabled: s.translateEnabled !== false,
@@ -1248,7 +1258,15 @@
     if (prev.modelProfile !== next.modelProfile) add('modelProfile', `프로필 (${prev.modelProfile} → ${next.modelProfile})`);
     if (prev.mode !== next.mode) add('mode', `생성 방식 (${prev.mode} → ${next.mode})`);
     if (prev.rsPath !== next.rsPath) add('rsPath', '다인 RS 경로 변경');
-    if (prev.snapRefMode !== next.snapRefMode || prev.snapRefAdapter !== next.snapRefAdapter) add('snapRef', 'SnapRef 모드/어댑터 변경');
+    if (prev.snapRefMode !== next.snapRefMode || prev.snapRefAdapter !== next.snapRefAdapter || prev.snapRefNodeRevision !== next.snapRefNodeRevision) {
+      add('snapRef', 'SnapRef 모드/어댑터/노드 변경');
+    }
+    if (prev.snapRefRoles !== next.snapRefRoles || prev.snapRefHasChar !== next.snapRefHasChar || prev.snapRefHasStyle !== next.snapRefHasStyle) {
+      add('snapRefRoles', 'SnapRef Mix 역할/구성 변경');
+    }
+    if (prev.snapRefImageDigest !== next.snapRefImageDigest) {
+      add('snapRefImages', 'SnapRef 참조 이미지/활성 구성 변경');
+    }
     if (prev.mingFormat !== next.mingFormat) add('mingFormat', `출력 형식 (${prev.mingFormat || 'natural'} → ${next.mingFormat || 'natural'})`);
     if (prev.transparentBg !== next.transparentBg) add('transparentBg', `투명 배경 (${prev.transparentBg ? '켜짐' : '꺼짐'} → ${next.transparentBg ? '켜짐' : '꺼짐'})`);
     if (prev.sourceImageDigest !== next.sourceImageDigest) add('sourceImageDigest', '참조 이미지 변경');

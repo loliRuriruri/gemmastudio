@@ -1749,27 +1749,43 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                     <small class="creator-fold-summary" id="creatorAnimaSnapRefSummary" hidden></small>
                     <div class="creator-lora-settings" id="creatorAnimaSnapRefSettings" hidden>
-                      <div class="creator-source-row" id="creatorAnimaSnapRefSourceRow"><div><strong id="creatorAnimaSnapRefSlotTitle">1번 · 같은 인물</strong><small id="creatorAnimaSnapRefName">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRef" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRef" type="button">제거</button></div>
-                      <img id="creatorAnimaSnapRefPreview" class="creator-anima-reference-preview" alt="SnapRef 1번 참조 이미지 미리보기" hidden>
-                      <label class="creator-field"><span>1번 비중 (0~2 · 1이 기준)</span><input id="creatorAnimaSnapRefWeight1" type="number" min="0" max="2" step="0.05" value="1"><small id="creatorAnimaSnapRefWeightHint">사진이 한 장이고 비중이 1이면 지금까지와 같습니다. 0이면 이 사진을 읽지 않습니다.</small></label>
-                      <div class="creator-extra-head">
-                        <button class="creator-fold" id="creatorAnimaSnapRefExtrasFold" type="button" aria-controls="creatorAnimaSnapRefExtras" aria-expanded="false">같은 인물 2·3번 펼치기</button>
-                        <small class="creator-fold-summary" id="creatorAnimaSnapRefExtrasSummary" hidden></small>
+                      <div id="creatorAnimaSnapRefLegacySlots">
+                        <div class="creator-source-row" id="creatorAnimaSnapRefSourceRow"><div><strong id="creatorAnimaSnapRefSlotTitle">1번 · 같은 인물</strong><small id="creatorAnimaSnapRefName">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRef" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRef" type="button">제거</button></div>
+                        <img id="creatorAnimaSnapRefPreview" class="creator-anima-reference-preview" alt="SnapRef 1번 참조 이미지 미리보기" hidden>
+                        <label class="creator-field"><span>1번 비중 (0~2 · 1이 기준)</span><input id="creatorAnimaSnapRefWeight1" type="number" min="0" max="2" step="0.05" value="1"><small id="creatorAnimaSnapRefWeightHint">사진이 한 장이고 비중이 1이면 지금까지와 같습니다. 0이면 이 사진을 읽지 않습니다.</small></label>
+                        <div class="creator-extra-head">
+                          <button class="creator-fold" id="creatorAnimaSnapRefExtrasFold" type="button" aria-controls="creatorAnimaSnapRefExtras" aria-expanded="false">같은 인물 2·3번 펼치기</button>
+                          <small class="creator-fold-summary" id="creatorAnimaSnapRefExtrasSummary" hidden></small>
+                        </div>
+                        <div id="creatorAnimaSnapRefExtras" hidden>
+                          <div class="creator-source-row" id="creatorAnimaSnapRefSourceRow2"><div><strong id="creatorAnimaSnapRefSlotTitle2">2번 · 같은 인물</strong><small id="creatorAnimaSnapRefName2">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRef2" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRef2" type="button">제거</button></div>
+                          <img id="creatorAnimaSnapRefPreview2" class="creator-anima-reference-preview" alt="SnapRef 2번 참조 이미지 미리보기" hidden>
+                          <label class="creator-field"><span>2번 비중 (0~2 · 1이 기준)</span><input id="creatorAnimaSnapRefWeight2" type="number" min="0" max="2" step="0.05" value="1"><small>얼굴이 잘 보이는 사진과 전신 사진을 같이 쓸 때 2번을 낮추면 1번을 더 따릅니다.</small></label>
+                          <div class="creator-source-row" id="creatorAnimaSnapRefSourceRow3"><div><strong id="creatorAnimaSnapRefSlotTitle3">3번 · 같은 인물</strong><small id="creatorAnimaSnapRefName3">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRef3" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRef3" type="button">제거</button></div>
+                          <img id="creatorAnimaSnapRefPreview3" class="creator-anima-reference-preview" alt="SnapRef 3번 참조 이미지 미리보기" hidden>
+                          <label class="creator-field"><span>3번 비중 (0~2 · 1이 기준)</span><input id="creatorAnimaSnapRefWeight3" type="number" min="0" max="2" step="0.05" value="1"></label>
+                          <small>2번과 3번은 같은 인물의 다른 사진입니다. 다른 사람을 넣는 칸이 아닙니다. 접어도 올려 둔 사진은 생성에 사용됩니다.</small>
+                        </div>
                       </div>
-                      <div id="creatorAnimaSnapRefExtras" hidden>
-                        <div class="creator-source-row" id="creatorAnimaSnapRefSourceRow2"><div><strong id="creatorAnimaSnapRefSlotTitle2">2번 · 같은 인물</strong><small id="creatorAnimaSnapRefName2">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRef2" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRef2" type="button">제거</button></div>
-                        <img id="creatorAnimaSnapRefPreview2" class="creator-anima-reference-preview" alt="SnapRef 2번 참조 이미지 미리보기" hidden>
-                        <label class="creator-field"><span>2번 비중 (0~2 · 1이 기준)</span><input id="creatorAnimaSnapRefWeight2" type="number" min="0" max="2" step="0.05" value="1"><small>얼굴이 잘 보이는 사진과 전신 사진을 같이 쓸 때 2번을 낮추면 1번을 더 따릅니다.</small></label>
-                        <div class="creator-source-row" id="creatorAnimaSnapRefSourceRow3"><div><strong id="creatorAnimaSnapRefSlotTitle3">3번 · 같은 인물</strong><small id="creatorAnimaSnapRefName3">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRef3" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRef3" type="button">제거</button></div>
-                        <img id="creatorAnimaSnapRefPreview3" class="creator-anima-reference-preview" alt="SnapRef 3번 참조 이미지 미리보기" hidden>
-                        <label class="creator-field"><span>3번 비중 (0~2 · 1이 기준)</span><input id="creatorAnimaSnapRefWeight3" type="number" min="0" max="2" step="0.05" value="1"></label>
-                        <small>2번과 3번은 같은 인물의 다른 사진입니다. 다른 사람을 넣는 칸이 아닙니다. 접어도 올려 둔 사진은 생성에 사용됩니다.</small>
+                      <div class="creator-snapref-mix-panel" id="creatorAnimaSnapRefMixPanel" hidden>
+                        <div class="creator-snapref-mix-head">
+                          <div>
+                            <strong>Mix 참조 슬롯 (최대 8장 · v2s 전용)</strong>
+                            <small id="creatorAnimaSnapRefMixCount">0 / 8장 선택됨 (드래그 앤 드롭 지원)</small>
+                          </div>
+                          <div class="creator-snapref-mix-actions">
+                            <button id="creatorAnimaSnapRefMixAdd" type="button">이미지 추가</button>
+                            <button id="creatorAnimaSnapRefMixClear" type="button">전체 비우기</button>
+                          </div>
+                        </div>
+                        <div class="creator-snapref-mix-list" id="creatorAnimaSnapRefMixList"></div>
+                        <small id="creatorAnimaSnapRefMixGuide">첫 번째 추가 이미지는 기본 캐릭터(Char), 이후 추가 이미지는 화풍(Style)으로 배치되며 역할은 자유롭게 전환할 수 있습니다. 각 슬롯 강도는 0~2 선형 배율이며 0이면 생성에서 제외됩니다.</small>
                       </div>
-                      <label class="creator-field"><span>참조 범위</span><select id="creatorAnimaSnapRefMode"><option value="cs">캐릭터와 화풍</option><option value="char">캐릭터만 · 화풍은 프롬프트</option><option value="style">화풍만 · 인물은 프롬프트</option></select></label>
-                      <label class="creator-field"><span>참조 강도 (−3~3 · 0이 학습값)</span><input id="creatorAnimaSnapRefStrength" type="number" min="-3" max="3" step="0.1" value="0"><small id="creatorAnimaSnapRefStrengthHint">0보다 크면 참조 전체를 더 따르고, 0보다 작으면 프롬프트를 더 따릅니다. 장마다 비중과는 다른 조절입니다.</small></label>
-                      <label class="creator-field"><span>원본 유지도 · Fidelity (0~1 · 기본 1)</span><input id="creatorAnimaSnapRefFidelity" type="number" min="0" max="1" step="0.05" value="1"><small>1.0이면 참조 특징을 충실히 반영하고, 값을 낮추면 프롬프트 변화 여지를 더 줍니다.</small></label>
+                      <label class="creator-field"><span>참조 범위</span><select id="creatorAnimaSnapRefMode"><option value="cs">캐릭터와 화풍</option><option value="char">캐릭터만 · 화풍은 프롬프트</option><option value="style">화풍만 · 인물은 프롬프트</option><option value="mix">캐릭터·화풍 혼합 (Mix · 실험)</option></select></label>
+                      <label class="creator-field" id="creatorAnimaSnapRefStrengthField"><span>참조 강도 (−3~3 · 0이 학습값)</span><input id="creatorAnimaSnapRefStrength" type="number" min="-3" max="3" step="0.1" value="0"><small id="creatorAnimaSnapRefStrengthHint">0보다 크면 참조 전체를 더 따르고, 0보다 작으면 프롬프트를 더 따릅니다. 장마다 비중과는 다른 조절입니다.</small></label>
+                      <label class="creator-field"><span>원본 유지도 · Fidelity (0~1 · 기본 1)</span><input id="creatorAnimaSnapRefFidelity" type="number" min="0" max="1" step="0.05" value="1"><small id="creatorAnimaSnapRefFidelityHint">1.0이면 참조 특징을 충실히 반영하고, 값을 낮추면 프롬프트 변화 여지를 더 줍니다.</small></label>
                       <button class="creator-lora-add" id="creatorAnimaSnapRefRecommended" type="button">SnapRef 권장값 적용</button>
-                      <small>활성 Anima 모델의 공식/권장 스텝·CFG(Base 40/4.5, Aesthetic 30/4, Turbo 8/1), Euler · Simple · 참조 강도 0 · Fidelity 1 · 장 비중 1로 맞춥니다.</small>
+                      <small id="creatorAnimaSnapRefRecommendedNote">활성 Anima 모델의 공식/권장 스텝·CFG(Base 40/4.5, Aesthetic 30/4, Turbo 8/1), Euler · Simple · 참조 강도 0 · Fidelity 1 · 장 비중 1로 맞춥니다.</small>
                       <label class="creator-field"><span>인원 태그 자동 삽입</span><select id="creatorAnimaSnapRefCount"><option value="">넣지 않음</option><option value="2girls">2girls</option><option value="2boys">2boys</option><option value="1boy, 1girl">1boy, 1girl</option></select><small>프롬프트에 같은 태그가 있으면 다시 넣지 않습니다. 기본은 넣지 않음입니다.</small></label>
                       <small id="creatorAnimaSnapRefStatus" role="status">가중치 확인 중</small>
                       <button class="creator-lora-add" id="creatorOpenSnapRefWeights" type="button" hidden>SnapRef 가중치 페이지 열기</button>

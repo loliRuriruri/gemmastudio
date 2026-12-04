@@ -756,7 +756,9 @@ function clampInt(value, min, max) {
 }
 
 function clampNumber(value, min, max) {
-  return Math.max(min, Math.min(max, Number(value) || min));
+  if (value === '' || value == null || typeof value === 'boolean') return min;
+  const num = Number(value);
+  return Math.max(min, Math.min(max, Number.isFinite(num) ? num : min));
 }
 
 function modelFileReady(item) {
@@ -1826,7 +1828,7 @@ function readSnapRefSummary(filePath) {
 }
 
 function isSnapRefV2sAdapter(name, summary) {
-  return Boolean(summary ? summary.style : false) || /v2s/i.test(name);
+  return summary ? Boolean(summary.style) : /v2s/i.test(String(name || ''));
 }
 
 function findCreatorSnapRefAdapter() {
@@ -1866,10 +1868,53 @@ function creatorSnapRefMossFiles() {
   return fs.readdirSync(dir).filter(name => /\.safetensors$/i.test(name) && /snapref/i.test(name) && !/anima/i.test(name) && !/\.partial$/i.test(name));
 }
 
+const SNAPREF_UPSTREAM_REVISION = '50403066f6f157a65457a4a9d872d6491cc3d276';
+const snapRefShaCache = new Map();
+
+function readSnapRefAdapterSha256(filePath) {
+  try {
+    const resolved = path.resolve(String(filePath || ''));
+    if (!resolved || !fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) return '';
+    const stat = fs.statSync(resolved);
+    const cached = snapRefShaCache.get(resolved);
+    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached.sha256;
+    const sha256 = crypto.createHash('sha256').update(fs.readFileSync(resolved)).digest('hex');
+    snapRefShaCache.set(resolved, { size: stat.size, mtimeMs: stat.mtimeMs, sha256 });
+    return sha256;
+  } catch {
+    return '';
+  }
+}
+
+function creatorSnapRefNodeInfo() {
+  const dir = path.join(creatorComfyRoot, 'custom_nodes', 'snapref');
+  const hasInit = fs.existsSync(path.join(dir, '__init__.py'));
+  const hasMix = fs.existsSync(path.join(dir, 'mix.py')) && fs.existsSync(path.join(dir, 'mix_rules.py')) && fs.existsSync(path.join(dir, 'mix_attention.py'));
+  const hasSimple = fs.existsSync(path.join(dir, 'simple.py'));
+  return {
+    installed: hasInit,
+    mixSupported: hasInit && hasMix && hasSimple,
+    revision: hasInit && hasMix ? SNAPREF_UPSTREAM_REVISION : (hasInit ? '0bf68558b01d58e0b0be5392ade77abdefae66dd' : ''),
+    sha256: {
+      init: readSnapRefAdapterSha256(path.join(dir, '__init__.py')),
+      mix: readSnapRefAdapterSha256(path.join(dir, 'mix.py')),
+      simple: readSnapRefAdapterSha256(path.join(dir, 'simple.py'))
+    }
+  };
+}
+
 function findCreatorSnapRefMossAdapter() {
   const names = creatorSnapRefMossFiles();
   names.sort((left, right) => Number(/fp8/i.test(left)) - Number(/fp8/i.test(right)) || left.localeCompare(right));
   return names[0] || '';
+}
+
+function findCreatorSnapRefAdapterSha256(name, isMoss = false) {
+  if (!name) return '';
+  const dir = path.resolve(isMoss ? path.join(creatorComfyRoot, 'models', 'snapref_moss') : path.join(creatorComfyRoot, 'models', 'loras'));
+  const resolved = path.resolve(dir, String(name || ''));
+  if (!resolved.startsWith(dir + path.sep)) return '';
+  return readSnapRefAdapterSha256(resolved);
 }
 
 function parseMossSnapRefRuntimeLogs(logs, graph = {}, context = {}) {
@@ -1976,7 +2021,63 @@ function parseMossSnapRefRuntimeLogs(logs, graph = {}, context = {}) {
 }
 
 function creatorSnapRefMode(value) {
-  return value === 'char' || value === 'style' ? value : 'cs';
+  return value === 'char' || value === 'style' || value === 'mix' ? value : 'cs';
+}
+
+function normalizeAnimaSnapRefMixSlots(rawSlots, fallbackOptions = {}) {
+  const inputList = Array.isArray(rawSlots) && rawSlots.length
+    ? rawSlots.slice(0, 8)
+    : [
+      ...(fallbackOptions.snapRefImage ? [{ path: fallbackOptions.snapRefImage, role: fallbackOptions.snapRefMixRole1 || 'char', strength: fallbackOptions.snapRefWeight1 ?? 1 }] : []),
+      ...(fallbackOptions.snapRefImage2 ? [{ path: fallbackOptions.snapRefImage2, role: fallbackOptions.snapRefMixRole2 || 'style', strength: fallbackOptions.snapRefWeight2 ?? 1 }] : []),
+      ...(fallbackOptions.snapRefImage3 ? [{ path: fallbackOptions.snapRefImage3, role: fallbackOptions.snapRefMixRole3 || 'style', strength: fallbackOptions.snapRefWeight3 ?? 1 }] : [])
+    ];
+  const allSlots = inputList.map((slot, idx) => {
+    const p = String(slot?.path || '').trim();
+    const rawRole = String(slot?.role || '').trim().toLowerCase();
+    const role = rawRole === 'cs' || rawRole === 'char' || rawRole === 'style'
+      ? rawRole
+      : (idx === 0 ? 'char' : 'style');
+    const strength = clampNumber(slot?.strength ?? 1, 0, 2);
+    return { index: idx + 1, path: p, role, strength };
+  }).filter(slot => slot.path);
+  const activeSlots = allSlots.filter(slot => slot.strength > 0).slice(0, 8);
+  const hasChar = activeSlots.some(slot => slot.role === 'char' || slot.role === 'cs');
+  const hasStyle = activeSlots.some(slot => slot.role === 'style' || slot.role === 'cs');
+  return {
+    allSlots,
+    activeSlots,
+    hasChar,
+    hasStyle,
+    mixRoles: activeSlots.map(slot => slot.role).join(',')
+  };
+}
+
+function parseAnimaSnapRefRuntimeLogs(logs, graph = {}, context = {}) {
+  const lines = (Array.isArray(logs) ? logs : []).map(line => String(line || '').trim()).filter(Boolean);
+  const snapLines = lines.filter(line => /\[SnapRef(?:\s+Mix)?\]/i.test(line));
+  const mixLine = [...snapLines].reverse().find(line => /\[SnapRef Mix\]/i.test(line)) || '';
+  const stdLine = [...snapLines].reverse().find(line => /^\[SnapRef\]/i.test(line)) || '';
+  const summaryLine = mixLine || stdLine || snapLines[snapLines.length - 1] || '';
+  const simpleNode = Object.values(graph || {}).find(node => node && node.class_type === 'SnapRefSimple');
+  const advNode = Object.values(graph || {}).find(node => node && node.class_type === 'SnapRef');
+  const activeNode = simpleNode || advNode || null;
+  const adapterName = String(activeNode?.inputs?.adapter || context.adapter || '');
+  const styleAppliedFromBlock = /from block\s+(\d+)/i.exec(summaryLine)?.[1] || (context.hasStyle ? '10' : '');
+  const kvCacheStatus = summaryLine
+    ? (/reused|cache/i.test(summaryLine) ? '재사용 가능 (컨텐츠/역할 키 동일 시 스킵)' : '인코딩 완료 · CPU 대기 캐시 적재')
+    : '실행 로그 미관측 (캐시 히트 또는 로그 대기)';
+  return {
+    engine: simpleNode ? 'SnapRefSimple (Mix)' : 'SnapRef (Advanced)',
+    revision: SNAPREF_UPSTREAM_REVISION,
+    adapterName,
+    adapterSha256: String(context.adapterSha256 || findCreatorSnapRefAdapterSha256(adapterName, false) || ''),
+    activeCount: Number(context.activeCount ?? 0),
+    inactiveZeroCount: Number(context.inactiveZeroCount ?? 0),
+    styleAppliedFromBlock,
+    kvCacheStatus,
+    rawLogLine: summaryLine
+  };
 }
 
 function buildCreatorAnimaNudeGraph(options, prefix, uploadedImage) {
@@ -2102,42 +2203,73 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     animaClipRef = clipRef;
   }
   if (useSnapRef) {
-    const snapImage = String(options.uploadedSnapImage || '').trim();
-    if (!snapImage) throw new Error('SnapRef 테스트에는 참조 이미지를 선택해 주세요.');
+    const snapMode = creatorSnapRefMode(options.snapRefMode);
     const adapter = String(options.snapRefAdapter || '').trim();
-    if (!adapter) throw new Error(options.snapRefMode === 'style'
-      ? '화풍 모드는 snapref_v2s 가중치가 필요합니다. models/loras에 snapref_v2s_pre1_fp8.safetensors를 넣어 주세요.'
-      : 'SnapRef 가중치가 없습니다. models/loras에 snapref_v2s_pre1_fp8.safetensors 또는 snapref_v2a_fp8.safetensors를 넣어 주세요.');
-    const snapStrength = Number(options.snapRefStrength);
-    const snapFidelity = Number(options.snapRefFidelity);
-    graph['30'] = creatorNode('LoadImage', { image: snapImage });
-    const snapNode = {
-      model: animaModelRef,
-      clip: animaClipRef,
-      vae: creatorRef(3),
-      image: creatorRef(30),
-      adapter,
-      mode: creatorSnapRefMode(options.snapRefMode),
-      ref_in_uncond: false,
-      ref_megapixels: 1,
-      strength: clampNumber(Number.isFinite(snapStrength) ? snapStrength : 0, -3, 3),
-      fidelity: clampNumber(Number.isFinite(snapFidelity) ? snapFidelity : 1, 0, 1),
-      use_batch: false,
-      multi_layout: 'separate',
-      weight_1: clampNumber(options.snapRefWeight1 ?? 1, 0, 2)
-    };
-    if (options.uploadedSnapImage2) {
-      graph['34'] = creatorNode('LoadImage', { image: options.uploadedSnapImage2 });
-      snapNode.image_2 = creatorRef(34);
-      snapNode.weight_2 = clampNumber(options.snapRefWeight2 ?? 1, 0, 2);
+    if (snapMode === 'mix') {
+      if (useRsSampler || useCamera) {
+        throw new Error('Anima SnapRef Mix는 현재 다인 샘플러(RS) 및 카메라 제어와 함께 사용할 수 없습니다.');
+      }
+      if (!adapter) {
+        throw new Error('SnapRef Mix는 스타일 분기가 포함된 v2s 가중치가 필요합니다. models/loras에 snapref_v2s_pre1_fp8.safetensors를 넣어 주세요.');
+      }
+      const mixUploads = Array.isArray(options.uploadedSnapMixSlots) ? options.uploadedSnapMixSlots.filter(s => s && s.uploadedName && Number(s.strength) > 0).slice(0, 8) : [];
+      if (!mixUploads.length) throw new Error('SnapRef Mix에는 강도가 0보다 큰 활성 참조 이미지가 1장 이상 필요합니다.');
+      const snapFidelity = Number(options.snapRefFidelity);
+      const simpleInputs = {
+        model: animaModelRef,
+        clip: animaClipRef,
+        vae: creatorRef(3),
+        adapter,
+        reference: mixUploads[0].uploadedName,
+        mode: 'Mix',
+        strength: clampNumber(mixUploads[0].strength ?? 1, 0, 2),
+        fidelity: clampNumber(Number.isFinite(snapFidelity) ? snapFidelity : 1, 0, 1)
+      };
+      for (let i = 1; i < mixUploads.length; i += 1) {
+        const slotNum = i + 1;
+        simpleInputs[`reference_${slotNum}`] = mixUploads[i].uploadedName;
+        simpleInputs[`strength_${slotNum}`] = clampNumber(mixUploads[i].strength ?? 1, 0, 2);
+      }
+      simpleInputs.mix_roles = mixUploads.map(item => item.role || (item === mixUploads[0] ? 'char' : 'style')).join(',');
+      graph['33'] = creatorNode('SnapRefSimple', simpleInputs);
+      animaModelRef = creatorRef(33);
+    } else {
+      const snapImage = String(options.uploadedSnapImage || '').trim();
+      if (!snapImage) throw new Error('SnapRef 테스트에는 참조 이미지를 선택해 주세요.');
+      if (!adapter) throw new Error(snapMode === 'style'
+        ? '화풍 모드는 snapref_v2s 가중치가 필요합니다. models/loras에 snapref_v2s_pre1_fp8.safetensors를 넣어 주세요.'
+        : 'SnapRef 가중치가 없습니다. models/loras에 snapref_v2s_pre1_fp8.safetensors 또는 snapref_v2a_fp8.safetensors를 넣어 주세요.');
+      const snapStrength = Number(options.snapRefStrength);
+      const snapFidelity = Number(options.snapRefFidelity);
+      graph['30'] = creatorNode('LoadImage', { image: snapImage });
+      const snapNode = {
+        model: animaModelRef,
+        clip: animaClipRef,
+        vae: creatorRef(3),
+        image: creatorRef(30),
+        adapter,
+        mode: snapMode,
+        ref_in_uncond: false,
+        ref_megapixels: 1,
+        strength: clampNumber(Number.isFinite(snapStrength) ? snapStrength : 0, -3, 3),
+        fidelity: clampNumber(Number.isFinite(snapFidelity) ? snapFidelity : 1, 0, 1),
+        use_batch: false,
+        multi_layout: 'separate',
+        weight_1: clampNumber(options.snapRefWeight1 ?? 1, 0, 2)
+      };
+      if (options.uploadedSnapImage2) {
+        graph['34'] = creatorNode('LoadImage', { image: options.uploadedSnapImage2 });
+        snapNode.image_2 = creatorRef(34);
+        snapNode.weight_2 = clampNumber(options.snapRefWeight2 ?? 1, 0, 2);
+      }
+      if (options.uploadedSnapImage3) {
+        graph['35'] = creatorNode('LoadImage', { image: options.uploadedSnapImage3 });
+        snapNode.image_3 = creatorRef(35);
+        snapNode.weight_3 = clampNumber(options.snapRefWeight3 ?? 1, 0, 2);
+      }
+      graph['33'] = creatorNode('SnapRef', snapNode);
+      animaModelRef = creatorRef(33);
     }
-    if (options.uploadedSnapImage3) {
-      graph['35'] = creatorNode('LoadImage', { image: options.uploadedSnapImage3 });
-      snapNode.image_3 = creatorRef(35);
-      snapNode.weight_3 = clampNumber(options.snapRefWeight3 ?? 1, 0, 2);
-    }
-    graph['33'] = creatorNode('SnapRef', snapNode);
-    animaModelRef = creatorRef(33);
   } else if (!real && options.mode !== 'image' && options.useReference && Number(options.referenceStrength ?? 1) > 0) {
     if (!uploadedReference) throw new Error('레퍼런스 이미지를 선택해 주세요.');
     graph['30'] = creatorNode('LoadImage', { image: uploadedReference });
@@ -3077,22 +3209,48 @@ async function generateCreator(options = {}) {
   if (useMossSnapRef && (useRsSampler || useCamera)) throw new Error('MOSS SnapRef는 다인 샘플러·카메라 테스트와 함께 사용할 수 없습니다.');
   if (useSnapRef) {
     options.snapRefMode = creatorSnapRefMode(options.snapRefMode);
-    if (!options.snapRefImage) throw new Error(options.snapRefMode === 'style' ? '화풍 모드에는 1번 화풍 이미지를 선택해 주세요.' : 'SnapRef 테스트에는 1번 참조 이미지를 선택해 주세요.');
-    const adapter = options.snapRefMode === 'style' ? findCreatorSnapRefStyleAdapter() : findCreatorSnapRefAdapter();
-    if (!adapter) throw new Error(options.snapRefMode === 'style'
-      ? '화풍 모드는 snapref_v2s 가중치가 필요합니다. models/loras에 snapref_v2s_pre1_fp8.safetensors를 넣어 주세요.'
-      : 'SnapRef 가중치가 없습니다. models/loras에 snapref_v2s_pre1_fp8.safetensors 또는 snapref_v2a_fp8.safetensors를 넣어 주세요.');
-    options.snapRefAdapter = adapter;
-    const snapStrength = Number(options.snapRefStrength);
-    if (Number.isFinite(snapStrength) && (snapStrength < -3 || snapStrength > 3)) throw new Error('SnapRef 참조 강도는 -3~3 사이로 입력해 주세요.');
-    const snapFidelity = Number(options.snapRefFidelity);
-    if (options.snapRefFidelity != null && options.snapRefFidelity !== '' && (!Number.isFinite(snapFidelity) || snapFidelity < 0 || snapFidelity > 1)) throw new Error('SnapRef 원본 유지도(Fidelity)는 0~1 사이로 입력해 주세요.');
-    options.snapRefFidelity = clampNumber(Number.isFinite(snapFidelity) ? snapFidelity : 1, 0, 1);
-    options.snapRefWeight1 = creatorSnapWeight(options.snapRefWeight1 ?? 1);
-    options.snapRefWeight2 = options.snapRefImage2 ? creatorSnapWeight(options.snapRefWeight2 ?? 1) : 1;
-    options.snapRefWeight3 = options.snapRefImage3 ? creatorSnapWeight(options.snapRefWeight3 ?? 1) : 1;
-    const snapActive = (options.snapRefWeight1 > 0 ? 1 : 0) + (options.snapRefImage2 && options.snapRefWeight2 > 0 ? 1 : 0) + (options.snapRefImage3 && options.snapRefWeight3 > 0 ? 1 : 0);
-    if (!snapActive) throw new Error(options.snapRefMode === 'style' ? '화풍 사진의 비중이 모두 0입니다. 한 장은 0보다 커야 합니다.' : '같은 인물 사진의 비중이 모두 0입니다. 한 장은 0보다 커야 합니다.');
+    if (options.snapRefMode === 'mix') {
+      if (useRsSampler || useCamera) throw new Error('Anima SnapRef Mix는 현재 다인 샘플러(RS) 및 카메라 제어와 함께 사용할 수 없습니다.');
+      const mixPlan = normalizeAnimaSnapRefMixSlots(options.snapRefMixSlots, options);
+      if (!mixPlan.activeSlots.length) {
+        throw new Error('SnapRef Mix에 유효한 활성 참조 이미지가 없습니다. 참조 이미지를 1장 이상 추가하고 강도를 0보다 크게 설정하거나 C&S/Char/Style 모드를 선택하세요.');
+      }
+      const lorasDir = path.resolve(creatorComfyRoot, 'models', 'loras');
+      const availableSnapFiles = new Set(creatorSnapRefFiles());
+      const requestedAdapter = String(options.snapRefAdapter || '').trim();
+      const styleAdapter = findCreatorSnapRefStyleAdapter();
+      const resolvedAdapter = requestedAdapter || styleAdapter;
+      const resolvedFull = resolvedAdapter ? path.resolve(lorasDir, resolvedAdapter) : '';
+      const isContained = Boolean(resolvedAdapter && resolvedFull.startsWith(lorasDir + path.sep));
+      const adapterExists = Boolean(isContained && availableSnapFiles.has(resolvedAdapter) && fs.existsSync(resolvedFull) && fs.statSync(resolvedFull).isFile());
+      if (!styleAdapter || !adapterExists || !isSnapRefV2sAdapter(resolvedAdapter, readSnapRefSummary(resolvedFull))) {
+        throw new Error('SnapRef Mix는 스타일 분기가 있는 snapref_v2s 가중치가 필요합니다. v2a 또는 일반 생성으로 자동 전환하지 않습니다.');
+      }
+      options.snapRefAdapter = resolvedAdapter;
+      const snapFidelity = Number(options.snapRefFidelity);
+      if (options.snapRefFidelity != null && options.snapRefFidelity !== '' && (!Number.isFinite(snapFidelity) || snapFidelity < 0 || snapFidelity > 1)) {
+        throw new Error('SnapRef 원본 유지도(Fidelity)는 0~1 사이로 입력해 주세요.');
+      }
+      options.snapRefFidelity = clampNumber(Number.isFinite(snapFidelity) ? snapFidelity : 1, 0, 1);
+      options._mixPlan = mixPlan;
+    } else {
+      if (!options.snapRefImage) throw new Error(options.snapRefMode === 'style' ? '화풍 모드에는 1번 화풍 이미지를 선택해 주세요.' : 'SnapRef 테스트에는 1번 참조 이미지를 선택해 주세요.');
+      const adapter = options.snapRefMode === 'style' ? findCreatorSnapRefStyleAdapter() : findCreatorSnapRefAdapter();
+      if (!adapter) throw new Error(options.snapRefMode === 'style'
+        ? '화풍 모드는 snapref_v2s 가중치가 필요합니다. models/loras에 snapref_v2s_pre1_fp8.safetensors를 넣어 주세요.'
+        : 'SnapRef 가중치가 없습니다. models/loras에 snapref_v2s_pre1_fp8.safetensors 또는 snapref_v2a_fp8.safetensors를 넣어 주세요.');
+      options.snapRefAdapter = adapter;
+      const snapStrength = Number(options.snapRefStrength);
+      if (Number.isFinite(snapStrength) && (snapStrength < -3 || snapStrength > 3)) throw new Error('SnapRef 참조 강도는 -3~3 사이로 입력해 주세요.');
+      const snapFidelity = Number(options.snapRefFidelity);
+      if (options.snapRefFidelity != null && options.snapRefFidelity !== '' && (!Number.isFinite(snapFidelity) || snapFidelity < 0 || snapFidelity > 1)) throw new Error('SnapRef 원본 유지도(Fidelity)는 0~1 사이로 입력해 주세요.');
+      options.snapRefFidelity = clampNumber(Number.isFinite(snapFidelity) ? snapFidelity : 1, 0, 1);
+      options.snapRefWeight1 = creatorSnapWeight(options.snapRefWeight1 ?? 1);
+      options.snapRefWeight2 = options.snapRefImage2 ? creatorSnapWeight(options.snapRefWeight2 ?? 1) : 1;
+      options.snapRefWeight3 = options.snapRefImage3 ? creatorSnapWeight(options.snapRefWeight3 ?? 1) : 1;
+      const snapActive = (options.snapRefWeight1 > 0 ? 1 : 0) + (options.snapRefImage2 && options.snapRefWeight2 > 0 ? 1 : 0) + (options.snapRefImage3 && options.snapRefWeight3 > 0 ? 1 : 0);
+      if (!snapActive) throw new Error(options.snapRefMode === 'style' ? '화풍 사진의 비중이 모두 0입니다. 한 장은 0보다 커야 합니다.' : '같은 인물 사진의 비중이 모두 0입니다. 한 장은 0보다 커야 합니다.');
+    }
   }
   if (useMossSnapRef) {
     if (!options.snapRefImage) throw new Error('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
@@ -3264,8 +3422,16 @@ async function generateCreator(options = {}) {
         fs.writeFileSync(path.join(creatorInputRoot, uploadedReference), bytes);
       }
       if (useSnapRef) {
-        const info = await (await creatorFetch('object_info/SnapRef', { signal: controller.signal })).json();
-        if (!info.SnapRef) throw new Error('SnapRef 노드가 없습니다. Creator 엔진을 다시 시작해 주세요.');
+        if (options.snapRefMode === 'mix') {
+          const info = await (await creatorFetch('object_info/SnapRefSimple', { signal: controller.signal })).json();
+          const simpleSchema = info.SnapRefSimple?.input;
+          if (!simpleSchema?.optional?.mix_roles || !simpleSchema?.required?.mode?.[0]?.includes('Mix')) {
+            throw new Error('최신 SnapRef Mix 노드(SnapRefSimple mix_roles)가 로드되지 않았습니다. Creator 엔진을 재시작해 주세요.');
+          }
+        } else {
+          const info = await (await creatorFetch('object_info/SnapRef', { signal: controller.signal })).json();
+          if (!info.SnapRef) throw new Error('SnapRef 노드가 없습니다. Creator 엔진을 다시 시작해 주세요.');
+        }
       }
       if (useMossSnapRef) {
         const info = await (await creatorFetch('object_info/SnapRefMossAdvanced', { signal: controller.signal })).json();
@@ -3281,9 +3447,17 @@ async function generateCreator(options = {}) {
       }
       if (useSnapRef) {
         emit('creator:generation', { state: 'preparing', kind, message: 'SnapRef 참조 이미지를 준비하는 중', percent: 4 });
-        options.uploadedSnapImage = await uploadCreatorFile(options.snapRefImage, controller.signal, 'image');
-        if (options.snapRefImage2 && options.snapRefWeight2 > 0) options.uploadedSnapImage2 = await uploadCreatorFile(options.snapRefImage2, controller.signal, 'image');
-        if (options.snapRefImage3 && options.snapRefWeight3 > 0) options.uploadedSnapImage3 = await uploadCreatorFile(options.snapRefImage3, controller.signal, 'image');
+        if (options.snapRefMode === 'mix') {
+          options.uploadedSnapMixSlots = [];
+          for (const slot of (options._mixPlan?.activeSlots || [])) {
+            const uploadedName = await uploadCreatorFile(slot.path, controller.signal, 'image');
+            options.uploadedSnapMixSlots.push({ ...slot, uploadedName });
+          }
+        } else {
+          options.uploadedSnapImage = await uploadCreatorFile(options.snapRefImage, controller.signal, 'image');
+          if (options.snapRefImage2 && options.snapRefWeight2 > 0) options.uploadedSnapImage2 = await uploadCreatorFile(options.snapRefImage2, controller.signal, 'image');
+          if (options.snapRefImage3 && options.snapRefWeight3 > 0) options.uploadedSnapImage3 = await uploadCreatorFile(options.snapRefImage3, controller.signal, 'image');
+        }
       }
       if (useMossSnapRef) {
         emit('creator:generation', { state: 'preparing', kind, message: 'MOSS SnapRef 참조 이미지를 준비하는 중', percent: 4 });
@@ -3330,7 +3504,7 @@ async function generateCreator(options = {}) {
         throw abortError;
       }
       creatorGeneration.mossLogs = [];
-      creatorGeneration.captureMossLogs = useMossSnapRef;
+      creatorGeneration.captureMossLogs = useMossSnapRef || useSnapRef;
       promptId = await queueCreatorGraph(built.graph, controller.signal, progressTracker.clientId);
       creatorGeneration.promptId = promptId;
       if (stagePlan.requestId) creatorStageLedger.markStageSent(stagePlan.requestId, stagePlan.samplingKey, promptId, null);
@@ -3383,6 +3557,15 @@ async function generateCreator(options = {}) {
       progressTracker.close();
     }
     emit('creator:generation', { state: 'finishing', kind, message: '완성 결과를 정리하는 중', percent: 99 });
+    if (useSnapRef && submission) {
+      submission.snapRefRuntime = parseAnimaSnapRefRuntimeLogs(creatorGeneration.mossLogs, built.graph, {
+        adapter: options.snapRefAdapter,
+        adapterSha256: findCreatorSnapRefAdapterSha256(options.snapRefAdapter, false),
+        activeCount: options.snapRefMode === 'mix' ? (options._mixPlan?.activeSlots?.length || 0) : ((options.snapRefWeight1 > 0 ? 1 : 0) + (options.uploadedSnapImage2 ? 1 : 0) + (options.uploadedSnapImage3 ? 1 : 0)),
+        inactiveZeroCount: options.snapRefMode === 'mix' ? Math.max(0, (options._mixPlan?.allSlots?.length || 0) - (options._mixPlan?.activeSlots?.length || 0)) : 0,
+        hasStyle: options.snapRefMode === 'style' || Boolean(options._mixPlan?.hasStyle)
+      });
+    }
     if (useMossSnapRef && submission) {
       const mossRegistered = [options.snapRefImage, options.snapRefImage2, options.snapRefImage3, options.snapRefImage4].filter(Boolean).length;
       const mossActiveCount = (options.snapRefWeight1 > 0 ? 1 : 0)
@@ -6959,10 +7142,19 @@ async function expandCreatorPrompt(payload = {}) {
   const fidelity = PromptExtractor.fidelityLevel(payload.fidelity || settings.creatorFidelityLevel);
   const animaProfile = PromptExtractor.animaProfile(payload.animaProfile);
   const rawSnapMode = String(payload.snapRefMode || '').trim().toLowerCase();
-  const snapRefMode = kind === 'anima' && ['cs', 'char', 'style'].includes(rawSnapMode)
+  const snapRefMode = kind === 'anima' && ['cs', 'char', 'style', 'mix'].includes(rawSnapMode)
     ? rawSnapMode
     : (kind === 'moss' && (rawSnapMode === 'moss' || payload.useSnapRef === true) ? 'moss' : '');
   const snapRefAdapter = snapRefMode ? String(payload.snapRefAdapter || '').trim() : '';
+  const snapRefRoles = snapRefMode === 'mix' ? String(payload.snapRefRoles || '').trim() : '';
+  const snapRefHasChar = snapRefMode === 'mix'
+    ? (payload.snapRefHasChar != null ? payload.snapRefHasChar === true : snapRefRoles.split(',').some(r => r === 'char' || r === 'cs'))
+    : (snapRefMode === 'cs' || snapRefMode === 'char');
+  const snapRefHasStyle = snapRefMode === 'mix'
+    ? (payload.snapRefHasStyle != null ? payload.snapRefHasStyle === true : snapRefRoles.split(',').some(r => r === 'style' || r === 'cs'))
+    : (snapRefMode === 'style' || snapRefMode === 'cs');
+  const snapRefImageDigest = snapRefMode ? String(payload.snapRefImageDigest || '') : '';
+  const snapRefNodeRevision = snapRefMode ? String(payload.snapRefNodeRevision || '') : '';
   const modelName = ['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind) ? String(payload.modelName || '').trim() : '';
   const mingFormat = kind === 'ming' ? (String(payload.mingFormat || '').toLowerCase() === 'json' ? 'json' : 'natural') : '';
   const transparentBg = kind === 'ming' && payload.transparentBg === true;
@@ -7018,7 +7210,7 @@ async function expandCreatorPrompt(payload = {}) {
       },
       looks,
       appearance: PromptExtractor.appearanceBlock(looks),
-      appearanceEnabled: payload.appearance !== false && !(snapRefMode === 'cs' || snapRefMode === 'char' || snapRefMode === 'moss'),
+      appearanceEnabled: payload.appearance !== false && !(snapRefMode === 'cs' || snapRefMode === 'char' || snapRefMode === 'moss' || (snapRefMode === 'mix' && snapRefHasChar)),
       writerIdentity: writerIdentity || result.writerIdentity || '',
       contextHash,
       subjectIds: Array.isArray(result.subjectIds) ? result.subjectIds : looks.map(hit => hit.subjectId).filter(Boolean),
@@ -7027,6 +7219,10 @@ async function expandCreatorPrompt(payload = {}) {
       modelName,
       snapRefMode,
       snapRefAdapter,
+      ...(snapRefRoles ? { snapRefRoles } : {}),
+      ...(snapRefMode === 'mix' ? { snapRefHasChar, snapRefHasStyle } : {}),
+      ...(snapRefImageDigest ? { snapRefImageDigest } : {}),
+      ...(snapRefNodeRevision ? { snapRefNodeRevision } : {}),
       ...(mingFormat ? { mingFormat } : {}),
       ...(transparentBg ? { transparentBg: true } : {}),
       ...(sourceImageDigest ? { sourceImageDigest } : {}),
@@ -7044,7 +7240,7 @@ async function expandCreatorPrompt(payload = {}) {
   const rsLayout = payload.rsLayout === true && (kind === 'anima' || kind === 'moss');
   const rsPeopleV2 = rsLayout && Number(payload.rsPeopleVersion) === 2;
   const rsSceneOnly = payload.rsScene === true && (kind === 'anima' || kind === 'moss');
-  const snapAppearanceAllowed = !(snapRefMode === 'cs' || snapRefMode === 'char' || snapRefMode === 'moss');
+  const snapAppearanceAllowed = !(snapRefMode === 'cs' || snapRefMode === 'char' || snapRefMode === 'moss' || (snapRefMode === 'mix' && snapRefHasChar));
   const mingCharacterAllowed = kind !== 'ming' || PromptExtractor.pinnedCharacterTags(request).length > 0;
   const allowAppearance = !rsSceneOnly && payload.appearance !== false && snapAppearanceAllowed && mingCharacterAllowed;
   let rsPlan = [];
@@ -7115,6 +7311,14 @@ async function expandCreatorPrompt(payload = {}) {
     schemas.anima += ' SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요.';
   } else if (snapRefMode === 'cs' || snapRefMode === 'char') {
     schemas.anima += ' SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요.';
+  } else if (snapRefMode === 'mix') {
+    if (snapRefHasChar && snapRefHasStyle) {
+      schemas.anima += ' SnapRef Mix(캐릭터+화풍 혼합) 모드: 캐릭터 기본 외형과 아티스트/화풍은 참조 이미지가 담당합니다. 임의의 캐릭터 외형 묘사나 @artist·화풍 태그를 새로 덧붙이지 말고 장면·행동·표정·구도·배경·조명 중심으로 작성하세요. 사용자가 직접 명시한 의상·머리·표정 변경이나 화풍 표현은 그대로 유지하세요.';
+    } else if (snapRefHasChar) {
+      schemas.anima += ' SnapRef Mix(캐릭터 참조) 모드: 캐릭터 기본 외형은 참조 이미지가 담당합니다. 임의의 외형 태그를 새로 붙이지 말고 장면·행동·구도 중심으로 작성하며, 화풍이나 아티스트 태그는 사용자가 직접 요청한 경우에만 포함하세요.';
+    } else if (snapRefHasStyle) {
+      schemas.anima += ' SnapRef Mix(화풍 참조) 모드: 화풍·질감은 참조 이미지가 담당하고 캐릭터는 프롬프트가 담당합니다. 사용자가 묘사한 캐릭터 외형과 장면을 모두 작성하되 임의 @artist 태그는 추가하지 마세요.';
+    }
   } else if (snapRefMode === 'moss' && !rsLayout && !rsSceneOnly) {
     schemas.moss = 'JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS SnapRef 모드: 참조 생성용 프롬프트를 작성하세요. 참조 이미지가 캐릭터 얼굴·머리·눈과 기본 화풍·선화를 이미 제공합니다. 참조 캐릭터의 기본 외형이나 원본 배경을 길게 다시 묘사하지 말고, 실사·사진 스타일 미사여구(photorealistic, DSLR, shallow depth of field, warm color grading, lens character, film grain, intricate textures 등)를 지어내어 붙이지 마세요. 15~45단어 안팎의 간결하고 직접적인 영문 장면 문장 또는 쉼표 구절로만 작성하세요. 캐릭터가 애니메이션·일러스트 피사체면 모호한 "a person" 대신 문맥에 맞는 "1girl" 또는 "1boy" 등 명확한 피사체 표기를 유지하고, 사용자가 명시한 행동·포즈·프레이밍·장소/배경·조명·의상/머리/색감 변화·화풍 변경·표시 문자(큰따옴표 인용)만 정확히 담으세요.';
   }
@@ -7149,6 +7353,10 @@ async function expandCreatorPrompt(payload = {}) {
     modelName,
     snapRefMode,
     snapRefAdapter,
+    ...(snapRefRoles ? { snapRefRoles } : {}),
+    ...(snapRefMode === 'mix' ? { snapRefHasChar, snapRefHasStyle } : {}),
+    ...(snapRefImageDigest ? { snapRefImageDigest } : {}),
+    ...(snapRefNodeRevision ? { snapRefNodeRevision } : {}),
     writerIdentity,
     safety,
     fidelity,
@@ -8078,18 +8286,43 @@ ipcMain.handle('creator:pick-output', async (_, kind, current) => {
   });
   return result.canceled ? '' : result.filePaths[0];
 });
-ipcMain.handle('creator:feature-status', () => ({
-  snapRefNode: fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', 'snapref', '__init__.py')),
-  snapRefAdapter: findCreatorSnapRefAdapter(),
-  snapRefStyleAdapter: findCreatorSnapRefStyleAdapter(),
-  snapRefMossNode: fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', 'snapref_moss', '__init__.py')),
-  snapRefMossAdapter: findCreatorSnapRefMossAdapter(),
-  snapRefMossIsnetis: fs.existsSync(path.join(creatorComfyRoot, 'models', 'snapref_moss', 'isnetis.onnx')),
-  rsNode: fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', 'ComfyUI_RS_MultiCharacter_Sampler', '__init__.py')),
-  cameraLora: findCreatorCameraLora(),
-  mossCameraLora: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS.safetensors'),
-  mossCameraTokens: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS-tokens.safetensors')
-}));
+ipcMain.handle('creator:feature-status', () => {
+  const snapNodeInfo = creatorSnapRefNodeInfo();
+  const snapRefAdapter = findCreatorSnapRefAdapter();
+  const snapRefStyleAdapter = findCreatorSnapRefStyleAdapter();
+  const snapRefMossAdapter = findCreatorSnapRefMossAdapter();
+  const lorasDir = path.join(creatorComfyRoot, 'models', 'loras');
+  const snapRefAdapters = {};
+  for (const name of creatorSnapRefFiles()) {
+    const full = path.join(lorasDir, name);
+    const summary = readSnapRefSummary(full);
+    snapRefAdapters[name] = {
+      modes: summary?.modes || ['cs'],
+      style: isSnapRefV2sAdapter(name, summary),
+      sha256: readSnapRefAdapterSha256(full)
+    };
+  }
+  return {
+    snapRefNode: snapNodeInfo.installed,
+    snapRefSimpleNode: snapNodeInfo.installed && snapNodeInfo.mixSupported,
+    snapRefMixSupported: snapNodeInfo.mixSupported,
+    snapRefNodeRevision: snapNodeInfo.revision,
+    snapRefNodeSha256: snapNodeInfo.sha256,
+    snapRefAdapter,
+    snapRefAdapterSha256: findCreatorSnapRefAdapterSha256(snapRefAdapter, false),
+    snapRefStyleAdapter,
+    snapRefStyleAdapterSha256: findCreatorSnapRefAdapterSha256(snapRefStyleAdapter, false),
+    snapRefAdapters,
+    snapRefMossNode: fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', 'snapref_moss', '__init__.py')),
+    snapRefMossAdapter,
+    snapRefMossAdapterSha256: findCreatorSnapRefAdapterSha256(snapRefMossAdapter, true),
+    snapRefMossIsnetis: fs.existsSync(path.join(creatorComfyRoot, 'models', 'snapref_moss', 'isnetis.onnx')),
+    rsNode: fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', 'ComfyUI_RS_MultiCharacter_Sampler', '__init__.py')),
+    cameraLora: findCreatorCameraLora(),
+    mossCameraLora: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS.safetensors'),
+    mossCameraTokens: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS-tokens.safetensors')
+  };
+});
 ipcMain.handle('creator:open-output', (_, kind, requested) => {
   const directory = creatorOutputDirectory(kind, requested);
   fs.mkdirSync(directory, { recursive: true });

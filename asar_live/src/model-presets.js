@@ -14,6 +14,7 @@
 
   const PROVENANCE_TIER_LABELS = Object.freeze({
     official: '공식',
+    official_workflow: '공식 워크플로',
     official_template: '공식 템플릿',
     derivative: '파생 모델 권장',
     operational: '기존 운영',
@@ -106,6 +107,7 @@
   ]);
 
   function animaSnapRefMode(modeKey, label, { steps, cfg, shift = 3, provenance, provenanceTier, basis, legacyOperational }) {
+    const isMix = modeKey === 'snapref_mix';
     return {
       modeKey,
       label,
@@ -113,7 +115,15 @@
       provenanceTier: provenanceTier || (provenance === 'official' ? 'official' : 'experimental'),
       basis,
       ...(legacyOperational ? { legacyOperational } : {}),
-      defaults: {
+      defaults: isMix ? {
+        steps,
+        cfg,
+        sampler: 'euler',
+        scheduler: 'simple',
+        shift,
+        snapRefMixStrength: 1,
+        snapRefFidelity: 1
+      } : {
         steps,
         cfg,
         sampler: 'euler',
@@ -122,25 +132,37 @@
         snapRefStrength: 0,
         snapRefFidelity: 1
       },
-      editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'snapRefStrength', 'snapRefFidelity'],
-      fixedFields: {
+      editableFields: isMix
+        ? ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'snapRefFidelity']
+        : ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'snapRefStrength', 'snapRefFidelity'],
+      fixedFields: isMix ? {
+        nodeClass: 'SnapRefSimple',
+        mode: 'Mix',
+        strengthScale: 'linear',
+        defaultSlotStrength: 1,
+        slotStrengthRange: '0..2',
+        styleFromBlockFraction: '10/28',
+        singleForwardCfg: true
+      } : {
         ref_in_uncond: false,
         ref_megapixels: 1
       },
-      unsupportedFields: ['slg', 'snapRefBackground'],
+      unsupportedFields: isMix ? ['slg', 'snapRefBackground', 'snapRefStrength', 'rsSampler', 'cameraLora'] : ['slg', 'snapRefBackground'],
       constraints: {
         steps: { min: 1, max: 100, step: 1, integer: true },
         cfg: cfg === 1 ? { min: 0, max: 10, step: 0.1 } : { min: 0, max: 30, step: 0.1 },
         sampler: { options: ANIMA_SAMPLER_OPTIONS },
         scheduler: { options: ANIMA_SCHEDULER_OPTIONS },
         shift: { label: 'Shift (AuraFlow)', min: 1, max: 8, step: 0.25 },
-        snapRefStrength: { label: 'SnapRef 참조 강도 (−3~3 로그 · 0=기본)', min: -3, max: 3, step: 0.1 },
+        ...(isMix
+          ? { snapRefMixStrength: { label: 'Mix 슬롯별 선형 강도 (0~2 · 1=기본 · 0=비활성)', min: 0, max: 2, step: 0.05 } }
+          : { snapRefStrength: { label: 'SnapRef 참조 강도 (−3~3 로그 · 0=기본)', min: -3, max: 3, step: 0.1 } }),
         snapRefFidelity: { min: 0, max: 1, step: 0.05 }
       }
     };
   }
 
-  function animaModelEntry(modelKey, label, checkpoints, { textSteps, textCfg, textSampler, textBasis, snapSteps, snapCfg, snapProvenance, snapProvenanceTier, snapBasis, textShift = 3, meta = {}, textLegacy, snapLegacy }) {
+  function animaModelEntry(modelKey, label, checkpoints, { textSteps, textCfg, textSampler, textBasis, snapSteps, snapCfg, snapProvenance, snapProvenanceTier, snapBasis, mixProvenance, mixProvenanceTier, mixBasis, textShift = 3, meta = {}, textLegacy, snapLegacy }) {
     const baseConstraints = {
       steps: { min: 1, max: 100, step: 1, integer: true },
       cfg: { min: 0, max: 30, step: 0.1 },
@@ -184,6 +206,15 @@
         snapref_cs: animaSnapRefMode('snapref_cs', 'SnapRef · 캐릭터와 화풍 (cs)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: snapProvenance, provenanceTier: snapProvenanceTier, basis: snapBasis, legacyOperational: snapLegacy }),
         snapref_char: animaSnapRefMode('snapref_char', 'SnapRef · 캐릭터만 (char)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: snapProvenance, provenanceTier: snapProvenanceTier, basis: snapBasis, legacyOperational: snapLegacy }),
         snapref_style: animaSnapRefMode('snapref_style', 'SnapRef · 화풍만 (style)', { steps: snapSteps, cfg: snapCfg, shift: textShift, provenance: 'experimental', provenanceTier: 'experimental', basis: `${snapBasis} · Style 모드는 v2s PRE1 프리뷰`, legacyOperational: snapLegacy }),
+        snapref_mix: animaSnapRefMode('snapref_mix', 'SnapRef · 캐릭터·화풍 혼합 (mix · 실험)', {
+          steps: snapSteps,
+          cfg: snapCfg,
+          shift: textShift,
+          provenance: mixProvenance || 'experimental',
+          provenanceTier: mixProvenanceTier || 'experimental',
+          basis: mixBasis || `${snapBasis} · Mix(SnapRefSimple · 슬롯별 선형 강도 0~2 · 기본 1 · Fidelity 1)`,
+          legacyOperational: snapLegacy
+        }),
         nude: {
           modeKey: 'nude',
           label: '누드 필터 (고정 파이프라인)',
@@ -425,6 +456,9 @@
         snapProvenance: 'official',
         snapProvenanceTier: 'official',
         snapBasis: 'ArcAnima/SnapRef v2s/v2a 공식 워크플로 기준 (커밋 0bf68558 / 50403066 · 28스텝 · CFG 4.5 · Euler · Simple · Shift 3 · strength 0 [-3~3 로그] · fidelity 1)',
+        mixProvenance: 'official',
+        mixProvenanceTier: 'official_workflow',
+        mixBasis: 'ArcAnima/SnapRef v2s PRE1 공식 Mix 워크플로 기준 (커밋 50403066 · 28스텝 · CFG 4.5 · Euler · Simple · Shift 3 · 이미지별 선형 Strength 1 [0~2] · Fidelity 1 · 스타일 10/28 블록부터 적용 · 노드 기능 자체는 실험 프리뷰)',
         snapLegacy: { defaults: { steps: 40, cfg: 4.5, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 }, note: '40스텝 고스텝 변형 (공식 SnapRef 28스텝 대비 개선 근거 미확정 · 샘플링 수치만 별도 보존)' },
         meta: {
           provenanceTier: 'official',
@@ -450,6 +484,9 @@
         snapProvenance: 'experimental',
         snapProvenanceTier: 'experimental',
         snapBasis: 'SnapRef v2s/v2a 실험 조합 (어댑터는 Base 학습 · Aesthetic 30스텝 · CFG 4 · Euler · Simple · Shift 3 · strength 0)',
+        mixProvenance: 'experimental',
+        mixProvenanceTier: 'experimental',
+        mixBasis: 'GS108 Aesthetic 운영 설정 기반 SnapRef Mix 실험 조합 (30스텝 · CFG 4 · Euler · Simple · Shift 3 · 선형 Strength 1 · Fidelity 1)',
         snapLegacy: { defaults: { steps: 28, cfg: 4, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 }, note: '기존 GS108 운영값 (28스텝)' },
         meta: {
           provenanceTier: 'official',
@@ -479,6 +516,9 @@
         snapProvenance: 'experimental',
         snapProvenanceTier: 'experimental',
         snapBasis: 'Turbo v1.2 + SnapRef 실험 권장 (8스텝 · CFG 1 · Euler · Simple · Shift 3 · strength 0; A/B 의상·디테일 보존 개선)',
+        mixProvenance: 'experimental',
+        mixProvenanceTier: 'experimental',
+        mixBasis: 'Turbo v1.2 + SnapRef Mix 실험 조합 (8스텝 · CFG 1 · Euler · Simple · Shift 3 · 선형 Strength 1 · Fidelity 1 · 자동 품질태그 OFF)',
         snapLegacy: {
           defaults: { steps: 10, cfg: 1, sampler: 'euler', scheduler: 'simple', shift: 3, snapRefStrength: 0, snapRefFidelity: 1 },
           note: '기존 GS108 샘플링 운영값 (10스텝 · 샘플링 파라미터만 복원)'
@@ -1012,7 +1052,7 @@
       if (rawMode === 'image') return 'image';
       if (context.useSnapRef) {
         const snap = String(context.snapRefMode || 'cs').toLowerCase();
-        const key = snap === 'char' ? 'snapref_char' : snap === 'style' ? 'snapref_style' : 'snapref_cs';
+        const key = snap === 'mix' ? 'snapref_mix' : snap === 'char' ? 'snapref_char' : snap === 'style' ? 'snapref_style' : 'snapref_cs';
         if (modes[key]) return key;
       }
       return 'text';
