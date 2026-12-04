@@ -250,4 +250,7 @@ test('Anima Quality Engine, Character Swap (#gs2Panel) typography unification & 
   assert.equal(htmlSrc.includes('.creator-anima-quality-panel .creator-field-grid.four'), true);
   assert.equal(htmlSrc.includes('#gs2Panel .cpi-toggle strong'), true);
   assert.equal(htmlSrc.includes('background: var(--panel);'), true);
+  assert.equal(htmlSrc.includes('class="creator-action-note"'), false);
+  assert.equal(htmlSrc.includes('flex-wrap: nowrap;'), true);
+  assert.equal(htmlSrc.includes('검출된 얼굴 영역의 디테일과 선명도를 보정합니다'), true);
 });
