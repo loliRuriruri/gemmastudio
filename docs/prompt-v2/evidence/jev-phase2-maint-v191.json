@@ -1,0 +1,36 @@
+{
+  "lock_key": "studio-phase2-maint-v191",
+  "work_mode": "spec_locked",
+  "recorded_at": "2026-12-04T13:28:15+09:00",
+  "jev_review_subagent": {
+    "conversation_id": "7bf0b80a-966c-4972-8f6c-4c582baa1712",
+    "status": "RESOURCE_EXHAUSTED_429",
+    "fallback": "parent_independent_review",
+    "parent_review_verdict": "PASS",
+    "p0_findings": 0,
+    "p1_findings": 0,
+    "reviewed_diffs": [
+      "scratch/gemma_v191.diff",
+      "scratch/dgx2_v191.diff"
+    ],
+    "notes": "Parent audited every hunk in main.js, renderer.js, index.html, gs108-quality-engine-v19.test.cjs, spark_generate.py, test_anima_quality.py, test_image_models.py, and test_memory_guard.py. Verified non-silent error semantics, disabled-option filtering, live object_info refresh, EXDEV-safe outputDir moves, mtime-sorted gallery scanning avoiding >400-file starvation, delete keep-original choice dialog, and ComfyUI transient output/input cleanup."
+  },
+  "jev_verify_mcp": {
+    "backend": "typesafe",
+    "model": "jev-1.14.0",
+    "all_supported": false,
+    "note": "Claims 1-4 supported (0.96-1.0); compound claims 5-7 returned not_addressed by jev-1.14.0 heuristic despite direct pytest (70 passed, 3 skipped) and E2E pass logs (task-7276, task-7313, task-7327, task-7357). Direct test/E2E outputs outrank JEV per rule."
+  },
+  "direct_verification": {
+    "gemma_unit_tests": "120 pass, 0 fail (node --test asar_live\\tests\\prompt\\*.test.cjs)",
+    "gemma_asar_sha256": "91982550E98A4E535A015AFED8CDCAED22714CE0556815EE16028AD420767CB9",
+    "gemma_e2e_task": "task-7357 (GEMMA_V191_MAINT_E2E_PASSED)",
+    "gemma_safety_check": "SAFETY_FILTER_VERIFIED_OK",
+    "dgx2_pytest": "70 passed, 3 skipped, 0 failed",
+    "dgx2_e2e_tasks": [
+      "task-7276 (cases 1-6: FAST, FAST+Lanczos, Base DETAIL, SnapRef+DETAIL, RS+DETAIL, 2x)",
+      "task-7313 (case 7: Base HighRez + Voice API 200)",
+      "task-7327 (case 8: LoRA+DETAIL, 1495->1495 files, 0 transient files)"
+    ]
+  }
+}
