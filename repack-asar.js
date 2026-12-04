@@ -40,8 +40,8 @@ function collectPaths(node, prefix, found) {
 }
 const existingPaths = new Set();
 collectPaths(header, '', existingPaths);
-for (const rel of Object.keys(replacements)) {
-  if (existingPaths.has(rel)) continue;
+for (const [rel, val] of Object.entries(replacements)) {
+  if (val === null || existingPaths.has(rel)) continue;
   const parts = rel.split('/').filter(Boolean);
   let current = header;
   for (let i = 0; i < parts.length - 1; i++) {
@@ -55,7 +55,15 @@ for (const rel of Object.keys(replacements)) {
 function walk(node, prefix) {
   for (const [name, entry] of Object.entries(node.files)) {
     const rel = prefix ? prefix + '/' + name : name;
-    if (entry.files) { walk(entry, rel); continue; }
+    if (Object.prototype.hasOwnProperty.call(replacements, rel) && replacements[rel] === null) {
+      delete node.files[name];
+      continue;
+    }
+    if (entry.files) {
+      walk(entry, rel);
+      if (Object.keys(entry.files).length === 0) delete node.files[name];
+      continue;
+    }
     if (entry.unpacked) {
       // Data lives in app.asar.unpacked; keep metadata untouched.
       continue;

@@ -102,7 +102,7 @@ module.exports = async (win, outputDir, api) => {
         const info=await (await fetch(api.url + '/object_info/KGTextEncodeKreaImageReferencesV10')).json();
         assert.ok(info.KGTextEncodeKreaImageReferencesV10);
         const cropInfo=await (await fetch(api.url + '/object_info/FineV4ReferenceCrop')).json(); assert.ok(cropInfo.FineV4ReferenceCrop);
-        for (const type of ['LanPaint_KSampler','FineV4InpaintPrepare','FineV4InpaintComposite','Krea2EditModelPatch','GemmaAnimaIPAdapterApply','GemmaH3SaveConditioning']) { const nodes = await (await fetch(api.url + '/object_info/' + type)).json(); assert.ok(nodes[type], type); }
+        for (const type of ['LanPaint_KSampler','FineV4InpaintPrepare','FineV4InpaintComposite','Krea2EditModelPatch','GemmaH3SaveConditioning']) { const nodes = await (await fetch(api.url + '/object_info/' + type)).json(); assert.ok(nodes[type], type); }
         fs.writeFileSync(path.join(outputDir,'engine-check-passed.json'), JSON.stringify({url:api.url, reference:true,inpaint:true,edit:true,anima:true,video:true}));
         console.log('FINEV4_PACKAGED_REFERENCE_ENGINE=passed');
       } else if (process.argv.includes('--finev4-r2i-render')) {

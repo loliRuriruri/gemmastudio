@@ -42,16 +42,17 @@
     }
     if (options.kind === 'real' && options.mode === 'image' && options.editMethod !== 'identity') work.key += ':standard-i2i-v1';
     if (options.kind === 'video' && options.mode === 'text' && options.useReference) { work.key += ':r2v-v1'; work.units *= 1.4; }
-    if (options.kind === 'anima' && options.mode !== 'image' && options.mode !== 'nude') {
-      const m = String(options.modelName || options.model || '').toLowerCase();
+    if (options.kind === 'anima' && options.mode !== 'nude') {
+      const m = String(options.modelName || (String(options.model || '').toLowerCase().includes('anima') ? options.model : '') || '').toLowerCase();
       const prof = String(options.animaProfile || '').toLowerCase();
-      if (m.includes('1.2b') || prof === 'turbo_b') work.key += ':turbo_b';
-      else if (m.includes('turbo') || prof === 'turbo') work.key += ':turbo';
-      else if (m.includes('aesthetic') || prof === 'aesthetic') work.key += ':aesthetic';
-      if (options.useSnapRef) {
+      if (prof !== 'base') {
+        if (m.includes('1.2b') || prof === 'turbo_b') work.key += ':turbo_b';
+        else if (m.includes('turbo') || prof === 'turbo') work.key += ':turbo';
+        else if (m.includes('aesthetic') || prof === 'aesthetic') work.key += ':aesthetic';
+      }
+      if (options.mode === 'image' && options.animaPostprocess === 'upscale') work.key += ':upscale';
+      if (options.mode !== 'image' && options.useSnapRef) {
         work.key += `:snapref-${String(options.snapRefMode || 'cs').toLowerCase()}`;
-      } else if (options.useReference && Number(options.referenceStrength ?? 1) > 0) {
-        work.key += ':reference-v1';
       }
     }
     if (options.kind === 'video' && options.motionBoosterMode && options.useMotionBooster !== false && Number(options.motionBoosterStrength ?? 0.7) !== 0) work.key += ':motion-bypass-v1';

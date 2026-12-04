@@ -45,8 +45,20 @@ function collectHeader(node, prefix = '') {
 }
 collectHeader(header);
 
+const REMOVED_RUNTIME_ENTRIES = new Set([
+  'src/anima-reference-ui-selftest.js',
+  'src/anima_reference/LICENSE',
+  'src/anima_reference/NOTICE',
+  'src/anima_reference/__init__.py',
+  'src/anima_reference/nodes.py',
+]);
+
 const replacements = {};
 for (const rel of packedEntries) {
+  if (REMOVED_RUNTIME_ENTRIES.has(rel) || rel.startsWith('src/anima_reference/')) {
+    replacements[rel] = null;
+    continue;
+  }
   const full = path.join(srcRoot, rel);
   if (!fs.existsSync(full)) {
     throw new Error('Missing canonical source file: ' + full);
@@ -83,4 +95,4 @@ try {
 
 const outBuf = fs.readFileSync(outAsar);
 const sha256 = crypto.createHash('sha256').update(outBuf).digest('hex');
-console.log(JSON.stringify({ baseAsar, outAsar, bytes: outBuf.length, sha256, packedCount: Object.keys(replacements).length }, null, 2));
+console.log(JSON.stringify({ baseAsar, outAsar, bytes: outBuf.length, sha256, packedCount: Object.values(replacements).filter(Boolean).length, removedCount: Object.values(replacements).filter(v => v === null).length }, null, 2));

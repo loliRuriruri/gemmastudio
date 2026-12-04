@@ -98,7 +98,7 @@ test('v1.2b Independent Presets & Override Isolation: exact checkpoint match bea
     assert.equal(t.defaults.scheduler, 'simple');
     assert.equal(t.defaults.shift, 3);
     assert.ok(t.constraints.sampler.options.some(opt => opt.value === 'euler_ancestral'));
-    if (ctxMode.mode === 'image') assert.equal(t.defaults.denoise, 0.55);
+    if (ctxMode.mode === 'image') assert.equal(t.defaults.denoise, 0.7);
     if (ctxMode.useSnapRef && ctxMode.snapRefMode !== 'mix') {
       assert.equal(t.defaults.snapRefStrength, 0);
       assert.equal(t.defaults.snapRefFidelity, 1);

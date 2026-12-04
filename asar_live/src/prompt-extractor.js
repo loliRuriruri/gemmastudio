@@ -5,7 +5,7 @@
 //   Qwen 2.1 : prompt_rewrite/prompts/system_prompt_t2i.txt & system_prompt_edit.txt
 //   Anima    : model card "Prompting" section (circlestone-labs/Anima)
 (function (root) {
-  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3.1-20261204';
+  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3.2-20261204';
   const profiles = {
     real: {
       label: 'Krea 2 실사',
