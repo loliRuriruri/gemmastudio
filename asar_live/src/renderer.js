@@ -8224,7 +8224,132 @@ function renderCreatorMingLayerStrip(item) {
   strip.hidden = false;
 }
 
+let gs87GlideRaf = 0;
+let gs87Bound = false;
+let gs58Bound = false;
+
+function stopGs87Glide() {
+  if (gs87GlideRaf) {
+    cancelAnimationFrame(gs87GlideRaf);
+    gs87GlideRaf = 0;
+  }
+}
+
+function setGs87Position(percent) {
+  const box = document.getElementById('creatorPreviewCompare');
+  if (!box) return;
+  const clamped = Math.max(2, Math.min(98, Number(percent) || 50));
+  box.style.setProperty('--gs87-pos', `${clamped}%`);
+  box.dataset.gs87Pos = String(Math.round(clamped * 10) / 10);
+}
+
+function playGs87IntroGlide() {
+  // Motion Prompt #087 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#087
+  stopGs87Glide();
+  const box = document.getElementById('creatorPreviewCompare');
+  if (!box || box.hidden || box.dataset.compareMode !== 'slider') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    setGs87Position(50);
+    return;
+  }
+  const eIO = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const start = performance.now();
+  const step = now => {
+    const t = (now - start) / 1000;
+    if (box.hidden || box.dataset.compareMode !== 'slider') {
+      gs87GlideRaf = 0;
+      return;
+    }
+    if (t < 0.8) {
+      setGs87Position(50 + (24 - 50) * eIO(t / 0.8));
+      gs87GlideRaf = requestAnimationFrame(step);
+    } else if (t < 1.7) {
+      setGs87Position(24 + (50 - 24) * eIO((t - 0.8) / 0.9));
+      gs87GlideRaf = requestAnimationFrame(step);
+    } else {
+      setGs87Position(50);
+      gs87GlideRaf = 0;
+    }
+  };
+  gs87GlideRaf = requestAnimationFrame(step);
+}
+
+function bindGs87CompareInteractions() {
+  if (gs87Bound) return;
+  const box = document.getElementById('creatorPreviewCompare');
+  const handle = document.getElementById('gs87Handle');
+  if (!box) return;
+  gs87Bound = true;
+
+  const updateFromClientX = clientX => {
+    const rect = box.getBoundingClientRect();
+    if (!rect.width) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setGs87Position(pct);
+  };
+
+  let dragging = false;
+  box.addEventListener('pointerdown', event => {
+    if (box.dataset.compareMode !== 'slider') return;
+    if (event.target.closest('.gs87-toolbar')) return;
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    stopGs87Glide();
+    dragging = true;
+    box.classList.add('is-dragging');
+    try { box.setPointerCapture(event.pointerId); } catch {}
+    updateFromClientX(event.clientX);
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  box.addEventListener('pointermove', event => {
+    if (!dragging) return;
+    updateFromClientX(event.clientX);
+  });
+  const endDrag = event => {
+    if (!dragging) return;
+    dragging = false;
+    box.classList.remove('is-dragging');
+    try { box.releasePointerCapture(event.pointerId); } catch {}
+  };
+  box.addEventListener('pointerup', endDrag);
+  box.addEventListener('pointercancel', endDrag);
+
+  handle?.addEventListener('keydown', event => {
+    if (box.dataset.compareMode !== 'slider') return;
+    const cur = Number(box.dataset.gs87Pos || 50);
+    const step = event.shiftKey ? 1 : 5;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stopGs87Glide();
+      setGs87Position(cur - step);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stopGs87Glide();
+      setGs87Position(cur + step);
+    }
+  });
+
+  box.querySelectorAll('[data-gs87-mode]').forEach(btn => {
+    btn.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      stopGs87Glide();
+      const mode = btn.dataset.gs87Mode === 'split' ? 'split' : 'slider';
+      box.dataset.compareMode = mode;
+      box.querySelectorAll('[data-gs87-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.gs87Mode === mode));
+      if (mode === 'slider') setGs87Position(50);
+    });
+  });
+
+  box.querySelector('[data-gs87-zoom]')?.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (state.creatorLatestItem) openCreatorLightbox(state.creatorLatestItem);
+  });
+}
+
 function renderCreatorCompareView(item) {
+  bindGs87CompareInteractions();
   const btn = document.getElementById('creatorCompareSourceButton');
   const box = document.getElementById('creatorPreviewCompare');
   const srcImg = document.getElementById('creatorCompareSourceImg');
@@ -8232,6 +8357,7 @@ function renderCreatorCompareView(item) {
   const compareSrc = !item?.isVideo
     ? (item?.originalUrl || item?.originalPath || item?.sourceImagePath || (item?.path ? state.creatorCompareSourceByPath?.[item.path] : '') || '')
     : '';
+  const fallbackSrc = !item?.isVideo ? (item?.originalPath || item?.sourceImagePath || '') : '';
   const isPairedOriginal = Boolean(!item?.isVideo && (item?.originalUrl || item?.originalPath));
   const hasCompare = Boolean(compareSrc && item?.url);
   if (!hasCompare) state.creatorCompareSourceMode = false;
@@ -8241,14 +8367,158 @@ function renderCreatorCompareView(item) {
     btn.textContent = state.creatorCompareSourceMode ? '단일 결과 보기' : (isPairedOriginal ? '1차 원본 비교' : '원본 비교');
   }
   const active = Boolean(hasCompare && state.creatorCompareSourceMode);
+  const wasHidden = box ? box.hidden : true;
   if (box) box.hidden = !active;
+  if (!active) stopGs87Glide();
   if (active && srcImg && resImg) {
+    const beforeCap = box?.querySelector('.gs87-before figcaption');
+    if (beforeCap) beforeCap.textContent = isPairedOriginal ? '1차 원본 · BEFORE' : '원본 · BEFORE';
+    srcImg.onerror = () => {
+      srcImg.onerror = null;
+      const altUrl = fallbackSrc ? mingPathToFileUrl(fallbackSrc) : '';
+      if (altUrl && srcImg.src !== altUrl) srcImg.src = altUrl;
+    };
     srcImg.src = mingPathToFileUrl(compareSrc);
-    resImg.src = item.url;
+    resImg.src = mingPathToFileUrl(item.url);
+    if (wasHidden && box?.dataset.compareMode === 'slider') playGs87IntroGlide();
   }
   if (item && !item.isVideo && elements.creatorPreviewImage) {
     elements.creatorPreviewImage.hidden = active;
   }
+}
+
+function getCarouselItems() {
+  const all = Array.isArray(state.creatorGalleryItems) ? state.creatorGalleryItems : [];
+  if (!all.length) return [];
+  return all.slice(0, 12);
+}
+
+function syncGs58CarouselPosition(activeIdx) {
+  // Motion Prompt #058 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#058
+  const root = document.getElementById('creatorResultCarousel');
+  const viewport = document.getElementById('gs58Viewport');
+  const track = document.getElementById('gs58Track');
+  if (!root || root.hidden || !viewport || !track) return;
+  const slides = [...track.querySelectorAll('.gs58-slide')];
+  if (!slides.length) return;
+  const safeIdx = Math.max(0, Math.min(slides.length - 1, activeIdx));
+  slides.forEach((slide, idx) => slide.classList.toggle('is-active', idx === safeIdx));
+  document.querySelectorAll('#gs58Dots .gs58-dot').forEach((dot, idx) => {
+    const on = idx === safeIdx;
+    dot.classList.toggle('is-active', on);
+    dot.setAttribute('aria-selected', String(on));
+  });
+  const activeSlide = slides[safeIdx];
+  const vpWidth = viewport.clientWidth;
+  if (vpWidth && activeSlide) {
+    const padLeft = parseFloat(getComputedStyle(viewport).paddingLeft) || 0;
+    const centerInTrack = activeSlide.offsetLeft + activeSlide.offsetWidth / 2;
+    const offset = vpWidth / 2 - padLeft - centerInTrack;
+    track.style.transform = `translate3d(${offset}px, 0, 0)`;
+  }
+  const prevBtn = document.getElementById('gs58Prev');
+  const nextBtn = document.getElementById('gs58Next');
+  if (prevBtn) prevBtn.disabled = slides.length <= 1;
+  if (nextBtn) nextBtn.disabled = slides.length <= 1;
+}
+
+function selectGs58Slide(index) {
+  const list = getCarouselItems();
+  if (!list.length) return;
+  const targetIdx = ((index % list.length) + list.length) % list.length;
+  const item = list[targetIdx];
+  if (item) {
+    showCreatorPreview(item);
+    syncGs58CarouselPosition(targetIdx);
+  }
+}
+
+function bindGs58CarouselEvents() {
+  if (gs58Bound) return;
+  const root = document.getElementById('creatorResultCarousel');
+  if (!root) return;
+  gs58Bound = true;
+
+  document.getElementById('gs58Prev')?.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    const list = getCarouselItems();
+    const cur = list.findIndex(item => item.path === state.creatorLatestItem?.path);
+    selectGs58Slide((cur >= 0 ? cur : 0) - 1);
+  });
+  document.getElementById('gs58Next')?.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    const list = getCarouselItems();
+    const cur = list.findIndex(item => item.path === state.creatorLatestItem?.path);
+    selectGs58Slide((cur >= 0 ? cur : 0) + 1);
+  });
+  window.addEventListener('resize', () => {
+    const list = getCarouselItems();
+    const cur = Math.max(0, list.findIndex(item => item.path === state.creatorLatestItem?.path));
+    syncGs58CarouselPosition(cur);
+  });
+}
+
+function renderCreatorResultCarousel() {
+  // Motion Prompt #058 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#058
+  bindGs58CarouselEvents();
+  const root = document.getElementById('creatorResultCarousel');
+  const track = document.getElementById('gs58Track');
+  const dots = document.getElementById('gs58Dots');
+  if (!root || !track || !dots) return;
+  const items = getCarouselItems();
+  if (items.length < 2) {
+    root.hidden = true;
+    track.replaceChildren();
+    dots.replaceChildren();
+    return;
+  }
+  root.hidden = false;
+  track.replaceChildren();
+  dots.replaceChildren();
+
+  items.forEach((item, idx) => {
+    const slide = document.createElement('button');
+    slide.type = 'button';
+    slide.className = 'gs58-slide';
+    slide.dataset.gs58Index = String(idx);
+    slide.title = item.name || `결과 ${idx + 1}`;
+    if (item.isVideo) {
+      const vid = document.createElement('video');
+      vid.src = mingPathToFileUrl(item.url);
+      vid.muted = true;
+      vid.preload = 'metadata';
+      slide.append(vid);
+    } else {
+      const img = document.createElement('img');
+      img.src = mingPathToFileUrl(item.url);
+      img.alt = item.name || '';
+      img.loading = 'lazy';
+      slide.append(img);
+    }
+    slide.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      selectGs58Slide(idx);
+    });
+    track.append(slide);
+
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = 'gs58-dot';
+    dot.setAttribute('role', 'tab');
+    dot.setAttribute('aria-label', `${idx + 1}번째 결과`);
+    dot.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      selectGs58Slide(idx);
+    });
+    dots.append(dot);
+  });
+
+  const activeIdx = Math.max(0, items.findIndex(item => item.path === state.creatorLatestItem?.path));
+  requestAnimationFrame(() => syncGs58CarouselPosition(activeIdx));
 }
 
 function showCreatorPreview(item) {
@@ -8278,6 +8548,11 @@ function showCreatorPreview(item) {
   renderCreatorMingAlphaBadge(item);
   renderCreatorMingLayerStrip(item);
   syncCreatorHiresFixButton();
+  if (document.getElementById('creatorResultCarousel')) {
+    const list = getCarouselItems();
+    const idx = list.findIndex(entry => entry.path === item.path);
+    if (idx >= 0) syncGs58CarouselPosition(idx);
+  }
 }
 
 elements.creatorPreviewImage.addEventListener('load', ({ currentTarget: image }) => {
@@ -8392,6 +8667,7 @@ function renderCreatorGallery(items) {
   if (!state.creatorGalleryItems.length) {
     // Motion Prompt #072 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#072
     elements.creatorGallery.innerHTML = `<div class="gs72-empty" style="grid-column:1 / -1;padding:48px 20px;"><svg class="gs72-tray" viewBox="0 0 56 44" aria-hidden="true"><path d="M5 24l8-16h30l8 16v14H5z"/><path d="M5 24h14l3.5 6h11L37 24h14"/></svg><strong class="gs72-title">아직 생성된 결과가 없습니다</strong><small class="gs72-sub">프롬프트를 작성해 첫 이미지나 영상을 만들어 보세요.</small><button type="button" class="gs72-cta" data-gs72-gallery-cta="1">이미지 만들기</button></div>`;
+    renderCreatorResultCarousel();
     return;
   }
   elements.creatorGallery.innerHTML = state.creatorGalleryItems.map((item, index) => `
@@ -8403,6 +8679,7 @@ function renderCreatorGallery(items) {
     </article>`).join('');
   window.GemmaGallery?.decorateAll?.();
   armCreatorGalleryLazy(elements.creatorGallery);
+  renderCreatorResultCarousel();
 }
 
 function armCreatorGalleryLazy(root) {
@@ -10796,7 +11073,7 @@ elements.creatorGallery.addEventListener('click', event => {
   }
 });
 elements.creatorPreviewStage.addEventListener('click', event => {
-  if (event.target.closest('video')) return;
+  if (event.target.closest('video, .gs87-compare, .gs58-carousel')) return;
   openCreatorLightbox(state.creatorLatestItem);
 });
 elements.creatorLightboxClose.addEventListener('click', closeCreatorLightbox);
@@ -12070,7 +12347,10 @@ function setMingMode(nextMode) {
 }
 
 function mingPathToFileUrl(filePath) {
-  const normalized = String(filePath || '').replace(/\\/g, '/');
+  const raw = String(filePath || '').trim();
+  if (!raw) return '';
+  if (/^(file|data|blob|https?):/i.test(raw)) return raw;
+  const normalized = raw.replace(/\\/g, '/');
   const encoded = normalized.split('/').map((part, i) => (i === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part))).join('/');
   return 'file:///' + encoded;
 }
