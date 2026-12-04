@@ -759,7 +759,9 @@ function renderThreads() {
   const conversations = [...state.conversations].sort((a, b) => b.updatedAt - a.updatedAt)
     .filter(item => !query || item.title.toLocaleLowerCase().includes(query));
   if (!conversations.length) {
-    elements.threadList.innerHTML = '<div class="thread-section-label">일치하는 대화가 없습니다</div>';
+    // Motion Prompt #072 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#072
+    const label = query ? `'${query}'에 맞는 대화가 없습니다` : '아직 대화가 없습니다';
+    elements.threadList.innerHTML = `<div class="gs72-empty is-compact"><svg class="gs72-tray" viewBox="0 0 56 44" aria-hidden="true"><path d="M5 24l8-16h30l8 16v14H5z"/><path d="M5 24h14l3.5 6h11L37 24h14"/></svg><strong class="gs72-title">${escapeHtml(label)}</strong><button type="button" class="gs72-cta" data-gs72-thread-action="${query ? 'clear-search' : 'new-chat'}">${query ? '검색 지우기' : '새 대화 시작'}</button></div>`;
     return;
   }
   const icon = '<svg viewBox="0 0 24 24"><path d="M6 18.5 3.5 21v-5A8.5 8.5 0 1 1 7 19"/></svg>';
@@ -1957,8 +1959,20 @@ function applyCreatorStatus(status) {
 
   const running = state.creator.state === 'running';
   const failed = ['missing', 'error'].includes(state.creator.state);
-  elements.creatorLoading.hidden = !failed;
-  elements.creatorStudio.hidden = failed;
+  const wasLoadingVisible = elements.creatorLoading && !elements.creatorLoading.hidden;
+  clearTimeout(applyCreatorStatus.doneTimer);
+  if (!failed && running && becameRunning && wasLoadingVisible && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    elements.creatorLoading.setAttribute('data-gs70-state', 'done');
+    elements.creatorStudio.hidden = false;
+    applyCreatorStatus.doneTimer = setTimeout(() => {
+      if (state.creator.state === 'running') elements.creatorLoading.hidden = true;
+      elements.creatorLoading.setAttribute('data-gs70-state', 'spin');
+    }, 380);
+  } else {
+    elements.creatorLoading?.setAttribute('data-gs70-state', 'spin');
+    elements.creatorLoading.hidden = !failed;
+    elements.creatorStudio.hidden = failed;
+  }
   elements.creatorRetryButton.hidden = !failed;
   elements.creatorRetryButton.textContent = '다시 시도';
   elements.creatorRetryButton.classList.remove('attention');
@@ -8078,7 +8092,7 @@ function renderCreatorCompareView(item) {
     srcImg.src = mingPathToFileUrl(compareSrc);
     resImg.src = item.url;
   }
-  if (!item?.isVideo && elements.creatorPreviewImage) {
+  if (item && !item.isVideo && elements.creatorPreviewImage) {
     elements.creatorPreviewImage.hidden = active;
   }
 }
@@ -8222,7 +8236,8 @@ function renderCreatorGallery(items) {
     state.creatorLatestByKind[kind] = fresh;
   }
   if (!state.creatorGalleryItems.length) {
-    elements.creatorGallery.innerHTML = '<p class="creator-gallery-empty">아직 생성된 결과가 없습니다.</p>';
+    // Motion Prompt #072 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#072
+    elements.creatorGallery.innerHTML = `<div class="gs72-empty" style="grid-column:1 / -1;padding:48px 20px;"><svg class="gs72-tray" viewBox="0 0 56 44" aria-hidden="true"><path d="M5 24l8-16h30l8 16v14H5z"/><path d="M5 24h14l3.5 6h11L37 24h14"/></svg><strong class="gs72-title">아직 생성된 결과가 없습니다</strong><small class="gs72-sub">프롬프트를 작성해 첫 이미지나 영상을 만들어 보세요.</small><button type="button" class="gs72-cta" data-gs72-gallery-cta="1">이미지 만들기</button></div>`;
     return;
   }
   elements.creatorGallery.innerHTML = state.creatorGalleryItems.map((item, index) => `
@@ -8337,6 +8352,39 @@ function applyCreatorGeneration(update = {}) {
     generateCount.parentElement?.querySelectorAll('[data-gs-step]').forEach(button => { button.disabled = state.creatorGenerating; });
   }
   document.documentElement.classList.toggle('is-creator-busy', state.creatorGenerating);
+  // Motion Prompt #070 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#070
+  const stageEl = document.getElementById('creatorPreviewStage');
+  const stageOverlay = document.getElementById('creatorStageSpinnerOverlay');
+  const stageOverlayLabel = document.getElementById('creatorStageSpinnerLabel');
+  if (stageOverlay) {
+    clearTimeout(applyCreatorGeneration.stageDoneTimer);
+    clearTimeout(applyCreatorGeneration.stageExitTimer);
+    if (stageEl) stageEl.scrollTop = 0;
+    if (state.creatorGenerating) {
+      stageOverlay.classList.remove('is-leaving');
+      stageOverlay.setAttribute('data-gs70-state', 'spin');
+      if (stageOverlayLabel) stageOverlayLabel.textContent = update.message || '생성 중';
+      stageOverlay.hidden = false;
+    } else if (update.state === 'complete') {
+      stageOverlay.classList.remove('is-leaving');
+      stageOverlay.setAttribute('data-gs70-state', 'done');
+      if (stageOverlayLabel) stageOverlayLabel.textContent = '생성 완료';
+      stageOverlay.hidden = false;
+      const rm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      applyCreatorGeneration.stageDoneTimer = setTimeout(() => {
+        stageOverlay.classList.add('is-leaving');
+        applyCreatorGeneration.stageExitTimer = setTimeout(() => {
+          stageOverlay.hidden = true;
+          stageOverlay.classList.remove('is-leaving');
+          stageOverlay.setAttribute('data-gs70-state', 'spin');
+        }, rm ? 30 : 250);
+      }, rm ? 120 : 580);
+    } else if (terminal) {
+      stageOverlay.hidden = true;
+      stageOverlay.classList.remove('is-leaving');
+      stageOverlay.setAttribute('data-gs70-state', 'spin');
+    }
+  }
   syncCreatorHiresFixButton();
   elements.creatorJobStatus.textContent = update.message || (state.creatorGenerating ? '생성 중' : '대기 중');
   const percent = Math.max(0, Math.min(100, Number(update.percent) || 0));
@@ -9442,19 +9490,36 @@ function showToast(message) {
   clearTimeout(showToast.timer);
   clearTimeout(showToast.exit);
   const toast = elements.toast;
+  const raw = String(message ?? '');
+  const tone = /실패|오류|불가|없습니다|못했습니다|손상/.test(raw)
+    ? 'error'
+    : /주의|부족|제한|중지|경고|취소/.test(raw)
+      ? 'warn'
+      : 'ok';
+  toast.dataset.toastTone = tone;
+  let badge = toast.querySelector('.toast-badge');
   let text = toast.querySelector('.toast-text');
-  if (!text) {
+  if (!badge || !text) {
     toast.replaceChildren();
+    badge = document.createElement('span');
+    badge.className = 'toast-badge';
+    badge.setAttribute('aria-hidden', 'true');
     text = document.createElement('span');
     text.className = 'toast-text';
     const bar = document.createElement('i');
     bar.className = 'toast-time';
     bar.setAttribute('aria-hidden', 'true');
-    toast.append(text, bar);
+    toast.append(badge, text, bar);
   }
-  text.textContent = String(message);
+  badge.innerHTML = tone === 'ok'
+    ? '<svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.4"/></svg>'
+    : '<svg viewBox="0 0 16 16"><path d="M8 4v4.6M8 11.6h.01"/></svg>';
+  text.textContent = raw;
   toast.classList.remove('toast-leave');
   toast.hidden = false;
+  toast.style.animation = 'none';
+  void toast.offsetWidth;
+  toast.style.animation = '';
   const bar = toast.querySelector('.toast-time');
   if (bar) {
     bar.style.animation = 'none';
@@ -10687,6 +10752,11 @@ async function deleteCreatorGalleryItem(item, { confirm = true } = {}) {
   }
   const roots = creatorConfiguredRoots();
   try {
+    const idx = state.creatorGalleryItems.findIndex(entry => entry.path === item.path);
+    const card = idx >= 0 ? elements.creatorGallery?.querySelector(`[data-creator-gallery-index="${idx}"]`) : null;
+    if (card && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      card.classList.add('gs72-row-removing');
+    }
     await window.gemma.deleteCreatorOutput({ path: item.path, roots });
     if (hasOriginal && deleteMode === 'delete-all') {
       await window.gemma.deleteCreatorOutput({ path: item.originalPath, roots });
@@ -10801,6 +10871,11 @@ elements.threadContextMenu.addEventListener('click', async event => {
   const id = state.contextThreadId;
   elements.threadContextMenu.hidden = true;
   if (!id || !await showConfirmDialog('이 대화를 삭제할까요? 이 작업은 되돌릴 수 없습니다.', { title: '대화 삭제' })) return;
+  const rowEl = elements.threadList?.querySelector(`[data-thread-id="${CSS.escape(id)}"]`);
+  if (rowEl && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    rowEl.classList.add('gs72-row-removing');
+    await new Promise(resolve => setTimeout(resolve, 280));
+  }
   state.conversations = state.conversations.filter(item => item.id !== id);
   if (state.activeId === id) state.activeId = state.conversations[0]?.id || '';
   state.contextThreadId = '';
@@ -15782,24 +15857,62 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   }
 
   document.addEventListener('click', function (event) {
+    var emptyAction = event.target.closest && event.target.closest('#creatorPreviewEmptyCta, [data-gs72-gallery-cta], [data-gs72-thread-action]');
+    if (emptyAction) {
+      var focusPromptForTab = function (tab) {
+        var map = {
+          anima: 'creatorAnimaPrompt',
+          real: 'creatorRealPrompt',
+          video: 'creatorTextVideoPrompt',
+          moss: 'creatorMossPrompt',
+          qwen: 'creatorQwenPrompt',
+          ming: 'creatorMingPrompt'
+        };
+        var el = document.getElementById(map[tab] || 'creatorAnimaPrompt');
+        if (el) { el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      };
+      if (emptyAction.id === 'creatorPreviewEmptyCta') {
+        var stageBox = document.getElementById('creatorPreviewStage');
+        if (stageBox) stageBox.scrollTop = 0;
+        focusPromptForTab(state.creatorTab);
+        return;
+      }
+      if (emptyAction.hasAttribute('data-gs72-gallery-cta')) {
+        if (typeof setCreatorTab === 'function') setCreatorTab('anima');
+        setTimeout(function () { focusPromptForTab('anima'); }, 60);
+        return;
+      }
+      var tAct = emptyAction.getAttribute('data-gs72-thread-action');
+      if (tAct === 'clear-search' && elements.threadSearch) {
+        elements.threadSearch.value = '';
+        renderThreads();
+        elements.threadSearch.focus();
+      } else if (tAct === 'new-chat' && typeof createConversation === 'function') {
+        createConversation();
+      }
+      return;
+    }
     var button = event.target.closest && event.target.closest('[data-gs-step]');
     if (button) {
-      var input = document.getElementById('creatorGenerateCount');
+      var input = button.closest('.gs-stepper')?.querySelector('input[type="number"]') || document.getElementById('creatorGenerateCount');
       if (!input || input.disabled || button.disabled) return;
       event.preventDefault();
-      var min = Number(input.min || 1);
-      var max = Number(input.max || 8);
-      var delta = Number(button.getAttribute('data-gs-step')) || 0;
-      var current = Math.floor(Number(input.value));
-      if (!Number.isFinite(current)) current = min;
-      var next = Math.min(max, Math.max(min, current + delta));
+      var min = input.min !== '' ? Number(input.min) : -Infinity;
+      var max = input.max !== '' ? Number(input.max) : Infinity;
+      var step = Number(input.step || 1);
+      if (!Number.isFinite(step) || step <= 0) step = 1;
+      var delta = (Number(button.getAttribute('data-gs-step')) || 0) * step;
+      var current = Number(input.value);
+      if (!Number.isFinite(current)) current = Number.isFinite(min) ? min : 1;
+      var precision = String(step).includes('.') ? String(step).split('.')[1].length : 0;
+      var next = Math.min(max, Math.max(min, Number((current + delta).toFixed(precision))));
       input.value = String(next);
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.classList.remove('gs-step-pop');
       void input.offsetWidth;
       input.classList.add('gs-step-pop');
       button.classList.add('gs-step-press');
-      window.setTimeout(function () { button.classList.remove('gs-step-press'); }, 150);
+      window.setTimeout(function () { button.classList.remove('gs-step-press'); }, 200);
       return;
     }
     if (event.target.closest && (event.target.closest('.creator-editor') || event.target.closest('[data-creator-tab]'))) {

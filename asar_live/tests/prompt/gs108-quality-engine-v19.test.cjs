@@ -221,3 +221,22 @@ test('Lucian UX/UI #001 Button UI: magnetic liquid-glass buttons wrapped & wired
   assert.equal(rendererSrc.includes("presetSaveCtrl?.setState('ok', '저장했어요'"), true);
   assert.equal(rendererSrc.includes('elements.creatorGenerateButton.innerHTML ='), false);
 });
+
+test('Motion Prompt #063 #070 #072 #056: Stepper, Spinner scrim+check, Empty tray+CTA, Toast badge+countdown', () => {
+  const htmlSrc = readSrc('index.html');
+  const rendererSrc = readSrc('renderer.js');
+
+  assert.equal(htmlSrc.includes('Motion Prompt #063'), true);
+  assert.equal(htmlSrc.includes('Motion Prompt #070'), true);
+  assert.equal(htmlSrc.includes('Motion Prompt #072'), true);
+  assert.equal(htmlSrc.includes('Motion Prompt #056'), true);
+  assert.equal(htmlSrc.includes('class="gs-stepper-shell"'), true);
+  assert.equal(htmlSrc.includes('id="creatorStageSpinnerOverlay"'), true);
+  assert.equal(htmlSrc.includes('id="creatorPreviewEmptyCta"'), true);
+  assert.equal(htmlSrc.includes('.gs70-ring-svg'), true);
+  assert.equal(htmlSrc.includes('.toast-badge'), true);
+  assert.equal(rendererSrc.includes("toast.dataset.toastTone = tone;"), true);
+  assert.equal(rendererSrc.includes('gs72-row-removing'), true);
+  assert.equal(rendererSrc.includes("stageOverlay.setAttribute('data-gs70-state', 'done')"), true);
+  assert.equal(rendererSrc.includes("window.setTimeout(function () { button.classList.remove('gs-step-press'); }, 200);"), true);
+});
