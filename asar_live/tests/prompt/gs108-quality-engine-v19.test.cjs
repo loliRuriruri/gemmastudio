@@ -142,3 +142,41 @@ test('GS108 v1.9 Graph wiring: LAKIS_DETAIL->LAKIS_SCOPE, SAM3 threshold 0.65, S
   assert.equal(mainSrc.includes("if (pipeline?.mode !== 'detail' && pipeline?.spectrum)"), true);
   assert.equal(mainSrc.includes('/^([a-zA-Z][a-zA-Z0-9_ ]*?)\\s*:\\s*(.*)$/'), true);
 });
+
+test('GS108 v1.9.1 Maintenance: TASK 1 UI fidelity, live object_info caps & TASK 2 custom outputDir / _original pairing', () => {
+  const mainSrc = readSrc('main.js');
+  const htmlSrc = readSrc('index.html');
+  const rendererSrc = readSrc('renderer.js');
+
+  // TASK 1: empty DETAIL throws rather than silently re-enabling stages, disabled UI options excluded, custom outputDir preserved
+  assert.throws(() => AnimaPipeline.normalize({ mode: 'detail', method: 'dedicated', face: false, eyes: false, upscale: false, hires: false }), /하나 이상/);
+  assert.equal(rendererSrc.includes('if (forSubmit && detailOn && !face && !eyes && !upscale && !hires)'), false);
+  assert.equal(rendererSrc.includes('const isActiveCheck = id => {'), true);
+  assert.equal(rendererSrc.includes('const activeSelectValue = (id, fallback) => {'), true);
+  assert.equal(rendererSrc.includes('if (becameRunning && typeof renderCreatorFeatureTests === \'function\') renderCreatorFeatureTests(true);'), true);
+  assert.equal(rendererSrc.includes('if (input && !String(input.value || \'\').trim()) { input.value = value; changed = true; }'), true);
+  assert.equal(mainSrc.includes('async function resolveAnimaQualityCaps()'), true);
+  assert.match(mainSrc, /source:\s*'object_info'/);
+
+  // TASK 2: custom outputDir move (no duplicate), gallery _original pairing, orphan _original visibility, compare & delete choice UI
+  assert.equal(mainSrc.includes('function moveCreatorFile('), true);
+  assert.equal(mainSrc.includes('function creatorOriginalPairKey('), true);
+  assert.equal(mainSrc.includes('candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);'), true);
+  assert.equal(mainSrc.includes('detailOrigItem = await copyCreatorResult(origResult, kind, options.outputDir);'), true);
+  assert.equal(htmlSrc.includes('id="confirmDialogKeepOriginal"'), true);
+  assert.equal(rendererSrc.includes('최종만 삭제 (원본 보존)'), true);
+  assert.equal(rendererSrc.includes('원본까지 함께 삭제'), true);
+  assert.equal(rendererSrc.includes('1차 원본 비교'), true);
+
+  // Exercise creatorOriginalPairKey extracted cleanly against paired + orphaned _original files
+  const fnMatch = mainSrc.match(/function creatorOriginalPairKey\(filePath\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'creatorOriginalPairKey must exist in main.js');
+  const creatorOriginalPairKey = new Function('path', `${fnMatch[0]}; return creatorOriginalPairKey;`)(path);
+  const pFinal = creatorOriginalPairKey(path.join('D:', 'CustomOut', 'Anima_20261204010203_00001_.png'));
+  const pOrig = creatorOriginalPairKey(path.join('D:', 'CustomOut', 'Anima_20261204010203_original_00001_.png'));
+  const pOrphanOrig = creatorOriginalPairKey(path.join('D:', 'CustomOut', 'Anima_20261204099999_original_00001_.png'));
+  assert.equal(pFinal.isOriginal, false);
+  assert.equal(pOrig.isOriginal, true);
+  assert.equal(pFinal.key, pOrig.key);
+  assert.notEqual(pOrphanOrig.key, pFinal.key);
+});

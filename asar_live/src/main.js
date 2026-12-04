@@ -3061,7 +3061,28 @@ function creatorMediaItem(filePath, kind = '') {
 }
 
 function creatorOutputDirectory(kind, requested = '') {
-  return creatorOutputRoot;
+  const custom = String(requested || '').trim();
+  if (custom && path.isAbsolute(custom)) {
+    const resolved = path.resolve(custom);
+    fs.mkdirSync(resolved, { recursive: true });
+    return resolved;
+  }
+  return path.resolve(creatorOutputRoot);
+}
+
+function moveCreatorFile(source, destination) {
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  try {
+    fs.renameSync(source, destination);
+  } catch (error) {
+    if (error && error.code === 'EXDEV') {
+      fs.copyFileSync(source, destination);
+      fs.unlinkSync(source);
+    } else {
+      throw error;
+    }
+  }
+  return destination;
 }
 
 async function copyCreatorResult(result, kind, requestedDirectory = '') {
@@ -3069,7 +3090,13 @@ async function copyCreatorResult(result, kind, requestedDirectory = '') {
   const relative = path.join(String(result.subfolder || ''), path.basename(String(result.filename || '')));
   const source = path.resolve(outputRoot, relative);
   if (!source.startsWith(outputRoot + path.sep) || !fs.existsSync(source)) throw new Error('완성 결과 파일을 찾지 못했습니다.');
-  return creatorMediaItem(source, kind);
+  const targetDir = path.resolve(creatorOutputDirectory(kind, requestedDirectory));
+  if (targetDir.toLowerCase() === outputRoot.toLowerCase()) {
+    return creatorMediaItem(source, kind);
+  }
+  const destination = uniqueCreatorPath(targetDir, path.basename(source));
+  moveCreatorFile(source, destination);
+  return creatorMediaItem(destination, kind);
 }
 
 const creatorImageMetaCache = new Map();
@@ -3674,6 +3701,7 @@ async function generateCreator(options = {}) {
       emit('creator:generation', { state: 'running', kind, ...progress, seed: built.seed });
     }, [graphStartPercent, 98]);
     let result = null;
+    let origResult = null;
     let allResults = [];
     let promptId = '';
     try {
@@ -3708,6 +3736,8 @@ async function generateCreator(options = {}) {
         controller.signal.throwIfAborted();
         const historyResponse = await creatorFetch(`history/${promptId}`, { signal: controller.signal });
         const historyJson = await historyResponse.json();
+        const origCandidate = detailTargetOutput ? (historyJson?.[promptId]?.outputs?.pp_original?.images?.[0] || null) : null;
+        if (origCandidate) origResult = origCandidate;
         allResults = typeof creatorHistoryAllResults === 'function'
           ? creatorHistoryAllResults(historyJson, promptId, detailTargetOutput)
           : Object.values(historyJson?.[promptId]?.outputs || {}).flatMap(output => output.images || output.videos || output.gifs || []);
@@ -3715,7 +3745,7 @@ async function generateCreator(options = {}) {
           ? allResults[0]
           : (typeof creatorHistoryResult === 'function' ? creatorHistoryResult(historyJson, promptId, detailTargetOutput) : (allResults.at(-1) || null));
         if (!result && detailTargetOutput && historyJson?.[promptId]?.status?.completed) {
-          const origFile = historyJson?.[promptId]?.outputs?.pp_original?.images?.[0] || null;
+          const origFile = historyJson?.[promptId]?.outputs?.pp_original?.images?.[0] || origResult || null;
           let preservedNote = '';
           if (origFile) {
             try {
@@ -3734,8 +3764,8 @@ async function generateCreator(options = {}) {
         }
       }
     } catch (error) {
-      if (kind === 'anima' && options.animaPipeline?.mode === 'detail' && error?.historyItem) {
-        const origFile = error.historyItem?.outputs?.pp_original?.images?.[0] || null;
+      if (kind === 'anima' && options.animaPipeline?.mode === 'detail' && (error?.historyItem || origResult)) {
+        const origFile = error?.historyItem?.outputs?.pp_original?.images?.[0] || origResult || null;
         if (origFile) {
           try {
             const savedOrig = await copyCreatorResult(origFile, kind, options.outputDir);
@@ -3777,9 +3807,20 @@ async function generateCreator(options = {}) {
         activeSlotCount: mossActiveCount
       });
     }
+    let detailOrigItem = null;
+    if (origResult) {
+      try {
+        detailOrigItem = await copyCreatorResult(origResult, kind, options.outputDir);
+      } catch {}
+    }
     let item = {
       ...(await copyCreatorResult(result, kind, options.outputDir)),
       prompt: String(options.prompt || '').trim(),
+      ...(detailOrigItem ? {
+        originalPath: detailOrigItem.path,
+        originalUrl: detailOrigItem.url,
+        originalName: detailOrigItem.name
+      } : {}),
       ...(kind === 'anima' && options.mode === 'image' && options.sourceImage ? { sourceImagePath: options.sourceImage } : {})
     };
     if (kind === 'ming' && built?.mode === 'layer' && mingLayerPrep?.prePadded && mingLayerPrep?.layerPlan?.needsPad) {
@@ -3989,15 +4030,41 @@ function hydrateMingGalleryItem(item, groupMeta) {
   return item;
 }
 
+function creatorOriginalPairKey(filePath) {
+  const dir = path.dirname(path.resolve(filePath)).toLowerCase();
+  const ext = path.extname(filePath).toLowerCase();
+  const base = path.basename(filePath, ext);
+  const isOriginal = /_original(?:_\d{5}_?)?(?:_\d+)?$/i.test(base);
+  const stem = isOriginal
+    ? base.replace(/_original(?:_\d{5}_?)?(?:_\d+)?$/i, '')
+    : base.replace(/_\d{5}_?(?:_\d+)?$/, '');
+  return { key: `${dir}::${stem}::${ext}`, isOriginal };
+}
+
 function listCreatorGallery(extraDirectories = []) {
   const { byComposite, childSet } = readMingLayerGroupsIndex();
-  const items = [];
-  const directories = [['', creatorOutputRoot]];
+  const defaultRoot = path.resolve(creatorOutputRoot);
+  const seenDirs = new Set([defaultRoot.toLowerCase()]);
+  const directories = [['', defaultRoot]];
+  for (const extra of Array.isArray(extraDirectories) ? extraDirectories : []) {
+    const dirValue = typeof extra === 'string' ? extra : extra?.directory;
+    const kindValue = typeof extra === 'object' && extra ? String(extra.kind || '').trim() : '';
+    const trimmed = String(dirValue || '').trim();
+    if (!trimmed || !path.isAbsolute(trimmed)) continue;
+    const resolved = path.resolve(trimmed);
+    const dirKey = resolved.toLowerCase();
+    if (seenDirs.has(dirKey)) continue;
+    seenDirs.add(dirKey);
+    directories.push([kindValue, resolved]);
+  }
+  const seenFiles = new Set();
   const skipDirs = new Set(['h3_cache', '.ming_meta', '.ming_recomposite']);
+  const candidates = [];
   for (const [kind, directory] of directories) {
     if (!fs.existsSync(directory)) continue;
     const pending = [directory];
-    while (pending.length && items.length < 400) {
+    let dirScanned = 0;
+    while (pending.length && dirScanned < 4000) {
       const current = pending.pop();
       for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
         const full = path.join(current, entry.name);
@@ -4005,11 +4072,48 @@ function listCreatorGallery(extraDirectories = []) {
           if (!skipDirs.has(entry.name)) pending.push(full);
         } else if (creatorImageExtensions.has(path.extname(entry.name).toLowerCase()) || creatorVideoExtensions.has(path.extname(entry.name).toLowerCase())) {
           const resolved = path.resolve(full);
-          if (childSet.has(resolved)) continue;
-          try { items.push(creatorMediaItem(resolved, kind)); } catch {}
+          const fileKey = resolved.toLowerCase();
+          if (seenFiles.has(fileKey) || childSet.has(resolved)) continue;
+          seenFiles.add(fileKey);
+          try {
+            const stat = fs.statSync(resolved);
+            candidates.push({ resolved, kind, mtimeMs: stat.mtimeMs });
+            dirScanned += 1;
+          } catch {}
         }
       }
     }
+  }
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const rawItems = [];
+  for (const candidate of candidates.slice(0, 400)) {
+    try { rawItems.push(creatorMediaItem(candidate.resolved, candidate.kind)); } catch {}
+  }
+  const finalKeys = new Map();
+  const originalByKey = new Map();
+  for (const entry of rawItems) {
+    const pair = creatorOriginalPairKey(entry.path);
+    if (pair.isOriginal) {
+      if (!originalByKey.has(pair.key)) originalByKey.set(pair.key, entry);
+    } else if (!finalKeys.has(pair.key)) {
+      finalKeys.set(pair.key, entry);
+    }
+  }
+  const items = [];
+  for (const entry of rawItems) {
+    const pair = creatorOriginalPairKey(entry.path);
+    if (pair.isOriginal) {
+      if (finalKeys.has(pair.key)) continue;
+      items.push(entry);
+      continue;
+    }
+    const pairedOriginal = originalByKey.get(pair.key);
+    if (pairedOriginal && !entry.originalPath) {
+      entry.originalPath = pairedOriginal.path;
+      entry.originalUrl = pairedOriginal.url;
+      entry.originalName = pairedOriginal.name;
+    }
+    items.push(entry);
   }
   const sorted = items.sort((a, b) => b.createdAt - a.createdAt).slice(0, 200);
   let mingInspectBudget = 20;
@@ -8501,7 +8605,48 @@ ipcMain.handle('creator:pick-output', async (_, kind, current) => {
   });
   return result.canceled ? '' : result.filePaths[0];
 });
-ipcMain.handle('creator:feature-status', () => {
+async function resolveAnimaQualityCaps() {
+  const hasNode = dir => fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', dir, '__init__.py'));
+  const checkpointsDir = path.join(creatorComfyRoot, 'models', 'checkpoints');
+  const upscaleDir = path.join(creatorComfyRoot, 'models', 'upscale_models');
+  const diffDir = path.join(creatorComfyRoot, 'models', 'diffusion_models');
+  const samCkpt = AnimaPipeline.SAM_MODELS.find(name => fs.existsSync(path.join(checkpointsDir, name))) || '';
+  const upscaler = fs.existsSync(path.join(upscaleDir, AnimaPipeline.UPSCALER)) ? AnimaPipeline.UPSCALER : '';
+  const aestheticRefiner = fs.existsSync(path.join(diffDir, AnimaPipeline.AESTHETIC_REFINER_MODEL)) ? AnimaPipeline.AESTHETIC_REFINER_MODEL : '';
+  const hasImpact = hasNode('ComfyUI-Impact-Pack');
+  const hasUsdu = hasNode('ComfyUI_UltimateSDUpscale');
+  const hasLakisDetail = hasNode('ComfyUI-LAKIS-Detail');
+  const hasLakisScope = hasNode('ComfyUI-LAKIS-Fast-Refiner');
+  const hasSpectrum = hasNode('ComfyUI-Spectrum-KSampler');
+  const diskCaps = {
+    source: 'disk',
+    detector: samCkpt,
+    upscaler,
+    aestheticRefiner,
+    generalFace: Boolean(samCkpt && hasImpact),
+    generalEyes: Boolean(samCkpt && hasImpact),
+    dedicatedFace: Boolean(samCkpt && hasLakisDetail),
+    generalUpscale: Boolean(upscaler && hasUsdu),
+    dedicatedUpscale: Boolean(upscaler && hasLakisScope),
+    hires: true,
+    spectrum: hasSpectrum
+  };
+  if (creatorState !== 'running') return diskCaps;
+  try {
+    const response = await creatorFetch('object_info', { signal: AbortSignal.timeout(2500) });
+    if (!response.ok) return diskCaps;
+    const info = await response.json();
+    if (!info || typeof info !== 'object') return diskCaps;
+    return {
+      source: 'object_info',
+      ...AnimaPipeline.capabilities(info)
+    };
+  } catch {
+    return diskCaps;
+  }
+}
+
+ipcMain.handle('creator:feature-status', async () => {
   const snapNodeInfo = creatorSnapRefNodeInfo();
   const snapRefAdapter = findCreatorSnapRefAdapter();
   const snapRefStyleAdapter = findCreatorSnapRefStyleAdapter();
@@ -8517,6 +8662,7 @@ ipcMain.handle('creator:feature-status', () => {
       sha256: readSnapRefAdapterSha256(full)
     };
   }
+  const animaQualityCaps = await resolveAnimaQualityCaps();
   return {
     snapRefNode: snapNodeInfo.installed,
     snapRefSimpleNode: snapNodeInfo.installed && snapNodeInfo.mixSupported,
@@ -8536,32 +8682,7 @@ ipcMain.handle('creator:feature-status', () => {
     cameraLora: findCreatorCameraLora(),
     mossCameraLora: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS.safetensors'),
     mossCameraTokens: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS-tokens.safetensors'),
-    animaQualityCaps: (() => {
-      const hasNode = dir => fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', dir, '__init__.py'));
-      const checkpointsDir = path.join(creatorComfyRoot, 'models', 'checkpoints');
-      const upscaleDir = path.join(creatorComfyRoot, 'models', 'upscale_models');
-      const diffDir = path.join(creatorComfyRoot, 'models', 'diffusion_models');
-      const samCkpt = AnimaPipeline.SAM_MODELS.find(name => fs.existsSync(path.join(checkpointsDir, name))) || '';
-      const upscaler = fs.existsSync(path.join(upscaleDir, AnimaPipeline.UPSCALER)) ? AnimaPipeline.UPSCALER : '';
-      const aestheticRefiner = fs.existsSync(path.join(diffDir, AnimaPipeline.AESTHETIC_REFINER_MODEL)) ? AnimaPipeline.AESTHETIC_REFINER_MODEL : '';
-      const hasImpact = hasNode('ComfyUI-Impact-Pack');
-      const hasUsdu = hasNode('ComfyUI_UltimateSDUpscale');
-      const hasLakisDetail = hasNode('ComfyUI-LAKIS-Detail');
-      const hasLakisScope = hasNode('ComfyUI-LAKIS-Fast-Refiner');
-      const hasSpectrum = hasNode('ComfyUI-Spectrum-KSampler');
-      return {
-        detector: samCkpt,
-        upscaler,
-        aestheticRefiner,
-        generalFace: Boolean(samCkpt && hasImpact),
-        generalEyes: Boolean(samCkpt && hasImpact),
-        dedicatedFace: Boolean(samCkpt && hasLakisDetail),
-        generalUpscale: Boolean(upscaler && hasUsdu),
-        dedicatedUpscale: Boolean(upscaler && hasLakisScope),
-        hires: true,
-        spectrum: hasSpectrum
-      };
-    })()
+    animaQualityCaps
   };
 });
 ipcMain.handle('creator:open-output', (_, kind, requested) => {

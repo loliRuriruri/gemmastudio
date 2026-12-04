@@ -1896,8 +1896,10 @@ function applyBackendStatus(status) {
 }
 
 function applyCreatorStatus(status) {
+  const becameRunning = status?.state === 'running' && state.creator?.state !== 'running';
   if (status?.state === 'running') refreshCreatorEstimates();
   state.creator = { ...state.creator, ...(status || {}) };
+  if (becameRunning && typeof renderCreatorFeatureTests === 'function') renderCreatorFeatureTests(true);
   if (status?.root) {
     const defaults = {
       creatorVideoOutput: `${status.root}\\ComfyUI\\output`,
@@ -1907,7 +1909,7 @@ function applyCreatorStatus(status) {
     let changed = false;
     for (const [id, value] of Object.entries(defaults)) {
       const input = document.getElementById(id);
-      if (input && input.value !== value) { input.value = value; changed = true; }
+      if (input && !String(input.value || '').trim()) { input.value = value; changed = true; }
     }
     if (changed) saveCreatorForm();
   }
@@ -6109,25 +6111,34 @@ function renderCreatorAnimaSnapRefMix() {
 function creatorAnimaPipeline(forSubmit = false) {
   const modeVal = elements.creatorAnimaMode.value;
   if (modeVal === 'nude') return { mode: 'fast', method: 'general', productionMode: 'fast', scale: 1.5, hiresDenoise: 0.15, face: false, eyes: false, upscale: false, hires: false, spectrum: false };
+  const isActiveCheck = id => {
+    const el = document.getElementById(id);
+    return Boolean(el && el.checked && !el.disabled);
+  };
+  const activeSelectValue = (id, fallback) => {
+    const el = document.getElementById(id);
+    if (!el || el.disabled) return fallback;
+    const opt = el.selectedOptions?.[0];
+    if (opt && opt.disabled) return fallback;
+    return el.value || fallback;
+  };
   const qMode = creatorInputValue('creatorAnimaQualityMode') === 'detail' ? 'detail' : 'fast';
   const method = creatorInputValue('creatorAnimaQualityMethod') === 'dedicated' ? 'dedicated' : 'general';
-  const scale = Number(creatorInputValue('creatorAnimaQualityScale')) === 2 ? 2 : 1.5;
-  const hdRaw = Number(creatorInputValue('creatorAnimaHiresDenoise'));
+  const scale = Number(activeSelectValue('creatorAnimaQualityScale', '1.5')) === 2 ? 2 : 1.5;
+  const hdEl = document.getElementById('creatorAnimaHiresDenoise');
+  const hdRaw = hdEl && !hdEl.disabled ? Number(hdEl.value) : 0.15;
   const hiresDenoise = Number.isFinite(hdRaw) ? Math.max(0.08, Math.min(0.30, hdRaw)) : 0.15;
   const detailOn = qMode === 'detail';
-  const face = detailOn && creatorChecked('creatorAnimaQualityFace');
-  const eyes = detailOn && creatorChecked('creatorAnimaQualityEyes') && (method !== 'dedicated' || face);
-  const hires = detailOn && creatorChecked('creatorAnimaQualityHires');
-  const upscale = detailOn && !hires && creatorChecked('creatorAnimaQualityUpscale');
-  const spectrum = qMode === 'fast' && creatorChecked('creatorAnimaSpectrum');
-  const facePolicy = creatorInputValue('creatorAnimaQualityFacePolicy') || 'auto';
-  const scopeProfile = creatorInputValue('creatorAnimaQualityScopeProfile') || 'fast_freq';
-  const faceGuideSize = Number(creatorInputValue('creatorAnimaQualityFaceSize')) === 512 ? 512 : 768;
+  const face = detailOn && isActiveCheck('creatorAnimaQualityFace');
+  const eyes = detailOn && isActiveCheck('creatorAnimaQualityEyes') && (method !== 'dedicated' || face);
+  const hires = detailOn && isActiveCheck('creatorAnimaQualityHires');
+  const upscale = detailOn && !hires && isActiveCheck('creatorAnimaQualityUpscale');
+  const spectrum = qMode === 'fast' && isActiveCheck('creatorAnimaSpectrum');
+  const facePolicy = activeSelectValue('creatorAnimaQualityFacePolicy', 'auto');
+  const scopeProfile = activeSelectValue('creatorAnimaQualityScopeProfile', 'fast_freq');
+  const faceGuideSize = Number(activeSelectValue('creatorAnimaQualityFaceSize', '768')) === 512 ? 512 : 768;
   const faceMaxSize = faceGuideSize === 512 ? 768 : 1280;
-  const multiFaceQuality = creatorChecked('creatorAnimaQualityMultiFace');
-  if (forSubmit && detailOn && !face && !eyes && !upscale && !hires) {
-    return { mode: 'detail', method, productionMode: method, scale, hiresDenoise, face: true, eyes: true, upscale: true, hires: false, spectrum: false, facePolicy, scopeProfile, faceGuideSize, faceMaxSize, multiFaceQuality };
-  }
+  const multiFaceQuality = detailOn && isActiveCheck('creatorAnimaQualityMultiFace');
   return {
     mode: qMode,
     method,
@@ -6200,8 +6211,8 @@ function syncCreatorAnimaQuality(capsOverride = null) {
     const p = btn.dataset.qualityPreset;
     const isAct = (p === 'fast' && !detailOn) || (p === 'general' && detailOn && !dedicatedOn) || (p === 'dedicated' && dedicatedOn);
     btn.classList.toggle('is-active', isAct);
-    if (p === 'general') btn.disabled = cameraBlocksDetail || Boolean(caps && !genReady);
-    else if (p === 'dedicated') btn.disabled = cameraBlocksDetail || Boolean(caps && !dedReady);
+    if (p === 'general') btn.disabled = cameraBlocksDetail || (Boolean(caps && !genReady) && !detailOn);
+    else if (p === 'dedicated') btn.disabled = cameraBlocksDetail || (Boolean(caps && !dedReady) && !dedicatedOn);
     else btn.disabled = false;
   });
 
@@ -6281,7 +6292,9 @@ function syncCreatorAnimaQuality(capsOverride = null) {
       if (q.upscale && !(dedicatedOn ? caps.dedicatedUpscale : caps.generalUpscale)) missing.push(dedicatedOn ? 'LAKIS_SCOPE/RealESRGAN' : 'UltimateSDUpscale/RealESRGAN');
       statusEl.textContent = missing.length
         ? `미준비: ${missing.join(', ')} (생성 시 FAST로 대체하지 않음)`
-        : `${dedicatedOn ? 'DETAIL 전용' : 'DETAIL 일반'} 준비됨 · ${stages.join(' → ') || '단계 선택 필요'}`;
+        : !stages.length
+          ? `${dedicatedOn ? 'DETAIL 전용' : 'DETAIL 일반'} · 단계 선택 필요 (고급 품질 설정에서 1개 이상 선택하거나 FAST로 전환하세요)`
+          : `${dedicatedOn ? 'DETAIL 전용' : 'DETAIL 일반'} 준비됨${caps.source === 'object_info' ? '(실시간 object_info)' : ''} · ${stages.join(' → ')}`;
     }
   }
   const refNote = document.getElementById('creatorAnimaQualityRefinerNote');
@@ -6313,7 +6326,7 @@ function syncCreatorAnimaQuality(capsOverride = null) {
   }
 }
 
-function renderCreatorFeatureTests() {
+function renderCreatorFeatureTests(forceRefresh = false) {
   const textMode = elements.creatorAnimaMode.value === 'text';
   const promptMode = elements.creatorAnimaMode.value !== 'image' && elements.creatorAnimaMode.value !== 'nude';
   const rawSnapMode = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
@@ -6417,7 +6430,7 @@ function renderCreatorFeatureTests() {
   const cameraButton = document.getElementById('creatorOpenCameraWeights');
   refreshCreatorRsSplit();
   syncCreatorAnimaQuality();
-  if (!snapOn && !rsOn && !cameraOn && creatorLastFeatureStatus) return;
+  if (!snapOn && !rsOn && !cameraOn && creatorLastFeatureStatus && !forceRefresh) return;
   if (snapOn) {
     snapStatus.textContent = '가중치 확인 중';
     weightsButton.hidden = true;
@@ -8025,14 +8038,15 @@ function renderCreatorCompareView(item) {
   const srcImg = document.getElementById('creatorCompareSourceImg');
   const resImg = document.getElementById('creatorCompareResultImg');
   const compareSrc = !item?.isVideo
-    ? (item?.sourceImagePath || (item?.path ? state.creatorCompareSourceByPath?.[item.path] : '') || '')
+    ? (item?.originalUrl || item?.originalPath || item?.sourceImagePath || (item?.path ? state.creatorCompareSourceByPath?.[item.path] : '') || '')
     : '';
+  const isPairedOriginal = Boolean(!item?.isVideo && (item?.originalUrl || item?.originalPath));
   const hasCompare = Boolean(compareSrc && item?.url);
   if (!hasCompare) state.creatorCompareSourceMode = false;
   if (btn) {
     btn.hidden = !hasCompare;
     btn.classList.toggle('is-active', Boolean(state.creatorCompareSourceMode && hasCompare));
-    btn.textContent = state.creatorCompareSourceMode ? '단일 결과 보기' : '원본 비교';
+    btn.textContent = state.creatorCompareSourceMode ? '단일 결과 보기' : (isPairedOriginal ? '1차 원본 비교' : '원본 비교');
   }
   const active = Boolean(hasCompare && state.creatorCompareSourceMode);
   if (box) box.hidden = !active;
@@ -8047,9 +8061,10 @@ function renderCreatorCompareView(item) {
 
 function showCreatorPreview(item) {
   if (!item) return;
-  if (item.path && item.sourceImagePath) {
+  const compareTarget = item.originalPath || item.sourceImagePath || '';
+  if (item.path && compareTarget) {
     state.creatorCompareSourceByPath = state.creatorCompareSourceByPath || {};
-    state.creatorCompareSourceByPath[item.path] = item.sourceImagePath;
+    state.creatorCompareSourceByPath[item.path] = compareTarget;
   }
   state.creatorLatestItem = item;
   if (state.creatorLatestByKind[item.kind] !== undefined) state.creatorLatestByKind[item.kind] = item;
@@ -8173,6 +8188,9 @@ function renderCreatorGallery(items) {
       if (prev.mingManifest && !fresh.mingManifest) fresh.mingManifest = prev.mingManifest;
       if (prev.layerPlan && !fresh.layerPlan) fresh.layerPlan = prev.layerPlan;
       if (prev.sourceImagePath && !fresh.sourceImagePath) fresh.sourceImagePath = prev.sourceImagePath;
+      if (prev.originalPath && !fresh.originalPath) fresh.originalPath = prev.originalPath;
+      if (prev.originalUrl && !fresh.originalUrl) fresh.originalUrl = prev.originalUrl;
+      if (prev.originalName && !fresh.originalName) fresh.originalName = prev.originalName;
     }
     if (fresh && !fresh.sourceImagePath && fresh.path && state.creatorCompareSourceByPath?.[fresh.path]) {
       fresh.sourceImagePath = state.creatorCompareSourceByPath[fresh.path];
@@ -8188,7 +8206,7 @@ function renderCreatorGallery(items) {
       <div class="creator-gallery-thumb">${item.isVideo
         ? `<video src="${escapeAttribute(item.url)}" muted preload="metadata"></video>`
         : `<img src="${escapeAttribute(item.url)}" alt="">`}</div>
-      <div class="creator-gallery-copy"><strong>${escapeHtml(item.name)}</strong><small>${new Date(item.createdAt).toLocaleString('ko-KR')}</small></div>
+      <div class="creator-gallery-copy"><strong>${escapeHtml(item.name)}</strong><small>${item.originalPath ? '1차 원본 연결 · ' : ''}${new Date(item.createdAt).toLocaleString('ko-KR')}</small></div>
     </article>`).join('');
   window.GemmaGallery?.decorateAll?.();
   armCreatorGalleryLazy(elements.creatorGallery);
@@ -9440,11 +9458,16 @@ function closeConfirmAnimated(value) {
   setTimeout(finish, 280);
 }
 
-function showConfirmDialog(message, { title = '삭제 확인', confirmLabel = '삭제' } = {}) {
+function showConfirmDialog(message, { title = '삭제 확인', confirmLabel = '삭제', keepOriginalLabel = '' } = {}) {
   const previousFocus = document.activeElement;
   elements.confirmDialogTitle.textContent = title;
   elements.confirmDialogMessage.textContent = String(message);
   elements.confirmDialogAccept.textContent = confirmLabel;
+  const keepBtn = document.getElementById('confirmDialogKeepOriginal');
+  if (keepBtn) {
+    keepBtn.hidden = !keepOriginalLabel;
+    if (keepOriginalLabel) keepBtn.textContent = keepOriginalLabel;
+  }
   elements.confirmDialog.returnValue = 'cancel';
   elements.confirmDialog.classList.remove('gs49-closing');
   if (!showConfirmDialog.bound) {
@@ -9462,7 +9485,8 @@ function showConfirmDialog(message, { title = '삭제 확인', confirmLabel = '�
   elements.confirmDialogCancel.focus();
   return new Promise(resolve => {
     elements.confirmDialog.addEventListener('close', () => {
-      resolve(elements.confirmDialog.returnValue === 'confirm');
+      const rv = elements.confirmDialog.returnValue;
+      resolve(keepOriginalLabel ? rv : rv === 'confirm');
       requestAnimationFrame(() => {
         if (previousFocus?.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
       });
@@ -10602,13 +10626,32 @@ elements.creatorResultContextMenu.addEventListener('click', async event => {
 
 async function deleteCreatorGalleryItem(item, { confirm = true } = {}) {
   if (!item?.path) return;
-  if (confirm && !await showConfirmDialog(`최근 결과 '${item.name}'을 삭제할까요?\n파일은 Windows 휴지통으로 이동합니다.`, { title: '생성 결과 삭제' })) return;
+  const hasOriginal = Boolean(item.originalPath);
+  let deleteMode = 'keep-original';
+  if (hasOriginal) {
+    const choice = await showConfirmDialog(
+      `최종 이미지 '${item.name}'을 삭제할까요?\n연결된 1차 원본('${item.originalName || String(item.originalPath).split(/[\\/]/).pop()}') 보존 여부를 선택하세요.`,
+      {
+        title: '원본 및 최종 이미지 삭제 선택',
+        confirmLabel: '원본까지 함께 삭제',
+        keepOriginalLabel: '최종만 삭제 (원본 보존)'
+      }
+    );
+    if (choice === 'cancel') return;
+    deleteMode = choice === 'confirm' ? 'delete-all' : 'keep-original';
+  } else if (confirm && !await showConfirmDialog(`최근 결과 '${item.name}'을 삭제할까요?\n파일은 Windows 휴지통으로 이동합니다.`, { title: '생성 결과 삭제' })) {
+    return;
+  }
+  const roots = creatorConfiguredRoots();
   try {
-    await window.gemma.deleteCreatorOutput({ path: item.path, roots: creatorConfiguredRoots() });
+    await window.gemma.deleteCreatorOutput({ path: item.path, roots });
+    if (hasOriginal && deleteMode === 'delete-all') {
+      await window.gemma.deleteCreatorOutput({ path: item.originalPath, roots });
+    }
     if (state.creatorLatestItem?.path === item.path) clearCreatorPreview(item.kind);
     if (state.creatorResultContextItem?.path === item.path) state.creatorResultContextItem = null;
     await loadCreatorGallery({ previewLatest: true, previewKind: state.creatorTab === 'gallery' ? '' : state.creatorTab });
-    showToast('생성 결과를 휴지통으로 이동했습니다.');
+    showToast(hasOriginal ? (deleteMode === 'delete-all' ? '최종 이미지와 1차 원본을 함께 휴지통으로 이동했습니다.' : '최종 이미지만 삭제하고 1차 원본은 보존했습니다.') : '생성 결과를 휴지통으로 이동했습니다.');
   } catch (error) {
     showToast(`결과 삭제 실패: ${error.message}`);
   }
@@ -10617,12 +10660,29 @@ async function deleteCreatorGalleryItem(item, { confirm = true } = {}) {
 async function deleteCreatorGalleryItems(items) {
   const list = (Array.isArray(items) ? items : []).filter(item => item?.path);
   if (!list.length) return { removed: 0, failed: [] };
+  const anyOriginal = list.some(item => Boolean(item.originalPath));
+  let deleteOriginals = false;
+  if (anyOriginal) {
+    const choice = await showConfirmDialog(
+      `선택한 ${list.length}개 항목 중 1차 원본이 연결된 이미지가 있습니다.\n1차 원본 파일도 함께 삭제할까요?`,
+      {
+        title: '일괄 삭제 · 원본 처리 선택',
+        confirmLabel: '원본까지 함께 삭제',
+        keepOriginalLabel: '최종만 삭제 (원본 보존)'
+      }
+    );
+    if (choice === 'cancel') return { removed: 0, failed: [], canceled: true };
+    deleteOriginals = choice === 'confirm';
+  }
   const roots = creatorConfiguredRoots();
   const failed = [];
   let removed = 0;
   for (const item of list) {
     try {
       await window.gemma.deleteCreatorOutput({ path: item.path, roots });
+      if (deleteOriginals && item.originalPath) {
+        await window.gemma.deleteCreatorOutput({ path: item.originalPath, roots });
+      }
       removed += 1;
       if (state.creatorLatestItem?.path === item.path) clearCreatorPreview(item.kind);
       if (state.creatorResultContextItem?.path === item.path) state.creatorResultContextItem = null;
@@ -10633,7 +10693,7 @@ async function deleteCreatorGalleryItems(items) {
   await loadCreatorGallery({ previewLatest: true, previewKind: state.creatorTab === 'gallery' ? '' : state.creatorTab });
   if (!removed && failed.length) showToast(`결과 삭제 실패: ${failed.join(', ')}`);
   else if (failed.length) showToast(`${removed}개를 휴지통으로 옮겼습니다. 실패 ${failed.length}개`);
-  else showToast(`${removed}개를 휴지통으로 이동했습니다.`);
+  else showToast(anyOriginal ? (deleteOriginals ? `${removed}개(연결 원본 포함)를 휴지통으로 이동했습니다.` : `${removed}개를 삭제하고 1차 원본은 보존했습니다.`) : `${removed}개를 휴지통으로 이동했습니다.`);
   return { removed, failed };
 }
 creatorPersistedIds.forEach(id => {
@@ -14756,6 +14816,12 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
           root.GemmaGallery.copyPrompt(item);
         }
       }));
+      if (item.originalPath || item.originalUrl) {
+        bar.appendChild(mk('원본 비교', '', function () {
+          state.creatorCompareSourceMode = true;
+          showCreatorPreview(item);
+        }));
+      }
     }
     return bar;
   }
