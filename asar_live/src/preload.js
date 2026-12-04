@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('gemma', {
   captionMetaImage: payload => ipcRenderer.invoke('meta:caption', payload),
 
   copyPromptText: text => ipcRenderer.invoke('prompt:copy', text),
+  readClipboardText: () => ipcRenderer.invoke('prompt:paste'),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   getConversations: () => ipcRenderer.invoke('conversations:get'),
   saveConversations: payload => ipcRenderer.invoke('conversations:save', payload),
