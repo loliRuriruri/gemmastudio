@@ -649,6 +649,7 @@ body.gs-gallery-mode #gs13GalleryInfo {
    Motion Prompt #062 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#062
    Motion Prompt #063 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#063
    Motion Prompt #070 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#070
+   Motion Prompt #072 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#072
    Motion Prompt #089 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#089
    Motion Prompt #090 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#090
    easeOutCubic (kit eo / eOut, 1-(1-x)^3) → cubic-bezier(0.33, 1, 0.68, 1)
@@ -867,27 +868,73 @@ label.gs-select-open > select { border-width: 2px; border-color: var(--accent); 
   box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
-/* #063 quantity stepper */
-.gs-stepper { gap: 4px; }
-.gs-stepper-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-2);
-  color: var(--text-soft);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
+/* #063 quantity stepper: unified 12px radius pill, 1.5px dividers, blue/accent +, 0.20s press tint, 0.25s linear 1.18->1 pop */
+.creator-generate-count { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; color: var(--text-dim); font-size: 11.5px; font-weight: 650; }
+.gs-stepper-shell {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--input-bg);
+  overflow: hidden;
+  transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
 }
+.gs-stepper-shell:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.gs-stepper-btn {
+  position: relative;
+  width: 32px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color .12s linear, color .12s linear;
+}
+.gs-stepper-btn[data-gs-step="1"] { color: var(--accent); font-weight: 650; }
+.gs-stepper-btn[data-gs-step="-1"]::after,
+.gs-stepper-btn[data-gs-step="1"]::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  width: 1.5px;
+  background: var(--border);
+}
+.gs-stepper-btn[data-gs-step="-1"]::after { right: 0; }
+.gs-stepper-btn[data-gs-step="1"]::before { left: 0; }
+.gs-stepper-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .gs-stepper-btn:disabled { opacity: .45; cursor: default; }
 .gs-stepper-btn.gs-step-press { background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); color: var(--accent); }
-.creator-generate-count input { width: 42px; height: 28px; font-size: 13px; }
+.creator-generate-count .gs-stepper-shell input {
+  width: 38px;
+  height: 100%;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+}
+.creator-generate-count .gs-stepper-shell input:focus { box-shadow: none; border: 0; }
 .creator-generate-count input.gs-step-pop { animation: gs63-pop .25s linear; }
 @keyframes gs63-pop { from { transform: scale(1.18); color: var(--accent); } to { transform: none; color: var(--text); } }
 
-/* #056 toast: 18px from the right, 16px from the bottom. Slide 240px / 0.35s. Bar 1.8s. Exit 0.35s. */
+/* #056 toast: 18px right, 16px bottom, #26282c card, icon circle + 15px text + delayed 1.8s bar, slide 240px 0.35s easeOut/easeInOutCubic */
 .toast,
 .sidebar-collapsed .toast {
   left: auto;
@@ -895,24 +942,49 @@ label.gs-select-open > select { border-width: 2px; border-color: var(--accent); 
   right: 18px;
   bottom: 16px;
   transform: none;
+  min-width: 224px;
   min-height: 52px;
-  max-width: min(420px, calc(100vw - 36px));
-  padding: 10px 14px 12px;
+  max-width: min(440px, calc(100vw - 36px));
+  padding: 12px 16px 15px;
+  border: 1px solid rgba(255, 255, 255, .1);
   border-radius: 10px;
+  background: #26282c;
+  color: #f6f7f9;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 12px 28px rgba(10, 14, 24, .34);
   overflow: hidden;
 }
+.toast-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #ffffff;
+}
+.toast[data-toast-tone="warn"] .toast-badge { background: #d6731e; }
+.toast[data-toast-tone="error"] .toast-badge { background: #d93a55; }
+.toast-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.toast-text { font-size: 14px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; }
 .toast:not([hidden]) { animation: gs56-in .35s cubic-bezier(0.33, 1, 0.68, 1); }
 .toast.toast-leave { animation: gs56-out .35s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
 .toast-time {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 10px;
+  right: 10px;
+  bottom: 5px;
   height: 3px;
-  background: var(--accent);
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--accent) 55%, #a3bef7);
   transform-origin: left center;
-  animation: gs56-bar 1.8s linear forwards;
+  animation: gs56-bar 1.8s linear .35s both;
 }
+.toast[data-toast-tone="warn"] .toast-time { background: #f3a661; }
+.toast[data-toast-tone="error"] .toast-time { background: #f28395; }
 @keyframes gs56-in { from { opacity: 0; transform: translateX(240px); } to { opacity: 1; transform: none; } }
 @keyframes gs56-out { to { opacity: 0; transform: translateX(240px); } }
 @keyframes gs56-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -927,29 +999,133 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
 @keyframes gs49-close { to { opacity: 0; transform: scale(0.9); } }
 @keyframes gs49-scrim { to { opacity: 0; } }
 
-/* #070 spinner. Ring r26 / 6px / 243° arc / 1.3 turns per second. Button uses a smaller ring. */
-.creator-loading .creator-spinner {
-  width: 52px;
-  height: 52px;
+/* #070 spinner: scrim 0.78 / fade-in 0.15s linear / 52px rounded 243° arc @ 1.3 rps (0.769s) / check morph 0.7->1 easeOutCubic / exit 0.25s linear */
+.creator-loading .creator-spinner,
+.gs70-stage-spinner {
+  position: relative;
+  width: 56px;
+  height: 56px;
   border: 0;
-  background: conic-gradient(var(--accent) 243deg, color-mix(in srgb, var(--text) 18%, transparent) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px));
-  animation: gs70-spin .769s linear infinite, gs70-in .15s linear;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  animation: gs70-in .15s linear;
 }
-.creator-generate .gs-spin {
-  width: 16px;
-  height: 16px;
-  display: inline-block;
+.gs70-ring-svg {
+  width: 56px;
+  height: 56px;
+  fill: none;
+  animation: gs70-spin .769s linear infinite;
+}
+.gs70-ring-track {
+  stroke: color-mix(in srgb, var(--text) 16%, transparent);
+  stroke-width: 6;
+}
+.gs70-ring-arc {
+  stroke: var(--accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 103.7 153.9;
+}
+.gs70-done {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  background: conic-gradient(#fff 243deg, color-mix(in srgb, #fff 28%, transparent) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
-  animation: gs70-spin .769s linear infinite, gs70-in .15s linear;
-  vertical-align: -2px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #ffffff;
+  opacity: 0;
+  transform: scale(.7);
+  transition: opacity .2s linear, transform .25s cubic-bezier(0.33, 1, 0.68, 1);
 }
+.gs70-done svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.gs70-done path { stroke-dasharray: 28; stroke-dashoffset: 28; transition: stroke-dashoffset .22s cubic-bezier(0.33, 1, 0.68, 1) .04s; }
+[data-gs70-state="done"] .gs70-ring-svg { opacity: 0; transition: opacity .1s linear; }
+[data-gs70-state="done"] .gs70-done { opacity: 1; transform: scale(1); }
+[data-gs70-state="done"] .gs70-done path { stroke-dashoffset: 0; }
+.gs70-stage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  align-content: center;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  backdrop-filter: blur(5px);
+  animation: gs70-in .15s linear;
+}
+.gs70-stage-overlay[hidden] { display: none !important; }
+.gs70-stage-overlay.is-leaving { animation: gs70-out .25s linear forwards; }
+.gs70-stage-label { font-size: 12px; font-weight: 650; color: var(--text-soft); }
 @keyframes gs70-spin { to { transform: rotate(360deg); } }
 @keyframes gs70-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gs70-out { to { opacity: 0; } }
+
+/* #072 empty state: 0.35s fade+rise 8px, inbox tray SVG draw-in, CTA, row slide-left 60px + fade 0.3s easeInOutCubic */
+.gs72-empty[hidden] { display: none !important; }
+.gs72-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  animation: gs72-in .35s linear both;
+}
+.gs72-empty.is-leaving { animation: gs72-out .2s linear forwards; }
+.gs72-tray {
+  width: 52px;
+  height: 44px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.gs72-tray path {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: gs72-draw .45s cubic-bezier(0.33, 1, 0.68, 1) .05s forwards;
+}
+.gs72-title { font-size: 14px; font-weight: 700; color: var(--text-soft); }
+.gs72-sub { max-width: 240px; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.gs72-cta {
+  margin-top: 4px;
+  min-width: 112px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color .15s var(--ease), transform .15s var(--ease);
+}
+.gs72-cta:hover { background: var(--accent-strong); transform: translateY(-1px); }
+.gs72-empty.is-compact { padding: 18px 12px; gap: 6px; }
+.gs72-empty.is-compact .gs72-tray { width: 36px; height: 30px; }
+.gs72-empty.is-compact .gs72-title { font-size: 12.5px; }
+.gs72-empty.is-compact .gs72-cta { min-width: 96px; height: 30px; font-size: 11.5px; }
+.creator-preview-empty.gs72-empty {
+  padding: 14px 16px;
+  gap: 6px;
+}
+.creator-preview-empty.gs72-empty .gs72-tray { width: 38px; height: 30px; }
+.creator-preview-empty.gs72-empty .gs72-title { margin-top: 0; font-size: 13px; }
+.creator-preview-empty.gs72-empty .gs72-sub { max-width: 260px; margin-top: 0; font-size: 11px; line-height: 1.4; }
+.creator-preview-empty.gs72-empty .gs72-cta { height: 30px; margin-top: 2px; font-size: 12px; }
+.gs72-row-removing {
+  animation: gs72-row-out .3s cubic-bezier(0.65, 0, 0.35, 1) forwards !important;
+  pointer-events: none;
+}
+@keyframes gs72-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes gs72-out { to { opacity: 0; } }
+@keyframes gs72-draw { to { stroke-dashoffset: 0; } }
+@keyframes gs72-row-out { to { opacity: 0; transform: translateX(-60px); } }
 
 /* #089 engine bar: 180×4. The 1.85s count is the demo's scripted 0→100; live width follows the engine percent. */
 .creator-engine-status-copy { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
@@ -1130,8 +1306,11 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
           </div>
         </div>
         <div class="creator-workspace">
-          <div class="creator-loading" id="creatorLoading">
-            <span class="creator-spinner" aria-hidden="true"></span>
+          <div class="creator-loading" id="creatorLoading" data-gs70-state="spin">
+            <span class="creator-spinner" aria-hidden="true">
+              <svg class="gs70-ring-svg" viewBox="0 0 56 56"><circle class="gs70-ring-track" cx="28" cy="28" r="21"/><circle class="gs70-ring-arc" cx="28" cy="28" r="21"/></svg>
+              <span class="gs70-done"><svg viewBox="0 0 24 24"><path d="M5 12.8l4.4 4.4L19 7.6"/></svg></span>
+            </span>
             <strong id="creatorLoadingTitle">Creator 엔진을 준비하는 중</strong>
             <p id="creatorLoadingDetail">Qwen 연결을 정리하고 ComfyUI를 불러옵니다. 첫 실행에는 1~2분 정도 걸릴 수 있습니다.</p>
             <button id="creatorRetryButton" hidden>다시 시도</button>
@@ -1956,12 +2135,14 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
 
               <aside class="creator-preview-panel">
                 <div class="creator-preview-generate" id="creatorPreviewGenerate">
-                  <label class="creator-generate-count gs-stepper" title="같은 설정으로 이어서 만듭니다. 시드를 고정하면 다음 장은 시드를 1씩 바꿉니다. 랜덤 시드면 매번 새 시드입니다. 1–8.">
+                  <div class="creator-generate-count gs-stepper" title="같은 설정으로 이어서 만듭니다. 시드를 고정하면 다음 장은 시드를 1씩 바꿉니다. 랜덤 시드면 매번 새 시드입니다. 1–8.">
                     <span>수량</span>
-                    <button type="button" class="gs-stepper-btn" data-gs-step="-1" aria-label="수량 줄이기">−</button>
-                    <input id="creatorGenerateCount" type="number" min="1" max="8" step="1" value="1">
-                    <button type="button" class="gs-stepper-btn" data-gs-step="1" aria-label="수량 늘리기">+</button>
-                  </label>
+                    <div class="gs-stepper-shell">
+                      <button type="button" class="gs-stepper-btn" data-gs-step="-1" aria-label="수량 줄이기">−</button>
+                      <input id="creatorGenerateCount" type="number" min="1" max="8" step="1" value="1">
+                      <button type="button" class="gs-stepper-btn" data-gs-step="1" aria-label="수량 늘리기">+</button>
+                    </div>
+                  </div>
                   <button class="creator-cancel" id="creatorCancelButton" hidden>생성 취소</button>
                   <div class="ux u001 is-cta" id="creatorGenerateWrap" data-state="idle">
                     <div class="u001-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1980,7 +2161,22 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 </div>
                 <div class="creator-preview-heading"><div><strong>최근 결과</strong><small id="creatorPreviewKind">아직 생성된 결과가 없습니다.</small></div><div class="creator-preview-actions"><button type="button" id="creatorCompareSourceButton" hidden>원본 비교</button><button id="creatorOpenFolder">폴더 열기</button></div></div>
                 <div class="creator-preview-stage" id="creatorPreviewStage">
-                  <div class="creator-preview-empty" id="creatorPreviewEmpty"><span>✦</span><strong>완성 결과가 여기에 표시됩니다</strong><small>모드를 고르고 프롬프트를 입력한 뒤 생성해 보세요.</small></div>
+                  <div class="creator-preview-empty gs72-empty" id="creatorPreviewEmpty">
+                    <svg class="gs72-tray" viewBox="0 0 56 44" aria-hidden="true">
+                      <path d="M5 24l8-16h30l8 16v14H5z"/>
+                      <path d="M5 24h14l3.5 6h11L37 24h14"/>
+                    </svg>
+                    <strong class="gs72-title">완성 결과가 여기에 표시됩니다</strong>
+                    <small class="gs72-sub">모드를 고르고 프롬프트를 입력한 뒤 생성해 보세요.</small>
+                    <button type="button" class="gs72-cta" id="creatorPreviewEmptyCta">프롬프트 작성하기</button>
+                  </div>
+                  <div class="gs70-stage-overlay" id="creatorStageSpinnerOverlay" data-gs70-state="spin" hidden>
+                    <span class="gs70-stage-spinner" aria-hidden="true">
+                      <svg class="gs70-ring-svg" viewBox="0 0 56 56"><circle class="gs70-ring-track" cx="28" cy="28" r="21"/><circle class="gs70-ring-arc" cx="28" cy="28" r="21"/></svg>
+                      <span class="gs70-done"><svg viewBox="0 0 24 24"><path d="M5 12.8l4.4 4.4L19 7.6"/></svg></span>
+                    </span>
+                    <span class="gs70-stage-label" id="creatorStageSpinnerLabel">생성 중</span>
+                  </div>
                   <img id="creatorPreviewImage" alt="최근 생성 이미지" hidden>
                   <div class="creator-preview-compare" id="creatorPreviewCompare" hidden>
                     <figure><figcaption>원본</figcaption><img id="creatorCompareSourceImg" alt="원본 이미지"></figure>
