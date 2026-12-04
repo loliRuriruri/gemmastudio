@@ -29,6 +29,7 @@ const FineV4 = require('./finev4-workflow');
 const Qwen = require('./qwen-workflow');
 const Moss = require('./moss-workflow');
 const Ming = require('./ming-workflow');
+const AnimaPipeline = require('./anima-pipeline');
 const SERVER_HOST = '127.0.0.1';
 let SERVER_PORT = 45454;
 let CREATOR_PORT = 8213;
@@ -2216,11 +2217,79 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   if (real && i2i && options.editMethod === 'identity') return buildCreatorRealEditGraph(options, prefix, uploadedImage, { width, height, internalWidth, internalHeight, steps, cfg, seed });
   const graph = {};
   let animaModelRef = creatorRef(1);
+  let postprocessModelRef = creatorRef(1);
   let animaClipRef = creatorRef(2);
+  const useSnapRef = !real && options.useSnapRef === true && options.mode !== 'image';
+  const useRsSampler = !real && options.useRsSampler === true && options.mode !== 'image';
+  const useCamera = !real && options.useCamera === true && options.mode !== 'image';
   function saveImage(image, mode, outputDenoise) {
-    const upscale = options.kind === 'anima' && options.animaPostprocess === 'upscale';
+    const pipeline = options.kind === 'anima' ? options.animaPipeline : null;
     const output = { width, height };
-    if (upscale) {
+    if (pipeline && pipeline.mode === 'detail') {
+      graph.pp_original = creatorNode('SaveImage', { filename_prefix: `${prefix}_original`, images: image });
+      let posRef = graph['4'] ? creatorRef(4) : null;
+      let negRef = graph['5'] ? creatorRef(5) : null;
+      if (!posRef || !negRef) {
+        graph.pp_pos = creatorNode('CLIPTextEncode', {
+          text: String((useRsSampler ? options.rsCommonPrompt : '') || options.prompt || '').trim(),
+          clip: animaClipRef
+        });
+        graph.pp_neg = creatorNode('CLIPTextEncode', {
+          text: String(options.negativePrompt || '').trim(),
+          clip: animaClipRef
+        });
+        posRef = creatorRef('pp_pos');
+        negRef = creatorRef('pp_neg');
+      }
+      const refined = AnimaPipeline.addPostprocess(graph, image, {
+        pipeline,
+        models: options.animaPipelineModels || {},
+        width,
+        height,
+        model: postprocessModelRef,
+        clip: animaClipRef,
+        vae: creatorRef(3),
+        positive: posRef,
+        negative: negRef,
+        seed,
+        steps,
+        cfg,
+        sampler_name: String(options.sampler || 'er_sde'),
+        scheduler: creatorFlowScheduler(options.scheduler, 'simple'),
+        options
+      });
+      image = refined.image;
+      if (refined.width !== width || refined.height !== height) {
+        output.generationWidth = width;
+        output.generationHeight = height;
+      }
+      output.width = refined.width;
+      output.height = refined.height;
+      output.animaQuality = {
+        mode: pipeline.mode,
+        method: pipeline.method,
+        productionMode: pipeline.productionMode,
+        face: pipeline.face,
+        eyes: pipeline.eyes,
+        upscale: pipeline.upscale,
+        hires: pipeline.hires,
+        scale: pipeline.scale,
+        hiresDenoise: pipeline.hiresDenoise,
+        facePolicy: pipeline.facePolicy,
+        scopeProfile: pipeline.scopeProfile,
+        multiFaceQuality: pipeline.multiFaceQuality,
+        ...(refined.facePlan ? {
+          effectiveFacePolicy: refined.facePlan.policy,
+          refinerModel: refined.facePlan.refinerModel,
+          refinerSwapped: refined.facePlan.refinerSwapped
+        } : {}),
+        ...(refined.scopePlan ? {
+          effectiveScopeProfile: refined.scopePlan.id,
+          scopePathKind: refined.scopePlan.pathKind
+        } : {}),
+        nodes: refined.nodes
+      };
+    } else if (options.kind === 'anima' && options.animaPostprocess === 'upscale') {
       output.generationWidth = width;
       output.generationHeight = height;
       output.width = Math.round(width * 1.5);
@@ -2230,12 +2299,18 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       });
       image = creatorRef('pp_scale');
     }
+    if (pipeline?.mode !== 'detail' && pipeline?.spectrum) {
+      output.animaQuality = {
+        mode: pipeline.mode,
+        method: pipeline.method,
+        productionMode: 'fast',
+        spectrum: true,
+        nodes: ['DiTSpectrumPatch']
+      };
+    }
     graph['10'] = creatorNode('SaveImage', { filename_prefix: prefix, images: image });
     return { graph, seed, ...output, mode, denoise: outputDenoise };
   }
-  const useSnapRef = !real && options.useSnapRef === true && options.mode !== 'image';
-  const useRsSampler = !real && options.useRsSampler === true && options.mode !== 'image';
-  const useCamera = !real && options.useCamera === true && options.mode !== 'image';
   if (real) {
     const realisticModel = realisticModelName() || REALISTIC_MODEL;
     graph['1'] = creatorNode('UNETLoader', { unet_name: realisticModel, weight_dtype: 'default' });
@@ -2264,7 +2339,12 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       graph['5'] = creatorNode('CLIPTextEncode', { text: String(options.negativePrompt || '').trim(), clip: clipRef });
     }
     animaModelRef = modelRef;
+    postprocessModelRef = modelRef;
     animaClipRef = clipRef;
+  }
+  if (options.kind === 'anima' && options.animaPipeline?.spectrum) {
+    animaModelRef = AnimaPipeline.patchSampler(graph, animaModelRef, steps);
+    postprocessModelRef = animaModelRef;
   }
   if (useSnapRef) {
     const snapMode = creatorSnapRefMode(options.snapRefMode);
@@ -2345,6 +2425,12 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   if (!real && Number.isFinite(shiftValue) && shiftValue > 0 && Math.abs(shiftValue - 3) > 0.001) {
     graph['14'] = creatorNode('ModelSamplingAuraFlow', { model: animaModelRef, shift: clampNumber(shiftValue, 1, 8), sampling: 'flow' });
     animaModelRef = creatorRef(14);
+    if (postprocessModelRef === graph['14'].inputs.model) {
+      postprocessModelRef = creatorRef(14);
+    } else {
+      graph.pp_shift = creatorNode('ModelSamplingAuraFlow', { model: postprocessModelRef, shift: clampNumber(shiftValue, 1, 8), sampling: 'flow' });
+      postprocessModelRef = creatorRef('pp_shift');
+    }
   }
   if (useRsSampler) {
     const parts = creatorRsParts(options.prompt);
@@ -2737,6 +2823,7 @@ function creatorProgressNodeWeight(node = {}) {
 }
 
 function creatorProgressMessage(node = {}, kind = 'real', value = 0, maximum = 0) {
+  if (kind === 'anima' && node._meta?.title) return `${node._meta.title}${maximum > 0 ? ` · ${Math.min(maximum, Math.max(0, value))}/${maximum}` : ''}`;
   const type = String(node.class_type || '');
   const step = maximum > 0 ? ` · ${Math.min(maximum, Math.max(0, value))}/${maximum}` : '';
   if (/ReferencePreprocessor/.test(type)) return node.inputs?.motion_only ? `참조 영상에서 사람의 관절 움직임을 추출하는 중${step}` : `참조 영상을 분석하고 24fps로 최적화하는 중${step}`;
@@ -2922,15 +3009,20 @@ async function uploadCreatorFile(filePath, signal, mediaKind = 'image') {
   return relative;
 }
 
-function creatorHistoryAllResults(history, promptId) {
+function creatorHistoryAllResults(history, promptId, outputId = '') {
   const item = history?.[promptId];
   if (!item) return [];
   if (item.status?.status_str === 'error') {
     const message = item.status?.messages?.find(entry => entry?.[0] === 'execution_error')?.[1]?.exception_message;
-    throw new Error(message || 'Creator 워크플로 실행 중 오류가 발생했습니다.');
+    const error = new Error(message || 'Creator 워크플로 실행 중 오류가 발생했습니다.');
+    error.historyItem = item;
+    throw error;
   }
   const candidates = [];
-  for (const output of Object.values(item.outputs || {})) {
+  const outputs = outputId
+    ? (item.outputs?.[outputId] ? [item.outputs[outputId]] : [])
+    : Object.values(item.outputs || {});
+  for (const output of outputs) {
     for (const key of ['videos', 'images', 'gifs', 'audio']) {
       for (const file of output?.[key] || []) candidates.push({ ...file, mediaKey: key });
     }
@@ -2938,8 +3030,8 @@ function creatorHistoryAllResults(history, promptId) {
   return candidates;
 }
 
-function creatorHistoryResult(history, promptId) {
-  const candidates = creatorHistoryAllResults(history, promptId);
+function creatorHistoryResult(history, promptId, outputId = '') {
+  const candidates = creatorHistoryAllResults(history, promptId, outputId);
   return candidates.at(-1) || null;
 }
 
@@ -3373,6 +3465,10 @@ async function generateCreator(options = {}) {
       if (!mossLora || !mossTokens) throw new Error('MOSS 카메라 가중치가 없습니다. models/loras/moss에 RS-CAMERA-CONTROL-MOSS.safetensors와 RS-CAMERA-CONTROL-MOSS-tokens.safetensors가 필요합니다.');
     }
   }
+  if (kind === 'anima' && options.animaPipeline) {
+    options.animaPipeline = AnimaPipeline.normalize(options.animaPipeline);
+    options.animaQuality = options.animaPipeline;
+  }
   clearCreatorModelUnloadTimer();
   emit('creator:generation', { state: 'preparing', kind, message: '워크플로를 준비하는 중', percent: 2 });
     timingRun = await creatorEstimates.begin({ ...options, kind });
@@ -3550,6 +3646,12 @@ async function generateCreator(options = {}) {
         if (options.snapRefImage4 && options.snapRefWeight4 > 0) options.uploadedSnapImage4 = await uploadCreatorFile(options.snapRefImage4, controller.signal, 'image');
       }
 
+      if (kind === 'anima' && options.animaPipeline && (options.animaPipeline.mode === 'detail' || options.animaPipeline.spectrum)) {
+        const info = await (await creatorFetch('object_info', { signal: controller.signal })).json();
+        const available = AnimaPipeline.capabilities(info);
+        AnimaPipeline.assertAvailable(options.animaPipeline, available, options);
+        options.animaPipelineModels = available;
+      }
       const imageBuildOptions = mingLayerPrep
         ? { ...options, layerPlan: mingLayerPrep.layerPlan, layerPrePadded: mingLayerPrep.prePadded }
         : options;
@@ -3601,16 +3703,28 @@ async function generateCreator(options = {}) {
       }
       emit('creator:generation', { state: 'running', kind, message: kind === 'video' ? built.blockCache ? 'MiniMax H3 영상 생성 중 · Turbo 디노이즈 블록 캐시 활성' : 'MiniMax H3 영상 생성 중' : kind === 'real' ? '실사 이미지 생성 중' : kind === 'moss' ? 'MOSS SFT 이미지 생성 중' : kind === 'qwen' ? 'Qwen 이미지 생성 중' : kind === 'ming' ? (built.mode === 'layer' ? 'Ming Design Layer 분해 생성 중' : 'Ming Design 이미지 생성 중') : '2D 이미지 생성 중', percent: graphStartPercent, seed: built.seed });
       allResults = [];
+      const detailTargetOutput = (kind === 'anima' && options.animaPipeline?.mode === 'detail') ? '10' : '';
       while (!result) {
         controller.signal.throwIfAborted();
         const historyResponse = await creatorFetch(`history/${promptId}`, { signal: controller.signal });
         const historyJson = await historyResponse.json();
         allResults = typeof creatorHistoryAllResults === 'function'
-          ? creatorHistoryAllResults(historyJson, promptId)
+          ? creatorHistoryAllResults(historyJson, promptId, detailTargetOutput)
           : Object.values(historyJson?.[promptId]?.outputs || {}).flatMap(output => output.images || output.videos || output.gifs || []);
         result = (kind === 'ming' && built?.mode === 'layer' && allResults.length > 1)
           ? allResults[0]
-          : (typeof creatorHistoryResult === 'function' ? creatorHistoryResult(historyJson, promptId) : (allResults.at(-1) || null));
+          : (typeof creatorHistoryResult === 'function' ? creatorHistoryResult(historyJson, promptId, detailTargetOutput) : (allResults.at(-1) || null));
+        if (!result && detailTargetOutput && historyJson?.[promptId]?.status?.completed) {
+          const origFile = historyJson?.[promptId]?.outputs?.pp_original?.images?.[0] || null;
+          let preservedNote = '';
+          if (origFile) {
+            try {
+              const savedOrig = await copyCreatorResult(origFile, kind, options.outputDir);
+              preservedNote = ` 첫 패스 원본은 보존되었습니다: ${savedOrig.path}`;
+            } catch {}
+          }
+          throw new Error(`Anima DETAIL 후처리 결과를 얻지 못해 FAST로 대체하지 않고 중단했습니다.${preservedNote}`);
+        }
         if (!result) {
           if (!progressTracker.clientId) {
             const progress = kind === 'video' ? await readCreatorProgress(controller.signal) : { percent: graphStartPercent, message: 'Creator 엔진의 실행 상태를 기다리는 중' };
@@ -3620,6 +3734,15 @@ async function generateCreator(options = {}) {
         }
       }
     } catch (error) {
+      if (kind === 'anima' && options.animaPipeline?.mode === 'detail' && error?.historyItem) {
+        const origFile = error.historyItem?.outputs?.pp_original?.images?.[0] || null;
+        if (origFile) {
+          try {
+            const savedOrig = await copyCreatorResult(origFile, kind, options.outputDir);
+            error.message = `Anima DETAIL 후처리에 실패했습니다(첫 패스 원본 보존됨: ${savedOrig.path}): ${error.message}`;
+          } catch {}
+        }
+      }
       if (stagePlan.requestId && !promptId) {
         if (error && error.name === 'AbortError') creatorStageLedger.markStageCanceledUnsent(stagePlan.requestId, stagePlan.samplingKey);
         else {
@@ -3667,10 +3790,14 @@ async function generateCreator(options = {}) {
     }
     // GS-10: PNG 에 프롬프트 정보를 기록한다
     if (typeof globalThis.GemmaAttachMeta === 'function') {
-      const outputOptions = built.generationWidth ? {
-        ...options, width: built.width, height: built.height,
-        generationSize: built.generationWidth + 'x' + built.generationHeight
-      } : options;
+      const outputOptions = {
+        ...options,
+        ...(built.generationWidth ? {
+          width: built.width, height: built.height,
+          generationSize: built.generationWidth + 'x' + built.generationHeight
+        } : {}),
+        ...(built.animaQuality ? { animaQuality: built.animaQuality } : {})
+      };
       try { globalThis.GemmaAttachMeta(item, outputOptions); } catch (attachError) {}
     }
     if (kind === 'ming') {
@@ -6064,7 +6191,9 @@ function getCharacterAppearanceIndex() {
       break;
     }
   }
-  characterAppearanceIndex = PromptExtractor.buildCharacterIndex(csv);
+  const tagsFile = path.join(modelDir, 'wd-swinv2-v2', 'selected_tags.csv');
+  const generalTags = fs.existsSync(tagsFile) ? fs.readFileSync(tagsFile, 'utf8') : '';
+  characterAppearanceIndex = PromptExtractor.buildCharacterIndex(csv, generalTags);
   return characterAppearanceIndex;
 }
 
@@ -6757,12 +6886,13 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
       }
     }
     named = PromptExtractor.matchCharacterNames(lookupText, index);
-    named = mergeAliasCharacterMentions(lookupText, named);
+    named = PromptExtractor.confirmExtractedCharacters(lookupText, mergeAliasCharacterMentions(lookupText, named), index);
     if (pinVersion === 2 && pinned.length) named = PromptExtractor.mergeCharacterNames(pinned, named);
     // Short quoted names such as 감우 are in the dictionary. Qwen runs only when
     // nothing matched, so one known character does not add another model call.
     if (!named.length) {
-      named = PromptExtractor.mergeCharacterNames([], await extractAppearanceNames(lookupText));
+      const extracted = await extractAppearanceNames(lookupText);
+      named = PromptExtractor.mergeCharacterNames([], PromptExtractor.confirmExtractedCharacters(lookupText, extracted, index));
     }
   }
   if (!named.some(item => item && item.subjectId)) {
@@ -7146,7 +7276,7 @@ function finishRsLayoutV2(parsed, looks, kind, request) {
     return AnimaCompiler.dropExcludedScoreTokens(parts.join(', '), excludedScores);
   };
   const cleaned = assigned.buckets.map(bucket => {
-    let text = String(bucket.prompt || '');
+    let text = PromptExtractor.stripGeneratedRsBackground(bucket.prompt, request);
     if (bucket.traits && bucket.traits.length) {
       text = PromptExtractor.stabilizeAppearance(text, bucket.traits, kind, request);
     }
@@ -7671,7 +7801,10 @@ async function expandCreatorPrompt(payload = {}) {
       const rawPeople = parsed.people.map(item => String(item).trim());
       const buckets = assignCreatorRsLooks(rawPeople, looks);
       const cleaned = rawPeople.map((person, index) => {
-        let text = PromptExtractor.stabilizeAppearance(person, buckets[index].slice(0, 1), kind, request);
+        let text = PromptExtractor.stabilizeAppearance(
+          PromptExtractor.stripGeneratedRsBackground(person, request),
+          buckets[index].slice(0, 1), kind, request
+        );
         return kind === 'anima' ? peelAnimaPerson(text) : tidyRsText(text);
       }).filter(Boolean);
       if (cleaned.length < 2) return done({ ...rejected, rsPeople: cleaned, rsScene: '', rsError: 'count', contractCode: 'count' }, 'rs-count');
@@ -8402,7 +8535,33 @@ ipcMain.handle('creator:feature-status', () => {
     rsNode: fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', 'ComfyUI_RS_MultiCharacter_Sampler', '__init__.py')),
     cameraLora: findCreatorCameraLora(),
     mossCameraLora: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS.safetensors'),
-    mossCameraTokens: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS-tokens.safetensors')
+    mossCameraTokens: findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS-tokens.safetensors'),
+    animaQualityCaps: (() => {
+      const hasNode = dir => fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', dir, '__init__.py'));
+      const checkpointsDir = path.join(creatorComfyRoot, 'models', 'checkpoints');
+      const upscaleDir = path.join(creatorComfyRoot, 'models', 'upscale_models');
+      const diffDir = path.join(creatorComfyRoot, 'models', 'diffusion_models');
+      const samCkpt = AnimaPipeline.SAM_MODELS.find(name => fs.existsSync(path.join(checkpointsDir, name))) || '';
+      const upscaler = fs.existsSync(path.join(upscaleDir, AnimaPipeline.UPSCALER)) ? AnimaPipeline.UPSCALER : '';
+      const aestheticRefiner = fs.existsSync(path.join(diffDir, AnimaPipeline.AESTHETIC_REFINER_MODEL)) ? AnimaPipeline.AESTHETIC_REFINER_MODEL : '';
+      const hasImpact = hasNode('ComfyUI-Impact-Pack');
+      const hasUsdu = hasNode('ComfyUI_UltimateSDUpscale');
+      const hasLakisDetail = hasNode('ComfyUI-LAKIS-Detail');
+      const hasLakisScope = hasNode('ComfyUI-LAKIS-Fast-Refiner');
+      const hasSpectrum = hasNode('ComfyUI-Spectrum-KSampler');
+      return {
+        detector: samCkpt,
+        upscaler,
+        aestheticRefiner,
+        generalFace: Boolean(samCkpt && hasImpact),
+        generalEyes: Boolean(samCkpt && hasImpact),
+        dedicatedFace: Boolean(samCkpt && hasLakisDetail),
+        generalUpscale: Boolean(upscaler && hasUsdu),
+        dedicatedUpscale: Boolean(upscaler && hasLakisScope),
+        hires: true,
+        spectrum: hasSpectrum
+      };
+    })()
   };
 });
 ipcMain.handle('creator:open-output', (_, kind, requested) => {
@@ -8652,6 +8811,18 @@ ipcMain.handle('theme:apply', (_, theme) => {
     add('seed', meta.seed);
     add('size', meta.size);
     add('generation size', meta.generationSize);
+    if (meta.animaQuality) {
+      const q = meta.animaQuality;
+      const stages = ['face', 'eyes', 'upscale', 'hires', 'spectrum'].filter(k => q[k]);
+      add('anima quality', [
+        q.mode, q.method, ...stages,
+        q.upscale || q.hires ? `${q.scale}x` : '',
+        q.effectiveFacePolicy ? `policy=${q.effectiveFacePolicy}` : '',
+        q.effectiveScopeProfile ? `scope=${q.effectiveScopeProfile}` : '',
+        q.refinerSwapped && q.refinerModel ? `refiner=${q.refinerModel}` : ''
+      ].filter(Boolean).join(' / '));
+      if (Array.isArray(q.nodes) && q.nodes.length) add('anima quality nodes', q.nodes.join(', '));
+    }
     if (meta.positive) {
       summary.push('');
       summary.push('[prompt]');
@@ -8884,7 +9055,7 @@ ipcMain.handle('theme:apply', (_, theme) => {
       if (t === '[memo]') { flush(); mode = 'memo'; continue; }
       if (mode) { buffer.push(line); continue; }
       if (!t) continue;
-      const m = /^([a-zA-Z_]+)\s*:\s*(.*)$/.exec(t);
+      const m = /^([a-zA-Z][a-zA-Z0-9_ ]*?)\s*:\s*(.*)$/.exec(t);
       if (m) { out.fields[m[1].toLowerCase()] = m[2]; }
       else out.plain.push(t);
     }
@@ -9142,6 +9313,7 @@ const meta = (payload && payload.meta) || {};
               : (opt.seed !== undefined ? opt.seed : ''),
         size: (opt.width && opt.height) ? (opt.width + 'x' + opt.height) : '',
         generationSize: opt.generationSize,
+        animaQuality: opt.animaQuality,
         positive: String(opt.prompt || '').trim(),
         negative: String(opt.negativePrompt || opt.negative || '').trim(),
         memo: String(opt.memo || '').trim(),

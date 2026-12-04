@@ -50,7 +50,11 @@
         else if (m.includes('turbo') || prof === 'turbo') work.key += ':turbo';
         else if (m.includes('aesthetic') || prof === 'aesthetic') work.key += ':aesthetic';
       }
-      if (options.mode === 'image' && options.animaPostprocess === 'upscale') work.key += ':upscale';
+      if (options.animaQuality?.mode === 'detail') {
+        const q = options.animaQuality;
+        work.key += `:detail:${q.method === 'dedicated' ? 'dedicated' : 'general'}:${q.upscale ? `ai${q.scale || 1.5}` : q.hires ? `hr${q.scale || 1.5}` : 'face'}`;
+        work.units *= q.upscale || q.hires ? 1.55 : 1.2;
+      } else if (options.mode === 'image' && options.animaPostprocess === 'upscale') work.key += ':upscale';
       if (options.mode !== 'image' && options.useSnapRef) {
         work.key += `:snapref-${String(options.snapRefMode || 'cs').toLowerCase()}`;
       }
