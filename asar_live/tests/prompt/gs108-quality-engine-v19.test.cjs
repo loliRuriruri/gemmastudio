@@ -240,3 +240,14 @@ test('Motion Prompt #063 #070 #072 #056: Stepper, Spinner scrim+check, Empty tra
   assert.equal(rendererSrc.includes("stageOverlay.setAttribute('data-gs70-state', 'done')"), true);
   assert.equal(rendererSrc.includes("window.setTimeout(function () { button.classList.remove('gs-step-press'); }, 200);"), true);
 });
+
+test('Anima Quality Engine, Character Swap (#gs2Panel) typography unification & pinned creator-actionbar', () => {
+  const htmlSrc = readSrc('index.html');
+
+  assert.equal(htmlSrc.includes('id="creatorFootScroll"'), true);
+  assert.equal(htmlSrc.includes('.creator-studio-foot > .creator-actionbar'), true);
+  assert.equal(htmlSrc.includes('.creator-foot-scroll'), true);
+  assert.equal(htmlSrc.includes('.creator-anima-quality-panel .creator-field-grid.four'), true);
+  assert.equal(htmlSrc.includes('#gs2Panel .cpi-toggle strong'), true);
+  assert.equal(htmlSrc.includes('background: var(--panel);'), true);
+});
