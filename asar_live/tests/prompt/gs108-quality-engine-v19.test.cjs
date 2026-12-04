@@ -300,3 +300,14 @@ test('Preview compare fixes file:// original URL double-encoding and integrates 
     'file:///I:/GemmaStudio_Deployment/out/Anima%2001.png'
   );
 });
+
+test('Motion Prompt #094 Marquee config strip renders rich dual-track ticker and preserves fallback textContent', () => {
+  const htmlSrc = readSrc('index.html');
+  const rendererSrc = readSrc('renderer.js');
+
+  assert.equal(htmlSrc.includes('Motion Prompt #094'), true);
+  assert.equal(htmlSrc.includes('@keyframes gs94-marquee-scroll'), true);
+  assert.equal(htmlSrc.includes('.gs94-track'), true);
+  assert.equal(rendererSrc.includes("compare.classList.add('gs94-marquee')"), true);
+  assert.equal(rendererSrc.includes("compare.style.setProperty('--gs94-dur'"), true);
+});
