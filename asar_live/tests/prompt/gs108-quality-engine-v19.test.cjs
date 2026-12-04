@@ -274,3 +274,29 @@ test('UI v2: 1-row layouts, side-by-side settings log (#cpiMetaBlock), and top-r
   assert.equal(rendererSrc.includes("querySelectorAll('#creatorPage label.creator-field"), true);
   assert.equal(rendererSrc.includes("if ($('#cpiMetaBlock')) $('#cpiMetaBlock').hidden = !record;"), true);
 });
+
+test('Preview compare fixes file:// original URL double-encoding and integrates Motion Prompt #087 & #058', () => {
+  const vm = require('node:vm');
+  const htmlSrc = readSrc('index.html');
+  const rendererSrc = readSrc('renderer.js');
+
+  assert.equal(htmlSrc.includes('Motion Prompt #087'), true);
+  assert.equal(htmlSrc.includes('Motion Prompt #058'), true);
+  assert.equal(htmlSrc.includes('id="creatorResultCarousel"'), true);
+  assert.equal(htmlSrc.includes('id="gs87Handle"'), true);
+  assert.equal(htmlSrc.includes('.creator-preview-heading > .creator-preview-actions button'), true);
+
+  const fnMatch = rendererSrc.match(/function mingPathToFileUrl\(filePath\) \{[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'mingPathToFileUrl present');
+  const ctx = vm.createContext({});
+  vm.runInContext(fnMatch[0], ctx);
+
+  assert.equal(
+    ctx.mingPathToFileUrl('file:///I:/GemmaStudio_Deployment/out/Anima_original_00001_.png'),
+    'file:///I:/GemmaStudio_Deployment/out/Anima_original_00001_.png'
+  );
+  assert.equal(
+    ctx.mingPathToFileUrl('I:\\GemmaStudio_Deployment\\out\\Anima 01.png'),
+    'file:///I:/GemmaStudio_Deployment/out/Anima%2001.png'
+  );
+});

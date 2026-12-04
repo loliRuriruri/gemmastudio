@@ -1667,6 +1667,302 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   text-transform: none;
   letter-spacing: 0;
 }
+
+/* ---- 최근 결과 헤더 1열 정렬 + #087 Before/after slider + #058 Carousel ---- */
+.creator-preview-heading > .creator-preview-actions {
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+.creator-preview-heading > .creator-preview-actions button {
+  white-space: nowrap;
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+.creator-preview-panel {
+  grid-template-rows: auto auto minmax(220px, 1fr) auto auto auto;
+  gap: 8px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+.creator-preview-panel > .creator-preview-stage {
+  min-height: 220px;
+  height: 100%;
+}
+.creator-preview-compare[hidden],
+.gs58-carousel[hidden] {
+  display: none !important;
+}
+
+/* Motion Prompt #087 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#087 */
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--media-stage);
+  user-select: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-layer {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-layer img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--media-stage);
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-before,
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-after {
+  z-index: auto;
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-before img {
+  z-index: 2;
+  clip-path: inset(0 calc(100% - var(--gs87-pos, 50%)) 0 0);
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-after img {
+  z-index: 1;
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-layer figcaption {
+  position: absolute;
+  top: 10px;
+  z-index: 4;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #fff;
+  background: rgba(16, 20, 30, .72);
+  border: 1px solid rgba(255, 255, 255, .2);
+  backdrop-filter: blur(4px);
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-before figcaption {
+  left: 10px;
+}
+.creator-preview-compare.gs87-compare[data-compare-mode="slider"] > .gs87-after figcaption {
+  right: 10px;
+}
+.gs87-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--gs87-pos, 50%);
+  width: 3px;
+  transform: translateX(-50%);
+  background: #ffffff;
+  box-shadow: 0 0 10px rgba(0, 0, 0, .45);
+  z-index: 5;
+  pointer-events: none;
+}
+.gs87-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 0;
+  background: #ffffff;
+  color: #1c2333;
+  box-shadow: 0 3px 12px rgba(20, 24, 40, .35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  pointer-events: auto;
+  cursor: ew-resize;
+  transition: transform .15s cubic-bezier(.645, .045, .355, 1), box-shadow .15s ease;
+}
+.creator-preview-compare.is-dragging .gs87-handle,
+.gs87-handle:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  box-shadow: 0 5px 16px rgba(20, 24, 40, .45);
+}
+.gs87-handle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.gs87-handle svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.gs87-toolbar {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(16, 20, 30, .78);
+  border: 1px solid rgba(255, 255, 255, .18);
+  backdrop-filter: blur(6px);
+}
+.gs87-toolbar button {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, .78);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gs87-toolbar button.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.creator-preview-compare[data-compare-mode="split"] {
+  position: relative;
+  padding-bottom: 42px;
+}
+.creator-preview-compare[data-compare-mode="split"] .gs87-divider {
+  display: none;
+}
+
+/* Motion Prompt #058 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#058 */
+.gs58-carousel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 6px 0 2px;
+  min-width: 0;
+}
+.gs58-viewport {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--media-stage) 75%, transparent);
+  padding: 5px 32px;
+}
+.gs58-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: transform .4s cubic-bezier(.645, .045, .355, 1);
+  will-change: transform;
+}
+.gs58-slide {
+  flex: 0 0 84px;
+  height: 54px;
+  padding: 0;
+  border: 1.5px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--media-stage);
+  overflow: hidden;
+  cursor: pointer;
+  opacity: .64;
+  transform: scale(.94);
+  transition: opacity .28s ease, transform .4s cubic-bezier(.645, .045, .355, 1), border-color .2s ease;
+}
+.gs58-slide.is-active {
+  opacity: 1;
+  transform: scale(1);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.gs58-slide img,
+.gs58-slide video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gs58-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .94);
+  color: #555555;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform .15s ease, opacity .15s ease;
+}
+.gs58-arrow:hover:not(:disabled) {
+  transform: translateY(-50%) scale(1.06);
+  color: #111111;
+}
+.gs58-arrow:disabled {
+  opacity: .35;
+  cursor: default;
+}
+.gs58-arrow.prev { left: 6px; }
+.gs58-arrow.next { right: 6px; }
+.gs58-arrow svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.gs58-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 10px;
+}
+.gs58-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--border);
+  cursor: pointer;
+  transition: width .4s cubic-bezier(.645, .045, .355, 1), background-color .4s cubic-bezier(.645, .045, .355, 1);
+}
+.gs58-dot.is-active {
+  width: 16px;
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .gs58-track,
+  .gs58-slide,
+  .gs58-dot,
+  .gs87-handle {
+    transition: none !important;
+  }
+}
 </style></head>
 <body>
   <div class="ambient-layer" id="ambientLayer" aria-hidden="true"></div>
@@ -2647,12 +2943,34 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <span class="gs70-stage-label" id="creatorStageSpinnerLabel">생성 중</span>
                   </div>
                   <img id="creatorPreviewImage" alt="최근 생성 이미지" hidden>
-                  <div class="creator-preview-compare" id="creatorPreviewCompare" hidden>
-                    <figure><figcaption>원본</figcaption><img id="creatorCompareSourceImg" alt="원본 이미지"></figure>
-                    <figure><figcaption>생성 결과</figcaption><img id="creatorCompareResultImg" alt="생성 결과 이미지"></figure>
+                  <div class="creator-preview-compare gs87-compare" id="creatorPreviewCompare" data-compare-mode="slider" style="--gs87-pos: 50%;" hidden>
+                    <figure class="gs87-layer gs87-before"><figcaption>1차 원본 · BEFORE</figcaption><img id="creatorCompareSourceImg" alt="원본 이미지"></figure>
+                    <figure class="gs87-layer gs87-after"><figcaption>생성 결과 · AFTER</figcaption><img id="creatorCompareResultImg" alt="생성 결과 이미지"></figure>
+                    <div class="gs87-divider" id="gs87Divider" aria-hidden="true">
+                      <button type="button" class="gs87-handle" id="gs87Handle" aria-label="1차 원본과 최종 결과 비교 슬라이더" tabindex="0">
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l-4 4 4 4"/><path d="M13 6l4 4-4 4"/></svg>
+                      </button>
+                    </div>
+                    <div class="gs87-toolbar" role="group" aria-label="비교 보기 방식">
+                      <button type="button" data-gs87-mode="slider" class="is-active" title="드래그하여 1차 원본과 최종 결과를 비교합니다.">슬라이더</button>
+                      <button type="button" data-gs87-mode="split" title="두 이미지를 나란히 펼쳐 비교합니다.">나란히</button>
+                      <button type="button" data-gs87-zoom="1" title="최종 이미지를 크게 봅니다.">확대</button>
+                    </div>
                   </div>
                   <video id="creatorPreviewVideo" controls loop hidden></video>
                 </div>
+                <section class="gs58-carousel" id="creatorResultCarousel" hidden aria-label="최근 생성 결과 캐러셀">
+                  <div class="gs58-viewport" id="gs58Viewport">
+                    <button type="button" class="gs58-arrow prev" id="gs58Prev" aria-label="이전 결과">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
+                    </button>
+                    <div class="gs58-track" id="gs58Track"></div>
+                    <button type="button" class="gs58-arrow next" id="gs58Next" aria-label="다음 결과">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+                    </button>
+                  </div>
+                  <div class="gs58-dots" id="gs58Dots" role="tablist" aria-label="결과 페이지 선택"></div>
+                </section>
                 <div class="creator-job-status">
                   <div><span id="creatorJobStatus">대기 중</span><span class="creator-job-meter"><strong id="creatorJobPercent"></strong><small id="creatorJobElapsed"></small></span></div>
                   <progress id="creatorJobProgress" max="100" value="0"></progress>
