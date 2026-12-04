@@ -201,3 +201,23 @@ test('Lucian UX/UI #471 Prompt Input UI: Creator & Chat Ctrl+K tactile buttons, 
   assert.equal(rendererSrc.includes('const buildOrderedRows = () => {'), true);
   assert.equal(rendererSrc.includes('setTimeout(() => { if (dialog.open) searchInput.focus(); }, 0);'), true);
 });
+
+test('Lucian UX/UI #001 Button UI: magnetic liquid-glass buttons wrapped & wired to real async states', () => {
+  const htmlSrc = readSrc('index.html');
+  const cssSrc = readSrc('studio.css');
+  const rendererSrc = readSrc('renderer.js');
+
+  assert.equal(htmlSrc.includes('id="creatorGenerateWrap"'), true);
+  assert.equal(htmlSrc.includes('id="sendButtonWrap"'), true);
+  assert.equal(htmlSrc.includes('id="saveSettingsWrap"'), true);
+  assert.equal(htmlSrc.includes('id="creatorPresetSaveWrap"'), true);
+  assert.equal(cssSrc.includes('Lucian UX/UI Prompt #001'), true);
+  assert.equal(cssSrc.includes('.u001[data-state="load"]:not(.is-icon) .u001-btn'), true);
+  assert.equal(cssSrc.includes('.u001[data-state="ok"] .u001-btn > .u001-done'), true);
+  assert.equal(rendererSrc.includes('function syncCreatorGenerateButtonVisual('), true);
+  assert.equal(rendererSrc.includes('function initU001ActionButtons()'), true);
+  assert.equal(rendererSrc.includes('window.GemmaU001 = {'), true);
+  assert.equal(rendererSrc.includes("saveCtrl.setState('ok', '저장했어요'"), true);
+  assert.equal(rendererSrc.includes("presetSaveCtrl?.setState('ok', '저장했어요'"), true);
+  assert.equal(rendererSrc.includes('elements.creatorGenerateButton.innerHTML ='), false);
+});

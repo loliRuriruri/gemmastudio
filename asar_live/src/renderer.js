@@ -1046,6 +1046,9 @@ async function executeImageSearch(text, command, options = {}) {
     state.requestMessageId = '';
     saveConversations();
     renderAll();
+    if (!result?.canceled && assistant.imageSearch) {
+      window.GemmaU001?.chatSend?.setState('ok', '이미지 검색 완료', { autoResetMs: 1300 });
+    }
     scrollToBottom(false, true);
     const titleRequest = pendingTitleRequest(conversation);
     if (titleRequest) refineConversationTitle(titleRequest.conversationId, titleRequest.prompt);
@@ -1108,6 +1111,12 @@ function updateComposer() {
   elements.send.classList.toggle('busy', state.busy);
   document.documentElement.classList.toggle('is-llm-busy', state.busy);
   elements.send.disabled = !state.busy && (!hasText || (state.backend.state !== 'ready' && !canSearchImages));
+  const chatSendCtrl = window.GemmaU001?.chatSend;
+  if (chatSendCtrl) {
+    if (state.busy) chatSendCtrl.setState('load', '응답 생성 중');
+    else if (chatSendCtrl.getState() === 'load' || (hasText && chatSendCtrl.getState() === 'ok')) chatSendCtrl.setState('idle', '');
+    if (elements.send.disabled) chatSendCtrl.resetPull();
+  }
   elements.creatorHubButton.disabled = state.busy || state.creator.state === 'stopping' || (!state.creatorOpen && !state.creator.ready);
   const count = elements.prompt.value.length;
   elements.tokenHint.textContent = count > 400 ? `약 ${Math.ceil(count / 2.5).toLocaleString()} 토큰` : '';
@@ -1732,6 +1741,9 @@ function finishRequest() {
   state.requestId = '';
   saveConversations();
   renderAll();
+  if (message && !message.creatorClaimBlocked && message.content !== '_응답이 중지되었습니다._') {
+    window.GemmaU001?.chatSend?.setState('ok', '응답 완료', { autoResetMs: 1300 });
+  }
   if (titleRequest) refineConversationTitle(titleRequest.conversationId, titleRequest.prompt);
 }
 
@@ -3983,9 +3995,10 @@ function setCreatorTab(tab) {
       : '검색한 태그·캐릭터·작품을 현재 프롬프트 커서 위치에 즉시 넣습니다';
   }
   elements.creatorGenerateButton.hidden = hideGenerate;
+  window.GemmaU001?.creatorGenerate?.setVisible(!hideGenerate);
   if (previewGenerate) previewGenerate.hidden = hideGenerate;
   if (next !== 'qwen' && !state.creatorGenerating) {
-    elements.creatorGenerateButton.innerHTML = '<span>✦</span> 생성하기';
+    syncCreatorGenerateButtonVisual({ label: '생성하기', glyph: '✦', generating: false, stateOverride: 'idle' });
     elements.creatorGenerateButton.title = '';
   }
   const featureId = next === 'moss' ? 'moss' : next === 'qwen' ? 'qwen' : next === 'ming' ? 'ming' : next === 'real' ? 'realistic' : next === 'anima' ? 'image' : next === 'video' ? 'video' : '';
@@ -8311,7 +8324,12 @@ function applyCreatorGeneration(update = {}) {
     document.getElementById('creatorPosePreview').hidden = false;
   }
   elements.creatorGenerateButton.disabled = state.creatorGenerating || !['ready', 'running'].includes(state.creator.state);
-  elements.creatorGenerateButton.innerHTML = state.creatorGenerating ? '<span class="gs-spin" aria-hidden="true"></span> 생성 중' : '<span>✦</span> 생성하기';
+  syncCreatorGenerateButtonVisual({
+    label: state.creatorGenerating ? '생성 중' : '생성하기',
+    glyph: '✦',
+    generating: state.creatorGenerating,
+    stateOverride: update.state === 'complete' ? 'ok' : terminal ? 'idle' : ''
+  });
   elements.creatorCancelButton.hidden = !state.creatorGenerating;
   const generateCount = document.getElementById('creatorGenerateCount');
   if (generateCount) {
@@ -9600,6 +9618,9 @@ function updateSearxngState() {
 }
 
 async function saveSettingsFromDialog() {
+  const saveCtrl = window.GemmaU001?.settingsSave;
+  if (saveCtrl?.isLoading()) return;
+  saveCtrl?.setState('load', '설정을 저장하는 중');
   const next = {
     // modelPath 는 더 이상 UI 에서 편집하지 않습니다(로컬 GGUF 제거, 원격 추론 전용).
     contextSize: Number($('#contextSizeInput').value),
@@ -9620,23 +9641,34 @@ async function saveSettingsFromDialog() {
     creatorFidelityLevel: $('#creatorFidelityLevelInput').value,
     imageSearchProvider: $('#imageSearchProviderInput').value
   };
-  await queueCreatorSettingsSave(next);
-  if ($('#creatorPromptTranslateToggle')) $('#creatorPromptTranslateToggle').checked = next.creatorPromptTranslate;
-  if ($('#creatorConvertedNegativeToggle')) $('#creatorConvertedNegativeToggle').checked = next.creatorUseConvertedNegative;
-  if ($('#creatorSamplerRecommendToggle')) $('#creatorSamplerRecommendToggle').checked = next.creatorUseRecommendedSampler;
-  if ($('#creatorCharacterAppearanceToggle')) $('#creatorCharacterAppearanceToggle').checked = next.creatorUseCharacterAppearance;
-  if ($('#creatorSafetyLevelSelect')) $('#creatorSafetyLevelSelect').value = next.creatorSafetyLevel;
-  if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = next.creatorFidelityLevel;
-  if ($('#chatSafetyLevel')) $('#chatSafetyLevel').value = next.creatorSafetyLevel;
-  if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = next.creatorFidelityLevel;
-  syncCreatorSamplerRecommend();
-  renderCreatorFeatureTests();
-  syncCreatorCharacterAppearance();
-  syncCreatorFcdbAppearance();
-  elements.settingsDialog.close();
-  showToast('설정을 저장했습니다. 모델을 다시 시작합니다.');
-  applyBackendStatus({ ...state.backend, state: 'loading', detail: '새 설정을 적용하는 중' });
-  applyBackendStatus(await window.gemma.restartBackend());
+  try {
+    await queueCreatorSettingsSave(next);
+    if ($('#creatorPromptTranslateToggle')) $('#creatorPromptTranslateToggle').checked = next.creatorPromptTranslate;
+    if ($('#creatorConvertedNegativeToggle')) $('#creatorConvertedNegativeToggle').checked = next.creatorUseConvertedNegative;
+    if ($('#creatorSamplerRecommendToggle')) $('#creatorSamplerRecommendToggle').checked = next.creatorUseRecommendedSampler;
+    if ($('#creatorCharacterAppearanceToggle')) $('#creatorCharacterAppearanceToggle').checked = next.creatorUseCharacterAppearance;
+    if ($('#creatorSafetyLevelSelect')) $('#creatorSafetyLevelSelect').value = next.creatorSafetyLevel;
+    if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = next.creatorFidelityLevel;
+    if ($('#chatSafetyLevel')) $('#chatSafetyLevel').value = next.creatorSafetyLevel;
+    if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = next.creatorFidelityLevel;
+    syncCreatorSamplerRecommend();
+    renderCreatorFeatureTests();
+    syncCreatorCharacterAppearance();
+    syncCreatorFcdbAppearance();
+    if (saveCtrl) {
+      saveCtrl.setState('ok', '저장했어요', { okText: '저장했어요' });
+      const holdMs = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 120 : 620;
+      await new Promise(resolve => setTimeout(resolve, holdMs));
+    }
+    elements.settingsDialog.close();
+    saveCtrl?.setState('idle', '');
+    showToast('설정을 저장했습니다. 모델을 다시 시작합니다.');
+    applyBackendStatus({ ...state.backend, state: 'loading', detail: '새 설정을 적용하는 중' });
+    applyBackendStatus(await window.gemma.restartBackend());
+  } catch (error) {
+    saveCtrl?.setState('idle', '');
+    showToast(`설정 저장 실패: ${error?.message || error}`);
+  }
 }
 
 async function handleConversationAction(action) {
@@ -11580,7 +11612,11 @@ function syncQwenReadiness() {
     : state.creator.qwenSupported === false ? 'Qwen 2.1 지원 엔진 업데이트가 필요합니다.' : '선택한 작업의 모델 준비 완료';
   if (state.creatorTab !== 'qwen') return;
   elements.creatorGenerateButton.disabled = state.creatorGenerating || ['starting','stopping'].includes(state.creator.state) || (!deploymentUi && missing.length > 0);
-  elements.creatorGenerateButton.innerHTML = state.creatorGenerating ? '<span class="gs-spin" aria-hidden="true"></span> 생성 중' : missing.length && deploymentUi ? '<span>↓</span> 모델 준비하기' : '<span>✦</span> 생성하기';
+  syncCreatorGenerateButtonVisual({
+    label: state.creatorGenerating ? '생성 중' : (missing.length && deploymentUi ? '모델 준비하기' : '생성하기'),
+    glyph: state.creatorGenerating ? '✦' : (missing.length && deploymentUi ? '↓' : '✦'),
+    generating: state.creatorGenerating
+  });
   elements.creatorGenerateButton.title = $('#creatorQwenReadiness').textContent;
 }
 async function openQwenModelSetup() {
@@ -11779,9 +11815,11 @@ function syncMingReadiness() {
   if (state.creatorTab === 'ming') {
     const missing = !baseReady || (mode === 'layer' && !layerReady);
     elements.creatorGenerateButton.disabled = state.creatorGenerating || !engineOk || ['starting', 'stopping'].includes(state.creator.state) || (!deploymentUi && missing);
-    elements.creatorGenerateButton.innerHTML = state.creatorGenerating
-      ? '<span class="gs-spin" aria-hidden="true"></span> 생성 중'
-      : (missing && deploymentUi ? '<span>↓</span> 모델 준비하기' : '<span>✦</span> 생성하기');
+    syncCreatorGenerateButtonVisual({
+      label: state.creatorGenerating ? '생성 중' : (missing && deploymentUi ? '모델 준비하기' : '생성하기'),
+      glyph: state.creatorGenerating ? '✦' : (missing && deploymentUi ? '↓' : '✦'),
+      generating: state.creatorGenerating
+    });
     elements.creatorGenerateButton.title = text;
   }
 }
@@ -16362,6 +16400,8 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   });
 
   saveBtn.addEventListener('click', async () => {
+    const presetSaveCtrl = window.GemmaU001?.presetSave;
+    if (presetSaveCtrl?.isLoading()) return;
     const target = currentTarget();
     if (!target) return;
     const draft = readDraftValues(target);
@@ -16373,13 +16413,19 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     if (!result.ok) {
       errorsEl.hidden = false;
       errorsEl.textContent = result.errors.join(' · ');
+      presetSaveCtrl?.setState('idle', '');
       return;
     }
+    presetSaveCtrl?.setState('load', '권장값을 저장하는 중');
     try {
       await persistPresetSettings(result.store, currentPolicy());
       renderFields();
+      presetSaveCtrl?.setState('ok', '저장했어요', { okText: '저장했어요', autoResetMs: 1800 });
       showToast(`${target.modelLabel} · ${target.modeLabel} 권장값을 저장했습니다.`);
-    } catch (error) { showToast(error.message); }
+    } catch (error) {
+      presetSaveCtrl?.setState('idle', '');
+      showToast(error.message);
+    }
   });
 
   captureBtn.addEventListener('click', async () => {
@@ -17059,3 +17105,120 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   }, true);
 })();
 /* ===== Lucian UX/UI Prompt #471 끝 ===== */
+
+/* ===== Lucian UX/UI Prompt #001 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#001 ===== */
+function syncCreatorGenerateButtonVisual({ label = '생성하기', glyph = '✦', generating = false, stateOverride = '' } = {}) {
+  const ctrl = window.GemmaU001?.creatorGenerate;
+  if (ctrl) {
+    ctrl.setLabel(label, glyph);
+    if (generating) {
+      ctrl.setState('load', '이미지를 생성하는 중');
+    } else if (stateOverride === 'ok') {
+      ctrl.setState('ok', '생성이 완료되었어요', { okText: '생성 완료', autoResetMs: 2200 });
+    } else if (stateOverride === 'idle') {
+      ctrl.setState('idle', '');
+    } else if (ctrl.getState() === 'load') {
+      ctrl.setState('idle', '');
+    }
+    return;
+  }
+  const btn = document.getElementById('creatorGenerateButton');
+  if (!btn) return;
+  const labelEl = btn.querySelector('.u001-label');
+  const glyphEl = btn.querySelector('.u001-glyph');
+  if (labelEl && glyphEl) {
+    labelEl.textContent = label;
+    glyphEl.textContent = glyph;
+  } else {
+    btn.innerHTML = generating ? '<span class="gs-spin" aria-hidden="true"></span> 생성 중' : `<span>${glyph}</span> ${label}`;
+  }
+}
+
+(function initU001ActionButtons() {
+  const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function createController(wrapId, { pullRadius = 170, pullStrength = 0.16, defaultOkText = '저장했어요' } = {}) {
+    const root = document.getElementById(wrapId);
+    const btn = root?.querySelector('.u001-btn');
+    const mag = root?.querySelector('.u001-mag');
+    const live = root?.querySelector('.u001-live');
+    if (!root || !btn || !mag) return null;
+
+    let timers = [];
+    const clear = () => { timers.forEach(clearTimeout); timers = []; };
+    const later = (fn, ms) => {
+      const id = setTimeout(() => { if (root.isConnected) fn(); }, ms);
+      timers.push(id);
+    };
+    const resetPull = () => { mag.style.translate = '0px 0px'; };
+
+    root.addEventListener('pointermove', e => {
+      if (btn.disabled) {
+        resetPull();
+        return;
+      }
+      const r = btn.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      const rm = reducedMotion();
+      const pull = rm ? 0 : Math.max(0, 1 - Math.hypot(dx, dy) / pullRadius);
+      mag.style.translate = `${(dx * pullStrength * pull).toFixed(1)}px ${(dy * pullStrength * pull).toFixed(1)}px`;
+      btn.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+      btn.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+    });
+    root.addEventListener('pointerleave', resetPull);
+    window.addEventListener('blur', resetPull);
+
+    return {
+      root,
+      btn,
+      resetPull,
+      getState: () => root.dataset.state || 'idle',
+      isLoading: () => root.dataset.state === 'load',
+      setVisible(visible) {
+        root.hidden = !visible;
+        btn.hidden = !visible;
+      },
+      setLabel(label, glyph = '') {
+        const labelEl = btn.querySelector('.u001-label');
+        const glyphEl = btn.querySelector('.u001-glyph');
+        if (labelEl && label !== undefined) labelEl.textContent = String(label);
+        if (glyphEl && glyph !== undefined && glyph !== '') glyphEl.textContent = String(glyph);
+      },
+      setState(nextState, liveText = '', { okText = defaultOkText, autoResetMs = 0 } = {}) {
+        clear();
+        const normalized = nextState === 'load' || nextState === 'ok' ? nextState : 'idle';
+        root.dataset.state = normalized;
+        if (normalized === 'load') {
+          btn.setAttribute('aria-busy', 'true');
+        } else {
+          btn.removeAttribute('aria-busy');
+        }
+        const okEl = btn.querySelector('.u001-ok-label');
+        if (okEl && okText) okEl.textContent = okText;
+        if (live) live.textContent = liveText || '';
+        if (normalized === 'idle') resetPull();
+        if (autoResetMs > 0 && normalized !== 'idle') {
+          const wait = reducedMotion() ? Math.min(autoResetMs, 650) : autoResetMs;
+          later(() => {
+            if (root.dataset.state === normalized) {
+              root.dataset.state = 'idle';
+              if (live) live.textContent = '';
+            }
+          }, wait);
+        }
+      }
+    };
+  }
+
+  window.GemmaU001 = {
+    creatorGenerate: createController('creatorGenerateWrap', { pullRadius: 190, pullStrength: 0.16, defaultOkText: '생성 완료' }),
+    chatSend: createController('sendButtonWrap', { pullRadius: 96, pullStrength: 0.18, defaultOkText: '' }),
+    settingsSave: createController('saveSettingsWrap', { pullRadius: 150, pullStrength: 0.15, defaultOkText: '저장했어요' }),
+    presetSave: createController('creatorPresetSaveWrap', { pullRadius: 150, pullStrength: 0.15, defaultOkText: '저장했어요' })
+  };
+
+  if (elements?.send?.disabled) window.GemmaU001.chatSend?.resetPull();
+})();
+/* ===== Lucian UX/UI Prompt #001 끝 ===== */

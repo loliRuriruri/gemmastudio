@@ -1963,7 +1963,20 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <button type="button" class="gs-stepper-btn" data-gs-step="1" aria-label="수량 늘리기">+</button>
                   </label>
                   <button class="creator-cancel" id="creatorCancelButton" hidden>생성 취소</button>
-                  <button class="creator-generate" id="creatorGenerateButton"><span>✦</span> 생성하기</button>
+                  <div class="ux u001 is-cta" id="creatorGenerateWrap" data-state="idle">
+                    <div class="u001-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="u001-mag">
+                      <div class="u001-float">
+                        <button class="creator-generate u001-btn" id="creatorGenerateButton" type="button">
+                          <span class="u001-sheen" aria-hidden="true"></span>
+                          <span class="u001-txt"><span class="u001-glyph" aria-hidden="true">✦</span><span class="u001-label">생성하기</span></span>
+                          <span class="u001-spin" aria-hidden="true"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="10"/></svg></span>
+                          <span class="u001-done" aria-hidden="true"><b><svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.4"/></svg></b><span class="u001-ok-label">생성 완료</span></span>
+                        </button>
+                      </div>
+                    </div>
+                    <span class="u001-live" aria-live="polite"></span>
+                  </div>
                 </div>
                 <div class="creator-preview-heading"><div><strong>최근 결과</strong><small id="creatorPreviewKind">아직 생성된 결과가 없습니다.</small></div><div class="creator-preview-actions"><button type="button" id="creatorCompareSourceButton" hidden>원본 비교</button><button id="creatorOpenFolder">폴더 열기</button></div></div>
                 <div class="creator-preview-stage" id="creatorPreviewStage">
@@ -2334,10 +2347,18 @@ spellcheck="false" autocomplete="off">
             </div>
             <div class="composer-actions">
               <span class="token-hint" id="tokenHint"></span>
-              <button class="send-button" id="sendButton" title="보내기 (Enter)" aria-label="보내기">
-                <svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
-                <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
-              </button>
+              <div class="ux u001 is-icon" id="sendButtonWrap" data-state="idle">
+                <div class="u001-mag">
+                  <button class="send-button u001-btn" id="sendButton" title="보내기 (Enter)" aria-label="보내기">
+                    <span class="u001-sheen" aria-hidden="true"></span>
+                    <svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+                    <span class="u001-spin" aria-hidden="true"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="11"/></svg></span>
+                    <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
+                    <span class="u001-done" aria-hidden="true"><b><svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.4"/></svg></b></span>
+                  </button>
+                </div>
+                <span class="u001-live" aria-live="polite"></span>
+              </div>
             </div>
           </div>
         </div>
@@ -2505,7 +2526,17 @@ spellcheck="false" autocomplete="off">
 
       <footer>
         <button class="secondary" value="cancel">취소</button>
-        <button class="primary" id="saveSettingsButton" value="default">저장하고 적용</button>
+        <div class="ux u001 is-action" id="saveSettingsWrap" data-state="idle">
+          <div class="u001-mag">
+            <button class="primary u001-btn" id="saveSettingsButton" value="default">
+              <span class="u001-sheen" aria-hidden="true"></span>
+              <span class="u001-txt"><span class="u001-label">저장하고 적용</span></span>
+              <span class="u001-spin" aria-hidden="true"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="10"/></svg></span>
+              <span class="u001-done" aria-hidden="true"><b><svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.4"/></svg></b><span class="u001-ok-label">저장했어요</span></span>
+            </button>
+          </div>
+          <span class="u001-live" aria-live="polite"></span>
+        </div>
       </footer>
     </form>
   </dialog>
@@ -2582,7 +2613,17 @@ spellcheck="false" autocomplete="off">
       </div>
       <footer>
         <button type="button" class="secondary" id="creatorPresetCloseFooter">닫기</button>
-        <button type="button" class="primary" id="creatorPresetSave">권장값 저장</button>
+        <div class="ux u001 is-action" id="creatorPresetSaveWrap" data-state="idle">
+          <div class="u001-mag">
+            <button type="button" class="primary u001-btn" id="creatorPresetSave">
+              <span class="u001-sheen" aria-hidden="true"></span>
+              <span class="u001-txt"><span class="u001-label">권장값 저장</span></span>
+              <span class="u001-spin" aria-hidden="true"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="10"/></svg></span>
+              <span class="u001-done" aria-hidden="true"><b><svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.4"/></svg></b><span class="u001-ok-label">저장했어요</span></span>
+            </button>
+          </div>
+          <span class="u001-live" aria-live="polite"></span>
+        </div>
       </footer>
     </form>
   </dialog>
