@@ -1241,7 +1241,7 @@ function creatorPresetContext(kind = state.creatorTab, overrides = {}) {
     return { kind: 'real', modelName: overrides.modelName ?? creatorModelSelection.real, mode };
   }
   if (cleanKind === 'anima') {
-    const mode = overrides.mode ?? (elements.creatorAnimaMode?.value === 'random' ? 'text' : creatorInputValue('creatorAnimaMode'));
+    const mode = overrides.presetMode ?? overrides.mode ?? creatorInputValue('creatorAnimaMode');
     const useSnapRef = overrides.useSnapRef ?? (mode === 'text' && creatorChecked('creatorAnimaUseSnapRef'));
     const snapRefMode = overrides.snapRefMode ?? creatorInputValue('creatorAnimaSnapRefMode');
     return { kind: 'anima', modelName: overrides.modelName ?? creatorModelSelection.anima, mode, useSnapRef, snapRefMode };
@@ -4048,7 +4048,7 @@ function creatorEstimateOptions(kind) {
   const prefix = kind === 'real' ? 'creatorReal' : 'creatorAnima';
   const estimateSteps = value => creatorUsesRecommendedSampler() ? creatorSamplerRecommendation(kind).steps : Number(value);
   if (kind === 'real') return {kind, mode:value('creatorRealMode') === 'random' ? 'text' : value('creatorRealMode'), model:creatorEstimateContext.model, size:`${value('creatorRealWidth')}x${value('creatorRealHeight')}`, steps:estimateSteps(value('creatorRealSteps')), sampler:value('creatorRealSampler'), referenceMethod:value('fineReferenceMethod'), inpaintInnerSteps:Number(value('fineInpaintInner'))};
-  return { kind, mode: value(`${prefix}Mode`), editMethod: kind === 'real' ? creatorInputValue('creatorRealEditMethod') : '', model: creatorEstimateContext.model, size: `${value(`${prefix}Width`)}x${value(`${prefix}Height`)}`, steps: estimateSteps(value(`${prefix}Steps`)), sampler: value(`${prefix}Sampler`), useTextFusionLora: kind === 'real' && creatorChecked('creatorRealUseTextFusionLora'), useReference: kind === 'anima' && creatorChecked('creatorAnimaUseReference'), referenceStrength: Number(creatorInputValue('creatorAnimaReferenceStrength')), useLoras: kind === 'anima' && creatorChecked('creatorAnimaUseLoras') };
+  return { kind, mode: value(`${prefix}Mode`), editMethod: kind === 'real' ? creatorInputValue('creatorRealEditMethod') : '', model: creatorEstimateContext.model, modelName: kind === 'anima' ? creatorModelSelection.anima : '', animaProfile: kind === 'anima' ? creatorAnimaProfileId() : '', size: `${value(`${prefix}Width`)}x${value(`${prefix}Height`)}`, steps: estimateSteps(value(`${prefix}Steps`)), sampler: value(`${prefix}Sampler`), useTextFusionLora: kind === 'real' && creatorChecked('creatorRealUseTextFusionLora'), useReference: kind === 'anima' && creatorChecked('creatorAnimaUseReference'), referenceStrength: Number(creatorInputValue('creatorAnimaReferenceStrength')), useSnapRef: kind === 'anima' && creatorChecked('creatorAnimaUseSnapRef'), snapRefMode: kind === 'anima' ? (creatorInputValue('creatorAnimaSnapRefMode') || 'cs') : '', useLoras: kind === 'anima' && creatorChecked('creatorAnimaUseLoras') };
 }
 
 function renderCreatorEstimates() {
@@ -5986,7 +5986,7 @@ function renderCreatorFeatureTests() {
   const fidelityHint = document.getElementById('creatorAnimaSnapRefFidelityHint');
   if (fidelityHint) {
     const activeCfg = Number(creatorInputValue('creatorAnimaCfg'));
-    const isTurboProfile = typeof creatorAnimaProfileId === 'function' && creatorAnimaProfileId() === 'turbo';
+    const isTurboProfile = typeof creatorAnimaProfileId === 'function' && ['turbo', 'turbo_b'].includes(creatorAnimaProfileId());
     fidelityHint.textContent = (Number.isFinite(activeCfg) && activeCfg <= 1) || isTurboProfile
       ? (isMix
         ? '현재 CFG 1(Turbo)에서는 네거티브 분기가 없어 Fidelity 차이가 반영되지 않으므로, 슬롯 강도(0~2)로 반영도를 조절하세요.'
@@ -6909,6 +6909,7 @@ for (const tab of ['real', 'anima', 'qwen', 'moss', 'ming']) {
     }
     syncCreatorModelNote(tab);
     if (tab === 'moss') renderCreatorMossFeatureTests();
+    if (tab === 'anima') renderCreatorFeatureTests();
     syncCreatorSamplerRecommend();
     saveCreatorForm();
     creatorConversionEpoch += 1;
@@ -6970,6 +6971,7 @@ function applyAnimaPreset(profileId) {
   if (randomNegative) randomNegative.value = profile.negative;
   renderCreatorModelPicker('anima');
   syncCreatorSamplerRecommend();
+  if (typeof renderCreatorFeatureTests === 'function') renderCreatorFeatureTests();
   saveCreatorForm();
   creatorConversionEpoch += 1;
   if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
@@ -7119,7 +7121,9 @@ function creatorGenerationOptions() {
     kind: 'anima', size: `${creatorInputValue('creatorAnimaWidth')}x${creatorInputValue('creatorAnimaHeight')}`, steps: Number(creatorInputValue('creatorAnimaSteps')),
     cfg: Number(creatorInputValue('creatorAnimaCfg')), ...creatorSeedChoice('creatorAnimaSeed', 'creatorAnimaRandomSeed'),
     animaPostprocess: elements.creatorAnimaMode.value === 'nude' ? 'none' : creatorInputValue('creatorAnimaPostprocess') || 'none',
-    mode: elements.creatorAnimaMode.value === 'random' ? 'text' : creatorInputValue('creatorAnimaMode'), sourceImage: state.creatorAnimaSourceImage, denoise: Number(creatorInputValue('creatorAnimaDenoise')),
+    mode: elements.creatorAnimaMode.value === 'random' ? 'text' : creatorInputValue('creatorAnimaMode'),
+    ...(elements.creatorAnimaMode.value === 'random' ? { presetMode: 'random' } : {}),
+    sourceImage: state.creatorAnimaSourceImage, denoise: Number(creatorInputValue('creatorAnimaDenoise')),
     prompt: elements.creatorAnimaMode.value === 'random' ? currentAnimaRandomPrompt() : creatorInputValue(elements.creatorAnimaMode.value === 'image' ? 'creatorAnimaImagePrompt' : elements.creatorAnimaMode.value === 'nude' ? 'creatorAnimaNudePrompt' : 'creatorAnimaPrompt'), negativePrompt: creatorInputValue(elements.creatorAnimaMode.value === 'random' ? 'creatorAnimaRandomNegative' : 'creatorAnimaNegative'), sampler: creatorInputValue('creatorAnimaSampler'), scheduler: creatorInputValue('creatorAnimaScheduler'),
     useLoras: elements.creatorAnimaMode.value !== 'nude' && elements.creatorAnimaUseLoras.checked,
     useReference: elements.creatorAnimaMode.value === 'text' && creatorChecked('creatorAnimaUseReference'),
@@ -8125,6 +8129,7 @@ async function startCreatorGeneration(control = {}) {
   const recommendationMeta = typeof buildCreatorRecommendationMeta === 'function'
     ? buildCreatorRecommendationMeta(options)
     : null;
+  delete options.presetMode;
   const promptOptional = options.kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
   if (!promptOptional && !String(options.prompt || '').trim() && !(convertOnly && existingSlotRecord?.source)) {
     return showToast(creatorRandomMode(options.kind) ? '태그 새로 뽑기를 누르거나 고정 태그를 입력해 주세요.' : '프롬프트를 입력해 주세요.');
@@ -15589,9 +15594,13 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     if (target.tab === 'anima') {
       if (target.baseModelKey === 'anima:base') creatorModelSelection.anima = '';
       else if (target.baseModelKey === 'anima:aesthetic') creatorModelSelection.anima = findDiskCheckpoint(['anima-aesthetic-v1.1.safetensors']) ?? creatorModelSelection.anima;
+      else if (target.baseModelKey === 'anima:turbo_b') creatorModelSelection.anima = findDiskCheckpoint(['anima-turbo-v1.2b.safetensors']) ?? creatorModelSelection.anima;
       else if (target.baseModelKey === 'anima:turbo') creatorModelSelection.anima = findDiskCheckpoint(['anima-turbo-v1.2.safetensors']) ?? creatorModelSelection.anima;
       if (target.modeKey === 'image') {
         setVal('creatorAnimaMode', 'image');
+        setVal('creatorAnimaUseSnapRef', false);
+      } else if (target.modeKey === 'random') {
+        setVal('creatorAnimaMode', 'random');
         setVal('creatorAnimaUseSnapRef', false);
       } else if (target.modeKey === 'nude') {
         setVal('creatorAnimaMode', 'nude');

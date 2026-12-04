@@ -5,7 +5,7 @@
 //   Qwen 2.1 : prompt_rewrite/prompts/system_prompt_t2i.txt & system_prompt_edit.txt
 //   Anima    : model card "Prompting" section (circlestone-labs/Anima)
 (function (root) {
-  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3-20261203';
+  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3.1-20261204';
   const profiles = {
     real: {
       label: 'Krea 2 실사',
@@ -42,7 +42,7 @@
         'Prefer lowercase comma-separated tags with spaces instead of underscores. Score tags are the ONLY tags that keep underscores (score_7).',
         'Order tags as: [quality/meta/year/safety] [1girl/1boy/1other] [character] [series] [@artist] [general tags]. Order inside each section is free.',
         'Always prefix an artist tag with @ (e.g. "@artist name") or the effect is very weak.',
-        'Follow active checkpoint quality-tag policy: Base v1.0 uses masterpiece/best quality/score_7, Aesthetic v1.1 omits score_* tags, and Turbo v1.2 omits automatic quality/score tags and over-emphasis boosters (high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) unless explicitly requested by the user.',
+        'Follow active checkpoint quality-tag policy: Base v1.0 uses masterpiece/best quality/score_7, Aesthetic v1.1 omits score_* tags, and Turbo v1.2 / v1.2b omit automatic quality/score tags and over-emphasis boosters (high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) unless explicitly requested by the user.',
         'Mixing tags with one or two natural-language sentences is allowed and often better; extremely short prompts give unstable results.',
         'When a tag differs between Danbooru and Gelbooru, use the Gelbooru spelling.',
         'If a character is named, briefly describe hair, eyes and outfit too, otherwise multi-character prompts get confused.',
@@ -368,12 +368,30 @@
       dropScore: true,
       dropQuality: true,
       emptyNegative: false
+    },
+    turbo_b: {
+      id: 'turbo_b',
+      label: 'Turbo v1.2b',
+      file: 'anima-turbo-v1.2b.safetensors',
+      steps: 8,
+      cfg: 1,
+      sampler: 'euler',
+      scheduler: 'simple',
+      shift: 3,
+      samplerLabel: 'Euler',
+      schedulerLabel: 'Simple',
+      positive: '',
+      negative: 'worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts',
+      dropScore: true,
+      dropQuality: true,
+      emptyNegative: false
     }
   };
 
   function animaProfile(value) {
     const key = String(value || '').toLowerCase();
     if (key === 'aesthetic' || key.includes('aesthetic')) return animaProfiles.aesthetic;
+    if (key.includes('turbo_b') || key.includes('turbo-v1.2b') || key.includes('turbo_v1.2b') || key.includes('1.2b')) return animaProfiles.turbo_b;
     if (key === 'turbo' || key.includes('turbo')) return animaProfiles.turbo;
     return animaProfiles[key] || animaProfiles.base;
   }
@@ -381,6 +399,7 @@
   function animaInstruction(profileId) {
     const profile = animaProfile(profileId);
     if (profile.id === 'aesthetic') return ' Active checkpoint: Anima Aesthetic v1.1 (30 steps, CFG 4, ER-SDE, Simple, Shift 3). Start the positive prompt with "masterpiece, best quality". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration".';
+    if (profile.id === 'turbo_b') return ' Active checkpoint: Anima Turbo v1.2b (neutral style with softened RL/aesthetic tuning; 8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.), or unrequested default style tags that would override v1.2b\'s neutral style; preserve safety tags, intentional user style/LoRA triggers, and scene/character/artist tags. Keep negative prompt default "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts" unless user overrides.';
     if (profile.id === 'turbo') return ' Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, or over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) because quality is already distilled into Turbo; include only the safety tag if active, intentional art-style/medium terms requested by the user, and scene/character/artist tags. Keep negative prompt default "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts" unless user overrides.';
     return ' Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with "masterpiece, best quality, score_7". Negative prompt default: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts".';
   }

@@ -502,6 +502,12 @@ const downloadableModels = [
     relativePath: path.join('Creator', 'ComfyUI', 'models', 'text_encoders', 'qwen_3_06b_base.safetensors'), size: 1192135096,
     sha256: 'cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba',
     url: 'https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors'
+  },
+  {
+    id: 'anima-turbo-b', group: 'image-turbo-b', features: ['anima-turbo-b'], label: 'Anima Turbo v1.2b (선택 · 중립 화풍)',
+    relativePath: path.join('Creator', 'ComfyUI', 'models', 'diffusion_models', 'anima-turbo-v1.2b.safetensors'), size: 4182230656,
+    sha256: '15e47432107d9786008f9f0e0825b84db65f5b1a83f9cb6bdae08bd612abc25e',
+    url: 'https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-turbo-v1.2b.safetensors'
   }
 ].filter(item => !['krea2-diffusion', 'realesrgan-x4plus'].includes(item.id)).map(item => ({ ...item, destination: path.join(bundleDir, item.relativePath) }));
 downloadableModels.push(...[
@@ -654,6 +660,7 @@ const modelFeatures = [
   {id:'ming-layer',label:'Ming-Image 0.2 Design Layer (선택)',description:'실험적 RGBA 다중 레이어 분해 · INT8 추가 약 25.7 GB'},
   { id: 'realistic-edit', label: 'Krea 2 이미지 편집 (선택)', description: 'Identity Edit V2 · General Edit V2 · 각 약 1.7 GB' },
   { id: 'anima-reference', label: 'Anima 레퍼런스 (선택)', description: '참조 이미지 기반 캐릭터·화풍 반영 · 약 2 GB' },
+  { id: 'anima-turbo-b', label: 'Anima Turbo v1.2b (선택)', description: 'RL/미적 강도를 낮춘 중립 화풍 · 스타일 LoRA·SnapRef 호환용 · 8스텝 CFG 1 · 약 3.9 GiB' },
   { id: 'chat', label: 'LLM 채팅', description: 'DGX Spark 원격 · 자동 감지 모델 · 로컬 모델 없음' },
   { id: 'video', label: 'MiniMax H3 영상', description: '텍스트·이미지·참조 영상에서 영상 생성' },
   { id: 'realistic', label: 'Krea 2 실사', description: 'Krea 2 Turbo · 공식 INT8 기본 모델' },
@@ -1154,7 +1161,8 @@ const CREATOR_ANIMA_REMOVED = new Set(['anima_turbov11.safetensors', 'anima-turb
 const CREATOR_ANIMA_CATALOG = [
   { file: 'anima-base-v1.0.safetensors', label: 'Base v1.0' },
   { file: 'anima-aesthetic-v1.1.safetensors', label: 'Aesthetic v1.1' },
-  { file: 'anima-turbo-v1.2.safetensors', label: 'Turbo v1.2' }
+  { file: 'anima-turbo-v1.2.safetensors', label: 'Turbo v1.2' },
+  { file: 'anima-turbo-v1.2b.safetensors', label: 'Turbo v1.2b (중립 화풍)' }
 ];
 const CREATOR_TAB_DEFAULT_MODELS = {
   real: [FineV4.MODEL, OFFICIAL_KREA2_REALISTIC_MODEL, PERSONAL_REALISTIC_MODEL],
@@ -5769,7 +5777,7 @@ function containsSexualMinorRequest(value) {
 const PROMPT_PROFILES = {
   video: { label: 'MiniMax H3', guidance: '시간 흐름·카메라·조명 영문 묘사(<Picture 1>/<Video 1>/<Audio 1>) · BasicGuider 네거티브 미사용 · 오디오 분리' },
   real: { label: 'Krea 2 (Real)', guidance: '자연어 한 단락 · 계획 태그/품질 부스터 금지 · Turbo CFG=1 가이던스 OFF(네거티브 무시) / Raw CFG 3.5 활성' },
-  anima: { label: 'Anima 2D', guidance: 'Base/Aesthetic 품질태그 적용 · Aesthetic은 score_* 금지 · Turbo v1.2는 8스텝 Shift 3 & 자동 품질태그 OFF' },
+  anima: { label: 'Anima 2D', guidance: 'Base/Aesthetic 품질태그 적용 · Aesthetic은 score_* 금지 · Turbo v1.2 / v1.2b는 8스텝 Shift 3 & 자동 품질태그 OFF' },
   moss: { label: 'MOSS-Image', guidance: '영문 캡션 산문(배치 시 xyxy Layout JSON) · Shift 5 · SLG 22 · SnapRef Base 28스텝/CFG 4 & SNAPREF_CONCISE' },
   qwen: { label: 'Qwen Image 2.1', guidance: '관찰자 시점 장문(위치 ~1/3 · 별도 조명) · 공식 템플릿 25스텝/CFG=1(Noct-Q 파생 CFG 3 네거티브 활성)' },
   ming: { label: 'Ming-Image 0.2 Design', guidance: '자연어·Figma 구조화 JSON(canvas_settings/layers/coordinates/color_specs) · T2I Euler / Edit SamplerLCM · 12스텝 · BasicGuider CFG=1(네거티브 미적용) · RGBA 투명 지원' }
@@ -7296,7 +7304,7 @@ async function expandCreatorPrompt(payload = {}) {
       return `JSON 한 줄로만 답하세요: {"prompt":"..."}. Ming-Image 0.2 Design 자연어 디자인 영문 프롬프트를 작성하세요. 레이아웃·섹션·타이포그래피·배경·색상·조명을 구체적으로 적고, 이미지 안에 렌더링될 텍스트("...")는 원문 언어 그대로 정확히 큰따옴표로 인용하세요. BasicGuider CFG=1 단일 분기이므로 배제 조건은 긍정 서술로 표현하세요.${mingRegions ? ` 사용자 지정 영역/배치: ${mingRegions}.` : ''}${transparentBg ? ' 투명 배경(RGBA)이 켜졌으므로 첫머리에 공식 구문 "RGBA, 4-channel, transparent background" 1개만 넣고, white/studio/backdrop/table/floor 같은 불투명 배경·바닥·그림자 묘사는 절대 넣지 말고 고립된 피사체만 간결히 묘사하세요.' : ''}`;
     })(),
     real: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Krea 2 프롬프트를 작성하세요. 충실성 우선: 사용자의 피사체·행동·색·공간 관계를 모두 보존하고, 명시되지 않은 사물·소품·인물·동물·의상·재질·장면 디테일을 새로 만들지 마세요. 텍스트→이미지 모델이 깔끔하게 파싱하도록 피사체별로 속성과 행동을 묶고 포즈·상호작용·배치는 구체적으로 서술하세요. 스타일·매체·구도·조명은 내부적으로만 결정하고 결과 문단에 계획 태그를 노출하지 마세요. 화면에 표시할 문구가 있으면 정확한 문자열을 큰따옴표로 감싸세요. 사용자가 매체를 지정했으면("사진", "일러스트", "3D 렌더" 등) 그대로 따르고 다른 매체로 바꾸지 마세요. 이미 상세한 요청은 크게 확장하지 말고 다듬어 완성하세요. 최종 출력은 불릿·JSON·마크다운 없는 하나의 응집된 영문 단락입니다. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 확정·수정된 프롬프트를 기반으로 하고 관련 없는 피사체를 새로 만들지 마세요.',
-    anima: 'JSON 한 줄로만 답하세요: {"prompt":"...","negativePrompt":"..."}. Anima(애니 특화, Danbooru 태그·자연어 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [1girl/1boy/1other] [캐릭터] [작품] [@아티스트] [일반 태그]이며 각 구간 내부 순서는 자유입니다. 아티스트 태그는 반드시 @를 앞에 붙이세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 태그와 짧은 영문 문장을 섞어도 됩니다. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요.',
+    anima: 'JSON 한 줄로만 답하세요: {"prompt":"...","negativePrompt":"..."}. Anima(애니 특화, Danbooru 태그·자연어 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [1girl/1boy/1other] [캐릭터] [작품] [@아티스트] [일반 태그]이며 각 구간 내부 순서는 자유입니다. 아티스트 태그는 반드시 @를 앞에 붙이세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 태그와 짧은 영문 문장을 섞어도 됩니다. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요.',
     video: 'JSON 한 줄로만 답하세요: {"prompt":"...","audioPrompt":"..."}. MiniMax H3 영상용으로 인물·장소·행동의 시간 흐름, 카메라 이동, 조명과 움직임을 구체화(<Picture 1>/<Video 1>/<Audio 1> 구분, BasicGuider 네거티브 미사용이므로 원치 않는 요소는 긍정 조건으로 회피)하고, audioPrompt에는 환경음과 효과음을 별도로 작성하세요. 대사나 내레이션은 사용자가 명시한 경우에만 포함하세요. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 사용자가 확정하거나 수정한 프롬프트를 우선하세요.'
   };
   if (rsLayout) {

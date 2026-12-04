@@ -43,9 +43,11 @@
     if (options.kind === 'real' && options.mode === 'image' && options.editMethod !== 'identity') work.key += ':standard-i2i-v1';
     if (options.kind === 'video' && options.mode === 'text' && options.useReference) { work.key += ':r2v-v1'; work.units *= 1.4; }
     if (options.kind === 'anima' && options.mode !== 'image' && options.mode !== 'nude') {
-      const m = String(options.model || options.modelName || '').toLowerCase();
-      if (m.includes('turbo')) work.key += ':turbo';
-      else if (m.includes('aesthetic')) work.key += ':aesthetic';
+      const m = String(options.modelName || options.model || '').toLowerCase();
+      const prof = String(options.animaProfile || '').toLowerCase();
+      if (m.includes('1.2b') || prof === 'turbo_b') work.key += ':turbo_b';
+      else if (m.includes('turbo') || prof === 'turbo') work.key += ':turbo';
+      else if (m.includes('aesthetic') || prof === 'aesthetic') work.key += ':aesthetic';
       if (options.useSnapRef) {
         work.key += `:snapref-${String(options.snapRefMode || 'cs').toLowerCase()}`;
       } else if (options.useReference && Number(options.referenceStrength ?? 1) > 0) {

@@ -5,7 +5,8 @@
   const PROFILES = {
     base: { id: 'base', positive: ['masterpiece', 'best quality', 'score_7'], dropAutoScore: false, dropAutoQuality: false },
     aesthetic: { id: 'aesthetic', positive: ['masterpiece', 'best quality'], dropAutoScore: true, dropAutoQuality: false },
-    turbo: { id: 'turbo', positive: [], dropAutoScore: true, dropAutoQuality: true }
+    turbo: { id: 'turbo', positive: [], dropAutoScore: true, dropAutoQuality: true },
+    turbo_b: { id: 'turbo_b', positive: [], dropAutoScore: true, dropAutoQuality: true }
   };
   const AUTO = new Set(['llm', 'profile', 'appearance']);
   const MANUAL = new Set(['user', 'user-chip']);
