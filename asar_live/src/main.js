@@ -8452,6 +8452,10 @@ ipcMain.handle('prompt:copy', (_, text) => {
   if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new Error('복사할 프롬프트가 올바르지 않습니다.');
   clipboard.writeText(text);
 });
+ipcMain.handle('prompt:paste', () => {
+  const text = clipboard.readText();
+  return typeof text === 'string' ? text.slice(0, 20000) : '';
+});
 ipcMain.handle('prompt:cancel', () => { promptExtractionController?.abort(); });
 // Keep the raw reply in the log so a malformed answer can be diagnosed later.
 function parseExtraction(value) {

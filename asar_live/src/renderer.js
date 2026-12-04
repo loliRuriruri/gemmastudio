@@ -3213,9 +3213,13 @@ function creatorSourceKeep(field) {
       event.stopPropagation();
       sendCreatorSourceToPrompt(field);
     });
+    const tools = document.createElement('div');
+    tools.className = 'creator-source-keep-tools';
+    const actionBtns = typeof buildPromptActionButtons === 'function' ? buildPromptActionButtons(() => body) : [];
+    tools.append(...actionBtns, send);
     const head = document.createElement('div');
     head.className = 'creator-source-keep-head';
-    head.append(label, send);
+    head.append(label, tools);
     note.append(head, body);
     anchor.prepend(note);
   }
@@ -3778,6 +3782,7 @@ function renderPromptInspector() {
     }
   }
   if ($('#cpiGrid')) $('#cpiGrid').hidden = !record;
+  if ($('#cpiMetaBlock')) $('#cpiMetaBlock').hidden = !record;
   if ($('#cpiMeta')) $('#cpiMeta').hidden = !record;
   if (!record) {
     if ($('#cpiStamp')) $('#cpiStamp').textContent = '';
@@ -5652,6 +5657,154 @@ function bindCreatorPromptWeight() {
   ensureCreatorWeightPopover();
 }
 
+async function copyPromptString(rawText, label = '프롬프트') {
+  const text = String(rawText ?? '');
+  if (!text.trim()) {
+    showToast('복사할 내용이 없습니다.');
+    return false;
+  }
+  try {
+    if (window.gemma && typeof window.gemma.copyPromptText === 'function' && text.length <= 20000) {
+      await window.gemma.copyPromptText(text);
+    } else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('클립보드를 사용할 수 없습니다.');
+    }
+    showToast(`${label}를 복사했습니다.`);
+    return true;
+  } catch (error) {
+    showToast(`복사 실패: ${error?.message || error}`);
+    return false;
+  }
+}
+
+async function readPromptClipboardString() {
+  if (window.gemma && typeof window.gemma.readClipboardText === 'function') {
+    const text = await window.gemma.readClipboardText();
+    if (typeof text === 'string') return text;
+  }
+  if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+    return await navigator.clipboard.readText();
+  }
+  throw new Error('클립보드를 읽을 수 없습니다.');
+}
+
+function makePromptMiniActionBtn(act, label, title, onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'creator-prompt-mini-btn';
+  if (btn.dataset) btn.dataset.promptAct = act;
+  btn.textContent = label;
+  btn.title = title;
+  btn.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    onClick(event);
+  });
+  return btn;
+}
+
+function buildPromptActionButtons(getField) {
+  const copyBtn = makePromptMiniActionBtn('copy', '복사', '입력창 내용을 클립보드에 복사합니다.', () => {
+    const field = getField();
+    if (field) copyPromptString(field.value);
+  });
+  const pasteBtn = makePromptMiniActionBtn('paste', '붙여넣기', '클립보드 내용을 현재 커서/선택 위치에 붙여넣습니다.', async () => {
+    const field = getField();
+    if (!field || field.disabled || field.readOnly) return;
+    try {
+      const clip = String(await readPromptClipboardString() ?? '');
+      if (!clip) {
+        showToast('붙여넣을 내용이 클립보드에 없습니다.');
+        return;
+      }
+      const start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
+      const end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
+      if (typeof field.setRangeText === 'function') {
+        field.setRangeText(clip, start, end, 'end');
+      } else {
+        field.value = field.value.slice(0, start) + clip + field.value.slice(end);
+      }
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      field.focus();
+      showToast('클립보드 내용을 붙여넣었습니다.');
+    } catch (error) {
+      showToast(`붙여넣기 실패: ${error?.message || error}`);
+    }
+  });
+  const deleteBtn = makePromptMiniActionBtn('delete', '삭제', '입력창 내용을 모두 비웁니다.', () => {
+    const field = getField();
+    if (!field || field.disabled || field.readOnly) return;
+    if (!field.value) {
+      field.focus();
+      showToast('지울 내용이 없습니다.');
+      return;
+    }
+    field.value = '';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    field.focus();
+    showToast('입력 내용을 지웠습니다.');
+  });
+  return [copyBtn, pasteBtn, deleteBtn];
+}
+
+function extractCpiBlockText(block) {
+  if (!block) return '';
+  const meta = block.querySelector('#cpiMeta');
+  if (meta) {
+    return [...meta.children]
+      .map(row => {
+        const dt = row.querySelector('dt')?.textContent?.trim() || '';
+        const dd = row.querySelector('dd')?.textContent?.trim() || '';
+        return dt && dd ? `${dt}: ${dd}` : (dd || dt);
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  const pre = block.querySelector('pre');
+  return pre ? String(pre.textContent || '') : '';
+}
+
+function bindCreatorPromptFieldTools() {
+  document.querySelectorAll('#creatorPage label.creator-field, .creator-studio label.creator-field').forEach(fieldLabel => {
+    if (fieldLabel.dataset.promptToolsBound === '1') return;
+    const textarea = fieldLabel.querySelector('textarea:not(.creator-source-keep-text)');
+    if (!textarea) return;
+    fieldLabel.dataset.promptToolsBound = '1';
+    const buttons = buildPromptActionButtons(() => textarea);
+    const existingAssist = fieldLabel.querySelector(':scope > .creator-prompt-assist');
+    if (existingAssist) {
+      existingAssist.prepend(...buttons);
+    } else {
+      const toolbar = document.createElement('div');
+      toolbar.className = 'creator-prompt-tools';
+      toolbar.append(...buttons);
+      const titleSpan = fieldLabel.querySelector(':scope > span:first-child');
+      if (titleSpan && titleSpan.nextSibling) fieldLabel.insertBefore(toolbar, titleSpan.nextSibling);
+      else fieldLabel.append(toolbar);
+    }
+  });
+
+  document.querySelectorAll('#creatorPromptInspector .cpi-block, #gs2Panel .cpi-block').forEach(block => {
+    const heading = block.querySelector('h4');
+    if (!heading || heading.querySelector('.cpi-block-copy-btn')) return;
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'cpi-block-copy-btn';
+    copyBtn.textContent = '복사';
+    copyBtn.title = '이 영역 내용을 복사합니다.';
+    copyBtn.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      copyPromptString(extractCpiBlockText(block), '내용');
+    });
+    heading.append(copyBtn);
+  });
+}
+
 function bindCreatorPromptAssist() {
   loadCreatorArtists();
   loadCreatorTags();
@@ -5706,6 +5859,7 @@ function bindCreatorPromptAssist() {
     });
   });
   bindCreatorPromptWeight();
+  bindCreatorPromptFieldTools();
   window.addEventListener('resize', () => {
     closeCreatorArtistSuggest();
     closeCreatorTagSuggest();

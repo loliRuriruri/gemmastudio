@@ -254,3 +254,23 @@ test('Anima Quality Engine, Character Swap (#gs2Panel) typography unification & 
   assert.equal(htmlSrc.includes('flex-wrap: nowrap;'), true);
   assert.equal(htmlSrc.includes('검출된 얼굴 영역의 디테일과 선명도를 보정합니다'), true);
 });
+
+test('UI v2: 1-row layouts, side-by-side settings log (#cpiMetaBlock), and top-right prompt copy/paste/delete tools', () => {
+  const htmlSrc = readSrc('index.html');
+  const mainSrc = readSrc('main.js');
+  const preloadSrc = readSrc('preload.js');
+  const rendererSrc = readSrc('renderer.js');
+
+  assert.equal(htmlSrc.includes('.confirm-dialog footer'), true);
+  assert.equal(htmlSrc.includes('class="creator-actionbar-controls"'), true);
+  assert.equal(htmlSrc.includes('grid-template-columns: minmax(86px, .65fr) minmax(0, 1.45fr) minmax(0, 1.45fr) minmax(128px, .95fr);'), true);
+  assert.equal(htmlSrc.includes('id="cpiSubmitPair"'), true);
+  assert.equal(htmlSrc.includes('id="cpiMetaBlock"'), true);
+  assert.equal(htmlSrc.includes('.creator-prompt-mini-btn'), true);
+  assert.equal(htmlSrc.includes('.creator-editor .creator-field[hidden]:has(> .creator-prompt-tools)'), true);
+  assert.equal(mainSrc.includes("ipcMain.handle('prompt:paste'"), true);
+  assert.equal(preloadSrc.includes("readClipboardText: () => ipcRenderer.invoke('prompt:paste')"), true);
+  assert.equal(rendererSrc.includes('function bindCreatorPromptFieldTools()'), true);
+  assert.equal(rendererSrc.includes("querySelectorAll('#creatorPage label.creator-field"), true);
+  assert.equal(rendererSrc.includes("if ($('#cpiMetaBlock')) $('#cpiMetaBlock').hidden = !record;"), true);
+});
