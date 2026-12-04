@@ -636,7 +636,7 @@ html[data-theme="light"] .composer { box-shadow: 0 12px 36px rgba(60, 50, 30, .1
   background: var(--panel);
 }
 .creator-image-mode-bar, .creator-anima-lora { padding: 14px; }
-.creator-lora-settings:not([hidden]), #creatorAnimaReferenceSettings:not([hidden]), .creator-source-row:not([hidden]), .creator-anima-random:not([hidden]), .qwen-clothing-tools:not([hidden]) { animation: rise-in .28s var(--ease); }
+.creator-lora-settings:not([hidden]), .creator-source-row:not([hidden]), .creator-anima-random:not([hidden]), .qwen-clothing-tools:not([hidden]) { animation: rise-in .28s var(--ease); }
 .creator-time-estimate { border: 0; border-radius: 10px; background: var(--surface); }
 .creator-time-estimate strong { color: var(--text); }
 .creator-source-row { border-radius: 12px; border-color: var(--border); background: var(--panel); padding: 12px 14px; }
@@ -1046,7 +1046,7 @@ html.ambient-off .app-shell::before { animation: none; }
 .creator-preview-empty > span { animation: float 2.4s ease-in-out infinite; }
 .creator-preview-stage img:not([hidden]), .creator-preview-stage video:not([hidden]) { animation: panel-in .6s var(--spring); }
 .chat-generation-progress i, .creator-job-status progress::-webkit-progress-value, .comic-director-progress progress::-webkit-progress-value, .model-download-progress > div > span, .analysis-activity i { animation-duration: .55s; }
-.creator-lora-settings:not([hidden]), #creatorAnimaReferenceSettings:not([hidden]), .creator-source-row:not([hidden]), .creator-anima-random:not([hidden]), .qwen-clothing-tools:not([hidden]) { animation: slide-in .45s var(--spring); }
+.creator-lora-settings:not([hidden]), .creator-source-row:not([hidden]), .creator-anima-random:not([hidden]), .qwen-clothing-tools:not([hidden]) { animation: slide-in .45s var(--spring); }
 
 /* ---------- Dialogs, menus, toast ---------- */
 dialog[open] { animation: ui-dialog-in .5s var(--spring); }

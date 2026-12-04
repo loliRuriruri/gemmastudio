@@ -193,11 +193,13 @@
         image: {
           modeKey: 'image',
           label: '이미지 → 이미지 (i2i)',
-          provenance: 'operational',
-          provenanceTier: 'operational',
-          basis: `${label} 기본 프로필 + 기존 운영 i2i denoise 0.55`,
+          provenance: 'experimental',
+          provenanceTier: 'experimental',
+          basis: textCfg <= 1
+            ? `${label} T2I 8스텝 CFG 1 + 실측 스윕(0.15~1.0) 기반 i2i denoise 0.70 (≤0.40 시 잔류 노이즈 주의 · 정밀 원본 보존은 Base/Aesthetic 0.25~0.55 권장 · 자동 추천은 사용자 Denoise 유지)`
+            : `${label} 기본 프로필 + 실측 스윕(0.15~1.0) 기반 i2i denoise 0.55 (원본 보존 0.25 / 균형 0.55 / 강한 재해석 0.80 · 자동 추천은 사용자 Denoise 유지)`,
           ...(textLegacy ? { legacyOperational: { ...textLegacy, defaults: { ...textLegacy.defaults, denoise: 0.55 } } } : {}),
-          defaults: { steps: textSteps, cfg: textCfg, sampler: textSampler, scheduler: 'simple', shift: textShift, denoise: 0.55 },
+          defaults: { steps: textSteps, cfg: textCfg, sampler: textSampler, scheduler: 'simple', shift: textShift, denoise: textCfg <= 1 ? 0.7 : 0.55 },
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'denoise'],
           fixedFields: {},
           unsupportedFields: ['snapRefStrength'],
@@ -1465,6 +1467,7 @@
     if (modePolicy === 'full' && Array.isArray(recommended.editableFields)) {
       for (const field of recommended.editableFields) {
         if (field === 'steps' || field === 'cfg') continue;
+        if (field === 'denoise' && next.kind === 'anima' && next.mode === 'image' && options.explicitDenoiseApply !== true) continue;
         if (values[field] === undefined) continue;
         next[field] = values[field];
         appliedFields.push(field);
@@ -1477,7 +1480,12 @@
     if (enabled !== true || !recommended) return [];
     if (!recommended.editableFields || !recommended.editableFields.length) return [];
     const modePolicy = recommended.applyMode === 'full' ? 'full' : 'steps_cfg';
-    if (modePolicy === 'full') return recommended.editableFields.slice();
+    if (modePolicy === 'full') {
+      if (recommended.tab === 'anima' && recommended.modeKey === 'image') {
+        return recommended.editableFields.filter(f => f !== 'denoise');
+      }
+      return recommended.editableFields.slice();
+    }
     return recommended.editableFields.filter(f => f === 'steps' || f === 'cfg');
   }
 

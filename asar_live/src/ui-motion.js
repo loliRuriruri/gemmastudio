@@ -94,7 +94,7 @@
   // Creator Hub: readouts flash when their text actually changes, and preview media
   // pops in when its source changes (e.g. a new result replacing the previous one).
   const FLASH_TARGETS = '#creatorVideoCalculated, .creator-time-estimate strong, .creator-used-seed, #creatorVideoQualityNote, #creatorRealWorkflowNote';
-  const MEDIA_TARGETS = '.creator-source-preview img, .creator-source-preview video, #creatorPreviewImage, #creatorPreviewVideo, #creatorAnimaReferencePreview';
+  const MEDIA_TARGETS = '.creator-source-preview img, .creator-source-preview video, #creatorPreviewImage, #creatorPreviewVideo';
   const lastText = new WeakMap();
   const replay = (element, className) => {
     element.classList.remove(className);

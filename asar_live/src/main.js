@@ -116,7 +116,6 @@ const CREATOR_KREA2_EDIT_LORA_V12 = path.join('Krea2', 'krea2_identity_edit_v1_2
 const creatorKrea2EditLoraPath = path.join(creatorComfyRoot, 'models', 'loras', CREATOR_KREA2_EDIT_LORA);
 const CREATOR_KREA2_TEXTFUSION_LORA = path.join('Krea2', 'Krea2_TextFusion_Refusal_Reduction.safetensors');
 const creatorKrea2TextFusionLoraPath = path.join(creatorComfyRoot, 'models', 'loras', CREATOR_KREA2_TEXTFUSION_LORA);
-const CREATOR_ANIMA_REFERENCE = 'ip_adapter-Character_Reference-10.safetensors';
 const CREATOR_ANIMA_NUDE_MODEL = 'Anima-Comradeship-v1T19H.safetensors';
 const CREATOR_ANIMA_NUDE_LORA = 'AnimaEditV1.safetensors';
 const CREATOR_ANIMA_NUDE_PROMPT = 'masterpiece, best quality, score_7, (nude, completely nude, naked, uncensored, :2)';
@@ -383,9 +382,6 @@ const downloadableModels = [
   {id:'wd-tagger-0',group:'tagger',features:['tagger'],label:'WD 빠른 이미지 분석 모델',relativePath:path.join('models','wd-swinv2-v2','model.onnx'),size:455409152,sha256:'04ec04fdf7db74b4fed7f4b52f52e04dec4dbad9e4d88d2d178f334079a29fde',url:'https://huggingface.co/SmilingWolf/wd-v1-4-swinv2-tagger-v2/resolve/cdb0c7fdc70646f0af29c6f80f8df564344a69b6/model.onnx'},
   {id:'wd-tagger-1',group:'tagger',features:['tagger'],label:'WD 빠른 이미지 분석 태그 목록',relativePath:path.join('models','wd-swinv2-v2','selected_tags.csv'),size:253906,sha256:'8c8750600db36233a1b274ac88bd46289e588b338218c2e4c62bbc9f2b516368',url:'https://huggingface.co/SmilingWolf/wd-v1-4-swinv2-tagger-v2/resolve/cdb0c7fdc70646f0af29c6f80f8df564344a69b6/selected_tags.csv'},
   { id: 'chat-vision', group: 'vision', features: ['vision'], label: 'Gemma 4 이미지 분석', relativePath: path.join('models', VISION_MODEL), size: 1194827840, sha256: 'a4dd63c9c0b67098ce25cf85359b6e4b325bb719f65590ad8e8acd5ed77731f7', url: `https://huggingface.co/${MODEL_REPO}/resolve/main/${VISION_MODEL}` },
-  { id: 'anima-reference-adapter', group: 'anima-reference', features: ['anima-reference'], label: 'Anima 레퍼런스 어댑터', relativePath: path.join('Creator', 'ComfyUI', 'models', 'ipadapter', 'ip_adapter-Character_Reference-10.safetensors'), size: 503229576, sha256: 'dc9612cc28b55f00ba39f6169bfe4871130be028a55682ab54dd51360acb8232', url: 'https://huggingface.co/LuciferTC/Anima-IP-Adapter/resolve/99e9c351c9f00bdd188b5added0066a80d3b1de6/ip_adapter-Character_Reference-10.safetensors' },
-  { id: 'anima-reference-vision-0', group: 'anima-reference', features: ['anima-reference'], label: 'Anima 레퍼런스 이미지 인코더 config.json', relativePath: path.join('Creator', 'ComfyUI', 'models', 'siglip2/siglip2-base-patch16-512', 'config.json'), size: 276, sha256: 'a15bc39fbcd92498dea6d5d3cb2b0d8b9ba389d6a3f2b565ea66128a2d141934', url: 'https://huggingface.co/google/siglip2-base-patch16-512/resolve/a89f5c5093f902bf39d3cd4d81d2c09867f0724b/config.json' },
-  { id: 'anima-reference-vision-1', group: 'anima-reference', features: ['anima-reference'], label: 'Anima 레퍼런스 이미지 인코더 model.safetensors', relativePath: path.join('Creator', 'ComfyUI', 'models', 'siglip2/siglip2-base-patch16-512', 'model.safetensors'), size: 1503344520, sha256: 'fe0e601c625e69eed8e73500d39e9b6164403fe03db8048e87913c3cefbbb3fe', url: 'https://huggingface.co/google/siglip2-base-patch16-512/resolve/a89f5c5093f902bf39d3cd4d81d2c09867f0724b/model.safetensors' },
   { id: 'h3-controlnet-0', group: 'video', features: ['video'], label: 'H3 ControlNet 동작 제어', relativePath: path.join('Creator', 'ComfyUI', 'models', 'model_patches', 'minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors'), size: 2296635360, sha256: '9c645c0a308c8af361efd43b409710f6f8fec0db297c29503e141a84991fed0c', url: 'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/model_patches/minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors' },
   { id: 'h3-controlnet-1', group: 'video', features: ['video'], label: 'SDPose 전신 포즈 추출', relativePath: path.join('Creator', 'ComfyUI', 'models', 'checkpoints', 'sdpose_wholebody_fp16.safetensors'), size: 1916645792, sha256: '63d01f9a7494560693b24767f4469d59c9d3266b31ff0a253e74d1e611442721', url: 'https://huggingface.co/Comfy-Org/SDPose/resolve/main/checkpoints/sdpose_wholebody_fp16.safetensors' },
   { id: 'h3-controlnet-2', group: 'video', features: ['video'], label: 'SDPose 사람 검출', relativePath: path.join('Creator', 'ComfyUI', 'models', 'diffusion_models', 'rt_detr_v4-x-hgnet_fp16.safetensors'), size: 123968978, sha256: '581f9af9bbabb664d1891cbccd823308b176ecd409146f954dfa39af3bec2476', url: 'https://huggingface.co/Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors' },
@@ -659,7 +655,6 @@ const modelFeatures = [
   {id:'ming',label:'Ming-Image 0.2 Design',description:'디자인 T2I·편집 · 투명 RGBA · 공식 INT8 약 25.9 GB'},
   {id:'ming-layer',label:'Ming-Image 0.2 Design Layer (선택)',description:'실험적 RGBA 다중 레이어 분해 · INT8 추가 약 25.7 GB'},
   { id: 'realistic-edit', label: 'Krea 2 이미지 편집 (선택)', description: 'Identity Edit V2 · General Edit V2 · 각 약 1.7 GB' },
-  { id: 'anima-reference', label: 'Anima 레퍼런스 (선택)', description: '참조 이미지 기반 캐릭터·화풍 반영 · 약 2 GB' },
   { id: 'anima-turbo-b', label: 'Anima Turbo v1.2b (선택)', description: 'RL/미적 강도를 낮춘 중립 화풍 · 스타일 LoRA·SnapRef 호환용 · 8스텝 CFG 1 · 약 3.9 GiB' },
   { id: 'chat', label: 'LLM 채팅', description: 'DGX Spark 원격 · 자동 감지 모델 · 로컬 모델 없음' },
   { id: 'video', label: 'MiniMax H3 영상', description: '텍스트·이미지·참조 영상에서 영상 생성' },
@@ -1574,12 +1569,6 @@ async function startCreatorHub(runtimeOptions = {}) {
       const installedBytes = fs.existsSync(target) ? fs.readFileSync(target) : null;
       if (!installedBytes || !sourceBytes.equals(installedBytes)) fs.writeFileSync(target, sourceBytes);
     }
-    for (const name of ['__init__.py', 'nodes.py', 'LICENSE', 'NOTICE']) {
-      const target = path.join(creatorComfyRoot, 'custom_nodes', 'GemmaStudio-AnimaReference', name);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      const bytes = fs.readFileSync(path.join(__dirname, 'anima_reference', name));
-      if (!fs.existsSync(target) || !bytes.equals(fs.readFileSync(target))) fs.writeFileSync(target, bytes);
-    }
     // Install FineV4 reference and inpaint extensions alongside the original nodes.
     const extensionRoot = path.join(creatorRoot, 'Extensions');
     const referenceExtension = path.join(extensionRoot, 'krea-reference-44943902');
@@ -2111,6 +2100,69 @@ function buildCreatorAnimaNudeGraph(options, prefix, uploadedImage) {
   return { graph, seed, width: 0, height: 0, mode: 'nude', denoise: 1 };
 }
 
+function computeAspectPreservedSize(srcW, srcH, targetArea = 1024 * 1024) {
+  const sw = Math.max(1, Number(srcW) || 0);
+  const sh = Math.max(1, Number(srcH) || 0);
+  if (!sw || !sh) return [832, 1216];
+  const area = sw * sh;
+  if (area >= 780000 && area <= 1350000 && sw >= 512 && sh >= 512 && sw <= 1600 && sh <= 1600) {
+    return [sw, sh];
+  }
+  const scale = Math.sqrt(targetArea / area);
+  return [clampInt(Math.round(sw * scale), 256, 2048), clampInt(Math.round(sh * scale), 256, 2048)];
+}
+
+function resolveAnimaImagePlan(options = {}, fallbackSize = [832, 1216]) {
+  const [customW, customH] = parseCreatorSize(options.size, fallbackSize);
+  const i2i = options.mode === 'image';
+  const keepAspect = i2i && options.animaKeepAspect !== false;
+  const fitMode = i2i && options.animaImageFitMode === 'crop' ? 'crop' : (i2i && keepAspect ? 'pad' : 'crop');
+  const basis = ['source', 'custom'].includes(options.animaImageSizeBasis) ? options.animaImageSizeBasis : 'auto';
+  const srcW = Math.max(0, Math.round(Number(options.sourceWidth) || 0));
+  const srcH = Math.max(0, Math.round(Number(options.sourceHeight) || 0));
+  let width = customW;
+  let height = customH;
+  if (i2i && keepAspect && srcW > 0 && srcH > 0) {
+    if (basis === 'source') {
+      const cap = Math.max(srcW, srcH) > 2048 ? 2048 / Math.max(srcW, srcH) : (Math.min(srcW, srcH) < 256 ? Math.min(2048 / Math.max(srcW, srcH), 256 / Math.min(srcW, srcH)) : 1);
+      width = clampInt(Math.round(srcW * cap), 256, 2048);
+      height = clampInt(Math.round(srcH * cap), 256, 2048);
+    } else if (basis === 'custom') {
+      if (fitMode === 'pad') {
+        const s = Math.min(customW / srcW, customH / srcH, 2048 / Math.max(srcW, srcH));
+        width = clampInt(Math.round(srcW * s), 64, 2048);
+        height = clampInt(Math.round(srcH * s), 64, 2048);
+      } else {
+        width = customW;
+        height = customH;
+      }
+    } else {
+      [width, height] = computeAspectPreservedSize(srcW, srcH, 1024 * 1024);
+    }
+  }
+  const internalWidth = alignCreatorSize(width);
+  const internalHeight = alignCreatorSize(height);
+  const needsPad = i2i && fitMode === 'pad' && (internalWidth !== width || internalHeight !== height);
+  const padLeft = needsPad ? Math.floor((internalWidth - width) / 2) : 0;
+  const padRight = needsPad ? internalWidth - width - padLeft : 0;
+  const padTop = needsPad ? Math.floor((internalHeight - height) / 2) : 0;
+  const padBottom = needsPad ? internalHeight - height - padTop : 0;
+  return {
+    width,
+    height,
+    internalWidth,
+    internalHeight,
+    keepAspect,
+    fitMode,
+    basis,
+    needsPad,
+    padLeft,
+    padRight,
+    padTop,
+    padBottom
+  };
+}
+
 function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedReference = '') {
   if (options.kind === 'anima' && options.mode === 'nude') return buildCreatorAnimaNudeGraph(options, prefix, uploadedImage);
   if (options.kind === 'moss') return Moss.build(options, prefix, uploadedImage, uploadedReference);
@@ -2148,9 +2200,13 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   const real = false; // Real is handled exclusively by finev4-workflow.
   const useTextFusionLora = real && options.useTextFusionLora !== false;
   const i2i = options.mode === 'image' && Boolean(uploadedImage);
-  const [width, height] = parseCreatorSize(options.size, real ? [1024, 1024] : [832, 1216]);
-  const internalWidth = alignCreatorSize(width);
-  const internalHeight = alignCreatorSize(height);
+  const plan = !real && i2i
+    ? (options._animaImagePlan || resolveAnimaImagePlan(options, [832, 1216]))
+    : (() => {
+        const [w, h] = parseCreatorSize(options.size, real ? [1024, 1024] : [832, 1216]);
+        return { width: w, height: h, internalWidth: alignCreatorSize(w), internalHeight: alignCreatorSize(h), fitMode: 'crop', needsPad: false, padLeft: 0, padTop: 0, padRight: 0, padBottom: 0 };
+      })();
+  const { width, height, internalWidth, internalHeight } = plan;
   const steps = clampInt(options.steps, real ? 1 : 4, 80);
   const cfg = clampNumber(options.cfg, 1, 10);
   const seed = creatorSeed(options.seed, options.randomSeed);
@@ -2278,12 +2334,6 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       graph['33'] = creatorNode('SnapRef', snapNode);
       animaModelRef = creatorRef(33);
     }
-  } else if (!real && options.mode !== 'image' && options.useReference && Number(options.referenceStrength ?? 1) > 0) {
-    if (!uploadedReference) throw new Error('레퍼런스 이미지를 선택해 주세요.');
-    graph['30'] = creatorNode('LoadImage', { image: uploadedReference });
-    graph['31'] = creatorNode('GemmaAnimaIPAdapterLoader', { ip_adapter_name: CREATOR_ANIMA_REFERENCE, auto_download: false });
-    graph['32'] = creatorNode('GemmaAnimaIPAdapterApply', { model: animaModelRef, ip_adapter: creatorRef(31), ref_image: creatorRef(30), strength: clampNumber(options.referenceStrength ?? 1, 0, 2), ref_image_size: 512, siglip_layer: -1, ip_cfg_scale: 4, ip_cfg_separate: false, gray_null: false, use_lora: true });
-    animaModelRef = creatorRef(32);
   }
   if (useCamera && !useRsSampler) {
     graph['60'] = creatorNode('PrimitiveStringMultiline', { value: String(options.prompt || '').trim() });
@@ -2363,8 +2413,25 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   let latentImage;
   if (i2i) {
     graph['6'] = creatorNode('LoadImage', { image: uploadedImage });
-    graph['7'] = creatorNode('ImageScale', { image: creatorRef(6), upscale_method: 'lanczos', width: internalWidth, height: internalHeight, crop: 'center' });
-    graph['12'] = creatorNode('VAEEncode', { pixels: creatorRef(7), vae: creatorRef(3) });
+    if (plan.fitMode === 'pad') {
+      graph['7'] = creatorNode('ImageScale', { image: creatorRef(6), upscale_method: 'lanczos', width, height, crop: 'disabled' });
+      if (plan.needsPad) {
+        graph['7b'] = creatorNode('ImagePadForOutpaint', {
+          image: creatorRef(7),
+          left: plan.padLeft,
+          top: plan.padTop,
+          right: plan.padRight,
+          bottom: plan.padBottom,
+          feathering: 0
+        });
+        graph['12'] = creatorNode('VAEEncode', { pixels: creatorRef('7b'), vae: creatorRef(3) });
+      } else {
+        graph['12'] = creatorNode('VAEEncode', { pixels: creatorRef(7), vae: creatorRef(3) });
+      }
+    } else {
+      graph['7'] = creatorNode('ImageScale', { image: creatorRef(6), upscale_method: 'lanczos', width: internalWidth, height: internalHeight, crop: 'center' });
+      graph['12'] = creatorNode('VAEEncode', { pixels: creatorRef(7), vae: creatorRef(3) });
+    }
     latentImage = creatorRef(12);
   } else {
     graph['6'] = creatorNode('EmptyLatentImage', { width: internalWidth, height: internalHeight, batch_size: 1 });
@@ -2378,7 +2445,9 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   graph['9'] = creatorNode('VAEDecode', { samples: creatorRef(8), vae: creatorRef(3) });
   let image = creatorRef(9);
   if (internalWidth !== width || internalHeight !== height) {
-    graph['11'] = creatorNode('ImageCrop', { width, height, x: Math.floor((internalWidth - width) / 2), y: Math.floor((internalHeight - height) / 2), image });
+    const cropX = plan.needsPad ? plan.padLeft : Math.floor((internalWidth - width) / 2);
+    const cropY = plan.needsPad ? plan.padTop : Math.floor((internalHeight - height) / 2);
+    graph['11'] = creatorNode('ImageCrop', { width, height, x: cropX, y: cropY, image });
     image = creatorRef(11);
   }
   return saveImage(image, i2i ? 'image' : 'text', denoise);
@@ -3304,12 +3373,6 @@ async function generateCreator(options = {}) {
       if (!mossLora || !mossTokens) throw new Error('MOSS 카메라 가중치가 없습니다. models/loras/moss에 RS-CAMERA-CONTROL-MOSS.safetensors와 RS-CAMERA-CONTROL-MOSS-tokens.safetensors가 필요합니다.');
     }
   }
-  const useReference = kind === 'anima' && !['image', 'nude'].includes(options.mode) && options.useReference && !useSnapRef;
-  if (useReference && (!Number.isFinite(Number(options.referenceStrength ?? 1)) || Number(options.referenceStrength ?? 1) < 0 || Number(options.referenceStrength ?? 1) > 2)) throw new Error('참조 강도는 0~2 사이 숫자로 입력해 주세요.');
-  if (useReference && Number(options.referenceStrength ?? 1) > 0) {
-    if (!options.referenceImage) throw new Error('레퍼런스 이미지를 선택해 주세요.');
-    if (!downloadableModels.filter(item => item.features.includes('anima-reference')).every(modelFileReady)) throw new Error('레퍼런스 모델 다운로드를 먼저 완료해 주세요.');
-  }
   clearCreatorModelUnloadTimer();
   emit('creator:generation', { state: 'preparing', kind, message: '워크플로를 준비하는 중', percent: 2 });
     timingRun = await creatorEstimates.begin({ ...options, kind });
@@ -3410,6 +3473,18 @@ async function generateCreator(options = {}) {
           uploaded = await uploadCreatorFile(mingLayerPrep.uploadPath, controller.signal, 'image');
         } else {
           const primarySource = options.sourceImage || (Array.isArray(options.sourceImages) ? options.sourceImages[0] : '');
+          if (kind === 'anima' && options.mode === 'image' && primarySource) {
+            const srcMeta = await inspectCreatorImageMeta(primarySource);
+            if (srcMeta?.ok && srcMeta.width > 0 && srcMeta.height > 0) {
+              options.sourceWidth = srcMeta.width;
+              options.sourceHeight = srcMeta.height;
+              if (options.animaKeepAspect !== false) {
+                const plan = options._animaImagePlan || resolveAnimaImagePlan(options, [832, 1216]);
+                options._animaImagePlan = plan;
+                options.size = `${plan.width}x${plan.height}`;
+              }
+            }
+          }
           uploaded = await uploadCreatorFile(primarySource, controller.signal, 'image');
         }
       }
@@ -3473,12 +3548,6 @@ async function generateCreator(options = {}) {
         if (options.snapRefImage2 && options.snapRefWeight2 > 0) options.uploadedSnapImage2 = await uploadCreatorFile(options.snapRefImage2, controller.signal, 'image');
         if (options.snapRefImage3 && options.snapRefWeight3 > 0) options.uploadedSnapImage3 = await uploadCreatorFile(options.snapRefImage3, controller.signal, 'image');
         if (options.snapRefImage4 && options.snapRefWeight4 > 0) options.uploadedSnapImage4 = await uploadCreatorFile(options.snapRefImage4, controller.signal, 'image');
-      }
-      if (useReference && Number(options.referenceStrength ?? 1) > 0) {
-        const info = await (await creatorFetch('object_info/GemmaAnimaIPAdapterApply', { signal: controller.signal })).json();
-        if (!info.GemmaAnimaIPAdapterApply) throw new Error('레퍼런스 구성요소를 적용하려면 Creator 엔진을 다시 시작해 주세요.');
-        emit('creator:generation', { state: 'preparing', kind, message: '레퍼런스 이미지를 준비하는 중', percent: 4 });
-        uploadedReference = await uploadCreatorFile(options.referenceImage, controller.signal, 'image');
       }
 
       const imageBuildOptions = mingLayerPrep
@@ -3585,7 +3654,11 @@ async function generateCreator(options = {}) {
         activeSlotCount: mossActiveCount
       });
     }
-    let item = { ...(await copyCreatorResult(result, kind, options.outputDir)), prompt: String(options.prompt || '').trim() };
+    let item = {
+      ...(await copyCreatorResult(result, kind, options.outputDir)),
+      prompt: String(options.prompt || '').trim(),
+      ...(kind === 'anima' && options.mode === 'image' && options.sourceImage ? { sourceImagePath: options.sourceImage } : {})
+    };
     if (kind === 'ming' && built?.mode === 'layer' && mingLayerPrep?.prePadded && mingLayerPrep?.layerPlan?.needsPad) {
       try {
         Ming.cropPngFileInPlace(item.path, 0, 0, mingLayerPrep.layerPlan.scaledWidth, mingLayerPrep.layerPlan.scaledHeight);
@@ -4652,11 +4725,6 @@ function createWindow() {
       if (process.argv.includes('--creator-random-ui-test')) {
         await require('./creator-random-ui-selftest')(mainWindow, outputDir);
         app.exit(0); return;
-      }
-      if (process.argv.includes('--anima-reference-ui-test')) {
-        await require('./anima-reference-ui-selftest')(mainWindow, outputDir);
-        app.exit(0);
-        return;
       }
       if (process.argv.includes('--motion-booster-ui-test')) {
         await require('./motion-booster-ui-selftest')(mainWindow, outputDir);
@@ -7315,6 +7383,9 @@ async function expandCreatorPrompt(payload = {}) {
     schemas.moss = 'JSON 한 줄로만 답하세요: {"prompt":"..."}. 다인 샘플러의 공통 장면만 영문 산문으로 적으세요. 배경, 조명, 공유 상황만 포함하고 특정 인물의 외모와 이름은 빼세요. 세미콜론은 쓰지 마세요.';
   }
   if (kind === 'anima') schemas.anima += PromptExtractor.animaInstruction(animaProfile.id);
+  if (kind === 'anima' && String(payload.mode || 'text') === 'image') {
+    schemas.anima += ' 이미지→이미지(일반 img2img · VLM 자동 분석 없음) 모드: 목표 화풍·색감·조명·분위기와 유지할 핵심 외형만 간결한 소문자 쉼표 태그로 변환하세요. 사용자가 인물/성별(소녀·소년·여성·남성 등)을 명시하지 않은 풍경·사물·배경 요청에 1girl/1boy를 임의로 추가하지 말고, 원본에 없는 의상·머리카락·배경 소품을 지어내지 마세요.';
+  }
   if (snapRefMode === 'style') {
     schemas.anima += ' SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요.';
   } else if (snapRefMode === 'cs' || snapRefMode === 'char') {
@@ -7340,6 +7411,9 @@ async function expandCreatorPrompt(payload = {}) {
     schemas.anima = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"...","negativePrompt":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 subjectId의 한 사람만 담습니다. 다른 사람의 이름이나 특징은 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 공유 상황만 적고 특정 인물의 외모는 넣지 마세요.`;
     schemas.moss = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 사람만 영문 산문으로 적습니다. scene은 배경과 공유 상황만 적습니다.`;
     if (kind === 'anima') schemas.anima += PromptExtractor.animaInstruction(animaProfile.id);
+  if (kind === 'anima' && String(payload.mode || 'text') === 'image') {
+    schemas.anima += ' 이미지→이미지(일반 img2img · VLM 자동 분석 없음) 모드: 목표 화풍·색감·조명·분위기와 유지할 핵심 외형만 간결한 소문자 쉼표 태그로 변환하세요. 사용자가 인물/성별(소녀·소년·여성·남성 등)을 명시하지 않은 풍경·사물·배경 요청에 1girl/1boy를 임의로 추가하지 말고, 원본에 없는 의상·머리카락·배경 소품을 지어내지 마세요.';
+  }
     if (snapRefMode === 'style') {
       schemas.anima += ' SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요.';
     } else if (snapRefMode === 'cs' || snapRefMode === 'char') {

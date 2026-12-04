@@ -1704,7 +1704,12 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <label><span>생성 방식</span><select id="creatorAnimaMode"><option value="text">텍스트 → 이미지</option><option value="image">이미지 → 이미지</option><option value="nude">누드 필터</option><option value="random">전체 태그 랜덤</option></select></label>
                     <label><span>출력 후처리</span><select id="creatorAnimaPostprocess"><option value="none">원본 해상도</option><option value="upscale">1.5배 확대 · Lanczos</option></select></label>
                     <label id="creatorAnimaDenoiseField" hidden><span>변형 강도</span><input id="creatorAnimaDenoise" type="number" min="0.1" max="1" step="0.05" value="0.55" title="낮을수록 원본을 유지하고, 높을수록 프롬프트의 변화를 강하게 반영합니다."></label>
-                    <small id="creatorAnimaDenoiseHint" hidden>낮을수록 원본을 유지하고, 높을수록 프롬프트의 변화를 강하게 반영합니다.</small>
+                    <div class="creator-denoise-presets" id="creatorAnimaDenoisePresets" hidden>
+                      <button type="button" class="creator-lora-add" data-anima-denoise="0.25" title="원본 구도·디테일 유지 (미세 보정)">원본 보존 0.25</button>
+                      <button type="button" class="creator-lora-add is-active" data-anima-denoise="0.55" title="Base/Aesthetic 균형 화풍 변환">균형·화풍 0.55</button>
+                      <button type="button" class="creator-lora-add" data-anima-denoise="0.80" title="강한 재해석·Turbo 적극 스타일 전환">강한 재해석 0.80</button>
+                    </div>
+                    <small id="creatorAnimaDenoiseHint" hidden>낮을수록 원본을 유지하고, 높을수록 프롬프트의 변화를 강하게 반영합니다. 자동 권장값 켜짐 상태에서도 사용자 변형 강도는 덮어쓰지 않습니다.</small>
                   </div>
                   <div class="creator-anima-random" id="creatorAnimaRandomPanel" hidden>
                     <strong>전체 태그 랜덤</strong>
@@ -1717,31 +1722,25 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <small id="creatorAnimaRandomStatus" role="status" aria-live="polite"></small>
                   </div>
                   <label class="creator-field creator-mode-prompt" id="creatorAnimaTextPromptField"><span>텍스트 → 이미지 프롬프트</span><textarea id="creatorAnimaPrompt" rows="8">masterpiece, best quality, score_7, safe, 1girl, solo, short black hair, red scarf, standing on a train platform at sunset, wind, expressive eyes, clean lineart, detailed background, cinematic composition</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
-                  <label class="creator-field creator-mode-prompt" id="creatorAnimaImagePromptField" hidden><span>이미지 → 이미지 프롬프트</span><textarea id="creatorAnimaImagePrompt" rows="8" placeholder="원본을 어떤 2D 스타일로 바꿀지 설명하세요. 예: 인물과 포즈를 유지한 채 섬세한 애니메이션 배경화 스타일"></textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
+                  <label class="creator-field creator-mode-prompt" id="creatorAnimaImagePromptField" hidden><span>이미지 → 이미지 프롬프트</span><textarea id="creatorAnimaImagePrompt" rows="8" placeholder="목표 화풍·색감·조명과 유지할 핵심 외형 위주로 적어 주세요. 예: 따뜻한 수채화 애니메이션 일러스트, 파스텔 톤, 부드러운 조명"></textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>일반 img2img 방식입니다(원본 이미지를 VLM으로 자동 분석하지 않음). 목표 화풍·색감·유지할 외형 위주로 입력하세요. 더블클릭으로 가중치를 조절합니다.</small></div></label>
                   <label class="creator-field creator-mode-prompt" id="creatorAnimaNudePromptField" hidden title="비우면 워크플로의 누드 태그를 사용합니다. 자동 변환은 이 모드에서 하지 않습니다."><span>누드 필터 프롬프트</span><textarea id="creatorAnimaNudePrompt" rows="3">masterpiece, best quality, score_7, (nude, completely nude, naked, uncensored, :2)</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
                   <p id="creatorAnimaNudeNote" hidden title="올린 사진을 1메가픽셀로 맞춘 뒤 같은 구도를 유지하고 프롬프트대로 다시 그립니다. 네거티브는 쓰지 않습니다.">Anima Edit · Comradeship · LoRA 1.0 · Cosmos 참조 1 · Euler A + Simple · 3스텝 · CFG 1 · 1MP</p>
                   <div class="creator-source-row creator-image-source-row" id="creatorAnimaSourceRow" hidden>
                     <div class="creator-source-preview" id="creatorAnimaSourcePreview" hidden><img alt="Anima 이미지 편집 원본 미리보기"><small hidden>이미지를 불러올 수 없습니다. 다시 선택해 주세요.</small></div>
-                    <div><strong>원본 이미지</strong><small id="creatorAnimaSourceName">이미지를 선택하지 않았습니다.</small></div>
-                    <button id="creatorPickAnimaImageButton">이미지 선택</button>
+                    <div><strong>원본 이미지</strong><small id="creatorAnimaSourceName">이미지를 선택하지 않았습니다.</small><small id="creatorAnimaSourceDimensions" class="creator-source-dims" hidden></small></div>
+                    <button id="creatorPickAnimaImageButton" type="button">이미지 선택</button>
+                    <button id="creatorClearAnimaImageButton" type="button" hidden>제거</button>
+                  </div>
+                  <div class="creator-anima-i2i-layout" id="creatorAnimaImageSizeControls" hidden>
+                    <label class="creator-inline-check"><input id="creatorAnimaKeepAspect" type="checkbox" checked><span>원본 종횡비 유지 (잘림 방지)</span></label>
+                    <div class="creator-field-grid" id="creatorAnimaImageAspectRow">
+                      <label><span>해상도 계산</span><select id="creatorAnimaImageSizeBasis"><option value="auto" selected>유사 ~1MP 자동 계산 (권장)</option><option value="source">원본 해상도 유지</option><option value="custom">사용자 지정 너비·높이 맞춤</option></select></label>
+                      <label><span>프레임 맞춤 방식</span><select id="creatorAnimaImageFitMode"><option value="pad" selected>비율 유지 패딩 · 잘림 없음 (기본)</option><option value="crop">중앙 크롭 (선택)</option></select></label>
+                    </div>
+                    <small id="creatorAnimaImageOutputInfo" class="creator-model-note">원본 이미지를 고르면 16px 정렬 및 실제 생성 크기를 계산해 표시합니다.</small>
                   </div>
                   <label class="creator-field" id="creatorAnimaNegativeField"><span>네거티브 프롬프트</span><textarea id="creatorAnimaNegative" rows="3">worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
                   <details class="creator-memo" id="creatorAnimaMemoField"><summary>메모 · 생성에 반영되지 않음</summary><textarea id="creatorAnimaMemo" rows="2" placeholder="개인 메모를 적어 두세요. 프롬프트와 함께 자동 저장됩니다."></textarea></details>
-                  <section class="creator-anima-lora" id="creatorAnimaReferencePanel">
-                    <div class="creator-lora-head">
-                      <label class="creator-lora-master"><input id="creatorAnimaUseReference" type="checkbox" aria-controls="creatorAnimaReferenceSettings" aria-expanded="false"><span><strong>레퍼런스 기능 활성화</strong><small>참조 이미지의 캐릭터와 화풍을 참고해 새로운 이미지를 생성합니다. 이 이미지는 IP-Adapter 전용입니다.</small></span></label>
-                      <button class="creator-fold" id="creatorAnimaReferenceFold" type="button" hidden>접기</button>
-                    </div>
-                    <small class="creator-fold-summary" id="creatorAnimaReferenceSummary" hidden></small>
-                    <div class="creator-lora-settings" id="creatorAnimaReferenceSettings" hidden>
-                      <div class="creator-source-row" id="creatorAnimaReferenceSourceRow"><div><strong>참조 이미지</strong><small id="creatorAnimaReferenceName">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaReference" type="button">이미지 선택</button><button id="creatorClearAnimaReference" type="button">제거</button></div>
-                      <img id="creatorAnimaReferencePreview" class="creator-anima-reference-preview" alt="Anima 참조 이미지 미리보기" hidden>
-                      <label class="creator-field"><span>참조 강도 (0~2 · 기본 1)</span><input id="creatorAnimaReferenceStrength" type="number" min="0" max="2" step="0.05" value="1"><small>높을수록 참조 이미지의 영향을 강화합니다. 원하는 포즈·의상·배경은 프롬프트에 적어 주세요.</small></label>
-                      <small id="creatorAnimaReferenceStatus" role="status"></small>
-                      <button class="creator-lora-add" id="creatorDownloadAnimaReference" type="button">레퍼런스 모델 다운로드 · 약 2 GB</button>
-                      <small>로컬 Anima IP-Adapter를 사용합니다. 캐릭터·화풍의 재현 정도는 이미지와 프롬프트에 따라 달라집니다.</small>
-                    </div>
-                  </section>
                   <section class="creator-anima-lora creator-feature-test" id="creatorAnimaSnapRefPanel">
                     <div class="creator-lora-head">
                       <label class="creator-lora-master"><input id="creatorAnimaUseSnapRef" type="checkbox" aria-controls="creatorAnimaSnapRefSettings" aria-expanded="false"><span><strong>SnapRef 테스트</strong><small id="creatorAnimaSnapRefIntro">끄면 기존 생성 그대로입니다. 같은 인물은 세 장까지 넣을 수 있습니다. 다른 두 명은 가로로 이어 붙인 한 장과 인원 태그로 넣습니다.</small></span></label>
@@ -1917,10 +1916,14 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <button class="creator-cancel" id="creatorCancelButton" hidden>생성 취소</button>
                   <button class="creator-generate" id="creatorGenerateButton"><span>✦</span> 생성하기</button>
                 </div>
-                <div class="creator-preview-heading"><div><strong>최근 결과</strong><small id="creatorPreviewKind">아직 생성된 결과가 없습니다.</small></div><button id="creatorOpenFolder">폴더 열기</button></div>
+                <div class="creator-preview-heading"><div><strong>최근 결과</strong><small id="creatorPreviewKind">아직 생성된 결과가 없습니다.</small></div><div class="creator-preview-actions"><button type="button" id="creatorCompareSourceButton" hidden>원본 비교</button><button id="creatorOpenFolder">폴더 열기</button></div></div>
                 <div class="creator-preview-stage" id="creatorPreviewStage">
                   <div class="creator-preview-empty" id="creatorPreviewEmpty"><span>✦</span><strong>완성 결과가 여기에 표시됩니다</strong><small>모드를 고르고 프롬프트를 입력한 뒤 생성해 보세요.</small></div>
                   <img id="creatorPreviewImage" alt="최근 생성 이미지" hidden>
+                  <div class="creator-preview-compare" id="creatorPreviewCompare" hidden>
+                    <figure><figcaption>원본</figcaption><img id="creatorCompareSourceImg" alt="원본 이미지"></figure>
+                    <figure><figcaption>생성 결과</figcaption><img id="creatorCompareResultImg" alt="생성 결과 이미지"></figure>
+                  </div>
                   <video id="creatorPreviewVideo" controls loop hidden></video>
                 </div>
                 <div class="creator-job-status">
@@ -2537,6 +2540,20 @@ spellcheck="false" autocomplete="off">
       <footer>
         <button class="secondary" id="confirmDialogCancel" value="cancel">취소</button>
         <button class="danger" id="confirmDialogAccept" value="confirm">삭제</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="confirm-dialog" id="creatorAnimaDropChoiceDialog" aria-labelledby="creatorAnimaDropChoiceTitle" aria-describedby="creatorAnimaDropChoiceMessage">
+    <form method="dialog">
+      <div class="confirm-dialog-copy">
+        <h2 id="creatorAnimaDropChoiceTitle">드롭한 이미지 용도 선택</h2>
+        <p id="creatorAnimaDropChoiceMessage">이 이미지를 SnapRef 참조로 넣을지, 이미지 → 이미지 변환 원본으로 사용할지 선택하세요.</p>
+      </div>
+      <footer>
+        <button class="secondary" id="creatorAnimaDropCancel" value="cancel">취소</button>
+        <button class="secondary" id="creatorAnimaDropToI2I" value="i2i">이미지 → 이미지 원본</button>
+        <button class="primary" id="creatorAnimaDropToSnapRef" value="snapref">SnapRef 참조로 사용</button>
       </footer>
     </form>
   </dialog>
