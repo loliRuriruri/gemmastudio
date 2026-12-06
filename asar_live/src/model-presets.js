@@ -71,6 +71,7 @@
   ]);
   const MOSS_SAMPLER_OPTIONS = Object.freeze([
     { value: 'euler', label: 'Euler' },
+    { value: 'er_sde', label: 'ER-SDE' },
     { value: 'heun', label: 'Heun' },
     { value: 'dpmpp_2m', label: 'DPM++ 2M' }
   ]);
@@ -246,13 +247,42 @@
     };
   }
 
-  function mossModelEntry(modelKey, label, checkpoints, { snapProvenance, snapBasis, textProvenance = 'official', textProvenanceTier, textBasis, meta = {} }) {
+  function mossModelEntry(modelKey, label, checkpoints, {
+    snapProvenance,
+    snapBasis,
+    textProvenance = 'official',
+    textProvenanceTier,
+    textBasis,
+    textDefaults,
+    imageDefaults,
+    inpaintDefaults,
+    snapDefaults,
+    imageProvenance = 'operational',
+    imageBasis,
+    inpaintProvenance = 'operational',
+    inpaintBasis,
+    meta = {}
+  }) {
     const baseConstraints = {
       steps: { min: 1, max: 100, step: 1, integer: true },
       cfg: { min: 1, max: 10, step: 0.1 },
       sampler: { options: MOSS_SAMPLER_OPTIONS },
       scheduler: { options: MOSS_SCHEDULER_OPTIONS },
       shift: { min: 0.1, max: 20, step: 0.1 }
+    };
+    const tDef = textDefaults || { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'sgm_uniform', shift: 5, slg: true };
+    const iDef = imageDefaults || { ...tDef, denoise: 0.55 };
+    const pDef = inpaintDefaults || { ...tDef, scheduler: 'normal' };
+    const sDef = snapDefaults || {
+      steps: 28,
+      cfg: 4,
+      sampler: 'euler',
+      scheduler: 'simple',
+      shift: 5,
+      slg: true,
+      snapRefStrength: 1,
+      snapRefFidelity: 1,
+      snapRefBackground: 'auto'
     };
     return {
       modelKey,
@@ -267,7 +297,7 @@
           provenance: textProvenance,
           provenanceTier: textProvenanceTier || textProvenance,
           basis: textBasis,
-          defaults: { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'sgm_uniform', shift: 5, slg: true },
+          defaults: tDef,
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'slg'],
           fixedFields: {},
           unsupportedFields: ['denoise', 'snapRefStrength'],
@@ -276,10 +306,10 @@
         image: {
           modeKey: 'image',
           label: '이미지 → 이미지 (i2i)',
-          provenance: 'operational',
-          provenanceTier: 'operational',
-          basis: `${label} 기본값 + 기존 운영 i2i denoise 0.55`,
-          defaults: { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'sgm_uniform', shift: 5, slg: true, denoise: 0.55 },
+          provenance: imageProvenance,
+          provenanceTier: imageProvenance,
+          basis: imageBasis || `${label} 기본값 + 기존 운영 i2i denoise 0.55`,
+          defaults: iDef,
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'slg', 'denoise'],
           fixedFields: {},
           unsupportedFields: ['snapRefStrength'],
@@ -288,10 +318,10 @@
         inpaint: {
           modeKey: 'inpaint',
           label: '이미지 편집 · 인페인트',
-          provenance: 'operational',
-          provenanceTier: 'operational',
-          basis: 'MOSS 인페인트 워크플로 기준 (50스텝 · CFG 3 · Shift 5 · Euler · Normal)',
-          defaults: { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'normal', shift: 5, slg: true },
+          provenance: inpaintProvenance,
+          provenanceTier: inpaintProvenance,
+          basis: inpaintBasis || 'MOSS 인페인트 워크플로 기준 (50스텝 · CFG 3 · Shift 5 · Euler · Normal)',
+          defaults: pDef,
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'slg'],
           fixedFields: {},
           unsupportedFields: ['snapRefStrength'],
@@ -303,17 +333,7 @@
           provenance: snapProvenance,
           provenanceTier: snapProvenance === 'official' ? 'official' : 'experimental',
           basis: snapBasis,
-          defaults: {
-            steps: 28,
-            cfg: 4,
-            sampler: 'euler',
-            scheduler: 'simple',
-            shift: 5,
-            slg: true,
-            snapRefStrength: 1,
-            snapRefFidelity: 1,
-            snapRefBackground: 'auto'
-          },
+          defaults: sDef,
           editableFields: ['steps', 'cfg', 'sampler', 'scheduler', 'shift', 'slg', 'snapRefStrength', 'snapRefFidelity', 'snapRefBackground'],
           fixedFields: {},
           unsupportedFields: ['denoise'],
@@ -647,6 +667,38 @@
           teVae: { textEncoders: ['qwen3.5_9b_int8_convrot.safetensors'], vae: 'flux2-vae.safetensors' },
           negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 3 / SnapRef CFG 4)' },
           promptPolicySummary: '영문 산문 캡션 (품질 태그 억제)'
+        }
+      }
+    ),
+    'moss:yume_int8': mossModelEntry(
+      'moss:yume_int8',
+      'MossYume v0.2 INT8 ConvRot',
+      [
+        'MossYume_v02_int8_convrot.safetensors',
+        'MossYume_v01_int8_convrot.safetensors',
+        'MossYume_v02.safetensors',
+        'MossYume_v01.safetensors'
+      ],
+      {
+        textProvenance: 'official',
+        textProvenanceTier: 'official',
+        textBasis: 'Civitai 3504438 · duongve/MossYume v0.2 제작자 권장: 30스텝 · CFG 3~5(기본 4.0) · ER-SDE · Simple · 최대 2048×2048. (Shift 5 · SLG 22는 MOSS 아키텍처 기반 비교 후보 · 제작자 명시값 아님)',
+        textDefaults: { steps: 30, cfg: 4, sampler: 'er_sde', scheduler: 'simple', shift: 5, slg: true },
+        imageProvenance: 'experimental',
+        imageBasis: 'MossYume v0.2 실험적 i2i 프리셋 (30스텝 · CFG 4 · ER-SDE · Simple · Denoise 0.55)',
+        imageDefaults: { steps: 30, cfg: 4, sampler: 'er_sde', scheduler: 'simple', shift: 5, slg: true, denoise: 0.55 },
+        inpaintProvenance: 'experimental',
+        inpaintBasis: 'MossYume v0.2 실험적 인페인트 프리셋 (30스텝 · CFG 4 · ER-SDE · Normal)',
+        inpaintDefaults: { steps: 30, cfg: 4, sampler: 'er_sde', scheduler: 'normal', shift: 5, slg: true },
+        snapProvenance: 'experimental',
+        snapBasis: 'MossYume v0.2 SnapRef 실험 프로필 (검증 전 비공식 상태 · 공식 SnapRef는 MOSS Base 권장)',
+        meta: {
+          checkedDate: '2026-12-06',
+          provenanceTier: 'official',
+          sourceUrl: 'https://huggingface.co/duongve/MossYume',
+          teVae: { textEncoders: ['qwen3.5_9b_int8_convrot.safetensors'], vae: 'flux2-vae.safetensors' },
+          negativeSupport: { supported: true, mode: 'active', summary: '네거티브 활성 (CFG 4.0 [범위 3~5] · ER-SDE · Simple · Shift 5/SLG 22 비교 후보)' },
+          promptPolicySummary: '태그 + 상세 영문 자연어 혼합 (Danbooru·자연어·v0.2 Layout JSON 지원 · Anima 품질태그 복제 금지)'
         }
       }
     ),
@@ -1058,6 +1110,7 @@
       }
     }
     if (cleanTab === 'moss') {
+      if (file.includes('mossyume') || file.includes('yume')) return { modelKey: 'moss:yume_int8', baseModelKey: 'moss:yume_int8', isUnknownCustom: false, checkpointFile: file };
       if (file.includes('base') && file.includes('bf16')) return { modelKey: 'moss:base_bf16', baseModelKey: 'moss:base_bf16', isUnknownCustom: false, checkpointFile: file };
       if (file.includes('base') && file.includes('moss')) return { modelKey: 'moss:base_int8', baseModelKey: 'moss:base_int8', isUnknownCustom: false, checkpointFile: file };
       if (file.includes('sft') && file.includes('bf16')) return { modelKey: 'moss:sft_bf16', baseModelKey: 'moss:sft_bf16', isUnknownCustom: false, checkpointFile: file };
@@ -1495,6 +1548,7 @@
     PROVENANCE_LABELS,
     PROVENANCE_TIER_LABELS,
     FIELD_SPECS,
+    MOSS_SAMPLER_OPTIONS,
     MODEL_CATALOG,
     DEFAULT_MODEL_BY_TAB,
     resolveModelKey,

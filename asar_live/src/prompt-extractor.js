@@ -6,6 +6,19 @@
 //   Anima    : model card "Prompting" section (circlestone-labs/Anima)
 (function (root) {
   const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3.2-20261204';
+  const MOSS_YUME_POLICY_REVISION = 'gs108-mossyume-v1.10-20261206';
+
+  function mossProfile(modelName) {
+    const raw = String(modelName || '').trim().toLowerCase();
+    if (raw.includes('mossyume') || raw.includes('yume')) return 'yume';
+    if (/(?:^|[_\-/\\])base(?:[_\-.]|$)/i.test(raw)) return 'base';
+    return 'sft';
+  }
+
+  function mossInstruction(profileId, mode) {
+    if (profileId !== 'yume') return '';
+    return ' MossYume v0.2 policy (Danbooru tags + detailed natural language + v0.2 Layout JSON): Combine canonical Danbooru character/series tags accurately with detailed, vivid English prose describing outfits, pose, appearance, lighting, background and stated art style. Preserve exact quoted visible text ("..."). Do NOT invent unrequested characters, @artist tags, series, or Anima-style quality boosters (masterpiece, best quality, score_7, absurdres). Output one-line Layout JSON only if the user explicitly requests poster/panels/coordinate placement.';
+  }
   const profiles = {
     real: {
       label: 'Krea 2 실사',
@@ -1292,6 +1305,7 @@
     fidelityLevels, fidelityLevel, fidelityInstruction, schema, messages, parse,
     isSimpleAnalysis, tagMessages, defaultNegative,
     animaProfiles, animaProfile, animaInstruction, shapeAnimaPrompt, animaNegative,
+    MOSS_YUME_POLICY_REVISION, mossProfile, mossInstruction,
     appearanceExtractPrompt: APPEARANCE_EXTRACT_PROMPT,
     appearanceRule, parseCharacterList, traitsFromRelated, appearanceBlock,
     requestsNoClothing, appearanceIsClothing, omitClothingTraits,

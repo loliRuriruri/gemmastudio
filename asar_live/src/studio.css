@@ -1051,7 +1051,7 @@ html.ambient-off .app-shell::before { animation: none; }
 /* ---------- Dialogs, menus, toast ---------- */
 dialog[open] { animation: ui-dialog-in .5s var(--spring); }
 .settings-dialog[open] .settings-section { animation: rise-in .55s var(--spring) backwards; }
-.popover-menu:not([hidden]), .thread-context-menu:not([hidden]), .creator-result-context-menu:not([hidden]) { animation: ui-pop-in .35s var(--spring); }
+.popover-menu:not([hidden]), .thread-context-menu:not([hidden]), .creator-result-context-menu:not([hidden]), .creator-prompt-context-menu:not([hidden]) { animation: ui-pop-in .35s var(--spring); }
 .mode-menu:not([hidden]) { animation-name: ui-rise-in; }
 .popover-menu:not([hidden]) button { animation: rise-in .35s var(--spring) backwards; }
 .popover-menu:not([hidden]) button:nth-child(2) { animation-delay: .04s; }
@@ -1734,6 +1734,103 @@ dialog.u471-dialog::backdrop { background: var(--backdrop); backdrop-filter: blu
   background: var(--panel);
   font-size: 11.5px;
   color: var(--text-dim);
+}
+.u471-dlg-actionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  font-size: 11.5px;
+}
+.u471-action-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.u471-toggle-pill { display: inline-flex; align-items: center; gap: 5px; color: var(--text-soft); cursor: pointer; user-select: none; }
+.u471-mini-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.u471-mini-btn.is-primary {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+.u471-char-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 12px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-line);
+  background: var(--surface-2);
+}
+.u471-char-info { min-width: 0; flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
+.u471-char-info strong { font-size: 12.5px; color: var(--accent-strong); }
+.u471-char-info small { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u471-char-actions { display: flex; align-items: center; gap: 6px; }
+.u471-row-pick {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.u471-row-pick.is-picked {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.creator-prompt-context-menu[hidden] {
+  display: none !important;
+}
+.creator-prompt-context-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.creator-prompt-context-menu button {
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.creator-prompt-context-menu button:hover { background: var(--subtle-hover); }
+.creator-weight-search-btn {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* Lucian UX/UI Prompt #001 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#001 */

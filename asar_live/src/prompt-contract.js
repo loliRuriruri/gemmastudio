@@ -37,7 +37,7 @@
         if (close > i) { quoteChar = '\''; continue; }
       }
       if (ch !== '(') continue;
-      const match = /^\(([^()\n]+):(-?\d+(?:\.\d+)?)\)/.exec(source.slice(i));
+      const match = /^\(([^()\n]*(?:\([^()\n]*\)[^()\n]*)*):(-?\d+(?:\.\d+)?)\)/.exec(source.slice(i));
       if (!match) continue;
       found.push({ inner: match[1], num: match[2], full: match[0], index: i });
       i += match[0].length - 1;
@@ -1329,7 +1329,7 @@
 
   function parseSegmentToken(segment) {
     const raw = String(segment || '').trim();
-    const match = raw.match(/^\(([^()\n]+):(-?\d+(?:\.\d+)?)\)$/);
+    const match = raw.match(/^\(([^()\n]*(?:\([^()\n]*\)[^()\n]*)*):(-?\d+(?:\.\d+)?)\)$/);
     const bare = match ? match[1].trim() : raw;
     return {
       raw,
@@ -1347,7 +1347,7 @@
   function splitMossJsonSuffix(text) {
     const raw = String(text == null ? '' : text);
     if (isMingStructuredJsonString(raw)) return { body: raw.trim(), jsonSuffix: '' };
-    const idx = raw.search(/\n?\s*\{"summary"\s*:/);
+    const idx = raw.search(/\n?\s*\{\s*"(?:summary|layout|regions|objects|elements)"\s*:/);
     if (idx >= 0) return { body: raw.slice(0, idx).trim(), jsonSuffix: raw.slice(idx) };
     if (/^\s*\{[\s\S]*\}\s*$/.test(raw)) return { body: '', jsonSuffix: raw };
     return { body: raw, jsonSuffix: '' };
@@ -1484,7 +1484,102 @@
     };
   }
 
+  function extractSearchQuery(text, selStart = null, selEnd = null, options = {}) {
+    const raw = String(text == null ? '' : text);
+    const len = raw.length;
+    let start = Number.isInteger(selStart) ? Math.max(0, Math.min(selStart, len)) : len;
+    let end = Number.isInteger(selEnd) ? Math.max(start, Math.min(selEnd, len)) : start;
+    const hasSelection = end > start && raw.slice(start, end).trim().length > 0;
+    if (!hasSelection && options.preferCaretToken !== false) {
+      const delimiters = /[,;\n\r]/;
+      let s = start;
+      let e = start;
+      while (s > 0 && !delimiters.test(raw[s - 1])) s -= 1;
+      while (e < len && !delimiters.test(raw[e])) e += 1;
+      start = s;
+      end = e;
+    }
+    while (start < end && /\s/.test(raw[start])) start += 1;
+    while (end > start && /\s/.test(raw[end - 1])) end -= 1;
+    const snippet = raw.slice(start, end);
+    let cleaned = snippet.trim();
+    for (let pass = 0; pass < 3; pass += 1) {
+      const m = cleaned.match(/^\(([\s\S]+?):(-?\d+(?:\.\d+)?)\)$/);
+      if (m) {
+        cleaned = m[1].trim();
+        continue;
+      }
+      if (cleaned.startsWith('(') && cleaned.endsWith(')') && !cleaned.includes('(', 1)) {
+        cleaned = cleaned.slice(1, -1).trim();
+        continue;
+      }
+      break;
+    }
+    cleaned = cleaned.replace(/^«\s*|\s*»$/g, '').replace(/^@+/, '').trim();
+    return { query: cleaned, start, end, original: snippet, hasSelection };
+  }
+
+  function canonicalPromptTag(value) {
+    const parsed = parseSegmentToken(String(value || '').replace(/^@+/, '').replace(/^«|»$/g, ''));
+    return parsed.bareLower.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function applySearchInsertion(text, selStart, selEnd, token, options = {}) {
+    const raw = String(text == null ? '' : text);
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken) return { ok: false, reason: 'empty', text: raw, caret: selStart || 0 };
+    if (isMingStructuredJsonString(raw)) {
+      return { ok: false, reason: 'json-guard', text: raw, caret: selStart || 0 };
+    }
+    const mossSplit = splitMossJsonSuffix(raw);
+    const braceRel = mossSplit.jsonSuffix ? mossSplit.jsonSuffix.indexOf('{') : -1;
+    const jsonOffset = mossSplit.jsonSuffix && braceRel >= 0 ? (raw.length - mossSplit.jsonSuffix.length + braceRel) : -1;
+    const len = raw.length;
+    const start = Number.isInteger(selStart) ? Math.max(0, Math.min(selStart, len)) : len;
+    const end = Number.isInteger(selEnd) ? Math.max(start, Math.min(selEnd, len)) : start;
+    const mode = options.mode === 'replace' && end >= start ? 'replace' : 'insert';
+    if (jsonOffset >= 0 && (start >= jsonOffset || (mode === 'replace' && end > jsonOffset))) {
+      return { ok: false, reason: 'json-guard', text: raw, caret: start };
+    }
+    let finalToken = cleanToken;
+    if (options.preserveWeight === true && mode === 'replace') {
+      const origSeg = parseSegmentToken(raw.slice(start, end));
+      if (origSeg.weightText && !parseSegmentToken(finalToken).weightText) {
+        finalToken = `(${finalToken}:${origSeg.weightText})`;
+      }
+    }
+    const targetCanon = canonicalPromptTag(finalToken);
+    if (options.dedupe !== false && targetCanon) {
+      const beforeText = raw.slice(0, start);
+      const afterText = raw.slice(mode === 'replace' ? end : start);
+      const outsideSegs = splitPromptSegments(beforeText).concat(splitPromptSegments(afterText));
+      if (outsideSegs.some(seg => canonicalPromptTag(seg) === targetCanon)) {
+        return { ok: false, reason: 'duplicate', text: raw, caret: mode === 'replace' ? end : start, duplicate: cleanToken };
+      }
+    }
+    const before = raw.slice(0, start);
+    const after = raw.slice(mode === 'replace' ? end : start);
+    const isProse = options.prose === true && !mossSplit.body.includes(',');
+    const sepBefore = !before
+      ? ''
+      : isProse
+        ? (/\s$/.test(before) ? '' : ' ')
+        : (/[,;\n]\s*$/.test(before) ? (/\s$/.test(before) ? '' : ' ') : ', ');
+    const sepAfter = !after
+      ? ''
+      : isProse
+        ? (/^\s/.test(after) ? '' : ' ')
+        : (/^\s*[,;\n]/.test(after) ? '' : ', ');
+    const inserted = `${sepBefore}${finalToken}${sepAfter}`;
+    const nextText = before + inserted + after;
+    const caret = before.length + inserted.length;
+    return { ok: true, reason: mode, text: nextText, inserted, caret };
+  }
+
   const api = {
+    extractSearchQuery,
+    applySearchInsertion,
+    canonicalPromptTag,
     SCHEMA_VERSION,
     CACHE_POLICY_VERSION,
     DEFAULT_CACHE_CAPACITY,

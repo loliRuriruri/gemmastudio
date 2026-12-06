@@ -1267,7 +1267,7 @@ function creatorPresetContext(kind = state.creatorTab, overrides = {}) {
   if (cleanKind === 'moss') {
     const mode = overrides.mode ?? creatorInputValue('creatorMossMode');
     const useSnapRef = overrides.useSnapRef ?? (mode === 'text' && creatorChecked('creatorMossUseSnapRef'));
-    return { kind: 'moss', modelName: overrides.modelName ?? creatorModelSelection.moss, mode, useSnapRef };
+    return { kind: 'moss', modelName: overrides.modelName !== undefined ? overrides.modelName : creatorModelSelection.moss, mode, useSnapRef };
   }
   if (cleanKind === 'ming') {
     return {
@@ -1444,7 +1444,15 @@ function syncCreatorSamplerRecommend() {
 function chatCreatorOptions(kind, expanded, fallback, sourceImage = '') {
   const prompt = String(expanded?.prompt || fallback || '').trim();
   const recommended = creatorUsesConvertedNegative() ? String(expanded?.negativePrompt || '').trim() : '';
-  if (kind === 'moss') return {kind, mode:'text', prompt, negative: recommended, size:'1024x1024', steps:50, cfg:3, shift:5, slg:true, randomSeed:true};
+  if (kind === 'moss') {
+    const mossTarget = window.ModelPresets?.resolveTarget?.({ kind: 'moss', mode: 'text', modelName: creatorModelSelection.moss });
+    const defs = mossTarget?.defaults || { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'sgm_uniform', shift: 5, slg: true };
+    return {
+      kind, mode: 'text', prompt, negative: recommended, size: '1024x1024',
+      steps: defs.steps ?? 50, cfg: defs.cfg ?? 3, sampler: defs.sampler || 'euler', scheduler: defs.scheduler || 'sgm_uniform',
+      shift: defs.shift ?? 5, slg: defs.slg !== false, modelName: creatorModelSelection.moss, randomSeed: true
+    };
+  }
   if (kind === 'qwen') return {kind, mode: sourceImage ? 'image' : 'text', sourceImage, prompt, negativePrompt: recommended, size:'1024x1024', steps:25, cfg:1, modelName: creatorModelSelection.qwen, randomSeed:true};
   if (kind === 'ming') {
     const selectedMing = String(creatorModelSelection.ming || '');
@@ -2925,7 +2933,9 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
     : rawModelName;
   const animaProfile = kind === 'anima' && typeof creatorAnimaProfileId === 'function'
     ? String(creatorAnimaProfileId() || '')
-    : '';
+    : (kind === 'moss' && window.PromptExtractor?.mossProfile
+      ? String(window.PromptExtractor.mossProfile(modelName) || 'sft')
+      : '');
   const contextText = typeof recentCreatorContext === 'function' && typeof activeConversation === 'function'
     ? String(recentCreatorContext(activeConversation()) || '')
     : '';
@@ -5638,13 +5648,26 @@ function ensureCreatorWeightPopover() {
   up.dataset.emphasis = '0.1';
   up.textContent = '+';
   up.title = '0.1 강하게';
+  const searchBtn = document.createElement('button');
+  searchBtn.type = 'button';
+  searchBtn.className = 'creator-weight-search-btn';
+  searchBtn.dataset.weightSearch = '1';
+  searchBtn.textContent = '태그 검색';
+  searchBtn.title = '이 문구로 프롬프트·태그 통합 검색창을 엽니다.';
   const note = document.createElement('small');
   note.textContent = '0.5–1.8 · 1.0이면 괄호를 풉니다';
-  row.append(down, value, up);
+  row.append(down, value, up, searchBtn);
   pop.append(phrase, row, note);
   document.body.appendChild(pop);
   pop.addEventListener('mousedown', event => event.preventDefault());
   pop.addEventListener('click', event => {
+    const searchTrigger = event.target.closest('[data-weight-search]');
+    if (searchTrigger && creatorWeightField) {
+      const target = creatorWeightField;
+      closeCreatorWeightPopover();
+      window.GemmaPromptSearch?.openForField?.(target, { trigger: 'weight-popover' });
+      return;
+    }
     const button = event.target.closest('[data-emphasis]');
     if (!button || !creatorWeightField) return;
     applyCreatorEmphasis(creatorWeightField, Number(button.dataset.emphasis));
@@ -5696,23 +5719,105 @@ function openCreatorPromptWeight(field, event) {
   pop.style.top = top + 'px';
 }
 
+function ensureCreatorPromptContextMenu() {
+  const menu = document.getElementById('creatorPromptContextMenu');
+  if (!menu || menu.dataset.bound === '1') return menu;
+  menu.dataset.bound = '1';
+  menu.addEventListener('click', async event => {
+    const btn = event.target.closest('[data-prompt-ctx]');
+    if (!btn) return;
+    const action = btn.dataset.promptCtx;
+    const target = menu._targetField;
+    menu.hidden = true;
+    if (!target) return;
+    const start = Number.isInteger(menu._selStart) ? menu._selStart : (target.selectionStart ?? 0);
+    const end = Number.isInteger(menu._selEnd) ? menu._selEnd : (target.selectionEnd ?? start);
+    if (action === 'search') {
+      try { target.setSelectionRange(start, end); } catch {}
+      window.GemmaPromptSearch?.openForField?.(target, { trigger: 'context-menu', selStart: start, selEnd: end });
+      return;
+    }
+    const selectedText = target.value.slice(start, end);
+    if (action === 'copy') {
+      await copyPromptString(selectedText || target.value, selectedText ? '선택 문구' : '프롬프트');
+      target.focus();
+      return;
+    }
+    if (target.disabled || target.readOnly) return;
+    if (action === 'cut') {
+      if (!selectedText) { showToast('잘라낼 영역을 먼저 선택해 주세요.'); return; }
+      await copyPromptString(selectedText, '선택 문구');
+      target.setRangeText('', start, end, 'end');
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      target.focus();
+      return;
+    }
+    if (action === 'paste') {
+      try {
+        const clip = String(await readPromptClipboardString() ?? '');
+        if (!clip) { showToast('붙여넣을 내용이 클립보드에 없습니다.'); return; }
+        target.setRangeText(clip, start, end, 'end');
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+        target.focus();
+      } catch (err) {
+        showToast(`붙여넣기 실패: ${err?.message || err}`);
+      }
+    }
+  });
+  document.addEventListener('mousedown', event => {
+    if (!menu.hidden && !menu.contains(event.target)) menu.hidden = true;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !menu.hidden) menu.hidden = true;
+  });
+  return menu;
+}
+
 function bindCreatorPromptWeight() {
   const fields = new Set();
   document.querySelectorAll('.creator-prompt-assist').forEach(assist => {
     const field = creatorPromptTextarea(assist.parentElement);
     if (field) fields.add(field);
   });
-  ['creatorTextVideoPrompt', 'creatorImageVideoPrompt'].forEach(id => {
+  ['creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAnimaNegative', 'creatorMossNegative', 'creatorQwenNegative'].forEach(id => {
     const field = document.getElementById(id);
     if (field) fields.add(field);
   });
+  ensureCreatorPromptContextMenu();
   fields.forEach(field => {
     if (field.dataset.weightClick === '1') return;
     field.dataset.weightClick = '1';
-    if (!field.title) field.title = '문구를 더블클릭하면 그 문구의 가중치를 조절합니다.';
+    if (!field.title) field.title = '더블클릭: 가중치/검색 · Ctrl+더블클릭: 통합 검색 즉시 열기 · 우클릭: 메뉴';
     field.addEventListener('dblclick', event => {
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        closeCreatorWeightPopover();
+        window.GemmaPromptSearch?.openForField?.(field, { trigger: 'ctrl-dblclick' });
+        return;
+      }
       const point = { clientX: event.clientX, clientY: event.clientY };
       setTimeout(() => openCreatorPromptWeight(field, point), 0);
+    });
+    field.addEventListener('contextmenu', event => {
+      const menu = ensureCreatorPromptContextMenu();
+      if (!menu) return;
+      event.preventDefault();
+      closeCreatorWeightPopover();
+      const s = field.selectionStart ?? 0;
+      const e = field.selectionEnd ?? s;
+      menu._targetField = field;
+      menu._selStart = s;
+      menu._selEnd = e;
+      const extracted = window.PromptContract?.extractSearchQuery?.(field.value, s, e, { preferCaretToken: true });
+      const searchBtn = document.getElementById('creatorPromptCtxSearch');
+      if (searchBtn) {
+        const preview = extracted?.query ? extracted.query.slice(0, 24) : '';
+        searchBtn.textContent = preview ? `"${preview}" 태그 검색` : '선택 문구 태그 검색';
+      }
+      menu.hidden = false;
+      menu.style.left = `${Math.min(event.clientX, window.innerWidth - 210)}px`;
+      menu.style.top = `${Math.min(event.clientY, window.innerHeight - 170)}px`;
     });
   });
   ensureCreatorWeightPopover();
@@ -6827,9 +6932,42 @@ function mossCheckpointCompatInfo(modelName, choices = creatorModelChoicesCache?
       verifiedOfficial: false,
       badge: '비공식 SFT BF16 · SnapRef 편차 가능',
       label: 'SFT BF16 · SnapRef 비공식(편차 가능)'
+    },
+    'mossyume_v02_int8_convrot.safetensors': {
+      compat: 'mossyume-int8-experimental',
+      verifiedOfficial: false,
+      badge: 'MossYume v0.2 INT8 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+      label: 'MossYume v0.2 INT8 (애니·실사 · 30스텝 · CFG 4 · ER-SDE)'
+    },
+    'mossyume_v01_int8_convrot.safetensors': {
+      compat: 'mossyume-int8-experimental',
+      verifiedOfficial: false,
+      badge: 'MossYume v0.1 INT8 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+      label: 'MossYume v0.1 INT8 (애니·실사 · 30스텝 · CFG 4 · ER-SDE)'
+    },
+    'mossyume_v02.safetensors': {
+      compat: 'mossyume-bf16-experimental',
+      verifiedOfficial: false,
+      badge: 'MossYume v0.2 BF16 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+      label: 'MossYume v0.2 BF16 (비교용)'
+    },
+    'mossyume_v01.safetensors': {
+      compat: 'mossyume-bf16-experimental',
+      verifiedOfficial: false,
+      badge: 'MossYume v0.1 BF16 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+      label: 'MossYume v0.1 BF16 (비교용)'
     }
   };
   if (presets[base]) return { name: raw, ...presets[base] };
+  if (base.includes('mossyume') || base.includes('yume')) {
+    return {
+      name: raw,
+      compat: 'mossyume-custom',
+      verifiedOfficial: false,
+      badge: 'MossYume 사용자 체크포인트 · SnapRef 실험(비공식)',
+      label: raw
+    };
+  }
   const looksBase = /(?:^|[_-])base(?:[_.-]|$)/i.test(base);
   const looksSft = /(?:^|[_-])sft(?:[_.-]|$)/i.test(base);
   return {
@@ -7380,6 +7518,86 @@ function migrateMossModeModels(values = {}) {
   };
 }
 
+function mossActiveModelKey(modelName = creatorModelSelection.moss) {
+  const file = String(modelName || '').trim().split(/[\\/]/).pop().toLowerCase();
+  if (file.includes('mossyume') || file.includes('yume')) return 'yume_int8';
+  if (/(?:^|[_-])base(?:[_.-]|$)/i.test(file)) return 'base_int8';
+  return 'sft_int8';
+}
+
+function syncMossPresetButtons() {
+  const active = mossActiveModelKey();
+  for (const button of document.querySelectorAll('#creatorMossPresetRow [data-moss-preset]')) {
+    button.classList.toggle('is-active', button.dataset.mossPreset === active);
+  }
+}
+
+function applyMossRecommendationToForm({ forceFull = false } = {}) {
+  const ctx = creatorPresetContext('moss');
+  const rec = window.ModelPresets?.getEffectiveRecommendation?.(
+    ctx,
+    state.settings?.creatorModelRecommendations || {},
+    creatorRecommendationApplyMode()
+  );
+  const values = rec?.values || rec || null;
+  if (!values) return;
+  const applyFull = forceFull || creatorRecommendationApplyMode() === 'full';
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (!el || v === undefined || v === null) return;
+    if (el.type === 'checkbox') el.checked = Boolean(v);
+    else el.value = String(v);
+  };
+  setVal('creatorMossSteps', values.steps);
+  setVal('creatorMossCfg', values.cfg);
+  if (applyFull) {
+    setVal('creatorMossSampler', values.sampler);
+    setVal('creatorMossScheduler', values.scheduler);
+    setVal('creatorMossShift', values.shift);
+    if (values.slg !== undefined) setVal('creatorMossSlg', values.slg);
+  }
+}
+
+function applyMossPreset(presetKey) {
+  const cleanKey = String(presetKey || '').replace(/^moss:/, '');
+  const candidatesByKey = {
+    sft_int8: ['moss_image_sft_int8_convrot.safetensors', 'moss_image_sft_bf16.safetensors'],
+    base_int8: ['moss_image_base_int8_convrot.safetensors', 'moss_image_base_bf16.safetensors'],
+    yume_int8: ['MossYume_v02_int8_convrot.safetensors', 'MossYume_v01_int8_convrot.safetensors', 'MossYume_v02.safetensors', 'MossYume_v01.safetensors']
+  };
+  const candidates = candidatesByKey[cleanKey];
+  if (!candidates) return;
+  const choices = creatorModelChoicesCache?.moss?.models || [];
+  let selectedFile = cleanKey === 'sft_int8' ? '' : null;
+  if (cleanKey !== 'sft_int8') {
+    if (choices.length) {
+      const hit = choices.find(item => candidates.some(c => c.toLowerCase() === String(item?.name || '').split(/[\\/]/).pop().toLowerCase()));
+      selectedFile = hit ? hit.name : null;
+      if (!selectedFile) {
+        showToast(`${cleanKey === 'yume_int8' ? 'MossYume v0.2' : 'MOSS Base'} 모델 파일이 설치되어 있지 않습니다.`);
+        return;
+      }
+    } else {
+      selectedFile = candidates[0];
+    }
+  }
+  const snapOn = isMossSnapRefActive();
+  creatorMossModeModels[snapOn ? 'snapRef' : 'normal'] = selectedFile;
+  creatorModelSelection.moss = selectedFile;
+  creatorMossAutoSwitchNotice = '';
+  lastMossSnapRefRuntime = null;
+  renderCreatorModelPicker('moss');
+  applyMossRecommendationToForm({ forceFull: true });
+  syncMossPresetButtons();
+  syncCreatorSamplerRecommend();
+  renderCreatorMossFeatureTests();
+  saveCreatorForm();
+  creatorConversionEpoch += 1;
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  const label = cleanKey === 'yume_int8' ? 'MossYume v0.2 기본값' : cleanKey === 'base_int8' ? 'MOSS Base 기본값' : 'MOSS SFT 기본값';
+  showToast(`${label} 적용 · ${creatorInputValue('creatorMossSteps')}스텝 · CFG ${creatorInputValue('creatorMossCfg')} · ${creatorInputValue('creatorMossSampler').toUpperCase()} · ${creatorInputValue('creatorMossScheduler')}`);
+}
+
 function syncMossModeCheckpoint({ notify = false } = {}) {
   const snapOn = isMossSnapRefActive();
   const prevModel = creatorModelSelection.moss;
@@ -7399,6 +7617,9 @@ function syncMossModeCheckpoint({ notify = false } = {}) {
   if (snapSel && snapSel.value !== resolved.modelName && [...snapSel.options].some(o => o.value === resolved.modelName)) {
     snapSel.value = resolved.modelName;
   }
+  if (modeChanged && prevModel !== resolved.modelName && creatorUsesRecommendedSampler()) {
+    applyMossRecommendationToForm({ forceFull: false });
+  }
   if (notify && modeChanged && prevModel !== resolved.modelName) {
     showToast(snapOn
       ? (resolved.autoSwitched
@@ -7408,6 +7629,7 @@ function syncMossModeCheckpoint({ notify = false } = {}) {
   }
   creatorMossAppliedMode = snapOn;
   syncCreatorModelNote('moss');
+  syncMossPresetButtons();
 }
 
 function creatorModelSelect(tab) {
@@ -7445,7 +7667,13 @@ function renderCreatorModelPicker(tab) {
       if (item.isDefault) continue;
       const option = document.createElement('option');
       option.value = item.name;
-      option.textContent = item.label || item.name;
+      const baseLabel = item.label || item.name;
+      if (select.id === 'creatorMossSnapRefModelSelect' && window.ModelPresets?.resolveModelKey?.('moss', item.name)?.modelKey === 'moss:yume_int8') {
+        const compat = mossCheckpointCompatInfo(item.name, choices);
+        option.textContent = compat?.verifiedOfficial ? baseLabel : `${baseLabel.replace(/\s*\(실험[^)]*\)\s*$/, '')} · 실험 · SnapRef 미검증`;
+      } else {
+        option.textContent = baseLabel;
+      }
       select.append(option);
     }
     if (saved && ![...select.options].some(option => option.value === saved)) {
@@ -7490,6 +7718,8 @@ function syncCreatorModelNote(tab) {
       const compat = mossCheckpointCompatInfo(selected);
       noteEl.textContent = notice ? `${compat.name} · ${compat.badge} · ${notice}` : `${compat.name} · ${compat.badge}`;
     }
+    syncMossPresetButtons();
+    if (typeof syncMossReadiness === 'function') syncMossReadiness();
     return;
   }
   if (noteEl) noteEl.hidden = !creatorModelSelection[tab];
@@ -7534,6 +7764,8 @@ for (const tab of ['real', 'anima', 'qwen', 'moss', 'ming']) {
       lastMossSnapRefRuntime = null;
       const snapSelect = document.getElementById('creatorMossSnapRefModelSelect');
       if (snapSelect) snapSelect.value = event.target.value;
+      if (creatorUsesRecommendedSampler()) applyMossRecommendationToForm({ forceFull: false });
+      syncMossPresetButtons();
     }
     if (tab === 'ming') {
       const valLower = String(event.target.value || '').toLowerCase();
@@ -10691,8 +10923,10 @@ document.getElementById('creatorMossSnapRefModelSelect')?.addEventListener('chan
   lastMossSnapRefRuntime = null;
   const mainSelect = creatorModelSelect('moss');
   if (mainSelect) mainSelect.value = event.target.value;
+  if (creatorUsesRecommendedSampler()) applyMossRecommendationToForm({ forceFull: false });
   syncCreatorModelNote('moss');
   renderCreatorMossFeatureTests();
+  syncCreatorSamplerRecommend();
   saveCreatorForm();
   creatorConversionEpoch += 1;
   syncPromptConversionStatus();
@@ -11098,6 +11332,11 @@ document.getElementById('creatorAnimaPresetRow').addEventListener('click', event
   const button = event.target.closest('[data-anima-preset]');
   if (!button) return;
   applyAnimaPreset(button.dataset.animaPreset);
+});
+document.getElementById('creatorMossPresetRow')?.addEventListener('click', event => {
+  const button = event.target.closest('[data-moss-preset]');
+  if (!button) return;
+  applyMossPreset(button.dataset.mossPreset);
 });
 $$('[data-creator-output]').forEach(button => button.addEventListener('click', async () => {
   const kind = button.dataset.creatorOutput;
@@ -12337,7 +12576,23 @@ function chooseChatImageModel(command) {
 
 function syncMossReadiness() {
   const label = document.getElementById('creatorMossReadiness');
-  if (label) label.textContent = state.creator.mossSupported === false ? 'MOSS 지원 엔진 업데이트 필요' : state.creator.capabilities?.moss ? 'MOSS-Image SFT INT8 · 준비됨' : 'MOSS SFT 모델 설치 필요';
+  const activeKey = typeof mossActiveModelKey === 'function' ? mossActiveModelKey() : 'sft_int8';
+  const selectedName = String(creatorModelSelection.moss || '').trim();
+  const models = creatorModelChoicesCache?.moss?.models || [];
+  const selectedInstalled = !selectedName || models.some(m => String(m?.name || '').toLowerCase() === selectedName.toLowerCase());
+  let text = 'MOSS SFT 모델 설치 필요';
+  if (state.creator.mossSupported === false) {
+    text = 'MOSS 지원 엔진 업데이트 필요';
+  } else if (state.creator.capabilities?.moss) {
+    if (activeKey === 'yume_int8' || activeKey === 'moss:yume_int8') {
+      text = selectedInstalled ? 'MossYume v0.2 INT8 · 준비됨' : 'MossYume 모델 미설치 (SFT/Base 사용 가능)';
+    } else if (activeKey === 'base_int8' || activeKey === 'moss:base_int8') {
+      text = 'MOSS-Image Base INT8 · 준비됨';
+    } else {
+      text = 'MOSS-Image SFT INT8 · 준비됨';
+    }
+  }
+  if (label) label.textContent = text;
   if (state.creatorTab === 'moss' && state.creator.mossSupported === false) elements.creatorGenerateButton.disabled = true;
 }
 document.getElementById('creatorMossSetup').addEventListener('click', async () => {
@@ -12362,7 +12617,19 @@ $('#creatorMossDenoise').addEventListener('input',syncMossFields);
 $('#creatorPickMossImageButton').addEventListener('click',async()=>{try {const selected=await window.gemma.pickCreatorImage();if(selected){state.creatorMossSourceImage=selected;syncMossFields();saveCreatorForm();}}catch(error){showToast(error.message);}});
 $('#creatorClearMossImageButton').addEventListener('click',()=>{state.creatorMossSourceImage='';syncMossFields();saveCreatorForm();});
 $('#creatorMossSourcePreview img').addEventListener('click',event=>{if(state.creatorMossSourceImage&&!event.target.hidden)openCreatorLightbox({url:event.target.src,name:$('#creatorMossSourceName').textContent,isVideo:false});});
-$('#creatorMossResetSettings').addEventListener('click',()=>{for(const [id,value] of Object.entries({Steps:50,Cfg:3,Shift:5,Sampler:'euler',Scheduler:'sgm_uniform',Denoise:.55}))$('#creatorMoss'+id).value=value;$('#creatorMossSlg').checked=true;syncMossFields();saveCreatorForm();});
+$('#creatorMossResetSettings').addEventListener('click',()=>{
+  const target = window.ModelPresets?.resolveTarget?.(creatorPresetContext('moss'));
+  const defs = target?.defaults || { steps: 50, cfg: 3, sampler: 'euler', scheduler: 'sgm_uniform', shift: 5, slg: true, denoise: 0.55 };
+  $('#creatorMossSteps').value = defs.steps ?? 50;
+  $('#creatorMossCfg').value = defs.cfg ?? 3;
+  $('#creatorMossShift').value = defs.shift ?? 5;
+  $('#creatorMossSampler').value = defs.sampler || 'euler';
+  $('#creatorMossScheduler').value = defs.scheduler || 'sgm_uniform';
+  $('#creatorMossDenoise').value = defs.denoise ?? 0.55;
+  $('#creatorMossSlg').checked = defs.slg !== false;
+  syncMossFields();
+  saveCreatorForm();
+});
 
 let lastCreatorMingMode = 'text';
 
@@ -14121,6 +14388,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   function search(query, limit) {
     if (!state.ready) return [];
     const text = String(query || '').trim().toLowerCase();
+    const altText = text.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
     if (!text) return [];
     const max = limit || 12;
 
@@ -14132,35 +14400,54 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       }
     };
 
-    // 1) 키워드 정확 일치
-    const exact = state.keywordMap[text];
-    if (exact) {
-      for (const tag of exact) add(tag, 100, '이름 일치');
-    }
-
-    // 2) 키워드 부분 일치
-    for (const key of Object.keys(state.keywordMap)) {
-      if (key === text) continue;
-      if (key.indexOf(text) === 0) {
-        for (const tag of state.keywordMap[key]) add(tag, 80, '이름 시작');
-      } else if (key.indexOf(text) > 0) {
-        for (const tag of state.keywordMap[key]) add(tag, 55, '이름 포함');
+    const needles = altText && altText !== text ? [text, altText] : [text];
+    for (const q of needles) {
+      // 1) 키워드 정확 일치
+      const exact = state.keywordMap[q];
+      if (exact) {
+        for (const tag of exact) add(tag, 100, '이름 일치');
       }
-    }
 
-    // 3) 태그 자체 부분 일치
-    for (const tag of Object.keys(state.tagMap)) {
-      const low = tag.toLowerCase();
-      if (low.indexOf(text) === 0) add(tag, 70, '태그 시작');
-      else if (low.indexOf(text) > 0) add(tag, 40, '태그 포함');
+      // 2) 키워드 부분 일치
+      for (const key of Object.keys(state.keywordMap)) {
+        if (key === q) continue;
+        if (key.indexOf(q) === 0) {
+          for (const tag of state.keywordMap[key]) add(tag, 80, '이름 시작');
+        } else if (key.indexOf(q) > 0) {
+          for (const tag of state.keywordMap[key]) add(tag, 55, '이름 포함');
+        }
+      }
+
+      // 3) 태그 자체 부분 일치
+      for (const tag of Object.keys(state.tagMap)) {
+        const low = tag.toLowerCase();
+        const spaced = low.replace(/_/g, ' ');
+        if (low === q || spaced === q) add(tag, 98, '태그 일치');
+        else if (low.indexOf(q) === 0 || spaced.indexOf(q) === 0) add(tag, 70, '태그 시작');
+        else if (low.indexOf(q) > 0 || spaced.indexOf(q) > 0) add(tag, 40, '태그 포함');
+      }
     }
 
     const list = Object.keys(scored).map(function (tag) {
       const s = scored[tag];
       const rec = state.tagMap[tag];
+      let workLabel = '';
+      if (rec?.path && rec.path.includes('>')) {
+        const lead = rec.path.split('>')[0].trim();
+        if (lead && lead !== '캐릭터') workLabel = lead;
+      }
+      if (!workLabel && Array.isArray(rec?.keywords)) {
+        const seriesKw = rec.keywords.find(k => !/^</.test(k) && !/^[a-z0-9_.\s()-]+$/i.test(k));
+        if (seriesKw) workLabel = seriesKw;
+      }
+      if (!workLabel) {
+        const pm = String(tag).match(/\(([^()]+)\)\s*$/);
+        if (pm) workLabel = pm[1].replace(/_/g, ' ');
+      }
       return {
         tag: tag,
         path: rec ? rec.path : '',
+        work: workLabel,
         desc: rec ? rec.desc : '',
         count: rec ? rec.count : 0,
         score: s.score,
@@ -16856,10 +17143,10 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       const isSnap = target.modeKey === 'snapref';
       setVal('creatorMossMode', isSnap ? 'text' : target.modeKey);
       setVal('creatorMossUseSnapRef', isSnap);
-      const defFile = window.ModelPresets.MODEL_CATALOG[target.baseModelKey]?.checkpoints?.[0];
+      const checkpoints = window.ModelPresets.MODEL_CATALOG[target.baseModelKey]?.checkpoints || [];
       const diskFile = target.isUnknownCustom
         ? (findDiskCheckpoint([target.checkpointFile]) || target.checkpointFile)
-        : (target.baseModelKey === 'moss:sft_int8' ? '' : (defFile && findDiskCheckpoint([defFile])));
+        : (target.baseModelKey === 'moss:sft_int8' ? '' : (checkpoints.length && findDiskCheckpoint(checkpoints)));
       if (diskFile !== null && diskFile !== undefined) {
         creatorMossModeModels[isSnap ? 'snapRef' : 'normal'] = diskFile;
         creatorModelSelection.moss = diskFile;
@@ -17149,6 +17436,15 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   const targetLabelEl = document.getElementById('u471TargetLabel');
   const closeBtn = document.getElementById('u471CloseBtn');
   const filterTabs = document.getElementById('u471FilterTabs');
+  const replaceToggle = document.getElementById('u471ReplaceMode');
+  const preserveWeightToggle = document.getElementById('u471PreserveWeight');
+  const insertMultiBtn = document.getElementById('u471InsertMultiBtn');
+  const undoBtn = document.getElementById('u471UndoBtn');
+  const charDetailBox = document.getElementById('u471CharDetail');
+  const charDetailName = document.getElementById('u471CharDetailName');
+  const charDetailMeta = document.getElementById('u471CharDetailMeta');
+  const insertCharOnlyBtn = document.getElementById('u471InsertCharOnlyBtn');
+  const insertCharAppearBtn = document.getElementById('u471InsertCharAppearBtn');
   const triggerButtons = [
     document.getElementById('creatorQuickSearchBtn'),
     document.getElementById('chatQuickSearchBtn')
@@ -17157,7 +17453,25 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
 
   const isMac = /mac|iphone|ipad|ipod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
   const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const scopeState = { scope: 'all', items: [], active: 0, seq: 0, timer: 0, targetField: null, selStart: null, selEnd: null, lastTrigger: null };
+  const scopeState = {
+    scope: 'all',
+    items: [],
+    active: 0,
+    seq: 0,
+    sessionId: 0,
+    timer: 0,
+    targetField: null,
+    targetTab: null,
+    originalValue: '',
+    formRevision: 0,
+    sourceType: 'button',
+    extractedFromCaret: false,
+    selStart: null,
+    selEnd: null,
+    lastTrigger: null,
+    multiPicks: [],
+    undoStack: []
+  };
 
   const controllers = triggerButtons.map(btn => {
     const root = btn.closest('.u471') || btn;
@@ -17261,17 +17575,24 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     btn.addEventListener('click', e => {
       if (e.detail === 0) chord();
       else answer();
-      openPalette(btn);
+      openPalette(btn, { sourceType: 'button' });
     });
     return { btn, chord };
   });
 
+  function currentActiveTabKey() {
+    return state.creatorOpen ? String(state.creatorTab || 'real') : 'chat';
+  }
+
   function activePromptField(preferredEl = null) {
     const editableIds = new Set([
       'promptInput',
-      'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaFixedTags', 'creatorAnimaRsCommon',
-      'creatorRealPrompt', 'creatorRealFixedTags', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorVideoFixedTags',
-      'creatorMossPrompt', 'creatorMossRsCommon', 'creatorQwenPrompt', 'creatorMingPrompt',
+      'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaFixedTags', 'creatorAnimaRsCommon', 'creatorAnimaNegative',
+      'creatorRealPrompt', 'creatorRealFixedTags', 'fineNegativePrompt',
+      'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorVideoFixedTags',
+      'creatorMossPrompt', 'creatorMossRsCommon', 'creatorMossNegative',
+      'creatorQwenPrompt', 'creatorQwenNegative',
+      'creatorMingPrompt', 'creatorMingNegative',
       'comicScenePrompt', 'comicPanelImagePrompt'
     ]);
     if (preferredEl && editableIds.has(preferredEl.id) && preferredEl.offsetParent !== null) return preferredEl;
@@ -17293,32 +17614,205 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     return null;
   }
 
-  function insertTokenAtCaret(field, tokenText) {
-    if (!field || !tokenText) return false;
-    const rawVal = String(field.value || '');
-    const start = Number.isInteger(scopeState.selStart) && scopeState.targetField === field ? scopeState.selStart : (field.selectionStart ?? rawVal.length);
-    const end = Number.isInteger(scopeState.selEnd) && scopeState.targetField === field ? scopeState.selEnd : (field.selectionEnd ?? start);
-    const before = rawVal.slice(0, start);
-    const after = rawVal.slice(end);
-    const isChatProse = field.id === 'promptInput' && !rawVal.includes(',');
-    const sepBefore = !before ? '' : (isChatProse ? (/\s$/.test(before) ? '' : ' ') : (/[,;\n]\s*$/.test(before) ? (/^\s/.test(tokenText) ? '' : (/\s$/.test(before) ? '' : ' ')) : ', '));
-    const sepAfter = !after ? '' : (isChatProse ? (/^\s/.test(after) ? '' : ' ') : (/^\s*[,;\n]/.test(after) ? '' : ', '));
-    const insertion = `${sepBefore}${tokenText}${sepAfter}`;
-    field.focus();
-    field.setRangeText(insertion, start, end, 'end');
-    const nextPos = start + insertion.length;
-    scopeState.selStart = nextPos;
-    scopeState.selEnd = nextPos;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
+  function updateActionBarState() {
+    if (insertMultiBtn) {
+      const count = scopeState.multiPicks.length;
+      insertMultiBtn.hidden = count === 0;
+      insertMultiBtn.disabled = count === 0;
+      insertMultiBtn.textContent = count > 0 ? `선택 일괄 삽입 (${count})` : '선택 일괄 삽입 (0)';
+    }
+    if (undoBtn) {
+      undoBtn.hidden = scopeState.undoStack.length === 0;
+      undoBtn.disabled = scopeState.undoStack.length === 0;
+    }
+  }
+
+  function buildCharAppearanceTagList(item) {
+    if (!item || item.kind !== 'character') return [item?.tag || ''].filter(Boolean);
+    const CS = window.GemmaCharSearch;
+    const appear = item.appear || (CS && typeof CS.suggestAppearance === 'function' ? CS.suggestAppearance(item.tag) : null);
+    const out = [item.tag];
+    const seen = new Set([window.PromptContract?.canonicalPromptTag ? window.PromptContract.canonicalPromptTag(item.tag) : String(item.tag).toLowerCase()]);
+    const addPart = rawPart => {
+      const pieces = Array.isArray(rawPart) ? rawPart : String(rawPart || '').split(',');
+      for (const piece of pieces) {
+        const clean = String(piece || '').trim();
+        if (!clean) continue;
+        const canon = window.PromptContract?.canonicalPromptTag ? window.PromptContract.canonicalPromptTag(clean) : clean.toLowerCase();
+        if (!canon || seen.has(canon)) continue;
+        seen.add(canon);
+        out.push(clean);
+      }
+    };
+    if (appear) {
+      addPart(appear.hair);
+      addPart(appear.eyes);
+    }
+    return out;
+  }
+
+  function updateCharDetailPanel(item) {
+    if (!charDetailBox) return;
+    if (!item || item.kind !== 'character') {
+      charDetailBox.hidden = true;
+      return;
+    }
+    const CS = window.GemmaCharSearch;
+    const info = item.info || (CS && typeof CS.info === 'function' ? CS.info(item.tag) : null);
+    const appear = item.appear || (CS && typeof CS.suggestAppearance === 'function' ? CS.suggestAppearance(item.tag) : null);
+    const workText = info?.work ? `${info.work} · ` : '';
+    const metaParts = [];
+    if (info?.desc) metaParts.push(info.desc);
+    const traitTokens = buildCharAppearanceTagList(item).slice(1);
+    if (traitTokens.length) metaParts.push(`외형: ${traitTokens.join(', ')}`);
+    if (charDetailName) charDetailName.textContent = `${workText}${item.tag}`;
+    if (charDetailMeta) {
+      charDetailMeta.textContent = metaParts.join(' · ') || item.desc || (appear ? `${appear.hair || ''} ${appear.eyes || ''}`.trim() : '캐릭터 태그');
+    }
+    if (insertCharAppearBtn) {
+      insertCharAppearBtn.disabled = traitTokens.length === 0;
+      insertCharAppearBtn.title = traitTokens.length ? traitTokens.join(', ') : '연결된 외형 태그 없음';
+    }
+    charDetailBox.hidden = false;
+  }
+
+  function validatePromptSessionBeforeWrite(target) {
+    if (!target || !target.isConnected) return { ok: false, reason: '대상 입력창을 찾을 수 없습니다.' };
+    if (scopeState.targetTab && currentActiveTabKey() !== scopeState.targetTab) {
+      return { ok: false, reason: '검색창을 연 뒤 탭이 전환되어 삽입을 취소했습니다.' };
+    }
+    if (String(target.value || '') !== scopeState.originalValue || creatorFormRevision !== scopeState.formRevision) {
+      return { ok: false, reason: '대상 프롬프트가 외부에서 변경되어 삽입을 취소했습니다.' };
+    }
+    return { ok: true };
+  }
+
+  function insertTokensIntoPrompt(target, tokenList) {
+    const tokens = (Array.isArray(tokenList) ? tokenList : [tokenList]).map(v => String(v || '').trim()).filter(Boolean);
+    if (!target || !tokens.length) return { ok: false, reason: 'empty' };
+    const staleCheck = validatePromptSessionBeforeWrite(target);
+    if (!staleCheck.ok) {
+      showToast(staleCheck.reason);
+      return { ok: false, reason: 'stale' };
+    }
+    const prevValue = String(target.value || '');
+    const start = Number.isInteger(scopeState.selStart) && scopeState.targetField === target ? scopeState.selStart : (target.selectionStart ?? prevValue.length);
+    const end = Number.isInteger(scopeState.selEnd) && scopeState.targetField === target ? scopeState.selEnd : (target.selectionEnd ?? start);
+    const mode = replaceToggle?.checked ? 'replace' : 'insert';
+    const preserveWeight = Boolean(preserveWeightToggle?.checked);
+    const isChatProse = target.id === 'promptInput' && !prevValue.includes(',');
+    const isMossProse = target.id === 'creatorMossPrompt' && !prevValue.includes(',');
+    const useProse = isChatProse || isMossProse;
+    const isMingOrMoss = ['ming', 'moss'].includes(scopeState.targetTab || '');
+
+    let workingText = prevValue;
+    let curStart = start;
+    let curEnd = end;
+    let curMode = mode;
+    let curPreserve = preserveWeight;
+    let blockedReason = '';
+    const insertedTokens = [];
+    const skippedDuplicates = [];
+
+    for (const token of tokens) {
+      let result = null;
+      if (window.PromptContract && typeof window.PromptContract.applySearchInsertion === 'function') {
+        result = window.PromptContract.applySearchInsertion(workingText, curStart, curEnd, token, {
+          mode: curMode,
+          preserveWeight: curPreserve,
+          dedupe: true,
+          prose: useProse,
+          isMingOrMoss
+        });
+      } else {
+        const before = workingText.slice(0, curStart);
+        const after = workingText.slice(curEnd);
+        const sepBefore = !before ? '' : (useProse ? (/\s$/.test(before) ? '' : ' ') : (/[,;\n]\s*$/.test(before) ? '' : ', '));
+        const sepAfter = !after ? '' : (useProse ? (/^\s/.test(after) ? '' : ' ') : (/^\s*[,;\n]/.test(after) ? '' : ', '));
+        const ins = `${sepBefore}${token}${sepAfter}`;
+        result = { ok: true, reason: curMode, text: `${before}${ins}${after}`, caret: curStart + ins.length };
+      }
+      if (!result?.ok) {
+        if (result?.reason === 'duplicate') {
+          skippedDuplicates.push(token);
+          continue;
+        }
+        blockedReason = result?.reason || 'blocked';
+        break;
+      }
+      workingText = result.text;
+      curStart = result.caret ?? curStart;
+      curEnd = curStart;
+      curMode = 'insert';
+      curPreserve = false;
+      insertedTokens.push(token);
+    }
+
+    if (blockedReason === 'json-guard') {
+      showToast('JSON 구조화 블록 안에서는 태그를 직접 삽입하지 않았습니다. JSON 밖의 프롬프트 영역에서 삽입하세요.');
+      return { ok: false, reason: 'json-guard' };
+    }
+    if (!insertedTokens.length && skippedDuplicates.length) {
+      showToast(`이미 포함된 태그입니다: ${skippedDuplicates.join(', ')}`);
+      return { ok: true, skippedDuplicate: true };
+    }
+    if (!insertedTokens.length) return { ok: false, reason: 'no-op' };
+
+    scopeState.undoStack.push({
+      field: target,
+      targetTab: scopeState.targetTab,
+      prevValue,
+      prevStart: start,
+      prevEnd: end
+    });
+    target.value = workingText;
+    try { target.setSelectionRange(curStart, curEnd); } catch {}
+    scopeState.selStart = curStart;
+    scopeState.selEnd = curEnd;
+    scopeState.originalValue = workingText;
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    scopeState.formRevision = creatorFormRevision;
+    updateActionBarState();
+    return { ok: true, insertedTokens, skippedDuplicates };
+  }
+
+  function undoLastInsert() {
+    const entry = scopeState.undoStack.pop();
+    if (!entry || !entry.field || !entry.field.isConnected) {
+      updateActionBarState();
+      return false;
+    }
+    if (entry.targetTab && currentActiveTabKey() !== entry.targetTab) {
+      showToast('탭이 전환되어 되돌릴 수 없습니다.');
+      scopeState.undoStack.push(entry);
+      updateActionBarState();
+      return false;
+    }
+    entry.field.value = entry.prevValue;
+    try { entry.field.setSelectionRange(entry.prevStart, entry.prevEnd); } catch {}
+    if (scopeState.targetField === entry.field) {
+      scopeState.selStart = entry.prevStart;
+      scopeState.selEnd = entry.prevEnd;
+      scopeState.originalValue = entry.prevValue;
+    }
+    entry.field.dispatchEvent(new Event('input', { bubbles: true }));
+    if (scopeState.targetField === entry.field) {
+      scopeState.formRevision = creatorFormRevision;
+    }
+    updateActionBarState();
+    showToast('방금 삽입한 태그를 되돌렸습니다.');
     return true;
   }
 
-  function applyResultItem(item, { keepOpen = false } = {}) {
+  function applyResultItem(item, { keepOpen = false, forceTarget = 'auto', withAppearance = false } = {}) {
     if (!item) return;
     const inCreatorSlotTab = Boolean(state.creatorOpen && CREATOR_ARTIST_KINDS.includes(state.creatorTab));
-    const canSlotArtist = inCreatorSlotTab && item.kind === 'artist' && typeof addCreatorArtist === 'function';
-    const canSlotWork = inCreatorSlotTab && item.kind === 'work' && typeof addCreatorStyle === 'function';
-    const canSlotTag = inCreatorSlotTab && item.kind === 'tag' && typeof addCreatorTag === 'function';
+    const openedFromField = ['weight-popover', 'ctrl-dblclick', 'context-menu', 'field-ctrl-k'].includes(scopeState.sourceType);
+    const preferPrompt = forceTarget === 'prompt' || (forceTarget === 'auto' && openedFromField);
+    const canSlotArtist = !preferPrompt && inCreatorSlotTab && item.kind === 'artist' && typeof addCreatorArtist === 'function';
+    const canSlotWork = !preferPrompt && inCreatorSlotTab && item.kind === 'work' && typeof addCreatorStyle === 'function';
+    const canSlotTag = !preferPrompt && inCreatorSlotTab && item.kind === 'tag' && typeof addCreatorTag === 'function';
+
     let appliedLabel = item.tag;
     if (canSlotArtist) {
       addCreatorArtist({ tag: item.tag, name: item.name || item.tag, count: item.count || 0 });
@@ -17337,8 +17831,10 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
         if (!keepOpen) closePalette();
         return;
       }
-      insertTokenAtCaret(target, item.tag);
-      appliedLabel = `프롬프트 삽입: ${item.tag}`;
+      const tokenList = withAppearance && item.kind === 'character' ? buildCharAppearanceTagList(item) : [item.tag];
+      const res = insertTokensIntoPrompt(target, tokenList);
+      if (!res.ok || res.skippedDuplicate) return;
+      appliedLabel = `프롬프트 삽입: ${res.insertedTokens.join(', ')}`;
     }
     showToast(appliedLabel);
     if (keepOpen) {
@@ -17349,10 +17845,45 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     }
   }
 
+  function applyMultiPickBatch() {
+    if (!scopeState.multiPicks.length) return;
+    const target = activePromptField(scopeState.targetField);
+    if (!target) {
+      const text = scopeState.multiPicks.map(p => p.tag).join(', ');
+      navigator.clipboard?.writeText?.(text).catch(() => {});
+      showToast(`복사됨: ${text}`);
+      scopeState.multiPicks = [];
+      updateActionBarState();
+      closePalette();
+      return;
+    }
+    const tokens = [];
+    for (const pick of scopeState.multiPicks) {
+      tokens.push(pick.tag);
+    }
+    const res = insertTokensIntoPrompt(target, tokens);
+    if (!res.ok) return;
+    scopeState.multiPicks = [];
+    updateActionBarState();
+    if (!res.skippedDuplicate) showToast(`일괄 삽입 완료: ${res.insertedTokens.join(', ')}`);
+    closePalette();
+  }
+
+  function toggleMultiPick(item) {
+    if (!item?.tag) return;
+    const key = `${item.kind}::${item.tag}`;
+    const idx = scopeState.multiPicks.findIndex(p => `${p.kind}::${p.tag}` === key);
+    if (idx >= 0) scopeState.multiPicks.splice(idx, 1);
+    else scopeState.multiPicks.push(item);
+    updateActionBarState();
+    renderPaletteRows(scopeState.items);
+  }
+
   function renderPaletteRows(items) {
     scopeState.items = items;
     resultsBox.replaceChildren();
     if (!items.length) {
+      updateCharDetailPanel(null);
       const empty = document.createElement('p');
       empty.className = 'u471-dlg-empty';
       empty.textContent = searchInput.value.trim()
@@ -17362,6 +17893,8 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       return;
     }
     const badgeLabels = { character: '캐릭터', artist: '작가', work: '작품', tag: '태그' };
+    const openedFromField = ['weight-popover', 'ctrl-dblclick', 'context-menu', 'field-ctrl-k'].includes(scopeState.sourceType);
+    const inSlotTab = Boolean(state.creatorOpen && CREATOR_ARTIST_KINDS.includes(state.creatorTab));
     items.forEach((item, index) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -17402,10 +17935,49 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
         countEl.textContent = Number(item.count).toLocaleString('ko-KR');
         side.appendChild(countEl);
       }
-      const inSlot = Boolean(state.creatorOpen && CREATOR_ARTIST_KINDS.includes(state.creatorTab) && ['artist', 'work', 'tag'].includes(item.kind));
+      const isPicked = scopeState.multiPicks.some(p => p.kind === item.kind && p.tag === item.tag);
+      const pickBtn = document.createElement('span');
+      pickBtn.className = 'u471-row-pick' + (isPicked ? ' is-picked' : '');
+      pickBtn.setAttribute('role', 'button');
+      pickBtn.tabIndex = -1;
+      pickBtn.textContent = isPicked ? '선택됨 ✓' : '선택';
+      pickBtn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleMultiPick(item);
+      });
+      side.appendChild(pickBtn);
+
+      const canSlotKind = inSlotTab && ['artist', 'work', 'tag'].includes(item.kind);
+      if (canSlotKind && openedFromField) {
+        const slotBtn = document.createElement('span');
+        slotBtn.className = 'u471-row-pick';
+        slotBtn.setAttribute('role', 'button');
+        slotBtn.tabIndex = -1;
+        slotBtn.textContent = '슬롯';
+        slotBtn.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          applyResultItem(item, { keepOpen: e.shiftKey, forceTarget: 'slot' });
+        });
+        side.appendChild(slotBtn);
+      } else if (canSlotKind && !openedFromField && scopeState.targetField) {
+        const promptBtn = document.createElement('span');
+        promptBtn.className = 'u471-row-pick';
+        promptBtn.setAttribute('role', 'button');
+        promptBtn.tabIndex = -1;
+        promptBtn.textContent = '프롬프트';
+        promptBtn.addEventListener('click', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          applyResultItem(item, { keepOpen: e.shiftKey, forceTarget: 'prompt' });
+        });
+        side.appendChild(promptBtn);
+      }
+
       const actionBadge = document.createElement('span');
       actionBadge.className = 'u471-row-action';
-      actionBadge.textContent = inSlot ? '슬롯 추가' : '프롬프트 삽입';
+      actionBadge.textContent = (!openedFromField && canSlotKind) ? '슬롯 추가' : '프롬프트 삽입';
       side.appendChild(actionBadge);
 
       btn.append(main, side);
@@ -17413,6 +17985,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       btn.addEventListener('click', e => applyResultItem(item, { keepOpen: e.shiftKey }));
       resultsBox.appendChild(btn);
     });
+    updateCharDetailPanel(items[scopeState.active] || null);
   }
 
   function markActiveRow(index) {
@@ -17425,6 +17998,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       el.setAttribute('aria-selected', String(on));
       if (on) el.scrollIntoView({ block: 'nearest' });
     });
+    updateCharDetailPanel(scopeState.items[scopeState.active] || null);
   }
 
   async function ensureCharDictLoaded() {
@@ -17440,7 +18014,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     return Boolean(CS.ready);
   }
 
-  async function runUnifiedSearch(seq) {
+  async function runUnifiedSearch(seq, sessionId = scopeState.sessionId) {
     const raw = String(searchInput.value || '').trim();
     const scope = scopeState.scope;
     const wantChar = scope === 'all' || scope === 'character';
@@ -17452,6 +18026,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     const seen = new Set();
     const buckets = { character: [], artist: [], work: [], tag: [] };
     const bucketOrder = ['character', 'artist', 'work', 'tag'];
+    const providerNotices = [];
     const buildOrderedRows = () => {
       if (scope !== 'all') return [...(buckets[scope] || [])];
       const out = [];
@@ -17472,20 +18047,23 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       }
       return out;
     };
+    const isCurrent = () => seq === scopeState.seq && sessionId === scopeState.sessionId && dialog.open;
     const flush = (done = false) => {
-      if (seq !== scopeState.seq || !dialog.open) return;
+      if (!isCurrent()) return;
       const ordered = buildOrderedRows();
       scopeState.active = Math.min(scopeState.active, Math.max(0, ordered.length - 1));
       renderPaletteRows(ordered);
+      const noticeSuffix = providerNotices.length ? ` · ${Array.from(new Set(providerNotices)).join(', ')}` : '';
       if (done) {
-        statusEl.textContent = ordered.length
+        statusEl.textContent = (ordered.length
           ? `${ordered.length}개 항목 찾음`
-          : (raw ? `'${raw}' 검색 결과 없음` : '검색어를 입력하세요.');
+          : (raw ? `'${raw}' 검색 결과 없음` : '검색어를 입력하세요.')) + noticeSuffix;
       } else if (ordered.length) {
-        statusEl.textContent = `${ordered.length}개 항목 표시 중 · 추가 검색 중…`;
+        statusEl.textContent = `${ordered.length}개 항목 표시 중 · 추가 검색 중…${noticeSuffix}`;
       }
     };
     const pushRows = rows => {
+      if (!isCurrent()) return;
       let added = false;
       for (const entry of rows || []) {
         if (!entry?.tag) continue;
@@ -17498,6 +18076,13 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       }
       if (added) flush(false);
     };
+    const recordProviderFailure = v2 => {
+      if (!v2 || v2.status === 'ok' || v2.status === 'empty' || v2.status === 'stale' || v2.status === 'cancelled') return;
+      const has429 = v2.status === 'rate-limited' || v2.status === '429'
+        || (Array.isArray(v2.providers) && v2.providers.some(p => Number(p?.errorCode) === 429 || /429|rate.?limit/i.test(String(p?.state || p?.error || ''))));
+      if (has429) providerNotices.push('외부 검색 속도 제한(로컬 결과 표시)');
+      else if (v2.status === 'unavailable' || v2.status === 'error') providerNotices.push('일부 외부 검색 응답 불가');
+    };
     const withTimeout = (promise, ms = 1800) => Promise.race([
       promise,
       new Promise(resolve => setTimeout(() => resolve([]), ms))
@@ -17508,15 +18093,22 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       tasks.push((async () => {
         if (!raw) return;
         await ensureCharDictLoaded();
+        if (!isCurrent()) return;
         const CS = window.GemmaCharSearch;
-        const localHits = CS && CS.ready ? CS.search(raw, 8).map(hit => ({
-          kind: 'character',
-          tag: hit.tag,
-          name: hit.desc ? `${hit.path || ''} · ${hit.reason || '캐릭터'}` : (hit.path || ''),
-          desc: hit.desc || '',
-          category: 4,
-          count: hit.count || 0
-        })) : [];
+        const localHits = CS && CS.ready ? CS.search(raw, 10).map(hit => {
+          const info = typeof CS.info === 'function' ? CS.info(hit.tag) : null;
+          const appear = typeof CS.suggestAppearance === 'function' ? CS.suggestAppearance(hit.tag) : null;
+          return {
+            kind: 'character',
+            tag: hit.tag,
+            name: info?.work ? `${info.work} · ${hit.reason || '캐릭터'}` : (hit.desc ? `${hit.path || ''} · ${hit.reason || '캐릭터'}` : (hit.path || '')),
+            desc: hit.desc || '',
+            category: 4,
+            count: hit.count || 0,
+            info,
+            appear
+          };
+        }) : [];
         pushRows(localHits);
       })());
     }
@@ -17526,17 +18118,20 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
         const sub = [];
         if (window.gemma?.searchDanbooruArtists) {
           const q = raw && window.PromptExtractor ? PromptExtractor.artistQuery('anima', raw) : '';
-          sub.push(window.gemma.searchDanbooruArtists(q).then(rows => {
-            pushRows((Array.isArray(rows) ? rows : []).slice(0, raw ? 6 : 5).map(r => ({
-              kind: 'artist', tag: r.tag, name: r.name || r.tag, category: 1, count: r.count || 0
-            })));
-          }).catch(() => {}));
+          if (!raw || q) {
+            sub.push(window.gemma.searchDanbooruArtists(q).then(rows => {
+              pushRows((Array.isArray(rows) ? rows : []).slice(0, raw ? 6 : 5).map(r => ({
+                kind: 'artist', tag: r.tag, name: r.name || r.tag, category: 1, count: r.count || 0
+              })));
+            }).catch(() => { providerNotices.push('작가 외부 검색 오류'); }));
+          }
         }
         if (raw && typeof creatorSearchV2 === 'function') {
           sub.push(withTimeout(creatorSearchV2('artist', raw, seq).then(v2 => {
+            recordProviderFailure(v2);
             if (v2.status !== 'ok') return;
             pushRows(v2.rows.filter(r => r.category === 1).slice(0, 6).map(r => ({ kind: 'artist', ...r })));
-          }).catch(() => {})));
+          }).catch(() => { providerNotices.push('작가 외부 검색 오류'); })));
         }
         await Promise.allSettled(sub);
       })());
@@ -17547,17 +18142,20 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
         const sub = [];
         if (window.gemma?.searchDanbooruStyles) {
           const q = raw && window.PromptExtractor ? PromptExtractor.tagQuery(raw) : '';
-          sub.push(window.gemma.searchDanbooruStyles(q).then(rows => {
-            pushRows((Array.isArray(rows) ? rows : []).slice(0, raw ? 6 : 5).map(r => ({
-              kind: 'work', tag: r.tag, name: r.name || r.tag, category: 3, count: r.count || 0
-            })));
-          }).catch(() => {}));
+          if (!raw || q) {
+            sub.push(window.gemma.searchDanbooruStyles(q).then(rows => {
+              pushRows((Array.isArray(rows) ? rows : []).slice(0, raw ? 6 : 5).map(r => ({
+                kind: 'work', tag: r.tag, name: r.name || r.tag, category: 3, count: r.count || 0
+              })));
+            }).catch(() => { providerNotices.push('작품 외부 검색 오류'); }));
+          }
         }
         if (raw && typeof creatorSearchV2 === 'function') {
           sub.push(withTimeout(creatorSearchV2('work', raw, seq).then(v2 => {
+            recordProviderFailure(v2);
             if (v2.status !== 'ok') return;
             pushRows(v2.rows.filter(r => r.category === 3).slice(0, 6).map(r => ({ kind: 'work', ...r })));
-          }).catch(() => {})));
+          }).catch(() => { providerNotices.push('작품 외부 검색 오류'); })));
         }
         await Promise.allSettled(sub);
       })());
@@ -17582,14 +18180,15 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
               pushRows((Array.isArray(rows) ? rows : []).slice(0, 8).map(r => ({
                 kind: 'tag', tag: r.tag, name: r.name || r.tag, category: Number(r.category) || 0, count: r.count || 0
               })));
-            }).catch(() => {}));
+            }).catch(() => { providerNotices.push('태그 외부 검색 오류'); }));
           }
         }
         if (typeof creatorSearchV2 === 'function') {
           sub.push(withTimeout(creatorSearchV2('general', raw, seq).then(v2 => {
+            recordProviderFailure(v2);
             if (v2.status !== 'ok') return;
             pushRows(v2.rows.filter(r => r.category !== 4).slice(0, 8).map(r => ({ kind: 'tag', ...r })));
-          }).catch(() => {})));
+          }).catch(() => { providerNotices.push('태그 외부 검색 오류'); })));
         }
         await Promise.allSettled(sub);
       })());
@@ -17602,10 +18201,11 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   function scheduleUnifiedSearch(delayMs = 160) {
     clearTimeout(scopeState.timer);
     const seq = ++scopeState.seq;
+    const sessionId = scopeState.sessionId;
     if (delayMs <= 0) {
-      runUnifiedSearch(seq);
+      runUnifiedSearch(seq, sessionId);
     } else {
-      scopeState.timer = setTimeout(() => runUnifiedSearch(seq), delayMs);
+      scopeState.timer = setTimeout(() => runUnifiedSearch(seq, sessionId), delayMs);
     }
   }
 
@@ -17621,28 +18221,68 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     });
   }
 
-  function openPalette(sourceTrigger = null) {
+  function openPalette(sourceTrigger = null, options = {}) {
     if (dialog.open) return;
-    const prevActive = document.activeElement;
+    const sessionId = ++scopeState.sessionId;
+    const prevActive = options.field || document.activeElement;
     const resolvedTarget = activePromptField(prevActive);
+    const sourceType = options.sourceType || (resolvedTarget && prevActive === resolvedTarget && sourceTrigger === null ? 'field-ctrl-k' : 'button');
+    const rawVal = resolvedTarget ? String(resolvedTarget.value || '') : '';
+    const selStart = Number.isInteger(options.selStart) ? options.selStart : (resolvedTarget && Number.isInteger(resolvedTarget.selectionStart) ? resolvedTarget.selectionStart : null);
+    const selEnd = Number.isInteger(options.selEnd) ? options.selEnd : (resolvedTarget && Number.isInteger(resolvedTarget.selectionEnd) ? resolvedTarget.selectionEnd : selStart);
+
+    const extracted = resolvedTarget && window.PromptContract?.extractSearchQuery
+      ? window.PromptContract.extractSearchQuery(rawVal, selStart ?? 0, selEnd ?? 0, {
+        preferCaretToken: ['weight-popover', 'ctrl-dblclick', 'context-menu'].includes(sourceType)
+      })
+      : { query: '', start: selStart ?? 0, end: selEnd ?? 0, hasSelection: Boolean(selEnd > selStart), fromCaret: false };
+
+    const effectiveStart = Number.isInteger(extracted.start) ? extracted.start : (selStart ?? 0);
+    const effectiveEnd = Number.isInteger(extracted.end) ? extracted.end : (selEnd ?? effectiveStart);
+    const initialQuery = typeof options.prefill === 'string' && options.prefill.trim()
+      ? options.prefill.trim()
+      : (extracted.query || String(options.selectionText || '').trim());
+
     scopeState.targetField = resolvedTarget;
-    scopeState.selStart = resolvedTarget && Number.isInteger(resolvedTarget.selectionStart) ? resolvedTarget.selectionStart : null;
-    scopeState.selEnd = resolvedTarget && Number.isInteger(resolvedTarget.selectionEnd) ? resolvedTarget.selectionEnd : null;
+    scopeState.targetTab = currentActiveTabKey();
+    scopeState.originalValue = rawVal;
+    scopeState.formRevision = creatorFormRevision;
+    scopeState.sourceType = sourceType;
+    scopeState.extractedFromCaret = Boolean(extracted.fromCaret);
+    scopeState.selStart = resolvedTarget ? effectiveStart : null;
+    scopeState.selEnd = resolvedTarget ? effectiveEnd : null;
     scopeState.lastTrigger = sourceTrigger;
-    if (targetLabelEl) {
-      targetLabelEl.textContent = resolvedTarget
-        ? (resolvedTarget.id === 'promptInput' ? '대상: 채팅 프롬프트 입력창' : `대상: Creator (${state.creatorTab}) 프롬프트`)
-        : '대상: 클립보드 복사';
+    scopeState.multiPicks = [];
+    scopeState.active = 0;
+
+    if (replaceToggle) {
+      replaceToggle.checked = Boolean(resolvedTarget && effectiveEnd > effectiveStart);
     }
+    if (preserveWeightToggle && typeof options.keepWeight === 'boolean') {
+      preserveWeightToggle.checked = options.keepWeight;
+    }
+    searchInput.value = initialQuery;
+
+    if (targetLabelEl) {
+      const baseTarget = resolvedTarget
+        ? (resolvedTarget.id === 'promptInput' ? '대상: 채팅 프롬프트 입력창' : `대상: Creator (${state.creatorTab}) · ${resolvedTarget.id}`)
+        : '대상: 클립보드 복사';
+      targetLabelEl.textContent = initialQuery ? `${baseTarget} · 선택어 "${initialQuery}"` : baseTarget;
+    }
+
+    updateActionBarState();
+    updateCharDetailPanel(null);
     dialog.showModal();
     searchInput.focus();
     searchInput.select();
     ensureCharDictLoaded();
-    scheduleUnifiedSearch(0);
+    runUnifiedSearch(++scopeState.seq, sessionId);
   }
 
   function closePalette() {
     if (!dialog.open) return;
+    scopeState.seq += 1;
+    clearTimeout(scopeState.timer);
     dialog.close();
     const field = scopeState.targetField;
     if (field && field.isConnected && field.offsetParent !== null) {
@@ -17652,6 +18292,43 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       }
     }
   }
+
+  window.GemmaPromptSearch = {
+    openForField(fieldOrOpts = {}, maybeOpts = {}) {
+      const normalized = (fieldOrOpts && typeof fieldOrOpts === 'object' && ('tagName' in fieldOrOpts || 'value' in fieldOrOpts || 'id' in fieldOrOpts))
+        ? { ...maybeOpts, field: fieldOrOpts }
+        : { ...(fieldOrOpts || {}), ...(maybeOpts || {}) };
+      if (dialog.open) closePalette();
+      openPalette(null, { ...normalized, sourceType: normalized.trigger || normalized.sourceType || 'context-menu' });
+    },
+    undoLastInsert,
+    getSessionState() {
+      return {
+        open: dialog.open,
+        scope: scopeState.scope,
+        sourceType: scopeState.sourceType,
+        targetTab: scopeState.targetTab,
+        targetFieldId: scopeState.targetField?.id || null,
+        selStart: scopeState.selStart,
+        selEnd: scopeState.selEnd,
+        query: searchInput.value,
+        multiPickCount: scopeState.multiPicks.length,
+        undoCount: scopeState.undoStack.length,
+        itemCount: scopeState.items.length
+      };
+    }
+  };
+
+  insertMultiBtn?.addEventListener('click', applyMultiPickBatch);
+  undoBtn?.addEventListener('click', undoLastInsert);
+  insertCharOnlyBtn?.addEventListener('click', () => {
+    const item = scopeState.items[scopeState.active];
+    if (item) applyResultItem(item, { forceTarget: 'prompt', withAppearance: false });
+  });
+  insertCharAppearBtn?.addEventListener('click', () => {
+    const item = scopeState.items[scopeState.active];
+    if (item) applyResultItem(item, { forceTarget: 'prompt', withAppearance: true });
+  });
 
   filterTabs?.addEventListener('click', e => {
     const btn = e.target.closest('[data-u471-scope]');
@@ -17669,6 +18346,10 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       markActiveRow(scopeState.active + (e.key === 'ArrowDown' ? 1 : -1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if ((e.ctrlKey || e.metaKey) && scopeState.multiPicks.length) {
+        applyMultiPickBatch();
+        return;
+      }
       const item = scopeState.items[scopeState.active];
       if (item) applyResultItem(item, { keepOpen: e.shiftKey });
     } else if (e.key === 'Tab') {
@@ -17703,12 +18384,18 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
         closePalette();
         return;
       }
+      const prevEl = document.activeElement;
+      const focusedField = activePromptField(prevEl);
+      const fromField = Boolean(focusedField && prevEl === focusedField);
       const preferredId = state.creatorOpen ? 'creatorQuickSearchBtn' : 'chatQuickSearchBtn';
       const activeCtrl = controllers.find(c => c.btn.id === preferredId && c.btn.offsetParent !== null)
         || controllers.find(c => c.btn.offsetParent !== null)
         || controllers[0];
       activeCtrl?.chord();
-      openPalette(activeCtrl?.btn || null);
+      openPalette(activeCtrl?.btn || null, {
+        field: focusedField,
+        sourceType: fromField ? 'field-ctrl-k' : 'button'
+      });
     }
   }, true);
 })();

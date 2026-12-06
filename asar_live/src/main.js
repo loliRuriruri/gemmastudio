@@ -533,6 +533,18 @@ downloadableModels.push(...[
     "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/6c170adf6af419f9877872ae9c7d397fcb341b99/text_encoders/qwen3.5_9b_int8_convrot.safetensors"
   },
   {
+    "id": "moss-yume-int8",
+    "group": "moss-yume",
+    "features": [
+      "moss-yume"
+    ],
+    "label": "MossYume v0.2 INT8 (선택 · 애니·실사)",
+    "relativePath": "Creator/ComfyUI/models/diffusion_models/MossYume_v02_int8_convrot.safetensors",
+    "size": 5413698934,
+    "sha256": "bbf7803190057c7720d5b87b53f8acb57f978094ff69177e9914f56cf44d892a",
+    "url": "https://huggingface.co/duongve/MossYume/resolve/main/diffusion_models/MossYume_v02_int8_convrot.safetensors"
+  },
+  {
     "id": "moss-sft-2",
     "group": "moss",
     "features": [
@@ -652,6 +664,7 @@ const modelFeatures = [
   { id: 'video-triprism', label: 'Tri-PRISM TurboFusion (선택)', description: 'H3 설치 후 추가 · 텍스트·시작 이미지·참조 영상 · 8스텝 Euler · INT8 약 21 GB' },
   { id: 'tagger', label: '빠른 이미지 분석', description: 'WD SwinV2 태거 · 약 456 MB · CPU 분석' },
   {id:'moss',label:'MOSS-Image SFT',description:'텍스트 이미지 생성 · SFT INT8 · 약 15.5 GB'},
+  {id:'moss-yume',label:'MossYume v0.2 INT8 (선택)',description:'MOSS 기반 애니·실사 · Danbooru 태그·자연어 · 30스텝 CFG 4 · ER-SDE · 약 5.04 GiB'},
   {id:'qwen',label:'Qwen Image 2.1',description:'이미지 생성·편집 · 공식 INT8 모델 약 17.3 GB'},
   {id:'ming',label:'Ming-Image 0.2 Design',description:'디자인 T2I·편집 · 투명 RGBA · 공식 INT8 약 25.9 GB'},
   {id:'ming-layer',label:'Ming-Image 0.2 Design Layer (선택)',description:'실험적 RGBA 다중 레이어 분해 · INT8 추가 약 25.7 GB'},
@@ -1164,7 +1177,14 @@ const CREATOR_TAB_DEFAULT_MODELS = {
   real: [FineV4.MODEL, OFFICIAL_KREA2_REALISTIC_MODEL, PERSONAL_REALISTIC_MODEL],
   anima: CREATOR_ANIMA_CATALOG.map(item => item.file),
   video: ['minimax_h3_fl2va_pruned_int8_convrot.safetensors', CREATOR_H3_REF_MODEL, CREATOR_H3_POSE_DETECTOR, CREATOR_H3_BETA5_MODEL, CREATOR_H3_SINGULARITY_MODEL, CREATOR_H3_TRIPRISM_MODEL],
-  moss: Moss.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file),
+  moss: [
+    ...Moss.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file),
+    'moss_image_base_int8_convrot.safetensors',
+    'MossYume_v02_int8_convrot.safetensors',
+    'MossYume_v01_int8_convrot.safetensors',
+    'MossYume_v02.safetensors',
+    'MossYume_v01.safetensors'
+  ],
   qwen: Qwen.files.filter(([folder]) => folder === 'diffusion_models').map(([, file]) => file),
   ming: typeof Ming !== 'undefined' ? [Ming.files[0][1], Ming.layerFiles[0][1]] : ['ming_image_0.2_design_int8_convrot.safetensors', 'ming_image_0.2_design_layer_int8_convrot.safetensors']
 };
@@ -1192,6 +1212,34 @@ const CREATOR_MOSS_COMPAT_CATALOG = {
     verifiedOfficial: false,
     badge: '비공식 SFT BF16 · SnapRef 편차 가능',
     label: 'SFT BF16 · SnapRef 비공식(편차 가능)'
+  },
+  'mossyume_v02_int8_convrot.safetensors': {
+    compat: 'mossyume-int8-experimental',
+    verifiedOfficial: false,
+    snapRefVerified: false,
+    badge: 'MossYume v0.2 INT8 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+    label: 'MossYume v0.2 INT8 (애니·실사 · 30스텝 · CFG 4 · ER-SDE)'
+  },
+  'mossyume_v01_int8_convrot.safetensors': {
+    compat: 'mossyume-int8-experimental',
+    verifiedOfficial: false,
+    snapRefVerified: false,
+    badge: 'MossYume v0.1 INT8 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+    label: 'MossYume v0.1 INT8 (애니·실사 · 30스텝 · CFG 4 · ER-SDE)'
+  },
+  'mossyume_v02.safetensors': {
+    compat: 'mossyume-bf16-experimental',
+    verifiedOfficial: false,
+    snapRefVerified: false,
+    badge: 'MossYume v0.2 BF16 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+    label: 'MossYume v0.2 BF16 (비교용 · 30스텝 · CFG 4 · ER-SDE)'
+  },
+  'mossyume_v01.safetensors': {
+    compat: 'mossyume-bf16-experimental',
+    verifiedOfficial: false,
+    snapRefVerified: false,
+    badge: 'MossYume v0.1 BF16 · 30스텝/CFG4/ER-SDE · SnapRef 실험(비공식)',
+    label: 'MossYume v0.1 BF16 (비교용 · 30스텝 · CFG 4 · ER-SDE)'
   }
 };
 function mossModelCompatMeta(fileName) {
@@ -7491,6 +7539,9 @@ async function expandCreatorPrompt(payload = {}) {
     ? Math.max(1, Math.min(12, Math.round(Number(payload.layers ?? payload.mingLayers) || 5)))
     : null;
   const fallback = creatorPromptFallback(kind, payload.fallback || request, animaProfile.id);
+  const resolvedMossProfile = kind === 'moss' && typeof PromptExtractor.mossProfile === 'function'
+    ? PromptExtractor.mossProfile(modelName)
+    : '';
   let looks = [];
   let writerIdentity = '';
   const contextHash = PromptContract.browserHash ? PromptContract.browserHash(context) : '';
@@ -7526,6 +7577,7 @@ async function expandCreatorPrompt(payload = {}) {
       subjectIds: Array.isArray(result.subjectIds) ? result.subjectIds : looks.map(hit => hit.subjectId).filter(Boolean),
       autoScores: Array.isArray(result.autoScores) ? result.autoScores : [],
       animaProfile: kind === 'anima' ? animaProfile.id : '',
+      modelProfile: kind === 'anima' ? animaProfile.id : (kind === 'moss' ? resolvedMossProfile : ''),
       modelName,
       snapRefMode,
       snapRefAdapter,
@@ -7635,6 +7687,9 @@ async function expandCreatorPrompt(payload = {}) {
   } else if (snapRefMode === 'moss' && !rsLayout && !rsSceneOnly) {
     schemas.moss = 'JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS SnapRef 모드: 참조 생성용 프롬프트를 작성하세요. 참조 이미지가 캐릭터 얼굴·머리·눈과 기본 화풍·선화를 이미 제공합니다. 참조 캐릭터의 기본 외형이나 원본 배경을 길게 다시 묘사하지 말고, 실사·사진 스타일 미사여구(photorealistic, DSLR, shallow depth of field, warm color grading, lens character, film grain, intricate textures 등)를 지어내어 붙이지 마세요. 15~45단어 안팎의 간결하고 직접적인 영문 장면 문장 또는 쉼표 구절로만 작성하세요. 캐릭터가 애니메이션·일러스트 피사체면 모호한 "a person" 대신 문맥에 맞는 "1girl" 또는 "1boy" 등 명확한 피사체 표기를 유지하고, 사용자가 명시한 행동·포즈·프레이밍·장소/배경·조명·의상/머리/색감 변화·화풍 변경·표시 문자(큰따옴표 인용)만 정확히 담으세요.';
   }
+  if (kind === 'moss' && resolvedMossProfile === 'yume' && !rsLayout && !rsSceneOnly && snapRefMode !== 'moss' && typeof PromptExtractor.mossInstruction === 'function') {
+    schemas.moss += PromptExtractor.mossInstruction('yume', String(payload.mode || 'text'));
+  }
   const route = creatorConversionRoute(kind, rsLayout, rsPeopleV2, rsSceneOnly);
   if (rsPeopleV2) {
     const ids = (rsPlan.length >= 2 ? rsPlan : looks).map(item => item.subjectId).filter(Boolean);
@@ -7644,6 +7699,9 @@ async function expandCreatorPrompt(payload = {}) {
     const idList = ids.join(', ');
     schemas.anima = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"...","negativePrompt":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 subjectId의 한 사람만 담습니다. 다른 사람의 이름이나 특징은 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 공유 상황만 적고 특정 인물의 외모는 넣지 마세요.`;
     schemas.moss = `JSON 한 객체만 답하세요: {"people":[{"subjectId":"...","prompt":"..."}],"scene":"..."}. people는 ${ids.length}명이고 subjectId는 다음만 사용합니다: ${idList}. 각 prompt는 그 사람만 영문 산문으로 적습니다. scene은 배경과 공유 상황만 적습니다.`;
+    if (kind === 'moss' && resolvedMossProfile === 'yume' && snapRefMode !== 'moss' && typeof PromptExtractor.mossInstruction === 'function') {
+      schemas.moss += ' (MossYume v0.2: 각 인물 prompt에 정식 Danbooru 태그와 영문 묘사를 조화롭게 사용하고, Anima식 품질 태그는 붙이지 마세요.)';
+    }
     if (kind === 'anima') schemas.anima += PromptExtractor.animaInstruction(animaProfile.id);
   if (kind === 'anima' && String(payload.mode || 'text') === 'image') {
     schemas.anima += ' 이미지→이미지(일반 img2img · VLM 자동 분석 없음) 모드: 목표 화풍·색감·조명·분위기와 유지할 핵심 외형만 간결한 소문자 쉼표 태그로 변환하세요. 사용자가 인물/성별(소녀·소년·여성·남성 등)을 명시하지 않은 풍경·사물·배경 요청에 1girl/1boy를 임의로 추가하지 말고, 원본에 없는 의상·머리카락·배경 소품을 지어내지 마세요.';
@@ -7665,7 +7723,7 @@ async function expandCreatorPrompt(payload = {}) {
     context,
     target: kind,
     ...(mode ? { mode } : {}),
-    modelProfile: kind === 'anima' ? animaProfile.id : '',
+    modelProfile: kind === 'anima' ? animaProfile.id : (kind === 'moss' ? resolvedMossProfile : ''),
     modelName,
     snapRefMode,
     snapRefAdapter,
@@ -7682,7 +7740,7 @@ async function expandCreatorPrompt(payload = {}) {
     people: looks.map(hit => hit.subjectId || hit.tag),
     rsPath: route,
     dataRevision,
-    promptPolicyRevision: PromptExtractor.PROMPT_POLICY_REVISION || '',
+    promptPolicyRevision: (kind === 'moss' && resolvedMossProfile === 'yume' ? PromptExtractor.MOSS_YUME_POLICY_REVISION : PromptExtractor.PROMPT_POLICY_REVISION) || '',
     appearanceDigest: crypto.createHash('sha256').update(JSON.stringify((looks || []).map(hit => ({
       id: hit.subjectId || '',
       tag: hit.tag || '',

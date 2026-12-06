@@ -54,7 +54,7 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
   const seed = options.randomSeed || options.seed === '' || options.seed == null ? require('crypto').randomInt(0, 2 ** 48 - 1) : Math.floor(number(options.seed, 1, 0, Number.MAX_SAFE_INTEGER));
   const node = (class_type, inputs) => ({class_type, inputs});
   const sampler = options.sampler || 'euler', scheduler = options.scheduler || 'sgm_uniform';
-  if (!['euler','heun','dpmpp_2m'].includes(sampler) || !['sgm_uniform','simple','normal','beta'].includes(scheduler)) throw new Error('샘플러 또는 스케줄러를 확인해 주세요.');
+  if (!['euler','er_sde','heun','dpmpp_2m'].includes(sampler) || !['sgm_uniform','simple','normal','beta'].includes(scheduler)) throw new Error('샘플러 또는 스케줄러를 확인해 주세요.');
   const graph = {
     '1': node('UNETLoader', {unet_name: options.modelName || files[0][1], weight_dtype: 'default'}),
     '2': node('CLIPLoader', {clip_name: files[1][1], type: 'moss_image', device: 'default'}),

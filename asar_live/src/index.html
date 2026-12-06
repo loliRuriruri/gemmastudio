@@ -2401,7 +2401,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   </section>
   <details id="creatorMossAdvanced"><summary>고급 설정 · 해상도 / 스텝 / CFG / 시드</summary>
 <div class="creator-field-grid creator-moss-pack">
-    <label class="moss-size">해상도<select id="creatorMossSize"><option>1024x1024</option><option>1344x768</option><option>768x1344</option><option>1536x1024</option><option>1024x1536</option><option>768x768</option></select></label>
+    <label class="moss-size">해상도<select id="creatorMossSize"><option>1024x1024</option><option>1344x768</option><option>768x1344</option><option>1536x1024</option><option>1024x1536</option><option>768x768</option><option value="2048x2048">2048×2048 · 2K 네이티브 (MossYume)</option></select></label>
     <label class="moss-num" title="직접 입력. 하단 추천을 켜면 이 칸 대신 권장값으로 생성합니다.">스텝<input id="creatorMossSteps" type="number" min="1" max="100" value="50"></label>
     <label class="moss-num" title="직접 입력. 하단 추천을 켜면 이 칸 대신 권장값으로 생성합니다.">CFG<input id="creatorMossCfg" type="number" min="1" max="10" step="0.1" value="3"></label>
     <label class="moss-seed">시드<input id="creatorMossSeed" type="number" min="0" max="9007199254740991" value="1"></label>
@@ -2409,7 +2409,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
     <p class="creator-sampler-note" id="creatorMossSamplerNote">MOSS 권장 50스텝 · CFG 3. 하단 추천을 켜면 입력칸 대신 이 값으로 생성합니다.</p>
   </div>
 <div class="creator-field-grid creator-moss-pack">
-    <label class="moss-sampler">샘플러<select id="creatorMossSampler"><option value="euler">Euler · 권장</option><option value="heun">Heun</option><option value="dpmpp_2m">DPM++ 2M</option></select></label>
+    <label class="moss-sampler">샘플러<select id="creatorMossSampler"><option value="euler">Euler · 권장</option><option value="er_sde">ER-SDE · MossYume 권장</option><option value="heun">Heun</option><option value="dpmpp_2m">DPM++ 2M</option></select></label>
     <label class="moss-scheduler">스케줄러<select id="creatorMossScheduler"><option value="sgm_uniform">SGM Uniform · 권장 · 제작사</option><option value="simple">Simple · 권장 · Comfy 템플릿</option><option value="beta">Beta</option><option value="normal">Normal · 편집 템플릿</option></select></label>
     <label class="moss-num">Shift<input id="creatorMossShift" type="number" min="0.1" max="20" step="0.1" value="5"></label>
     <label class="creator-inline-check" title="생성 결과를 보정하는 보조 옵션입니다. 기본은 켜짐이며 필요하면 끌 수 있습니다."><input id="creatorMossSlg" type="checkbox" checked><span>SLG · 레이어 22</span></label>
@@ -2419,8 +2419,15 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   <details class="creator-memo"><summary>메모 · 생성에 반영되지 않음</summary><textarea id="creatorMossMemo" rows="2" placeholder="메모는 생성 프롬프트에 포함되지 않습니다."></textarea></details>
                   
 
-                  <label class="creator-field"><span>생성 모델 · models/diffusion_models</span><select id="creatorMossModel" data-model-tab="moss"><option value="">기본 · 내장 모델</option></select></label>
-                  <small class="creator-model-note" id="creatorMossModelNote" hidden>기본 모델이 아니면 그 모델 전용 설정을 사용합니다.</small>
+                  <section class="creator-model-picker" id="creatorMossModelPicker">
+                    <div class="creator-recommend-row" id="creatorMossPresetRow">
+                      <button class="creator-lora-add is-active" id="creatorMossPresetSft" type="button" data-moss-preset="sft_int8" title="50스텝 · CFG 3 · Euler · SGM Uniform · Shift 5 · SLG 22">MOSS SFT 기본값</button>
+                      <button class="creator-lora-add" id="creatorMossPresetBase" type="button" data-moss-preset="base_int8" title="50스텝 · CFG 3 · Euler · SGM Uniform · Shift 5 · SLG 22 (SnapRef 공식 권장)">MOSS Base 기본값</button>
+                      <button class="creator-lora-add" id="creatorMossPresetYume" type="button" data-moss-preset="yume_int8" title="30스텝 · CFG 4.0 (권장 3~5) · ER-SDE · Simple · 최대 2048×2048">MossYume v0.2 기본값</button>
+                    </div>
+                    <label class="creator-field"><span>생성 모델 · models/diffusion_models</span><select id="creatorMossModel" data-model-tab="moss"><option value="">기본 · 내장 모델</option></select></label>
+                    <small class="creator-model-note" id="creatorMossModelNote" hidden>기본 모델이 아니면 그 모델 전용 설정을 사용합니다.</small>
+                  </section>
                   <section class="creator-anima-lora">
                     <label class="creator-lora-master"><input id="creatorMossUseLoras" type="checkbox"><span><strong>LoRA 기능 활성화</strong><small>설치된 LoRA를 인식해 MOSS 생성에 최대 3개까지 적용합니다.</small></span></label>
                     <div class="creator-lora-settings" id="creatorMossLoraSettings" hidden>
@@ -3748,17 +3755,43 @@ spellcheck="false" autocomplete="off">
       <button type="button" role="tab" data-u471-scope="work" aria-selected="false">작품·시리즈</button>
       <button type="button" role="tab" data-u471-scope="tag" aria-selected="false">일반 태그</button>
     </div>
+    <div class="u471-dlg-actionbar" id="u471ActionBar">
+      <div class="u471-action-group">
+        <label class="u471-toggle-pill" title="선택 영역이 있을 때 태그를 교체할지 커서 뒤에 추가할지 고릅니다."><input type="checkbox" id="u471ReplaceMode" checked><span>선택 문구 교체</span></label>
+        <label class="u471-toggle-pill" title="(태그:1.2) 같은 기존 가중치를 유지한 채 태그를 바꿉니다."><input type="checkbox" id="u471PreserveWeight" checked><span>기존 가중치 유지</span></label>
+      </div>
+      <div class="u471-action-group">
+        <button type="button" class="u471-mini-btn" id="u471InsertMultiBtn" hidden>선택 0개 삽입</button>
+        <button type="button" class="u471-mini-btn" id="u471UndoBtn" hidden>삽입 실행 취소</button>
+      </div>
+    </div>
     <div class="u471-dlg-status" id="u471Status" role="status" aria-live="polite">검색어를 입력하거나 추천 항목을 고르세요.</div>
+    <div class="u471-char-detail" id="u471CharDetail" hidden>
+      <div class="u471-char-info">
+        <strong id="u471CharDetailName"></strong>
+        <small id="u471CharDetailMeta"></small>
+      </div>
+      <div class="u471-char-actions">
+        <button type="button" class="u471-mini-btn" id="u471InsertCharOnlyBtn">캐릭터만 삽입</button>
+        <button type="button" class="u471-mini-btn is-primary" id="u471InsertCharAppearBtn">외형 태그 함께 삽입</button>
+      </div>
+    </div>
     <div class="u471-dlg-list" id="u471Results" role="listbox" aria-label="통합 검색 결과"></div>
     <div class="u471-dlg-foot">
       <span id="u471TargetLabel">대상: 프롬프트 입력창</span>
-      <span>↑↓ 이동 · Enter 적용 · Shift+Enter 연속 추가 · Tab 분류 전환 · Esc 닫기</span>
+      <span>↑↓ 이동 · Enter 적용 · Shift+Enter 연속 담기 · Tab 분류 전환 · Esc 닫기</span>
     </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <div class="thread-context-menu" id="threadContextMenu" role="menu" hidden>
     <button data-thread-action="delete">대화 삭제</button>
+  </div>
+  <div class="creator-prompt-context-menu" id="creatorPromptContextMenu" role="menu" hidden>
+    <button type="button" data-prompt-ctx="search" id="creatorPromptCtxSearch">선택 문구 태그 검색</button>
+    <button type="button" data-prompt-ctx="copy">복사</button>
+    <button type="button" data-prompt-ctx="cut">잘라내기</button>
+    <button type="button" data-prompt-ctx="paste">붙여넣기</button>
   </div>
   <div class="creator-result-context-menu" id="creatorResultContextMenu" role="menu" hidden>
     <button data-creator-result-action="desktop">바탕화면으로 다운로드</button>

@@ -34,6 +34,13 @@
     if (options.kind === 'video' && options.videoModel === 'h3-singularity') work.key += ':singularity-ref2va-pruned-v13';
     if (options.kind === 'video' && options.videoModel === 'h3-triprism') work.key += ':triprism-turbofusion-int8-v1';
     if (options.kind === 'qwen') work.key += ':qwen21:direct';
+    if (options.kind === 'moss') {
+      const mm = String(options.modelName || options.model || '').toLowerCase();
+      if (mm.includes('mossyume') || mm.includes('yume')) work.key += ':mossyume';
+      else if (mm.includes('base')) work.key += ':base';
+      else work.key += ':sft';
+      if (options.useSnapRef && options.mode === 'text') work.key += ':snapref';
+    }
     if (options.kind === 'ming') work.key += `:ming02:${options.mode || 'text'}`;
     if (options.kind === 'real' && ['reference', 'edit', 'inpaint'].includes(options.mode)) {
       work.key += `:finev4-${options.mode}-v1`;
