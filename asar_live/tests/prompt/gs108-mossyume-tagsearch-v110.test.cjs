@@ -242,6 +242,7 @@ function createFakeDom() {
     activeElement: null,
     getElementById(id) { return byId.get(id) || body.querySelector(`#${id}`) || null; },
     createElement(tag) { return new FakeElement(tag); },
+    createElementNS(_ns, tag) { return new FakeElement(tag); },
     querySelectorAll(sel) { return body.querySelectorAll(sel); },
     addEventListener(type, fn) {
       if (!docListeners.has(type)) docListeners.set(type, []);
@@ -463,7 +464,9 @@ test('5. Renderer MOSS preset bar, SnapRef normal/snapRef restoration, and integ
     'creatorMossReadiness', 'creatorAnimaPrompt', 'creatorUseSamplerRecommend', 'creatorSamplerApplyScope',
     'u471SearchDialog', 'u471SearchInput', 'u471Results', 'u471Status', 'u471TargetLabel', 'u471CloseBtn',
     'u471FilterTabs', 'u471ReplaceMode', 'u471PreserveWeight', 'u471InsertMultiBtn', 'u471UndoBtn',
-    'u471CharDetail', 'u471CharDetailName', 'u471CharDetailMeta', 'u471InsertCharOnlyBtn', 'u471InsertCharAppearBtn',
+    'u471FeedbackBanner', 'u471FeedbackText', 'u471FeedbackCloseBtn',
+    'u471CharDetail', 'u471CharDetailName', 'u471CharDetailMeta', 'u471CharDetailSource', 'u471CharTraitList',
+    'u471InsertCharOnlyBtn', 'u471InsertCharAppearBtn', 'u471LookupAppearBtn',
     'creatorQuickSearchBtn', 'chatQuickSearchBtn', 'promptInput',
     'creatorPromptContextMenu', 'creatorPromptCtxSearch', 'creatorPromptCtxCopy', 'creatorPromptCtxCut', 'creatorPromptCtxPaste'
   ];
@@ -696,9 +699,9 @@ test('5. Renderer MOSS preset bar, SnapRef normal/snapRef restoration, and integ
   assert.match(firstRow.textContent, /gentildonna \(umamusume\)/);
   assert.equal(documentMock.getElementById('u471CharDetail').hidden, false);
 
-  // Click "외형 태그 함께 삽입" -> replaces weighted range while keeping preserveWeight or adding hair/eyes cleanly
+  // Click "외형 태그 함께 삽입" -> skips duplicate character tag cleanly & appends hair traits after it without overwriting weighted char
   documentMock.getElementById('u471InsertCharAppearBtn').click();
-  assert.match(mossPrompt.value, /gentildonna \(umamusume\)/);
+  assert.match(mossPrompt.value, /\(gentildonna_\(umamusume\):1\.2\)/);
   assert.match(mossPrompt.value, /brown hair|long hair/);
 
   // Undo restores exact prior prompt
@@ -724,12 +727,23 @@ test('5. Renderer MOSS preset bar, SnapRef normal/snapRef restoration, and integ
   assert.doesNotMatch(documentMock.getElementById('u471Results').textContent, /old_stale_tag/);
   assert.match(documentMock.getElementById('u471Results').textContent, /new_fast_tag/);
 
-  // Tab switch while open blocks prompt mutation
+  // Tab switch while open blocks prompt mutation and shows message inside modal feedback banner
   ctx.state.creatorTab = 'anima';
   const beforeTabSwitch = mossPrompt.value;
   documentMock.getElementById('u471Results').children[0].click();
   assert.equal(mossPrompt.value, beforeTabSwitch);
-  assert.equal(toastMessages.some(m => m.includes('탭이 전환')), true);
+  assert.match(documentMock.getElementById('u471FeedbackText').textContent, /탭이 전환/);
+  assert.match(windowMock.GemmaPromptSearch.getSessionState().feedbackMessage, /탭이 전환/);
+
+  // Prose conjunction + period word extraction guard
+  assert.equal(promptExtractor.emphasisBounds('A girl holding a katana and narmaya.', 32).text, 'narmaya');
+  const firstProse = promptContract.applySearchInsertion('A girl holding a katana and narmaya.', 28, 35, 'narmaya (granblue fantasy)', {
+    mode: 'replace', prose: true, isMingOrMoss: true
+  });
+  const secondTrait = promptContract.applySearchInsertion(firstProse.text, firstProse.caret, firstProse.caret, 'pink_hair', {
+    mode: 'insert', prose: false, isMingOrMoss: true
+  });
+  assert.equal(secondTrait.text, 'A girl holding a katana and narmaya (granblue fantasy), pink_hair.');
 });
 
 test('6. JEV review regression guards: CSS hidden, multi/undo visibility, negative target isolation, readiness, and JSON boundary', async () => {
@@ -868,4 +882,184 @@ test('6. JEV review regression guards: CSS hidden, multi/undo visibility, negati
   windowMock.GemmaPromptSearch.openForField(mossPos, { trigger: 'context-menu', selStart: 0, selEnd: 0 });
   assert.equal(documentMock.getElementById('u471UndoBtn').hidden, false);
   assert.equal(documentMock.getElementById('u471SearchInput').value, '1girl');
+});
+
+test('7. v1.10.1 fixes: weight search button horizontal CSS, "and narmaya." extraction, duplicate char+traits append, IPC lookup & smart Undo', async () => {
+  const stylesSrc = readSrc('styles.css');
+  const studioSrc = readSrc('studio.css');
+  const mainSrc = readSrc('main.js');
+  const rendererSrc = readSrc('renderer.js');
+
+  // 1. Fixed 28px width is scoped strictly to button[data-emphasis], NOT .creator-weight-search-btn
+  assert.doesNotMatch(stylesSrc, /\.creator-weight-row button\s*\{/);
+  assert.match(stylesSrc, /\.creator-weight-row button\[data-emphasis\]\s*\{[^}]*width:\s*28px/);
+  assert.match(studioSrc, /\.creator-weight-search-btn\s*\{[\s\S]*?width:\s*auto[\s\S]*?white-space:\s*nowrap/);
+  assert.match(studioSrc, /\.u471-mini-btn:disabled\s*\{[^}]*opacity:\s*0\.42/);
+  assert.match(studioSrc, /\.u471-feedback\[hidden\]\s*\{[^}]*display:\s*none/i);
+
+  // 2. "and narmaya." conjunction & punctuation trimming separates query vs replace span cleanly
+  const prose = 'A girl holding a katana and narmaya. Smiling gently';
+  const caretInside = prose.indexOf('narmaya') + 3;
+  const exCaret = promptContract.extractSearchQuery(prose, caretInside, caretInside, { preferCaretToken: true });
+  assert.equal(exCaret.query, 'narmaya');
+  assert.equal(prose.slice(exCaret.replaceStart, exCaret.replaceEnd), 'narmaya');
+
+  const insPreserved = promptContract.applySearchInsertion(prose, exCaret.replaceStart, exCaret.replaceEnd, 'narmaya_(granblue_fantasy)', {
+    mode: 'replace',
+    prose: true,
+    dedupe: true
+  });
+  assert.equal(insPreserved.ok, true);
+  assert.equal(insPreserved.text, 'A girl holding a katana and narmaya_(granblue_fantasy). Smiling gently');
+
+  // Dragged "and narmaya." strips connector/period cleanly too
+  const selStart = prose.indexOf('and narmaya.');
+  const selEnd = selStart + 'and narmaya.'.length;
+  const exSel = promptContract.extractSearchQuery(prose, selStart, selEnd, { preferCaretToken: false });
+  assert.equal(exSel.query, 'narmaya');
+  assert.equal(prose.slice(exSel.replaceStart, exSel.replaceEnd), 'narmaya');
+
+  // 3. Backend FCDB alias + metadata lookup resolves name_(series) tags (no trailing underscore bug) and blocks series conflict
+  const ctxMain = { String, Map, Set };
+  vm.createContext(ctxMain);
+  vm.runInContext(
+    ['fcdbKeyAliases', 'fcdbLookupWithMeta', 'fcdbMetaCompatible'].map(fn => sliceFunction(mainSrc, fn)).join('\n\n'),
+    ctxMain
+  );
+  const fcdbMap = new ctxMain.Map();
+  fcdbMap._meta = new ctxMain.Map();
+  for (const alias of ctxMain.fcdbKeyAliases('narmaya')) {
+    fcdbMap.set(alias, ['purple_hair', 'huge_breasts']);
+    fcdbMap._meta.set(alias, { workRaw: 'Granblue Fantasy', workLower: 'granblue fantasy' });
+  }
+  for (const alias of ctxMain.fcdbKeyAliases('sakura')) {
+    fcdbMap.set(alias, ['brown_hair']);
+    fcdbMap._meta.set(alias, { workRaw: 'Street Fighter', workLower: 'street fighter' });
+  }
+  const narmayaHit = ctxMain.fcdbLookupWithMeta(fcdbMap, 'narmaya_(granblue_fantasy)');
+  assert.ok(narmayaHit && narmayaHit.meta);
+  assert.equal(ctxMain.fcdbMetaCompatible(narmayaHit.meta, 'narmaya_(granblue_fantasy)'), true);
+  const sakuraHit = ctxMain.fcdbLookupWithMeta(fcdbMap, 'sakura_(naruto)');
+  assert.ok(sakuraHit && sakuraHit.meta);
+  assert.equal(ctxMain.fcdbMetaCompatible(sakuraHit.meta, 'sakura_(naruto)'), false);
+
+  // 4. Duplicate character + traits insertion switches to append mode & never overwrites existing character phrase;
+  //    background saveCreatorForm revision increment never falsely blocks insertion;
+  //    post-close manual edit blocks stale Undo!
+  const { FakeElement, documentMock, windowMock, register } = createFakeDom();
+  const ids = [
+    'creatorMossPrompt', 'creatorQuickSearchBtn', 'chatQuickSearchBtn', 'promptInput',
+    'u471SearchDialog', 'u471SearchInput', 'u471Results', 'u471Status', 'u471TargetLabel',
+    'u471CloseBtn', 'u471FilterTabs', 'u471ReplaceMode', 'u471PreserveWeight',
+    'u471InsertMultiBtn', 'u471UndoBtn', 'u471FeedbackBanner', 'u471FeedbackText', 'u471FeedbackCloseBtn',
+    'u471CharDetail', 'u471CharDetailName', 'u471CharDetailSource', 'u471CharDetailMeta',
+    'u471CharTraitList', 'u471LookupAppearBtn', 'u471InsertCharOnlyBtn', 'u471InsertCharAppearBtn'
+  ];
+  for (const id of ids) {
+    const tag = id.includes('Prompt') || id === 'promptInput' ? 'textarea' : 'div';
+    register(new FakeElement(tag, id));
+  }
+  const scopes = ['all', 'character', 'artist', 'work', 'tag'];
+  for (const s of scopes) {
+    const b = new FakeElement('button');
+    b.dataset.u471Scope = s;
+    documentMock.getElementById('u471FilterTabs').append(b);
+  }
+  const sampleCsv = 'narmaya (granblue fantasy),4,3857,"[ 캐릭터 > 나루메아 ] 그랑블루 판타지의 플레이 가능한 캐릭터. 도검을 사용하는 검사. 키워드: <나루메아>, 그랑블루 판타지, Narmaya, ナルメア"\n'
+    + 'unknown_npc,4,1,"[ 기타 ] 설명 없는 캐릭터, 키워드: 미상npc"\n';
+
+  let toastMessages = [];
+  const ctx = {
+    window: windowMock,
+    document: documentMock,
+    navigator: { platform: 'Win32', clipboard: { writeText: async () => {} } },
+    performance: { now: () => 0 },
+    Event: class Event { constructor(t, o = {}) { this.type = t; this.bubbles = !!o.bubbles; } },
+    setTimeout, clearTimeout, Promise, Set, Map, Array, Number, String, Boolean, Object, Math, JSON,
+    CREATOR_ARTIST_KINDS: ['real', 'anima', 'qwen', 'moss', 'ming'],
+    state: { creatorOpen: true, creatorTab: 'moss' },
+    creatorFormRevision: 1,
+    showToast(m) { toastMessages.push(m); },
+    PromptContract: promptContract,
+    PromptExtractor: promptExtractor
+  };
+  windowMock.PromptContract = promptContract;
+  windowMock.PromptExtractor = promptExtractor;
+  windowMock.gemma = {
+    loadCharacterData: async () => ({ ok: true, text: sampleCsv }),
+    lookupCharacterAppearance: async ({ tag }) => {
+      if (/narmaya/i.test(tag)) {
+        return {
+          ok: true,
+          canonicalTag: 'narmaya_(granblue_fantasy)',
+          name: 'Narmaya',
+          work: 'Granblue Fantasy',
+          allTraits: ['purple_hair', 'huge_breasts', 'wide_hips', 'horns'],
+          hair: ['purple_hair'],
+          eyes: [],
+          features: ['huge_breasts', 'wide_hips', 'horns'],
+          attire: [],
+          sources: ['FCDB'],
+          traitDetails: [
+            { tag: 'purple_hair', group: 'hair', source: 'fcdb', sourceLabel: 'FCDB' },
+            { tag: 'huge_breasts', group: 'features', source: 'fcdb', sourceLabel: 'FCDB' },
+            { tag: 'wide_hips', group: 'features', source: 'fcdb', sourceLabel: 'FCDB' },
+            { tag: 'horns', group: 'features', source: 'fcdb', sourceLabel: 'FCDB' }
+          ],
+          needsOnline: true,
+          status: 'ok'
+        };
+      }
+      return { ok: true, canonicalTag: tag, allTraits: [], hair: [], eyes: [], features: [], attire: [], sources: [], traitDetails: [], needsOnline: true, status: 'local-empty' };
+    },
+    searchDanbooruArtists: async () => [],
+    searchDanbooruStyles: async () => [],
+    searchDanbooruTags: async () => []
+  };
+  vm.createContext(ctx);
+  const charStart = rendererSrc.indexOf(' * GS-3: 캐릭터 검색');
+  const charEndMarker = '}(typeof window !== \'undefined\' ? window : globalThis));';
+  const charBlock = rendererSrc.slice(rendererSrc.indexOf('(function (root)', charStart), rendererSrc.indexOf(charEndMarker, charStart) + charEndMarker.length);
+  vm.runInContext(charBlock, ctx);
+  const u471Block = rendererSrc.slice(rendererSrc.indexOf('/* ===== Lucian UX/UI Prompt #471'), rendererSrc.indexOf('/* ===== Lucian UX/UI Prompt #471 끝 ===== */') + 44);
+  vm.runInContext(u471Block, ctx);
+
+  // Test A: Unknown NPC with 0 traits keeps 외형 태그 함께 삽입 disabled & warns without changing prompt
+  const mossPrompt = documentMock.getElementById('creatorMossPrompt');
+  mossPrompt.value = '1girl, narmaya (granblue fantasy), smile';
+  windowMock.GemmaPromptSearch.openForField(mossPrompt, { trigger: 'context-menu', selStart: 7, selEnd: 33 });
+  const searchInput = documentMock.getElementById('u471SearchInput');
+  searchInput.value = '미상npc';
+  searchInput.dispatchEvent({ type: 'input' });
+  await new Promise(r => setTimeout(r, 220));
+  assert.equal(documentMock.getElementById('u471InsertCharAppearBtn').disabled, true);
+  assert.equal(documentMock.getElementById('u471CharDetailSource').textContent, '확인된 외형 정보 없음');
+
+  // Test B: Search '나루메아' -> FCDB traits loaded cleanly; uncheck one trait; background saveCreatorForm increments creatorFormRevision -> MUST still insert!
+  searchInput.value = '나루메아';
+  searchInput.dispatchEvent({ type: 'input' });
+  await new Promise(r => setTimeout(r, 240));
+  ctx.creatorFormRevision += 5; // unrelated form save while modal is open
+  assert.equal(documentMock.getElementById('u471CharDetailSource').textContent, '출처: FCDB');
+  assert.equal(documentMock.getElementById('u471InsertCharAppearBtn').disabled, false);
+
+  // Uncheck 'wide_hips' before inserting
+  const chips = documentMock.getElementById('u471CharTraitList').children;
+  assert.equal(chips.length, 4);
+  const wideChipCb = chips[2].children[0];
+  wideChipCb.checked = false;
+  wideChipCb.dispatchEvent({ type: 'change' });
+  assert.equal(windowMock.GemmaPromptSearch.getSessionState().selectedTraits.includes('wide_hips'), false);
+
+  // Because 'narmaya (granblue fantasy)' ALREADY exists in mossPrompt at selStart..selEnd,
+  // clicking "외형 태그 함께 삽입" skips duplicate character tag AND appends selected traits without overwriting narmaya!
+  documentMock.getElementById('u471InsertCharAppearBtn').click();
+  assert.equal(mossPrompt.value.includes('narmaya (granblue fantasy)'), true);
+  assert.equal(mossPrompt.value.includes('purple_hair'), true);
+  assert.equal(mossPrompt.value.includes('wide_hips'), false);
+
+  // Test C: If user manually modifies prompt AFTER closing, undoLastInsert must NOT overwrite their manual edit!
+  mossPrompt.value = mossPrompt.value + ', sunset';
+  assert.equal(windowMock.GemmaPromptSearch.undoLastInsert(), false);
+  assert.equal(mossPrompt.value.endsWith(', sunset'), true);
 });

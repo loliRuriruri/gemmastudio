@@ -1057,12 +1057,21 @@
   function emphasisBounds(value, caret) {
     const text = String(value || '');
     const token = tokenBounds(text, caret);
-    if (token.text && token.text.length <= 48) return token;
+    const trimmed = String(token.text || '').trim();
+    const isWeightedOrParen = /^\([\s\S]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)
+      || /^[a-z0-9_'\s]+\([a-z0-9_'\s]+\)$/i.test(trimmed);
+    const hasProseSignals = !isWeightedOrParen && (
+      trimmed.length > 48
+      || /[.!?]/.test(trimmed)
+      || /\b(?:and|or|with)\b/i.test(trimmed)
+      || trimmed.split(/\s+/).length > 3
+    );
+    if (trimmed && !hasProseSignals) return token;
     const at = Math.max(0, Math.min(Number(caret) || 0, text.length));
     let start = at;
     let end = at;
-    while (start > 0 && !/\s/.test(text[start - 1])) start -= 1;
-    while (end < text.length && !/\s/.test(text[end])) end += 1;
+    while (start > 0 && !/[\s.,!?;:\n\r]/.test(text[start - 1])) start -= 1;
+    while (end < text.length && !/[\s.,!?;:\n\r]/.test(text[end])) end += 1;
     return { start, end, text: text.slice(start, end) };
   }
 

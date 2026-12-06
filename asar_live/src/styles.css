@@ -709,12 +709,12 @@ html[data-theme="light"] .creator-badge.anima { color: #a95b16; }
 .creator-source-keep textarea { width: 100%; min-width: 0; padding: 10px; resize: vertical; line-height: 1.55; border: 1px solid var(--border); border-radius: 8px; outline: 0; background: var(--input-bg); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 450; white-space: pre-wrap; }
 .creator-source-keep textarea:focus { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 18%, transparent); }
 .creator-field textarea.creator-prompt-mirrored { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent); }
-.creator-weight-popover { position: fixed; z-index: 80; display: flex; flex-direction: column; gap: 6px; width: min(320px, calc(100vw - 16px)); padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 10px 28px color-mix(in srgb, #000 22%, transparent); }
+.creator-weight-popover { position: fixed; z-index: 80; display: flex; flex-direction: column; gap: 6px; width: max-content; min-width: 248px; max-width: min(360px, calc(100vw - 16px)); padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 10px 28px color-mix(in srgb, #000 22%, transparent); }
 .creator-weight-popover[hidden] { display: none; }
 .creator-weight-popover strong { color: var(--text); font-size: 12px; font-weight: 650; line-height: 1.35; word-break: break-word; }
-.creator-weight-row { display: flex; align-items: center; gap: 8px; }
-.creator-weight-row button { width: 28px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; }
-.creator-weight-row button:hover { border-color: var(--focus); }
+.creator-weight-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; }
+.creator-weight-row button[data-emphasis] { width: 28px; height: 26px; flex: 0 0 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.creator-weight-row button[data-emphasis]:hover { border-color: var(--focus); }
 .creator-weight-value { min-width: 42px; color: var(--text); font-size: 13px; font-weight: 720; font-variant-numeric: tabular-nums; text-align: center; }
 .creator-weight-popover small { color: var(--text-dim); font-size: 11px; font-weight: 450; }
 .creator-artist-suggest { position: fixed; z-index: 40; max-height: 240px; overflow: auto; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px color-mix(in srgb, #000 18%, transparent); }

@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld('gemma', {
   routeCreatorRequest: payload => ipcRenderer.invoke('creator:route', payload),
   expandCreatorPrompt: payload => ipcRenderer.invoke('creator:expand-prompt', payload),
 appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload),
+  lookupCharacterAppearance: payload => ipcRenderer.invoke('creator:lookup-character-appearance', payload),
   searchDanbooruArtists: query => ipcRenderer.invoke('danbooru:artists', query),
   searchDanbooruTags: query => ipcRenderer.invoke('danbooru:tags', query),
   searchDanbooruStyles: query => ipcRenderer.invoke('danbooru:styles', query),

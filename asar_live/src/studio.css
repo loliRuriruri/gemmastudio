@@ -1756,6 +1756,8 @@ dialog.u471-dialog::backdrop { background: var(--backdrop); backdrop-filter: blu
   color: var(--text);
   font-size: 11.5px;
   font-weight: 600;
+  opacity: 1;
+  transition: none;
   cursor: pointer;
 }
 .u471-mini-btn.is-primary {
@@ -1763,22 +1765,97 @@ dialog.u471-dialog::backdrop { background: var(--backdrop); backdrop-filter: blu
   border-color: var(--accent-line);
   color: var(--accent-strong);
 }
+.u471-mini-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+  filter: grayscale(0.35);
+}
+.u471-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 12px 0;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.u471-feedback[hidden] { display: none !important; }
+.u471-feedback.is-loading { border-color: var(--accent-line); background: var(--surface-2); color: var(--accent-strong); }
+.u471-feedback.is-success { border-color: rgba(66, 184, 131, .55); background: rgba(66, 184, 131, .14); color: var(--text); }
+.u471-feedback.is-warning { border-color: rgba(235, 179, 5, .55); background: rgba(235, 179, 5, .14); color: var(--text); }
+.u471-feedback.is-error { border-color: rgba(239, 68, 68, .6); background: rgba(239, 68, 68, .16); color: var(--text); }
+.u471-feedback-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+  flex: none;
+}
 .u471-char-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-line);
+  background: var(--surface-2);
+}
+.u471-char-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 6px 12px 0;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--accent-line);
-  background: var(--surface-2);
 }
-.u471-char-info { min-width: 0; flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
+.u471-char-info { min-width: 0; flex: 1 1 260px; display: flex; flex-direction: column; gap: 3px; }
+.u471-char-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .u471-char-info strong { font-size: 12.5px; color: var(--accent-strong); }
-.u471-char-info small { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.u471-char-actions { display: flex; align-items: center; gap: 6px; }
+.u471-char-source {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-3);
+  color: var(--text-dim);
+}
+.u471-char-info small { font-size: 11px; color: var(--text-dim); line-height: 1.4; white-space: normal; }
+.u471-char-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.u471-trait-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 86px;
+  overflow-y: auto;
+}
+.u471-trait-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-3);
+  color: var(--text-soft);
+  font-size: 11px;
+  cursor: pointer;
+  user-select: none;
+}
+.u471-trait-chip input { margin: 0; cursor: pointer; }
+.u471-trait-chip.is-checked {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
 .u471-row-pick {
   font-size: 11px;
   padding: 2px 7px;
@@ -1822,15 +1899,36 @@ dialog.u471-dialog::backdrop { background: var(--backdrop); backdrop-filter: blu
 }
 .creator-prompt-context-menu button:hover { background: var(--subtle-hover); }
 .creator-weight-search-btn {
-  margin-left: 6px;
-  padding: 2px 8px;
+  margin-left: auto;
+  width: auto;
+  min-width: max-content;
+  height: 26px;
+  padding: 0 10px;
   border-radius: 6px;
   border: 1px solid var(--accent-line);
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
   cursor: pointer;
+}
+.creator-weight-search-btn:hover {
+  filter: brightness(1.08);
+}
+.creator-weight-search-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
 }
 
 /* Lucian UX/UI Prompt #001 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#001 */

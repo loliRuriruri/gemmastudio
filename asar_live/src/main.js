@@ -4746,6 +4746,178 @@ ipcMain.handle('creator:appearance-only', async (_event, payload = {}) => {
 });
 // ===== GS-50 끝 =====
 
+// ===== v1.10.1: 통합 태그 검색 전용 캐릭터 외형 읽기 전용 조회 (프롬프트 자동변경 금지) =====
+function classifyCharacterTraitsForUi(traitSources = [], traits = []) {
+  const hair = [];
+  const eyes = [];
+  const features = [];
+  const attire = [];
+  const sourceLabelMap = {
+    'user-profile': '사용자 프로필',
+    'reviewed-local': '검수 로컬 데이터',
+    'success-cache': '성공 캐시',
+    'stale-success-cache': '캐시(만료됨)',
+    'csv-candidate': '로컬 CSV',
+    fcdb: 'FCDB',
+    online: 'Danbooru'
+  };
+  const sourceMap = new Map();
+  for (const item of traitSources || []) {
+    if (item?.tag) sourceMap.set(String(item.tag).toLowerCase(), item.source);
+  }
+  const sourceSet = new Set();
+  const traitDetails = [];
+  const hairRe = /(?:^|_)(?:hair|twintails|ponytail|braid|bun|bangs|ahoge|sidelocks|drill_hair|bob_cut|hime_cut|ringlets|hair_bun)$/i;
+  const eyeRe = /(?:^|_)(?:eyes|heterochromia|pupils|eyewear|glasses)$/i;
+  const featureRe = /(?:horns|ears|tail|wings|halo|fangs|fang|freckles|scar|mole|antenna|animal_ears|fox_ears|cat_ears|rabbit_ears|horse_ears|pointy_ears|elf|demon_horns|dragon_horns|tiara|hair_ornament|hair_ribbon|hairpin|headband|wide_hips|flat_chest|medium_breasts|large_breasts|huge_breasts)/i;
+
+  for (const raw of traits || []) {
+    const tag = String(raw || '').trim();
+    if (!tag) continue;
+    const low = tag.toLowerCase();
+    const rawSource = sourceMap.get(low) || 'local';
+    const label = sourceLabelMap[rawSource] || rawSource;
+    sourceSet.add(label);
+    let group = 'attire';
+    if (hairRe.test(low)) { hair.push(tag); group = 'hair'; }
+    else if (eyeRe.test(low)) { eyes.push(tag); group = 'eyes'; }
+    else if (featureRe.test(low)) { features.push(tag); group = 'features'; }
+    else { attire.push(tag); }
+    traitDetails.push({ tag, group, source: rawSource, sourceLabel: label });
+  }
+  return {
+    hair,
+    eyes,
+    features,
+    attire,
+    sources: [...sourceSet],
+    traitDetails
+  };
+}
+
+function fcdbMetaCompatible(fcdbMeta, requestedTag) {
+  if (!fcdbMeta) return false;
+  const reqParen = String(requestedTag || '').toLowerCase().match(/\(([^()]+)\)\s*$/);
+  if (!reqParen || !fcdbMeta.workLower) return true;
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const want = norm(reqParen[1]);
+  const got = norm(fcdbMeta.workLower);
+  if (!want || !got) return true;
+  return got.includes(want) || want.includes(got);
+}
+
+ipcMain.handle('creator:lookup-character-appearance', async (_event, payload = {}) => {
+  const rawTag = String(payload?.tag || '').trim();
+  const displayName = String(payload?.name || '').trim();
+  const allowOnline = payload?.allowOnline === true;
+  if (!rawTag) return { ok: false, status: 'invalid', error: '캐릭터 태그가 비어 있습니다.' };
+
+  try {
+    const index = getCharacterAppearanceIndex();
+    const canonicalTag = PromptExtractor.toDanbooruTag(rawTag) || rawTag.toLowerCase().replace(/\s+/g, '_');
+    const spacedTag = canonicalTag.replace(/_/g, ' ');
+    const known = index.byTag?.[canonicalTag] || index.byTag?.[spacedTag] || index.byTag?.[rawTag] || null;
+    const store = getAppearanceSuccessStore();
+    const saved = store.readSuccess(canonicalTag) || store.readSuccess(rawTag);
+    const userEdit = store.readUserEdit(canonicalTag) || store.readUserEdit(rawTag);
+    const pilot = getPilotCatalog().characters;
+    const csvProfile = pilot.get(canonicalTag) || pilot.get(spacedTag) || null;
+    const localPlan = CharacterProfiles.resolveAppearanceTraits({
+      userProfile: userEdit && userEdit.traits,
+      success: saved,
+      csv: csvProfile && csvProfile.traits
+    });
+
+    let onlineHit = null;
+    let onlineStatus = '';
+    if (allowOnline && localPlan.needsOnline) {
+      if (danbooruBlocked()) {
+        onlineStatus = 'rate-limited';
+      } else {
+        onlineHit = await lookupCharacterAppearance(canonicalTag, known?.name || displayName);
+        if (onlineHit) {
+          store.writeSuccess(canonicalTag, {
+            traits: onlineHit.traits,
+            name: onlineHit.name,
+            copyright: onlineHit.copyright || '',
+            source: 'success-cache'
+          });
+        } else {
+          store.writeFailure(canonicalTag);
+          onlineStatus = danbooruBlocked() ? 'rate-limited' : 'not-found';
+        }
+      }
+    }
+
+    const resolved = onlineHit
+      ? CharacterProfiles.resolveAppearanceTraits({
+        userProfile: userEdit && userEdit.traits,
+        success: saved,
+        csv: csvProfile && csvProfile.traits,
+        online: onlineHit.traits
+      })
+      : localPlan;
+
+    let combinedTraits = [...(resolved.traits || [])];
+    let traitSources = [...(resolved.sources || [])];
+
+    // Exact FCDB lookup (never cross-matches a different series when work differs)
+    const fcdb = getFcdbAppearanceIndex();
+    const fcdbHit = fcdbLookupWithMeta(fcdb, canonicalTag);
+    const fcdbExact = fcdbHit?.traits || null;
+    const fcdbMeta = fcdbHit?.meta || null;
+    if (Array.isArray(fcdbExact) && fcdbExact.length && fcdbMetaCompatible(fcdbMeta, canonicalTag)) {
+      const merged = CharacterProfiles.mergeFcdbTraits(combinedTraits, fcdbExact, true);
+      if (merged.fcdbApplied) {
+        combinedTraits = merged.traits;
+        traitSources = traitSources.concat((merged.added || []).map(tag => ({ tag, source: 'fcdb' })));
+      }
+    }
+
+    const bareTag = canonicalTag.replace(/\([^)]*\)/g, '').replace(/_+$/g, '').trim();
+    const parenSeries = (canonicalTag.match(/\(([^()]+)\)\s*$/)?.[1] || '').trim().toLowerCase().replace(/\s+/g, '_');
+    const workCandidate = String((csvProfile && (csvProfile.works || [])[0]) || (saved && saved.copyright) || (onlineHit && onlineHit.copyright) || fcdbMeta?.workRaw || known?.work || '').trim().toLowerCase().replace(/\s+/g, '_');
+    const selfAndSeriesBlock = new Set([canonicalTag, bareTag, parenSeries, workCandidate, 'granblue_fantasy', 'umamusume', 'vocaloid'].filter(Boolean));
+    combinedTraits = combinedTraits.filter(t => !selfAndSeriesBlock.has(String(t || '').trim().toLowerCase()));
+    traitSources = traitSources.filter(s => s && !selfAndSeriesBlock.has(String(s.tag || '').trim().toLowerCase()));
+
+    const classified = classifyCharacterTraitsForUi(traitSources, combinedTraits);
+    const postNeedsOnline = !combinedTraits.length || !classified.hair.length || !classified.eyes.length;
+    const work = (csvProfile && (csvProfile.works || [])[0])
+      || (saved && saved.copyright)
+      || (onlineHit && onlineHit.copyright)
+      || fcdbMeta?.workRaw
+      || known?.work
+      || '';
+
+    const status = combinedTraits.length
+      ? 'ok'
+      : (onlineStatus || (allowOnline ? 'not-found' : 'local-empty'));
+
+    return {
+      ok: true,
+      canonicalTag,
+      name: known?.name || displayName || PromptExtractor.displayName(canonicalTag),
+      work,
+      allTraits: combinedTraits,
+      hair: classified.hair,
+      eyes: classified.eyes,
+      features: classified.features,
+      attire: classified.attire,
+      sources: classified.sources,
+      traitDetails: classified.traitDetails,
+      needsOnline: postNeedsOnline,
+      status
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 'error',
+      error: String(error && error.message || error)
+    };
+  }
+});
+
 function appendServerLog(chunk) {
   const lines = String(chunk).split(/\r?\n/).filter(Boolean);
   if (promptProgressReporter) for (const line of lines) {
@@ -6179,6 +6351,17 @@ function fcdbLookup(map, tag) {
   return null;
 }
 
+function fcdbLookupWithMeta(map, tag) {
+  if (!map || !tag) return null;
+  for (const key of fcdbKeyAliases(tag)) {
+    const hit = map.get(key);
+    if (hit && hit.length) {
+      return { key, traits: hit, meta: map._meta?.get(key) || null };
+    }
+  }
+  return null;
+}
+
 let fcdbAppearanceIndex = null;
 
 /** fcdb-characters.csv 를 읽어 tag → { traits } 로 만든다 */
@@ -6222,6 +6405,11 @@ function getFcdbAppearanceIndex() {
         //   단부루 태그는 언더스코어 형식이라 원본 키만으로는 절대 매칭되지 않았다.
         for (const alias of fcdbKeyAliases(tag)) {
           if (!map.has(alias)) map.set(alias, traits);
+          if (!map._meta) map._meta = new Map();
+          if (!map._meta.has(alias)) {
+            const wMatch = /\]\s*([^\n]+?)\s*출신(?=[.\s]|$)/i.exec(raw);
+            map._meta.set(alias, { workRaw: wMatch ? wMatch[1].trim() : '', workLower: wMatch ? wMatch[1].trim().toLowerCase() : '' });
+          }
         }
       }
     }

@@ -1487,21 +1487,80 @@
   function extractSearchQuery(text, selStart = null, selEnd = null, options = {}) {
     const raw = String(text == null ? '' : text);
     const len = raw.length;
-    let start = Number.isInteger(selStart) ? Math.max(0, Math.min(selStart, len)) : len;
-    let end = Number.isInteger(selEnd) ? Math.max(start, Math.min(selEnd, len)) : start;
-    const hasSelection = end > start && raw.slice(start, end).trim().length > 0;
+    const origStart = Number.isInteger(selStart) ? Math.max(0, Math.min(selStart, len)) : len;
+    const origEnd = Number.isInteger(selEnd) ? Math.max(origStart, Math.min(selEnd, len)) : origStart;
+    const hasSelection = origEnd > origStart && raw.slice(origStart, origEnd).trim().length > 0;
+    let start = origStart;
+    let end = origEnd;
+    let fromCaret = false;
+
     if (!hasSelection && options.preferCaretToken !== false) {
+      fromCaret = true;
       const delimiters = /[,;\n\r]/;
       let s = start;
       let e = start;
       while (s > 0 && !delimiters.test(raw[s - 1])) s -= 1;
       while (e < len && !delimiters.test(raw[e])) e += 1;
-      start = s;
-      end = e;
+      const clause = raw.slice(s, e);
+      const isWeightedOrParenTag = /^\s*\([\s\S]+:-?\d+(?:\.\d+)?\)\s*$/.test(clause)
+        || /^\s*[a-z0-9_'\s]+\([a-z0-9_'\s]+\)\s*$/i.test(clause);
+      if (!isWeightedOrParenTag && (/[.!?]/.test(clause) || /\b(?:and|or|with)\b/i.test(clause) || clause.trim().length > 36)) {
+        const relCaret = Math.max(0, Math.min(start - s, clause.length));
+        let ws = relCaret;
+        let we = relCaret;
+        const wordBound = /[\s.,!?;:\n\r]/;
+        while (ws > 0 && !wordBound.test(clause[ws - 1])) ws -= 1;
+        while (we < clause.length && !wordBound.test(clause[we])) we += 1;
+        // Include adjacent space-separated word when part of clean 2-word character name without connectors (e.g. "hatsune miku")
+        const leftConn = clause.slice(0, ws);
+        const connMatch = leftConn.match(/(?:^|\s)(?:and|or|with|then|in|on|at|by|of|the|a|an)\s*$/i);
+        if (connMatch) {
+          start = s + ws;
+          end = s + we;
+        } else {
+          start = s + ws;
+          end = s + we;
+          const twoWord = clause.slice(Math.max(0, ws - 20), we);
+          if (!/[.!?:]/.test(twoWord) && !/\b(?:and|or|with|then)\b/i.test(leftConn.trim())) {
+            // Check previous word before ws if clause <= 40 chars and not prose sentence with period
+            if (clause.trim().split(/\s+/).length <= 3 && !/[.!?]/.test(clause)) {
+              start = s;
+              end = e;
+            }
+          }
+        }
+      } else {
+        start = s;
+        end = e;
+      }
     }
+
     while (start < end && /\s/.test(raw[start])) start += 1;
     while (end > start && /\s/.test(raw[end - 1])) end -= 1;
-    const snippet = raw.slice(start, end);
+
+    // Trim leading English conjunctions (and/or/with/&) and trailing sentence punctuation (.,!?) from replace span & search query
+    // while keeping weighted parenthesis bounds intact.
+    const trimmedRaw = raw.slice(start, end);
+    const isWeighted = /^\([\s\S]+:-?\d+(?:\.\d+)?\)$/.test(trimmedRaw);
+    let replaceStart = start;
+    let replaceEnd = end;
+    if (!isWeighted) {
+      const leadConn = trimmedRaw.match(/^(?:and|or|with|&)\s+/i);
+      if (leadConn) {
+        replaceStart += leadConn[0].length;
+      }
+      const afterLead = raw.slice(replaceStart, replaceEnd);
+      const trailPunct = afterLead.match(/[.!?]+$/);
+      if (trailPunct) {
+        replaceEnd -= trailPunct[0].length;
+      }
+      if (replaceEnd <= replaceStart) {
+        replaceStart = start;
+        replaceEnd = end;
+      }
+    }
+
+    const snippet = raw.slice(replaceStart, replaceEnd);
     let cleaned = snippet.trim();
     for (let pass = 0; pass < 3; pass += 1) {
       const m = cleaned.match(/^\(([\s\S]+?):(-?\d+(?:\.\d+)?)\)$/);
@@ -1515,8 +1574,17 @@
       }
       break;
     }
-    cleaned = cleaned.replace(/^«\s*|\s*»$/g, '').replace(/^@+/, '').trim();
-    return { query: cleaned, start, end, original: snippet, hasSelection };
+    cleaned = cleaned.replace(/^«\s*|\s*»$/g, '').replace(/^@+/, '').replace(/^(?:and|or|with)\s+/i, '').replace(/[.!?]+$/, '').trim();
+    return {
+      query: cleaned,
+      start: replaceStart,
+      end: replaceEnd,
+      replaceStart,
+      replaceEnd,
+      original: snippet,
+      hasSelection,
+      fromCaret
+    };
   }
 
   function canonicalPromptTag(value) {
@@ -1568,8 +1636,8 @@
     const sepAfter = !after
       ? ''
       : isProse
-        ? (/^\s/.test(after) ? '' : ' ')
-        : (/^\s*[,;\n]/.test(after) ? '' : ', ');
+        ? (/^[\s.,!?;:)\]]/.test(after) ? '' : ' ')
+        : (/^\s*(?:[,;\n]|[.!?](?:\s|$|\r|\n))/.test(after) ? '' : ', ');
     const inserted = `${sepBefore}${finalToken}${sepAfter}`;
     const nextText = before + inserted + after;
     const caret = before.length + inserted.length;

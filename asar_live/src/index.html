@@ -3766,15 +3766,26 @@ spellcheck="false" autocomplete="off">
       </div>
     </div>
     <div class="u471-dlg-status" id="u471Status" role="status" aria-live="polite">검색어를 입력하거나 추천 항목을 고르세요.</div>
+    <div class="u471-feedback" id="u471FeedbackBanner" role="status" aria-live="polite" hidden>
+      <span id="u471FeedbackText"></span>
+      <button type="button" class="u471-feedback-close" id="u471FeedbackCloseBtn" aria-label="안내 닫기">×</button>
+    </div>
     <div class="u471-char-detail" id="u471CharDetail" hidden>
-      <div class="u471-char-info">
-        <strong id="u471CharDetailName"></strong>
-        <small id="u471CharDetailMeta"></small>
+      <div class="u471-char-head">
+        <div class="u471-char-info">
+          <div class="u471-char-title-row">
+            <strong id="u471CharDetailName"></strong>
+            <span class="u471-char-source" id="u471CharDetailSource">조회 전</span>
+          </div>
+          <small id="u471CharDetailMeta"></small>
+        </div>
+        <div class="u471-char-actions">
+          <button type="button" class="u471-mini-btn" id="u471LookupAppearBtn" title="Danbooru 등 외부/로컬 외형 데이터를 다시 조회합니다.">외형 조회</button>
+          <button type="button" class="u471-mini-btn" id="u471InsertCharOnlyBtn">캐릭터만 삽입</button>
+          <button type="button" class="u471-mini-btn is-primary" id="u471InsertCharAppearBtn" disabled>외형 태그 함께 삽입</button>
+        </div>
       </div>
-      <div class="u471-char-actions">
-        <button type="button" class="u471-mini-btn" id="u471InsertCharOnlyBtn">캐릭터만 삽입</button>
-        <button type="button" class="u471-mini-btn is-primary" id="u471InsertCharAppearBtn">외형 태그 함께 삽입</button>
-      </div>
+      <div class="u471-trait-list" id="u471CharTraitList" hidden></div>
     </div>
     <div class="u471-dlg-list" id="u471Results" role="listbox" aria-label="통합 검색 결과"></div>
     <div class="u471-dlg-foot">

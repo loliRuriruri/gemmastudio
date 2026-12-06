@@ -5652,8 +5652,21 @@ function ensureCreatorWeightPopover() {
   searchBtn.type = 'button';
   searchBtn.className = 'creator-weight-search-btn';
   searchBtn.dataset.weightSearch = '1';
-  searchBtn.textContent = '태그 검색';
   searchBtn.title = '이 문구로 프롬프트·태그 통합 검색창을 엽니다.';
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const searchIcon = document.createElementNS(svgNs, 'svg');
+  searchIcon.setAttribute('viewBox', '0 0 24 24');
+  searchIcon.setAttribute('aria-hidden', 'true');
+  const lensCircle = document.createElementNS(svgNs, 'circle');
+  lensCircle.setAttribute('cx', '10.5');
+  lensCircle.setAttribute('cy', '10.5');
+  lensCircle.setAttribute('r', '6.5');
+  const handlePath = document.createElementNS(svgNs, 'path');
+  handlePath.setAttribute('d', 'm15.5 15.5 4.5 4.5');
+  searchIcon.append(lensCircle, handlePath);
+  const searchBtnText = document.createElement('span');
+  searchBtnText.textContent = '태그 검색';
+  searchBtn.append(searchIcon, searchBtnText);
   const note = document.createElement('small');
   note.textContent = '0.5–1.8 · 1.0이면 괄호를 풉니다';
   row.append(down, value, up, searchBtn);
@@ -5711,10 +5724,14 @@ function openCreatorPromptWeight(field, event) {
   const pop = ensureCreatorWeightPopover();
   pop.hidden = false;
   refreshCreatorWeightPopover();
-  const width = pop.offsetWidth || 280;
-  const height = pop.offsetHeight || 84;
-  const left = Math.max(8, Math.min(event?.clientX || 16, window.innerWidth - width - 8));
-  const top = Math.max(8, Math.min((event?.clientY || 16) + 12, window.innerHeight - height - 8));
+  const rect = typeof pop.getBoundingClientRect === 'function' ? pop.getBoundingClientRect() : null;
+  const width = Math.max(pop.offsetWidth || 0, Math.ceil(rect?.width || 0)) || 290;
+  const height = Math.max(pop.offsetHeight || 0, Math.ceil(rect?.height || 0)) || 92;
+  const rawX = Number(event?.clientX || 16);
+  const rawY = Number(event?.clientY || 16);
+  const left = Math.max(8, Math.min(rawX, window.innerWidth - width - 8));
+  const preferTop = rawY + 12 + height <= window.innerHeight - 8 ? rawY + 12 : Math.max(8, rawY - height - 10);
+  const top = Math.max(8, Math.min(preferTop, window.innerHeight - height - 8));
   pop.style.left = left + 'px';
   pop.style.top = top + 'px';
 }
@@ -5780,11 +5797,40 @@ function bindCreatorPromptWeight() {
     const field = creatorPromptTextarea(assist.parentElement);
     if (field) fields.add(field);
   });
-  ['creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAnimaNegative', 'creatorMossNegative', 'creatorQwenNegative'].forEach(id => {
+  ['creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAnimaNegative', 'creatorMossNegative', 'creatorQwenNegative', 'fineNegativePrompt', 'creatorMingNegative'].forEach(id => {
     const field = document.getElementById(id);
     if (field) fields.add(field);
   });
   ensureCreatorPromptContextMenu();
+  const bindContextMenuOnly = document.getElementById('promptInput');
+  if (bindContextMenuOnly && bindContextMenuOnly.dataset.promptMenu !== '1') {
+    bindContextMenuOnly.dataset.promptMenu = '1';
+    bindContextMenuOnly.addEventListener('dblclick', event => {
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        window.GemmaPromptSearch?.openForField?.(bindContextMenuOnly, { trigger: 'ctrl-dblclick' });
+      }
+    });
+    bindContextMenuOnly.addEventListener('contextmenu', event => {
+      const menu = ensureCreatorPromptContextMenu();
+      if (!menu) return;
+      event.preventDefault();
+      const s = bindContextMenuOnly.selectionStart ?? 0;
+      const e = bindContextMenuOnly.selectionEnd ?? s;
+      menu._targetField = bindContextMenuOnly;
+      menu._selStart = s;
+      menu._selEnd = e;
+      const extracted = window.PromptContract?.extractSearchQuery?.(bindContextMenuOnly.value, s, e, { preferCaretToken: true });
+      const searchBtn = document.getElementById('creatorPromptCtxSearch');
+      if (searchBtn) {
+        const preview = extracted?.query ? extracted.query.slice(0, 24) : '';
+        searchBtn.textContent = preview ? `"${preview}" 태그 검색` : '선택 문구 태그 검색';
+      }
+      menu.hidden = false;
+      menu.style.left = `${Math.min(event.clientX, window.innerWidth - 210)}px`;
+      menu.style.top = `${Math.min(event.clientY, window.innerHeight - 170)}px`;
+    });
+  }
   fields.forEach(field => {
     if (field.dataset.weightClick === '1') return;
     field.dataset.weightClick = '1';
@@ -17440,9 +17486,15 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   const preserveWeightToggle = document.getElementById('u471PreserveWeight');
   const insertMultiBtn = document.getElementById('u471InsertMultiBtn');
   const undoBtn = document.getElementById('u471UndoBtn');
+  const feedbackBanner = document.getElementById('u471FeedbackBanner');
+  const feedbackTextEl = document.getElementById('u471FeedbackText');
+  const feedbackCloseBtn = document.getElementById('u471FeedbackCloseBtn');
   const charDetailBox = document.getElementById('u471CharDetail');
   const charDetailName = document.getElementById('u471CharDetailName');
+  const charDetailSource = document.getElementById('u471CharDetailSource');
   const charDetailMeta = document.getElementById('u471CharDetailMeta');
+  const charTraitList = document.getElementById('u471CharTraitList');
+  const lookupAppearBtn = document.getElementById('u471LookupAppearBtn');
   const insertCharOnlyBtn = document.getElementById('u471InsertCharOnlyBtn');
   const insertCharAppearBtn = document.getElementById('u471InsertCharAppearBtn');
   const triggerButtons = [
@@ -17459,11 +17511,18 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     active: 0,
     seq: 0,
     sessionId: 0,
+    charLookupSeq: 0,
+    activeCharTag: '',
+    activeAppearance: null,
+    selectedTraits: [],
+    appearanceLoading: false,
+    appearanceCache: new Map(),
+    feedbackLocked: false,
+    feedbackType: '',
     timer: 0,
     targetField: null,
     targetTab: null,
     originalValue: '',
-    formRevision: 0,
     sourceType: 'button',
     extractedFromCaret: false,
     selStart: null,
@@ -17614,6 +17673,30 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     return null;
   }
 
+  function setModalFeedback(type, message, { lock = false } = {}) {
+    if (!feedbackBanner || !feedbackTextEl) return;
+    if (!message) {
+      feedbackBanner.hidden = true;
+      feedbackBanner.className = 'u471-feedback';
+      feedbackTextEl.textContent = '';
+      scopeState.feedbackLocked = false;
+      scopeState.feedbackType = '';
+      return;
+    }
+    feedbackBanner.className = `u471-feedback is-${type || 'info'}`;
+    feedbackTextEl.textContent = String(message);
+    feedbackBanner.hidden = false;
+    scopeState.feedbackLocked = Boolean(lock || type === 'error' || type === 'warning');
+    scopeState.feedbackType = type || 'info';
+  }
+
+  function clearModalFeedback(force = false) {
+    if (!force && scopeState.feedbackLocked) return;
+    setModalFeedback('', '', { lock: false });
+  }
+
+  feedbackCloseBtn?.addEventListener('click', () => clearModalFeedback(true));
+
   function updateActionBarState() {
     if (insertMultiBtn) {
       const count = scopeState.multiPicks.length;
@@ -17627,12 +17710,30 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     }
   }
 
+  function syncCharAppearButtonState() {
+    if (!insertCharAppearBtn) return;
+    const count = scopeState.selectedTraits.length;
+    const loading = scopeState.appearanceLoading;
+    insertCharAppearBtn.disabled = loading || count === 0;
+    if (loading) {
+      insertCharAppearBtn.textContent = '외형 조회 중…';
+      insertCharAppearBtn.title = '캐릭터 외형 정보를 조회하는 중입니다.';
+    } else if (count > 0) {
+      insertCharAppearBtn.textContent = `외형 태그 함께 삽입 (${count})`;
+      insertCharAppearBtn.title = `선택한 외형 태그 ${count}개: ${scopeState.selectedTraits.join(', ')}`;
+    } else {
+      insertCharAppearBtn.textContent = '외형 태그 함께 삽입';
+      insertCharAppearBtn.title = '확인된 외형 태그가 없거나 모두 선택 해제되었습니다.';
+    }
+  }
+
   function buildCharAppearanceTagList(item) {
     if (!item || item.kind !== 'character') return [item?.tag || ''].filter(Boolean);
-    const CS = window.GemmaCharSearch;
-    const appear = item.appear || (CS && typeof CS.suggestAppearance === 'function' ? CS.suggestAppearance(item.tag) : null);
     const out = [item.tag];
     const seen = new Set([window.PromptContract?.canonicalPromptTag ? window.PromptContract.canonicalPromptTag(item.tag) : String(item.tag).toLowerCase()]);
+    const selected = scopeState.activeCharTag === item.tag && scopeState.selectedTraits.length
+      ? scopeState.selectedTraits
+      : (scopeState.activeCharTag === item.tag && scopeState.activeAppearance?.allTraits ? scopeState.activeAppearance.allTraits : []);
     const addPart = rawPart => {
       const pieces = Array.isArray(rawPart) ? rawPart : String(rawPart || '').split(',');
       for (const piece of pieces) {
@@ -17644,6 +17745,12 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
         out.push(clean);
       }
     };
+    if (selected.length) {
+      addPart(selected);
+      return out;
+    }
+    const CS = window.GemmaCharSearch;
+    const appear = item.appear || (CS && typeof CS.suggestAppearance === 'function' ? CS.suggestAppearance(item.tag) : null);
     if (appear) {
       addPart(appear.hair);
       addPart(appear.eyes);
@@ -17651,49 +17758,202 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     return out;
   }
 
-  function updateCharDetailPanel(item) {
+  function renderCharTraitCheckboxes(appearData) {
+    const traits = Array.isArray(appearData?.allTraits) ? appearData.allTraits : [];
+    scopeState.selectedTraits = traits.slice();
+    if (!charTraitList) {
+      syncCharAppearButtonState();
+      return;
+    }
+    charTraitList.replaceChildren();
+    if (!traits.length) {
+      charTraitList.hidden = true;
+      syncCharAppearButtonState();
+      return;
+    }
+    const detailByTag = new Map();
+    for (const d of appearData?.traitDetails || []) {
+      if (d?.tag) detailByTag.set(d.tag, d);
+    }
+    traits.forEach(tag => {
+      const label = document.createElement('label');
+      label.className = 'u471-trait-chip is-checked';
+      const detail = detailByTag.get(tag);
+      if (detail?.sourceLabel) label.title = `출처: ${detail.sourceLabel}`;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      cb.value = tag;
+      cb.addEventListener('change', () => {
+        label.classList.toggle('is-checked', cb.checked);
+        if (cb.checked) {
+          if (!scopeState.selectedTraits.includes(tag)) scopeState.selectedTraits.push(tag);
+        } else {
+          scopeState.selectedTraits = scopeState.selectedTraits.filter(t => t !== tag);
+        }
+        syncCharAppearButtonState();
+      });
+      const textSpan = document.createElement('span');
+      textSpan.textContent = tag.replace(/_/g, ' ');
+      label.append(cb, textSpan);
+      charTraitList.appendChild(label);
+    });
+    charTraitList.hidden = false;
+    syncCharAppearButtonState();
+  }
+
+  function applyAppearanceToDetailUi(item, appearData) {
+    const CS = window.GemmaCharSearch;
+    const info = item.info || (CS && typeof CS.info === 'function' ? CS.info(item.tag) : null);
+    const workText = appearData?.work || info?.work || '';
+    if (charDetailName) charDetailName.textContent = workText ? `${workText} · ${item.tag}` : item.tag;
+    if (charDetailSource) {
+      if (appearData?.loading) {
+        charDetailSource.textContent = '외형 정보 조회 중…';
+      } else if (Array.isArray(appearData?.sources) && appearData.sources.length) {
+        charDetailSource.textContent = `출처: ${appearData.sources.join(' + ')}`;
+      } else if (appearData?.status === 'rate-limited') {
+        charDetailSource.textContent = 'Danbooru 속도 제한 (429)';
+      } else {
+        charDetailSource.textContent = '확인된 외형 정보 없음';
+      }
+    }
+    if (charDetailMeta) {
+      const parts = [];
+      if (appearData?.hair?.length) parts.push(`머리: ${appearData.hair.join(', ')}`);
+      if (appearData?.eyes?.length) parts.push(`눈: ${appearData.eyes.join(', ')}`);
+      if (appearData?.features?.length) parts.push(`특징: ${appearData.features.join(', ')}`);
+      if (appearData?.attire?.length && !parts.length) parts.push(`기타: ${appearData.attire.slice(0, 6).join(', ')}`);
+      if (!parts.length && info?.desc) parts.push(info.desc);
+      if (!parts.length && item.desc) parts.push(item.desc);
+      charDetailMeta.textContent = parts.join(' · ') || '확인된 외형 태그 없음 · 캐릭터 태그만 삽입 가능합니다.';
+    }
+    if (lookupAppearBtn) {
+      lookupAppearBtn.disabled = Boolean(appearData?.loading);
+      lookupAppearBtn.textContent = appearData?.needsOnline && !appearData?.sources?.includes('Danbooru')
+        ? '외형 추가 조회'
+        : '외형 다시 조회';
+    }
+    renderCharTraitCheckboxes(appearData);
+  }
+
+  async function updateCharDetailPanel(item, { allowOnline = false } = {}) {
     if (!charDetailBox) return;
     if (!item || item.kind !== 'character') {
+      scopeState.activeCharTag = '';
+      scopeState.activeAppearance = null;
+      scopeState.selectedTraits = [];
+      scopeState.appearanceLoading = false;
       charDetailBox.hidden = true;
       return;
     }
-    const CS = window.GemmaCharSearch;
-    const info = item.info || (CS && typeof CS.info === 'function' ? CS.info(item.tag) : null);
-    const appear = item.appear || (CS && typeof CS.suggestAppearance === 'function' ? CS.suggestAppearance(item.tag) : null);
-    const workText = info?.work ? `${info.work} · ` : '';
-    const metaParts = [];
-    if (info?.desc) metaParts.push(info.desc);
-    const traitTokens = buildCharAppearanceTagList(item).slice(1);
-    if (traitTokens.length) metaParts.push(`외형: ${traitTokens.join(', ')}`);
-    if (charDetailName) charDetailName.textContent = `${workText}${item.tag}`;
-    if (charDetailMeta) {
-      charDetailMeta.textContent = metaParts.join(' · ') || item.desc || (appear ? `${appear.hair || ''} ${appear.eyes || ''}`.trim() : '캐릭터 태그');
+    if (!allowOnline && scopeState.activeCharTag === item.tag && scopeState.appearanceLoading) {
+      return;
     }
-    if (insertCharAppearBtn) {
-      insertCharAppearBtn.disabled = traitTokens.length === 0;
-      insertCharAppearBtn.title = traitTokens.length ? traitTokens.join(', ') : '연결된 외형 태그 없음';
-    }
+    const seq = ++scopeState.charLookupSeq;
+    scopeState.activeCharTag = item.tag;
     charDetailBox.hidden = false;
+
+    const cacheKey = `${item.tag}::${allowOnline ? 'online' : 'local'}`;
+    if (scopeState.appearanceCache.has(cacheKey)) {
+      const cached = scopeState.appearanceCache.get(cacheKey);
+      scopeState.activeAppearance = cached;
+      scopeState.appearanceLoading = false;
+      applyAppearanceToDetailUi(item, cached);
+      return;
+    }
+
+    // Fallback quick local hint before IPC completes (without Korean description prose)
+    const CS = window.GemmaCharSearch;
+    const localQuick = item.appear || (CS && typeof CS.suggestAppearance === 'function' ? CS.suggestAppearance(item.tag) : null);
+    const quickTraits = []
+      .concat(Array.isArray(localQuick?.hair) ? localQuick.hair : [])
+      .concat(Array.isArray(localQuick?.eyes) ? localQuick.eyes : [])
+      .filter(Boolean);
+
+    if (window.gemma && typeof window.gemma.lookupCharacterAppearance === 'function') {
+      scopeState.appearanceLoading = true;
+      applyAppearanceToDetailUi(item, { loading: true, allTraits: [], sources: [] });
+      if (allowOnline) setModalFeedback('loading', `'${item.tag}' 외형 정보 조회 중…`);
+      let res = null;
+      try {
+        res = await window.gemma.lookupCharacterAppearance({ tag: item.tag, name: item.name || '', allowOnline });
+      } catch (err) {
+        res = { ok: false, status: 'error', error: String(err?.message || err) };
+      }
+      if (seq !== scopeState.charLookupSeq || scopeState.activeCharTag !== item.tag || !dialog.open) return;
+      scopeState.appearanceLoading = false;
+      if (res && res.ok) {
+        scopeState.appearanceCache.set(cacheKey, res);
+        if (allowOnline && res.allTraits?.length) scopeState.appearanceCache.set(`${item.tag}::local`, res);
+        scopeState.activeAppearance = res;
+        applyAppearanceToDetailUi(item, res);
+        if (allowOnline) {
+          if (res.allTraits?.length) {
+            setModalFeedback('success', `외형 태그 ${res.allTraits.length}개 확인됨 (출처: ${(res.sources || []).join(', ') || '확인됨'})`);
+          } else if (res.status === 'rate-limited') {
+            setModalFeedback('warning', 'Danbooru 속도 제한(429)으로 외형 조회에 실패했습니다. 잠시 후 다시 시도하세요.', { lock: true });
+          } else {
+            setModalFeedback('warning', '확인된 외형 정보가 없습니다. 캐릭터만 삽입할 수 있습니다.', { lock: true });
+          }
+        }
+        return;
+      }
+      const errFallback = {
+        ok: false,
+        allTraits: quickTraits,
+        hair: Array.isArray(localQuick?.hair) ? localQuick.hair : [],
+        eyes: Array.isArray(localQuick?.eyes) ? localQuick.eyes : [],
+        features: [],
+        attire: [],
+        sources: quickTraits.length ? ['로컬 설명'] : [],
+        status: res?.status || 'error'
+      };
+      scopeState.activeAppearance = errFallback;
+      applyAppearanceToDetailUi(item, errFallback);
+      setModalFeedback('error', `외형 정보 조회 오류: ${res?.error || '다시 시도해 주세요.'}`, { lock: true });
+      return;
+    }
+
+    // Pure test/offline renderer fallback (uses GemmaCharSearch verified hair/eyes only)
+    const fallbackData = {
+      ok: true,
+      allTraits: quickTraits,
+      hair: Array.isArray(localQuick?.hair) ? localQuick.hair : [],
+      eyes: Array.isArray(localQuick?.eyes) ? localQuick.eyes : [],
+      features: [],
+      attire: [],
+      sources: quickTraits.length ? ['로컬 사전'] : [],
+      status: quickTraits.length ? 'ok' : 'local-empty'
+    };
+    scopeState.appearanceLoading = false;
+    scopeState.activeAppearance = fallbackData;
+    applyAppearanceToDetailUi(item, fallbackData);
   }
 
   function validatePromptSessionBeforeWrite(target) {
     if (!target || !target.isConnected) return { ok: false, reason: '대상 입력창을 찾을 수 없습니다.' };
+    if (target.disabled || target.readOnly) return { ok: false, reason: '대상 입력창이 비활성 상태입니다.' };
     if (scopeState.targetTab && currentActiveTabKey() !== scopeState.targetTab) {
-      return { ok: false, reason: '검색창을 연 뒤 탭이 전환되어 삽입을 취소했습니다.' };
+      return { ok: false, reason: '검색창을 연 뒤 탭이 전환되어 삽입이 취소되었습니다.' };
     }
-    if (String(target.value || '') !== scopeState.originalValue || creatorFormRevision !== scopeState.formRevision) {
-      return { ok: false, reason: '대상 프롬프트가 외부에서 변경되어 삽입을 취소했습니다.' };
+    if (String(target.value || '') !== scopeState.originalValue) {
+      return { ok: false, reason: '대상 프롬프트가 변경되어 삽입이 취소되었습니다.' };
     }
     return { ok: true };
   }
 
-  function insertTokensIntoPrompt(target, tokenList) {
+  function insertTokensIntoPrompt(target, tokenList, options = {}) {
     const tokens = (Array.isArray(tokenList) ? tokenList : [tokenList]).map(v => String(v || '').trim()).filter(Boolean);
-    if (!target || !tokens.length) return { ok: false, reason: 'empty' };
+    if (!target || !tokens.length) {
+      setModalFeedback('warning', '삽입할 태그가 없습니다.', { lock: true });
+      return { ok: false, reason: 'empty' };
+    }
     const staleCheck = validatePromptSessionBeforeWrite(target);
     if (!staleCheck.ok) {
-      showToast(staleCheck.reason);
-      return { ok: false, reason: 'stale' };
+      setModalFeedback('error', staleCheck.reason, { lock: true });
+      if (!dialog.open) showToast(staleCheck.reason);
+      return { ok: false, reason: 'stale', message: staleCheck.reason };
     }
     const prevValue = String(target.value || '');
     const start = Number.isInteger(scopeState.selStart) && scopeState.targetField === target ? scopeState.selStart : (target.selectionStart ?? prevValue.length);
@@ -17713,28 +17973,56 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     let blockedReason = '';
     const insertedTokens = [];
     const skippedDuplicates = [];
+    const canonFn = window.PromptContract?.canonicalPromptTag
+      ? window.PromptContract.canonicalPromptTag
+      : (v => String(v || '').toLowerCase().replace(/_/g, ' ').trim());
 
-    for (const token of tokens) {
+    // Atomic check when character + appearance are inserted together: if character already matches selected phrase or prompt,
+    // skip the character token as duplicate and switch to append-after mode so trait[0] NEVER overwrites the character name!
+    let startIdx = 0;
+    if (options.hasPrimaryCharacter && tokens.length >= 1) {
+      const charToken = tokens[0];
+      const charCanon = canonFn(charToken);
+      const selectedCanon = curMode === 'replace' && curEnd > curStart ? canonFn(prevValue.slice(curStart, curEnd)) : '';
+      const existingCanonMatch = prevValue.split(/[,;\n\r]/).some(seg => canonFn(seg) === charCanon)
+        || (charCanon && selectedCanon === charCanon);
+      if (existingCanonMatch) {
+        skippedDuplicates.push(charToken);
+        startIdx = 1;
+        curStart = curEnd;
+        curMode = 'insert';
+        curPreserve = false;
+      }
+    }
+
+    for (let i = startIdx; i < tokens.length; i += 1) {
+      const token = tokens[i];
       let result = null;
+      const tokenProse = i === startIdx ? useProse : false;
       if (window.PromptContract && typeof window.PromptContract.applySearchInsertion === 'function') {
         result = window.PromptContract.applySearchInsertion(workingText, curStart, curEnd, token, {
           mode: curMode,
           preserveWeight: curPreserve,
           dedupe: true,
-          prose: useProse,
+          prose: tokenProse,
           isMingOrMoss
         });
       } else {
         const before = workingText.slice(0, curStart);
         const after = workingText.slice(curEnd);
-        const sepBefore = !before ? '' : (useProse ? (/\s$/.test(before) ? '' : ' ') : (/[,;\n]\s*$/.test(before) ? '' : ', '));
-        const sepAfter = !after ? '' : (useProse ? (/^\s/.test(after) ? '' : ' ') : (/^\s*[,;\n]/.test(after) ? '' : ', '));
+        const sepBefore = !before ? '' : (tokenProse ? (/\s$/.test(before) ? '' : ' ') : (/[,;\n]\s*$/.test(before) ? '' : ', '));
+        const sepAfter = !after ? '' : (tokenProse ? (/^[\s.,!?;:)\]]/.test(after) ? '' : ' ') : (/^\s*(?:[,;\n]|[.!?](?:\s|$|\r|\n))/.test(after) ? '' : ', '));
         const ins = `${sepBefore}${token}${sepAfter}`;
         result = { ok: true, reason: curMode, text: `${before}${ins}${after}`, caret: curStart + ins.length };
       }
       if (!result?.ok) {
         if (result?.reason === 'duplicate') {
           skippedDuplicates.push(token);
+          if (curMode === 'replace') {
+            curStart = curEnd;
+            curMode = 'insert';
+            curPreserve = false;
+          }
           continue;
         }
         blockedReason = result?.reason || 'blocked';
@@ -17749,31 +18037,56 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     }
 
     if (blockedReason === 'json-guard') {
-      showToast('JSON 구조화 블록 안에서는 태그를 직접 삽입하지 않았습니다. JSON 밖의 프롬프트 영역에서 삽입하세요.');
-      return { ok: false, reason: 'json-guard' };
+      const msg = 'JSON 구조 보호로 삽입할 수 없습니다. JSON 블록 밖의 프롬프트 영역에서 삽입하세요.';
+      setModalFeedback('error', msg, { lock: true });
+      if (!dialog.open) showToast(msg);
+      return { ok: false, reason: 'json-guard', message: msg };
+    }
+    if (blockedReason) {
+      const msg = `태그 삽입 실패(${blockedReason}): 입력창이 변경되지 않았습니다.`;
+      setModalFeedback('error', msg, { lock: true });
+      return { ok: false, reason: blockedReason, message: msg };
     }
     if (!insertedTokens.length && skippedDuplicates.length) {
-      showToast(`이미 포함된 태그입니다: ${skippedDuplicates.join(', ')}`);
-      return { ok: true, skippedDuplicate: true };
+      const msg = `이미 포함된 태그입니다 (중복 ${skippedDuplicates.length}개 제외): ${skippedDuplicates.join(', ')}`;
+      setModalFeedback('warning', msg, { lock: true });
+      if (!dialog.open) showToast(msg);
+      return { ok: true, skippedDuplicate: true, insertedTokens: [], skippedDuplicates, message: msg };
     }
-    if (!insertedTokens.length) return { ok: false, reason: 'no-op' };
+    if (!insertedTokens.length || workingText === prevValue) {
+      const msg = '대상 입력창의 내용이 변경되지 않았습니다.';
+      setModalFeedback('warning', msg, { lock: true });
+      return { ok: false, reason: 'no-op', message: msg };
+    }
 
+    target.value = workingText;
+    if (String(target.value || '') !== workingText) {
+      setModalFeedback('error', '대상 입력창 값 반영 확인에 실패했습니다.', { lock: true });
+      return { ok: false, reason: 'write-verify-failed' };
+    }
+    try { target.setSelectionRange(curStart, curEnd); } catch {}
     scopeState.undoStack.push({
       field: target,
       targetTab: scopeState.targetTab,
       prevValue,
+      afterValue: String(target.value || ''),
       prevStart: start,
       prevEnd: end
     });
-    target.value = workingText;
-    try { target.setSelectionRange(curStart, curEnd); } catch {}
     scopeState.selStart = curStart;
     scopeState.selEnd = curEnd;
-    scopeState.originalValue = workingText;
+    scopeState.originalValue = String(target.value || '');
     target.dispatchEvent(new Event('input', { bubbles: true }));
-    scopeState.formRevision = creatorFormRevision;
     updateActionBarState();
-    return { ok: true, insertedTokens, skippedDuplicates };
+
+    const dupNote = skippedDuplicates.length ? ` · 중복 ${skippedDuplicates.length}개 제외` : '';
+    const okMsg = options.hasPrimaryCharacter
+      ? (insertedTokens.length === 1 && !skippedDuplicates.length
+        ? `캐릭터 태그 '${insertedTokens[0]}' 삽입 완료`
+        : `외형 태그 포함 ${insertedTokens.length}개 삽입 완료${dupNote}`)
+      : `태그 ${insertedTokens.length}개 삽입 완료 (${insertedTokens.join(', ')})${dupNote}`;
+    setModalFeedback('success', okMsg, { lock: false });
+    return { ok: true, insertedTokens, skippedDuplicates, message: okMsg };
   }
 
   function undoLastInsert() {
@@ -17783,8 +18096,17 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       return false;
     }
     if (entry.targetTab && currentActiveTabKey() !== entry.targetTab) {
-      showToast('탭이 전환되어 되돌릴 수 없습니다.');
+      const msg = '탭이 전환되어 실행 취소를 진행하지 않았습니다.';
+      setModalFeedback('warning', msg, { lock: true });
+      if (!dialog.open) showToast(msg);
       scopeState.undoStack.push(entry);
+      updateActionBarState();
+      return false;
+    }
+    if (entry.afterValue != null && String(entry.field.value || '') !== String(entry.afterValue)) {
+      const msg = '이후 프롬프트가 수정되어 이전 상태로 덮어쓰지 않았습니다.';
+      setModalFeedback('warning', msg, { lock: true });
+      if (!dialog.open) showToast(msg);
       updateActionBarState();
       return false;
     }
@@ -17796,16 +18118,24 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       scopeState.originalValue = entry.prevValue;
     }
     entry.field.dispatchEvent(new Event('input', { bubbles: true }));
-    if (scopeState.targetField === entry.field) {
-      scopeState.formRevision = creatorFormRevision;
-    }
     updateActionBarState();
-    showToast('방금 삽입한 태그를 되돌렸습니다.');
+    setModalFeedback('info', '실행 취소 완료: 직전 삽입 상태로 복원했습니다.', { lock: false });
+    if (!dialog.open) showToast('실행 취소 완료');
     return true;
   }
 
   function applyResultItem(item, { keepOpen = false, forceTarget = 'auto', withAppearance = false } = {}) {
     if (!item) return;
+    if (withAppearance && item.kind === 'character') {
+      if (scopeState.appearanceLoading) {
+        setModalFeedback('loading', '외형 정보를 조회하는 중입니다. 잠시 후 다시 클릭해 주세요.', { lock: true });
+        return;
+      }
+      if (!scopeState.selectedTraits.length) {
+        setModalFeedback('warning', '확인된 외형 정보가 없거나 선택된 외형 태그가 없습니다. "캐릭터만 삽입" 또는 "외형 추가 조회"를 이용하세요.', { lock: true });
+        return;
+      }
+    }
     const inCreatorSlotTab = Boolean(state.creatorOpen && CREATOR_ARTIST_KINDS.includes(state.creatorTab));
     const openedFromField = ['weight-popover', 'ctrl-dblclick', 'context-menu', 'field-ctrl-k'].includes(scopeState.sourceType);
     const preferPrompt = forceTarget === 'prompt' || (forceTarget === 'auto' && openedFromField);
@@ -17827,21 +18157,22 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       const target = activePromptField(scopeState.targetField);
       if (!target) {
         navigator.clipboard?.writeText?.(item.tag).catch(() => {});
-        showToast(`복사됨: ${item.tag}`);
+        appliedLabel = `복사됨: ${item.tag}`;
         if (!keepOpen) closePalette();
+        showToast(appliedLabel);
         return;
       }
       const tokenList = withAppearance && item.kind === 'character' ? buildCharAppearanceTagList(item) : [item.tag];
-      const res = insertTokensIntoPrompt(target, tokenList);
+      const res = insertTokensIntoPrompt(target, tokenList, { hasPrimaryCharacter: item.kind === 'character' });
       if (!res.ok || res.skippedDuplicate) return;
-      appliedLabel = `프롬프트 삽입: ${res.insertedTokens.join(', ')}`;
+      appliedLabel = res.message || `프롬프트 삽입: ${res.insertedTokens.join(', ')}`;
     }
-    showToast(appliedLabel);
     if (keepOpen) {
       searchInput.focus();
       setTimeout(() => { if (dialog.open) searchInput.focus(); }, 0);
     } else {
       closePalette();
+      showToast(appliedLabel);
     }
   }
 
@@ -17851,10 +18182,10 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     if (!target) {
       const text = scopeState.multiPicks.map(p => p.tag).join(', ');
       navigator.clipboard?.writeText?.(text).catch(() => {});
-      showToast(`복사됨: ${text}`);
       scopeState.multiPicks = [];
       updateActionBarState();
       closePalette();
+      showToast(`복사됨: ${text}`);
       return;
     }
     const tokens = [];
@@ -17862,11 +18193,11 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       tokens.push(pick.tag);
     }
     const res = insertTokensIntoPrompt(target, tokens);
-    if (!res.ok) return;
+    if (!res.ok || res.skippedDuplicate) return;
     scopeState.multiPicks = [];
     updateActionBarState();
-    if (!res.skippedDuplicate) showToast(`일괄 삽입 완료: ${res.insertedTokens.join(', ')}`);
     closePalette();
+    showToast(res.message || `일괄 삽입 완료: ${res.insertedTokens.join(', ')}`);
   }
 
   function toggleMultiPick(item) {
@@ -18080,8 +18411,13 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       if (!v2 || v2.status === 'ok' || v2.status === 'empty' || v2.status === 'stale' || v2.status === 'cancelled') return;
       const has429 = v2.status === 'rate-limited' || v2.status === '429'
         || (Array.isArray(v2.providers) && v2.providers.some(p => Number(p?.errorCode) === 429 || /429|rate.?limit/i.test(String(p?.state || p?.error || ''))));
-      if (has429) providerNotices.push('외부 검색 속도 제한(로컬 결과 표시)');
-      else if (v2.status === 'unavailable' || v2.status === 'error') providerNotices.push('일부 외부 검색 응답 불가');
+      if (has429) {
+        providerNotices.push('외부 검색 속도 제한(로컬 결과 표시)');
+        setModalFeedback('warning', '외부 검색 속도 제한(429)으로 로컬 검색 결과만 표시됩니다. 잠시 후 다시 시도하세요.', { lock: true });
+      } else if (v2.status === 'unavailable' || v2.status === 'error') {
+        providerNotices.push('일부 외부 검색 응답 불가');
+        setModalFeedback('warning', '외부 태그 검색 연결에 실패해 로컬 검색 결과만 표시됩니다.', { lock: true });
+      }
     };
     const withTimeout = (promise, ms = 1800) => Promise.race([
       promise,
@@ -18246,7 +18582,6 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     scopeState.targetField = resolvedTarget;
     scopeState.targetTab = currentActiveTabKey();
     scopeState.originalValue = rawVal;
-    scopeState.formRevision = creatorFormRevision;
     scopeState.sourceType = sourceType;
     scopeState.extractedFromCaret = Boolean(extracted.fromCaret);
     scopeState.selStart = resolvedTarget ? effectiveStart : null;
@@ -18262,6 +18597,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       preserveWeightToggle.checked = options.keepWeight;
     }
     searchInput.value = initialQuery;
+    clearModalFeedback(true);
 
     if (targetLabelEl) {
       const baseTarget = resolvedTarget
@@ -18282,6 +18618,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   function closePalette() {
     if (!dialog.open) return;
     scopeState.seq += 1;
+    scopeState.charLookupSeq += 1;
     clearTimeout(scopeState.timer);
     dialog.close();
     const field = scopeState.targetField;
@@ -18314,13 +18651,24 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
         query: searchInput.value,
         multiPickCount: scopeState.multiPicks.length,
         undoCount: scopeState.undoStack.length,
-        itemCount: scopeState.items.length
+        itemCount: scopeState.items.length,
+        selectedTraits: scopeState.selectedTraits.slice(),
+        appearanceLoading: scopeState.appearanceLoading,
+        feedbackType: scopeState.feedbackType,
+        feedbackMessage: feedbackTextEl?.textContent || ''
       };
     }
   };
 
   insertMultiBtn?.addEventListener('click', applyMultiPickBatch);
   undoBtn?.addEventListener('click', undoLastInsert);
+  lookupAppearBtn?.addEventListener('click', () => {
+    const item = scopeState.items[scopeState.active];
+    if (item && item.kind === 'character') {
+      scopeState.appearanceCache.delete(`${item.tag}::online`);
+      updateCharDetailPanel(item, { allowOnline: true });
+    }
+  });
   insertCharOnlyBtn?.addEventListener('click', () => {
     const item = scopeState.items[scopeState.active];
     if (item) applyResultItem(item, { forceTarget: 'prompt', withAppearance: false });
@@ -18333,12 +18681,20 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
   filterTabs?.addEventListener('click', e => {
     const btn = e.target.closest('[data-u471-scope]');
     if (!btn) return;
+    clearModalFeedback(true);
     updateScopeTabUi(btn.dataset.u471Scope);
     searchInput.focus();
     scheduleUnifiedSearch(0);
   });
 
-  searchInput.addEventListener('input', () => scheduleUnifiedSearch(160));
+  searchInput.addEventListener('input', () => {
+    clearModalFeedback(true);
+    scheduleUnifiedSearch(160);
+  });
+  searchInput.addEventListener('compositionend', () => {
+    clearModalFeedback(true);
+    scheduleUnifiedSearch(60);
+  });
   searchInput.addEventListener('keydown', e => {
     if (e.isComposing) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
