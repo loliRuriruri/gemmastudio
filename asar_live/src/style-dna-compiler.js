@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { computeStyleHash, validateStyleDna } = require('./style-dna-core');
 
-const COMPILER_VERSION = 'style-dna-compiler-v1.0.0';
+const COMPILER_VERSION = 'style-dna-compiler-v1.1.0';
 const ALLOWED_COMPILE_LAYERS = ['overview', 'palette', 'lighting', 'materials_geometry'];
 const BLOCKED_LAYERS = new Set(['measurements', 'composition', 'typography', 'reproduction']);
 const STRENGTH_CAPS = { weak: 2, balanced: 4, strong: 7 };
@@ -40,7 +40,8 @@ const CANDIDATE_SPECS = [
     layer: 'materials_geometry',
     field: 'linework',
     group: 'linework',
-    anima: { clean: 'lineart', fine: 'lineart', bold: 'thick lineart', sketchy: 'sketch', none: 'no lineart' },
+    // Omit clean/fine on Anima: catalog has no color-preserving clean lineart token and 'lineart' induces B&W drawings
+    anima: { bold: 'thick lineart', sketchy: 'sketch', none: 'no lineart' },
     moss: {
       clean: 'clean linework',
       fine: 'fine linework',
@@ -179,6 +180,36 @@ function normalizeToken(s) {
 
 function maskQuotes(text) {
   return String(text || '').replace(QUOTES_RE, ' __QUOTED__ ');
+}
+
+const EXCL_CLAUSE_MASK_RE = /(?:\b(?:no|without|avoid|excluding|exclude)\s+[^,.;\n]{1,40}|[가-힣a-z0-9_ ]{1,30}(?:은|는|을|를|이|가)?\s*(?:제외|없이|빼고|빼|없게))/gi;
+const MONO_PHRASE_MASK_RE = /(?:\b(?:monochrome|greyscale|grayscale|black[ _]+and[ _]+white)\b|흑백|모노크롬)/gi;
+const CHROMATIC_COLOR_RE = /(?<![a-z0-9_])(?:(?:dark|light|bright|pale|deep|pastel|neon|vivid|metallic)[ _-]+)?(?:red|crimson|scarlet|maroon|ruby|vermilion|burgundy|magenta|pink|rose|coral|salmon|orange|amber|peach|apricot|yellow|gold|golden|blond|blonde|lemon|green|emerald|lime|olive|mint|jade|sage|cyan|aqua|teal|turquoise|blue|navy|azure|cobalt|indigo|cerulean|sapphire|purple|violet|lavender|lilac|plum|amethyst|brown|brunette|auburn|chestnut|ginger|tan|beige|khaki|bronze|copper|silver|multicolored|two[ _-]tone|rainbow)(?:[ _-][a-z0-9]+)*(?![a-z0-9_])/gi;
+const ACHROMATIC_ITEM_COLOR_RE = /(?<![a-z0-9_])(?:black|white|grey|gray)[ _-]+(?:hair|eyes|pupils|iris|ribbon|bow|bowtie|necktie|tie|dress|skirt|shirt|blouse|coat|jacket|hoodie|kimono|uniform|school[ _]uniform|suit|pants|shorts|cardigan|sweater|scarf|gloves|boots|shoes|hat|cap|hairband|choker|earrings|necklace|bracelet|bag|cape|cloak|socks|stockings|thighhighs|panties|bra|bikini|leotard|wings|tail|ears|horns|flower|flowers|background|leather|outfit|clothes|clothing|armor|robe|vest|veil|apron)(?![a-z0-9_])/gi;
+const KO_CHROMATIC_COLOR_RE = /(?:(?:빨간|빨강|붉은|적색|주황|노란|노랑|초록|녹색|파란|파랑|푸른|하늘색|남색|청록|보라|자주|분홍|핑크|갈색|금색|황금|은색)(?:색|빛)?(?:\s*[가-힣]+)?|금발|은발)/g;
+const KO_ACHROMATIC_ITEM_COLOR_RE = /(?:(?:검은|까만|흑색|하얀|흰|백색|회색)\s*(?:머리|머리카락|눈|눈동자|리본|나비넥타이|드레스|원피스|치마|스커트|셔츠|블라우스|코트|재킷|자켓|후드|교복|옷|의상|장갑|부츠|신발|모자|스카프|귀걸이|목걸이|가방|날개|배경)|흑발|백발)/g;
+
+function detectUserColorSpecs(sourceUnquoted, baseUnquoted) {
+  const chromatic = [];
+  const achromatic = [];
+  const addUnique = (arr, val) => {
+    const clean = String(val || '').trim();
+    if (clean && !arr.some((x) => x.toLowerCase() === clean.toLowerCase())) arr.push(clean);
+  };
+  for (const raw of [sourceUnquoted, baseUnquoted]) {
+    const positiveOnly = String(raw || '').replace(EXCL_CLAUSE_MASK_RE, ' ').replace(MONO_PHRASE_MASK_RE, ' ');
+    for (const re of [CHROMATIC_COLOR_RE, KO_CHROMATIC_COLOR_RE]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(positiveOnly)) !== null) addUnique(chromatic, m[0]);
+    }
+    for (const re of [ACHROMATIC_ITEM_COLOR_RE, KO_ACHROMATIC_ITEM_COLOR_RE]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(positiveOnly)) !== null) addUnique(achromatic, m[0]);
+    }
+  }
+  return { chromatic, achromatic };
 }
 
 function hasBalancedDelimiters(text) {
@@ -453,9 +484,10 @@ function compileStyleDna({
   const userVivid = /(?:\b(?:vivid|vibrant|neon|saturated)\b|고채도|쨍한|네온)/i.test(combinedUnquoted);
   const userLineless = /(?:\b(?:no_lineart|no lineart|lineless)\b|무선화|선\s*없이)/i.test(combinedUnquoted);
   const userHasLine = /(?:\b(?:lineart|thick[ _]lineart|sketch)\b|선화)/i.test(combinedUnquoted);
-  const userBright = /(?:\b(?:bright|sunny|daylight)\b|맑은|화창한|밝은)/i.test(combinedUnquoted);
-  const userDark = /(?:\b(?:dark|night|dim|moody)\b|어두운|밤)/i.test(combinedUnquoted);
+  const userBright = /(?:\b(?:bright|sunny|daylight|sunlit)\b|맑은|화창한|밝은)/i.test(combinedUnquoted);
+  const userDark = /(?:\b(?:dark|night|midnight|dim|moody)\b|어두운|밤)/i.test(combinedUnquoted);
 
+  const userColorSpecs = detectUserColorSpecs(sourceUnquoted, baseUnquoted);
   const eligible = [];
   const emitted = new Set();
   let alreadyPresentCount = 0;
@@ -471,13 +503,16 @@ function compileStyleDna({
     const cand = (isMoss ? spec.moss : spec.anima)[val];
     if (!cand) {
       if (!(spec.layer === 'materials_geometry' && spec.field === 'shading' && val === 'realistic')) {
+        const isRemovedCleanLinework = !isMoss && spec.layer === 'materials_geometry' && spec.field === 'linework' && (val === 'clean' || val === 'fine');
         skipped.push({
           layer: spec.layer,
           field: spec.field,
           value: val,
           candidate: null,
           reason: 'UNSUPPORTED_ENUM_IN_ADAPTER',
-          detail: `${modelSpec.adapterId} omits unsupported enum ${spec.layer}.${spec.field}=${val}`,
+          detail: isRemovedCleanLinework
+            ? `anima omits linework='${val}' because auto 'lineart' induces monochrome line drawings and no safe color-preserving replacement exists in catalog`
+            : `${modelSpec.adapterId} omits unsupported enum ${spec.layer}.${spec.field}=${val}`,
         });
       }
       continue;
@@ -516,8 +551,20 @@ function compileStyleDna({
     }
 
     let conflictReason = null;
+    let conflictDetail = 'Omitted to preserve explicit user preference';
     if (userMediumConflict && (spec.group === 'medium_rendering' || spec.group === 'shading')) conflictReason = 'USER_MEDIUM_CONFLICT';
-    else if (val === 'monochrome' && (userColorful || userWarm || userCool)) conflictReason = 'USER_PALETTE_CONFLICT';
+    else if (val === 'monochrome') {
+      if (userColorful || userWarm || userCool) {
+        conflictReason = 'USER_PALETTE_CONFLICT';
+        conflictDetail = 'Omitted monochrome to preserve explicit user palette/temperature preference';
+      } else if (userColorSpecs.chromatic.length > 0) {
+        conflictReason = 'USER_PALETTE_CONFLICT';
+        conflictDetail = `Omitted monochrome to preserve user color specification (${userColorSpecs.chromatic.join(', ')})`;
+      } else if (userColorSpecs.achromatic.length > 0 && !userMono) {
+        conflictReason = 'USER_PALETTE_CONFLICT';
+        conflictDetail = `Omitted monochrome to preserve user explicit feature color (${userColorSpecs.achromatic.join(', ')})`;
+      }
+    }
     else if ((spec.group === 'color_temp' || spec.group === 'palette_tone') && val !== 'monochrome' && userMono) conflictReason = 'USER_PALETTE_CONFLICT';
     else if (spec.field === 'temperature' && val === 'cool' && userWarm) conflictReason = 'USER_PALETTE_CONFLICT';
     else if (spec.field === 'temperature' && val === 'warm' && userCool) conflictReason = 'USER_PALETTE_CONFLICT';
@@ -529,7 +576,7 @@ function compileStyleDna({
     else if (spec.group === 'atmosphere' && val === 'bright' && userDark) conflictReason = 'USER_LIGHTING_CONFLICT';
 
     if (conflictReason) {
-      skipped.push({ layer: spec.layer, field: spec.field, value: val, candidate: cand, reason: conflictReason, detail: 'Omitted to preserve explicit user preference' });
+      skipped.push({ layer: spec.layer, field: spec.field, value: val, candidate: cand, reason: conflictReason, detail: conflictDetail });
       continue;
     }
 
