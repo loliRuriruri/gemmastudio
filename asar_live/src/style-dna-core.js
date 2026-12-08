@@ -80,11 +80,12 @@ function gcd(a, b) {
 }
 
 function normalizeTrait(text) {
-  return String(text)
+  const cleaned = String(text)
     .toLowerCase()
-    .replace(/[^a-z0-9가-힣]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .replace(/\s+/g, ' ');
+  return cleaned || String(text).toLowerCase().trim();
 }
 
 function assertNoDuplicateKeysInJson(rawText) {
@@ -188,6 +189,9 @@ function assertNoDuplicateKeysInJson(rawText) {
 }
 
 function strictJsonParse(rawText, maxBytes = MAX_IMPORT_BYTES) {
+  if (typeof rawText !== 'string') {
+    throw new StyleDnaError('INVALID_JSON', 'JSON input must be a string', 422);
+  }
   const byteLen = Buffer.byteLength(rawText, 'utf8');
   if (byteLen > maxBytes) {
     throw new StyleDnaError('INVALID_JSON', `JSON exceeds ${maxBytes} byte limit`, 422);
