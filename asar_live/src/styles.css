@@ -2297,3 +2297,48 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   cursor: pointer;
   padding: 0 2px;
 }
+
+/* ---- Style DNA Panel (Stage G) ---- */
+.sdna-panel { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--border); background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.sdna-head { align-items: center; }
+.sdna-model-badge { flex: none; padding: 3px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-dim); }
+.sdna-model-badge[data-eligible="true"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.sdna-body { display: grid; gap: 10px; }
+.sdna-body[hidden] { display: none; }
+.sdna-section { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-soft); }
+.sdna-section:first-child { padding-top: 0; border-top: 0; }
+.sdna-section-title { font-size: 11.5px; font-weight: 600; color: var(--text-soft); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sdna-section-title span { font-weight: 400; color: var(--text-dim); font-size: 11px; }
+.sdna-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sdna-row input[type="search"], .sdna-row input[type="text"], .sdna-row select { flex: 1 1 130px; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font-size: 12px; }
+.sdna-body textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; resize: vertical; }
+.sdna-btn, .sdna-strength-btn { padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-soft); font-size: 11.5px; cursor: pointer; }
+.sdna-btn:hover:not(:disabled), .sdna-strength-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.sdna-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.sdna-btn.primary { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); color: var(--text); }
+.sdna-btn.danger { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); color: var(--danger); }
+.sdna-strength-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.sdna-strength-btn.is-active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--surface-2)); color: var(--text); font-weight: 600; }
+.sdna-checks { display: flex; flex-wrap: wrap; gap: 10px; }
+.sdna-dim { font-size: 11px; color: var(--text-dim); }
+.sdna-banner { display: block; font-size: 11px; line-height: 1.4; color: var(--text-dim); }
+.sdna-banner[data-tone="ok"] { color: var(--accent); }
+.sdna-banner[data-tone="warn"] { color: #e2b857; }
+.sdna-banner[data-tone="err"] { color: var(--danger); }
+.sdna-dirty-badge { padding: 2px 6px; border-radius: 999px; font-size: 10.5px; background: color-mix(in srgb, #e2b857 20%, transparent); color: #e2b857; border: 1px solid color-mix(in srgb, #e2b857 50%, transparent); }
+.sdna-summary-card { display: grid; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-soft); background: var(--surface); }
+.sdna-meas { font-size: 11px; color: var(--text-soft); font-family: ui-monospace, Consolas, monospace; }
+.sdna-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.sdna-swatch { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--border); font-size: 11px; color: var(--text-soft); background: var(--surface-2); }
+.sdna-swatch-box { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(255,255,255,.25); display: inline-block; }
+.sdna-layer-summary { display: grid; gap: 2px; font-size: 11px; color: var(--text-dim); }
+.sdna-ro-badge { font-size: 10.5px; color: var(--text-dim); }
+.sdna-preview-slot { display: grid; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-soft); background: color-mix(in srgb, var(--surface) 80%, transparent); }
+.sdna-preview-status { font-size: 11px; color: var(--text-soft); font-weight: 600; }
+.sdna-final-preview { font-size: 11.5px; line-height: 1.45; color: var(--text); font-family: ui-monospace, Consolas, monospace; word-break: break-word; white-space: pre-wrap; }
+.sdna-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.sdna-chip { padding: 2px 6px; border-radius: 6px; font-size: 10.5px; border: 1px solid var(--border); }
+.sdna-chip.is-applied { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.sdna-chip.is-skipped { color: var(--text-dim); background: var(--surface-2); }
+.sdna-confirm-gate { display: grid; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #e2b857; background: color-mix(in srgb, #e2b857 12%, var(--surface)); font-size: 11.5px; }
+.sdna-unsupported-notice { grid-column: 1 / -1; padding: 4px 8px; border-radius: 7px; border: 1px dashed var(--border); font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }

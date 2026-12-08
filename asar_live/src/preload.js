@@ -111,5 +111,23 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
   onAgentTool: callback => subscribe('agent:tool', callback),
   onAgentAttachments: callback => subscribe('agent:attachments', callback),
   onAgentDone: callback => subscribe('agent:done', callback),
-  onAgentError: callback => subscribe('agent:error', callback)
+  onAgentError: callback => subscribe('agent:error', callback),
+  styleDna: {
+    status: () => ipcRenderer.invoke('style-dna:status'),
+    pickImage: () => ipcRenderer.invoke('style-dna:pick-image'),
+    measure: imagePath => ipcRenderer.invoke('style-dna:measure', { imagePath }),
+    extract: payload => ipcRenderer.invoke('style-dna:extract', payload || {}),
+    cancelExtract: requestId => ipcRenderer.invoke('style-dna:extract-cancel', { requestId }),
+    listPresets: query => ipcRenderer.invoke('style-dna:presets-list', { query }),
+    getPreset: presetId => ipcRenderer.invoke('style-dna:presets-get', { presetId }),
+    importPreset: payload => ipcRenderer.invoke('style-dna:presets-import', payload || {}),
+    renamePreset: payload => ipcRenderer.invoke('style-dna:presets-rename', payload || {}),
+    replacePresetJson: payload => ipcRenderer.invoke('style-dna:presets-replace', payload || {}),
+    deletePreset: payload => ipcRenderer.invoke('style-dna:presets-delete', payload || {}),
+    exportPreset: presetId => ipcRenderer.invoke('style-dna:presets-export', { presetId }),
+    importText: rawText => ipcRenderer.invoke('style-dna:import-text', { rawText }),
+    importFile: () => ipcRenderer.invoke('style-dna:import-file'),
+    exportFile: payload => ipcRenderer.invoke('style-dna:export-file', payload || {}),
+    compile: payload => ipcRenderer.invoke('style-dna:compile', payload || {})
+  }
 });

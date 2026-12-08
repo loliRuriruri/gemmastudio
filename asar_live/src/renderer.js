@@ -4043,6 +4043,7 @@ function renderPromptInspector() {
         ? (record.submission.conditioning.audio || (record.submission.conditioning.audioStatus === 'empty' ? '빈 값' : record.submission.conditioning.audioStatus === 'none' ? '' : (record.submission.conditioning.audioStatus || '')))
         : ''],
       ['접수 상태', record.submission && (record.submission.status || record.submission.submissionStatus)],
+      ['Style DNA', record.submission?.styleDna ? `${record.submission.styleDna.model_id} · ${record.submission.styleDna.strength} · ${record.submission.styleDna.applied_items?.length || 0}항목 · ${String(record.submission.styleDna.style_hash || '').slice(0, 10)}` : ''],
       ['최근 오류', record.lastError?.message || '']
     ].filter(([, value]) => value);
     meta.replaceChildren(...rows.map(([term, value]) => {
@@ -4119,6 +4120,7 @@ function setCreatorTab(tab) {
   } else if (next !== 'meta') {
     loadCreatorGallery({ previewLatest: true, previewKind: next });
   }
+  window.GemmaStyleDna?.onContextChanged?.({ tab: next, preserveFocus: true });
 }
 
 function creatorInputValue(id) {
@@ -7642,6 +7644,7 @@ function applyMossPreset(presetKey) {
   if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   const label = cleanKey === 'yume_int8' ? 'MossYume v0.2 기본값' : cleanKey === 'base_int8' ? 'MOSS Base 기본값' : 'MOSS SFT 기본값';
   showToast(`${label} 적용 · ${creatorInputValue('creatorMossSteps')}스텝 · CFG ${creatorInputValue('creatorMossCfg')} · ${creatorInputValue('creatorMossSampler').toUpperCase()} · ${creatorInputValue('creatorMossScheduler')}`);
+  window.GemmaStyleDna?.onContextChanged?.({ preserveFocus: true });
 }
 
 function syncMossModeCheckpoint({ notify = false } = {}) {
@@ -7734,6 +7737,7 @@ function renderCreatorModelPicker(tab) {
   if (tab === 'moss') populateSelect(document.getElementById('creatorMossSnapRefModelSelect'));
   syncCreatorModelNote(tab);
   if (tab === 'moss') renderCreatorMossFeatureTests();
+  if (tab === 'anima' || tab === 'moss') window.GemmaStyleDna?.onContextChanged?.({ preserveFocus: true });
 }
 
 function syncAnimaPresetButtons() {
@@ -7834,6 +7838,7 @@ for (const tab of ['real', 'anima', 'qwen', 'moss', 'ming']) {
     saveCreatorForm();
     creatorConversionEpoch += 1;
     if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+    if (tab === 'anima' || tab === 'moss') window.GemmaStyleDna?.onContextChanged?.({ preserveFocus: true });
   });
 }
 bindCreatorTabLoras('real');
@@ -7896,6 +7901,7 @@ function applyAnimaPreset(profileId) {
   saveCreatorForm();
   creatorConversionEpoch += 1;
   if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  window.GemmaStyleDna?.onContextChanged?.({ preserveFocus: true });
   showToast(`${profile.label} 기본값 · ${profile.steps}스텝 · CFG ${profile.cfg} · ${profile.samplerLabel} · ${profile.schedulerLabel}`);
 }
 
@@ -10047,6 +10053,24 @@ async function startCreatorGeneration(control = {}) {
       return;
     }
   }
+  const styleDnaRandomMode = typeof creatorRandomMode === 'function'
+    ? creatorRandomMode(options.kind)
+    : (options.presetMode === 'random');
+  if (window.GemmaStyleDna && !convertOnly) {
+    const stylePrep = await window.GemmaStyleDna.prepareSubmission(options, {
+      randomMode: styleDnaRandomMode,
+      sourcePrompt: String(options.memo || mirroredRecord?.source || '')
+    });
+    if (stylePrep?.aborted) {
+      applyCreatorGeneration({ state: 'canceled', message: stylePrep.message || 'Style DNA 준비가 취소되었습니다.', percent: 0 });
+      showToast(stylePrep.message || 'Style DNA 준비가 취소되었습니다.');
+      return;
+    }
+    if (stylePrep?.active === true) {
+      options.prompt = stylePrep.finalPrompt;
+      options.styleDnaSnapshot = stylePrep.snapshot;
+    }
+  }
   const ledger = creatorLedger();
   const attempt = {
     requestId: `gs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -10089,7 +10113,16 @@ async function startCreatorGeneration(control = {}) {
       config: currentConfig,
       reconvertReasons: activeConversionReasons,
       manualEdits: activeManualEdits
-    }
+    },
+    ...(options.styleDnaSnapshot ? {
+      styleDna: {
+        model_id: options.styleDnaSnapshot.model_id,
+        style_hash: options.styleDnaSnapshot.style_hash,
+        final_hash: options.styleDnaSnapshot.final_hash,
+        strength: options.styleDnaSnapshot.strength,
+        applied_count: (options.styleDnaSnapshot.applied_items || []).length
+      }
+    } : {})
   };
   hideCreatorConversionRecovery();
   const randomMode = creatorRandomMode(options.kind);
@@ -11595,6 +11628,9 @@ creatorPersistedIds.forEach(id => {
     if (id === 'creatorMingRegions' && typeof syncMingRegionsFromInput === 'function') syncMingRegionsFromInput();
     scheduleCreatorFormSave();
     if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMingRegions')) syncPromptConversionStatus();
+    if (['creatorAnimaPrompt', 'creatorAnimaNegative', 'creatorMossPrompt', 'creatorMossNegative'].includes(id)) {
+      window.GemmaStyleDna?.onContextChanged?.({ preserveFocus: true });
+    }
   });
   document.getElementById(id)?.addEventListener('change', () => {
     saveCreatorForm();
@@ -11603,6 +11639,9 @@ creatorPersistedIds.forEach(id => {
     if (creatorFormSilentDepth === 0 && (creatorPromptFieldKind(id) || id === 'creatorMossMode' || id === 'creatorQwenMode' || ['creatorMingMode', 'creatorMingFormat', 'creatorMingSize', 'creatorMingLayerLongEdge', 'creatorMingRegions', 'creatorMingLayers'].includes(id))) {
       creatorConversionEpoch += 1;
       syncPromptConversionStatus();
+    }
+    if (['creatorAnimaMode', 'creatorMossMode', 'creatorAnimaPrompt', 'creatorAnimaNegative', 'creatorMossPrompt', 'creatorMossNegative'].includes(id)) {
+      window.GemmaStyleDna?.onContextChanged?.({ preserveFocus: true });
     }
   });
 });
@@ -12394,6 +12433,52 @@ async function initialize() {
   renderAttachmentStrip();
   elements.prompt.focus();
   mountCreatorEstimates();
+  if (window.GemmaStyleDnaFactory && window.gemma?.styleDna) {
+    window.GemmaStyleDna = window.GemmaStyleDnaFactory.createStyleDnaController({
+      api: window.gemma.styleDna,
+      showToast,
+      getContext: () => {
+        const tab = state.creatorTab;
+        if (tab === 'anima') {
+          const mode = creatorInputValue('creatorAnimaMode') || 'text';
+          const useSnapRef = mode === 'text' && creatorChecked('creatorAnimaUseSnapRef');
+          const useRsSampler = mode !== 'image' && mode !== 'nude' && creatorChecked('creatorAnimaUseRsSampler');
+          return {
+            kind: 'anima',
+            modelName: creatorModelSelection.anima || '',
+            mode: mode === 'random' ? 'text' : mode,
+            presetMode: mode === 'random' ? 'random' : '',
+            randomMode: mode === 'random',
+            useSnapRef,
+            useRsSampler,
+            basePrompt: mode === 'random' ? currentAnimaRandomPrompt() : creatorInputValue(mode === 'image' ? 'creatorAnimaImagePrompt' : mode === 'nude' ? 'creatorAnimaNudePrompt' : 'creatorAnimaPrompt'),
+            negativePrompt: creatorInputValue(mode === 'random' ? 'creatorAnimaRandomNegative' : 'creatorAnimaNegative')
+          };
+        }
+        if (tab === 'moss') {
+          const mode = creatorInputValue('creatorMossMode') || 'text';
+          const useSnapRef = mode === 'text' && creatorChecked('creatorMossUseSnapRef');
+          const useRsSampler = mode === 'text' && !useSnapRef && creatorChecked('creatorMossUseRsSampler');
+          return {
+            kind: 'moss',
+            modelName: creatorModelSelection.moss || '',
+            mode,
+            useSnapRef,
+            useRsSampler,
+            basePrompt: creatorInputValue('creatorMossPrompt'),
+            negativePrompt: creatorInputValue('creatorMossNegative')
+          };
+        }
+        return { kind: tab, modelName: creatorModelSelection[tab] || '', mode: 'text', basePrompt: '', negativePrompt: '' };
+      }
+    });
+    window.GemmaStyleDna.init({ tab: state.creatorTab }).catch(() => {});
+    for (const toggleId of ['creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaSnapRefMode', 'creatorMossUseSnapRef', 'creatorMossUseRsSampler']) {
+      document.getElementById(toggleId)?.addEventListener('change', () => {
+        window.GemmaStyleDna?.onContextChanged?.({ preserveFocus: true });
+      });
+    }
+  }
   window.__gemmaUiReady = true;
 }
 

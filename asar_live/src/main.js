@@ -23,6 +23,7 @@ const creatorStageLedger = new PromptContract.RequestLedger();
 const { runWdTagger } = require('./wd-tagger');
 const { inferenceArgs } = require('./inference-options');
 const { videoSteps } = require('./creator-estimates');
+const { StyleDnaService, redactStyleDnaText } = require('./style-dna-service');
 
 const APP_VERSION = '0.2.0';
 const FineV4 = require('./finev4-workflow');
@@ -92,6 +93,13 @@ const creatorRoot = path.join(bundleDir, 'Creator');
 const creatorComfyRoot = path.join(bundleDir, 'Creator', 'ComfyUI');
 const creatorInputRoot = path.join(creatorComfyRoot, 'input');
 const creatorOutputRoot = path.join(creatorComfyRoot, 'output');
+const styleDnaRoot = path.join(bundleDir, 'style-dna');
+const styleDnaService = new StyleDnaService({
+  styleDnaRoot,
+  creatorOutputRoot,
+  getDiffusionModelFiles: () => creatorDiffusionModelNames(),
+  appendLog: msg => appendServerLog(msg)
+});
 for (const name of ['Settings']) fs.mkdirSync(path.join(creatorRoot, name), {recursive:true});
 const creatorPython = path.join(creatorComfyRoot, '.venv', 'Scripts', 'python.exe');
 const creatorVenvConfig = path.join(creatorComfyRoot, '.venv', 'pyvenv.cfg');
@@ -3544,6 +3552,9 @@ async function generateCreator(options = {}) {
     options.animaPipeline = AnimaPipeline.normalize(options.animaPipeline);
     options.animaQuality = options.animaPipeline;
   }
+  const styleDnaVerification = (typeof styleDnaService !== 'undefined' && styleDnaService)
+    ? styleDnaService.verifySubmissionFreeze(options, { resolvedModelName: options.modelName })
+    : { active: false, metadata: null };
   clearCreatorModelUnloadTimer();
   emit('creator:generation', { state: 'preparing', kind, message: '워크플로를 준비하는 중', percent: 2 });
     timingRun = await creatorEstimates.begin({ ...options, kind });
@@ -3735,6 +3746,9 @@ async function generateCreator(options = {}) {
     let submission = null;
     try {
       submission = PromptTrace.captureSubmission(built.graph, options.trace || {});
+      if (submission && styleDnaVerification.active) {
+        submission.styleDna = styleDnaVerification.metadata;
+      }
     } catch (traceError) {
       submission = { error: String(traceError && traceError.message || traceError), runtimeSeed: null, runtimeSeedStatus: 'unconfirmed' };
     }
@@ -8816,6 +8830,101 @@ ipcMain.handle('prompt:extract', async (event, payload = {}) => {
   }
 });
 ipcMain.handle('creator:generate', async (_, options) => { try { return await generateCreator(options || {}); } catch (error) { if (error && error.submissionStatus === 'submission-unknown') return { ok: false, submissionStatus: 'submission-unknown', requestId: String(error.requestId || (options && options.trace && options.trace.requestId) || ''), submitKey: String(error.submitKey || 'sampling'), message: String(error && error.message || '') }; throw error; } });
+
+function styleDnaFail(err) {
+  const code = (err && err.code) || 'STYLE_DNA_ERROR';
+  const statusCode = (err && (err.httpStatus || err.statusCode)) || 400;
+  const message = redactStyleDnaText((err && err.message) || String(err));
+  return { ok: false, code, statusCode, message };
+}
+
+ipcMain.handle('style-dna:status', () => {
+  try { return { ok: true, ...styleDnaService.getStatus() }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:pick-image', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Style DNA 참조 이미지 선택',
+    properties: ['openFile'],
+    filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }]
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: true, canceled: true, imagePath: '' };
+  return { ok: true, canceled: false, imagePath: result.filePaths[0], fileName: path.basename(result.filePaths[0]) };
+});
+ipcMain.handle('style-dna:measure', (_, payload = {}) => {
+  try { return styleDnaService.measureImage(payload.imagePath); } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:extract', async (_, payload = {}) => {
+  try { return await styleDnaService.extractWithCache(payload || {}); } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:extract-cancel', (_, payload = {}) => {
+  try { return styleDnaService.cancelExtract(payload.requestId || ''); } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:presets-list', (_, payload = {}) => {
+  try { return { ok: true, presets: styleDnaService.listPresets({ query: payload.query || '' }) }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:presets-get', (_, payload = {}) => {
+  try { return { ok: true, preset: styleDnaService.getPreset(payload.presetId) }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:presets-import', (_, payload = {}) => {
+  try { return { ok: true, preset: styleDnaService.importPreset(payload || {}) }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:presets-rename', (_, payload = {}) => {
+  try { return { ok: true, preset: styleDnaService.renamePreset(payload || {}) }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:presets-replace', (_, payload = {}) => {
+  try { return { ok: true, preset: styleDnaService.replacePresetJson(payload || {}) }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:presets-delete', (_, payload = {}) => {
+  try { return { ok: true, ...styleDnaService.deletePreset(payload || {}) }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:presets-export', (_, payload = {}) => {
+  try { return { ok: true, ...styleDnaService.exportPreset(payload.presetId) }; } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:import-text', (_, payload = {}) => {
+  try { return styleDnaService.importStyleText(payload.rawText); } catch (err) { return styleDnaFail(err); }
+});
+ipcMain.handle('style-dna:import-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Style DNA JSON 파일 가져오기',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON', extensions: ['json'] }]
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: true, canceled: true };
+  try {
+    const filePath = result.filePaths[0];
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size > 256 * 1024) {
+      return { ok: false, code: 'INVALID_JSON', statusCode: 413, message: 'JSON 파일은 256 KiB 이하만 허용됩니다.' };
+    }
+    const rawText = fs.readFileSync(filePath, 'utf8');
+    const imported = styleDnaService.importStyleText(rawText);
+    return { ...imported, canceled: false, fileName: path.basename(filePath) };
+  } catch (err) {
+    return styleDnaFail(err);
+  }
+});
+ipcMain.handle('style-dna:export-file', async (_, payload = {}) => {
+  try {
+    const rawText = typeof payload.jsonText === 'string' && payload.jsonText.trim()
+      ? payload.jsonText
+      : (payload.presetId ? styleDnaService.exportPreset(payload.presetId).json_text : '');
+    const imported = styleDnaService.importStyleText(rawText);
+    const baseName = String(payload.suggestedName || 'style-dna').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 64) || 'style-dna';
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Style DNA JSON 내보내기',
+      defaultPath: `${baseName}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (result.canceled || !result.filePath) return { ok: true, canceled: true };
+    fs.writeFileSync(result.filePath, imported.json_text, 'utf8');
+    return { ok: true, canceled: false, filePath: result.filePath, style_hash: imported.style_hash };
+  } catch (err) {
+    return styleDnaFail(err);
+  }
+});
+ipcMain.handle('style-dna:compile', (_, payload = {}) => {
+  try { return styleDnaService.compile(payload || {}); } catch (err) { return styleDnaFail(err); }
+});
 ipcMain.handle('creator:invalidate', (_, requestId) => invalidateCreatorRequest(requestId));
 ipcMain.handle('creator:hires-fix', () => { throw new Error('FineV4 제공 워크플로에는 Hires.fix가 없습니다.'); });
 ipcMain.handle('creator:cancel', () => cancelCreatorGeneration());
@@ -9774,6 +9883,7 @@ else {
     creatorSessionActive = false;
     creatorGeneration?.controller.abort();
     creatorGeneration = null;
+    try { styleDnaService.cancelExtract(); } catch {}
     for (const aborter of activeRequests.values()) aborter.abort();
     if (modelDownloadProcess) {
       modelDownloadCanceled = true;
