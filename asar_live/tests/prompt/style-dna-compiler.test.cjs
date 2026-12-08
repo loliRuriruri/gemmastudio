@@ -130,4 +130,17 @@ test('GemmaStudio Style DNA compiler covers Anima/MOSS/Yume, strict leak block, 
   assert.equal(h3Res.applied, false);
   assert.equal(h3Res.adapter_id, 'unsupported');
   assert.equal(h3Res.final_prompt, 'A red apple.');
+
+  // User monochrome vs colorful palette conflict test
+  const monoStyle = JSON.parse(JSON.stringify(SAMPLE_ANIME_STYLE));
+  monoStyle.palette.saturation = 'monochrome';
+  monoStyle.palette.scheme = 'monochrome';
+  const palConflict = compileStyleDna({
+    basePrompt: '1girl, colorful summer dress',
+    modelId: 'anima:aesthetic',
+    style: monoStyle,
+    strength: 'strong',
+  });
+  assert.ok(palConflict.skipped.some((x) => x.reason === 'USER_PALETTE_CONFLICT'));
+  assert.ok(!palConflict.final_prompt.includes('monochrome'));
 });

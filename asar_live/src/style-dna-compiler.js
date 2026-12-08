@@ -156,6 +156,14 @@ const SYNONYM_MAP = {
   'film grain': ['film_grain', 'film grain', 'grain', 'subtle film grain', 'pronounced film grain', '필름 그레인', '그레인'],
   shiny: ['shiny', 'glossy', 'glossy surface', '광택', '유광'],
   'paper texture': ['paper_texture', 'paper texture', 'paper-like texture', '종이 질감'],
+  'soft illumination': ['soft illumination', 'soft lighting', 'soft light'],
+  'hard directional lighting': ['hard directional lighting', 'hard lighting'],
+  'diffused lighting': ['diffused lighting', 'diffuse lighting'],
+  'bright lighting': ['bright lighting', 'bright'],
+  'hazy atmosphere': ['hazy atmosphere', 'hazy'],
+  'matte finish': ['matte finish', 'matte'],
+  'textured surface': ['textured surface', 'textured'],
+  'smooth surface': ['smooth surface', 'smooth'],
 };
 
 const QUOTES_RE = /"(?:\\[^\n]|[^"\\\n])*"|“(?:\\[^\n]|[^”\\\n])*”|‘(?:\\[^\n]|[^’\\\n])*’|(?<![a-zA-Z0-9])'(?:\\[^\n]|[^'\\\n])*'/g;
@@ -187,6 +195,11 @@ const AMBIGUOUS_TAIL_RE = /(?:Additional details:|[:,;/\\]\s*$|\b(?:without|avoi
 function mergeMossProse(basePrompt, phrases) {
   if (!phrases.length) return { text: basePrompt, boundaryStatus: 'not_applicable', requiresConfirmation: false };
   const trimmed = basePrompt.trim();
+  const clause = phrases.join(', ');
+  if (!trimmed) {
+    const cap = clause.slice(0, 1).toUpperCase() + clause.slice(1);
+    return { text: `${cap}.`, boundaryStatus: 'no_tail', requiresConfirmation: false };
+  }
   if (!hasBalancedDelimiters(trimmed)) {
     return { text: basePrompt, boundaryStatus: 'ambiguous', requiresConfirmation: true };
   }
@@ -211,7 +224,6 @@ function mergeMossProse(basePrompt, phrases) {
   if (masked.includes(';')) {
     return { text: basePrompt, boundaryStatus: 'ambiguous', requiresConfirmation: true };
   }
-  const clause = phrases.join(', ');
   const m = CLEAR_TAIL_RE.exec(masked);
   if (m) {
     const tailTxt = m[2];

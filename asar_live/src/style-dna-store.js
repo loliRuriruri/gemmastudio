@@ -205,9 +205,16 @@ class GemmaStyleDnaStore {
 
     if (forbiddenOutputRoot) {
       const outResolved = path.resolve(String(forbiddenOutputRoot));
-      const rel = path.relative(outResolved, this.root);
-      if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
-        throw new StorageUnavailableError('Style DNA store must not reside inside Creator outputs');
+      const rootCmp = process.platform === 'win32' ? this.root.toLowerCase() : this.root;
+      const outCmp = process.platform === 'win32' ? outResolved.toLowerCase() : outResolved;
+      const relOutToRoot = path.relative(outCmp, rootCmp);
+      const relRootToOut = path.relative(rootCmp, outCmp);
+      if (
+        relOutToRoot === '' ||
+        (!relOutToRoot.startsWith('..') && !path.isAbsolute(relOutToRoot)) ||
+        (!relRootToOut.startsWith('..') && !path.isAbsolute(relRootToOut))
+      ) {
+        throw new StorageUnavailableError('Style DNA store must not overlap Creator outputs');
       }
     }
     assertNoSymlinkInHierarchy(this.root);
