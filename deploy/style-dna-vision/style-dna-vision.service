@@ -1,0 +1,13 @@
+[Unit]
+Description=Style DNA Vision manager (does not load the model at boot)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/a2katsu2/style-dna-service-t2/ops/vision/vision_manager.py
+Restart=on-failure
+# This unit is installed only by an explicit later approval.
+# Do not run systemctl enable against it in this release.
+
+[Install]
+WantedBy=

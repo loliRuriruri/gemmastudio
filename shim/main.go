@@ -38,7 +38,9 @@ var (
 	logMu          sync.Mutex
 	logFile        *os.File
 	port           = 46454
-	logReqBodies   = os.Getenv("GEMMASTUDIO_DGX_LOG_BODIES") != "0"
+	// Bodies stay off unless an operator explicitly opts in. "0" and an unset
+	// variable are the same policy. Even an opted-in log drops image payloads.
+	logReqBodies   = os.Getenv("GEMMASTUDIO_DGX_LOG_BODIES") == "1"
 	modelPathArg   string
 	activeUpstream string
 	modelCache     string
@@ -105,10 +107,20 @@ func clip(b []byte) string {
 	if !logReqBodies {
 		return fmt.Sprintf("<%d bytes>", len(b))
 	}
-	if len(b) > maxLogBody {
-		return string(b[:maxLogBody]) + "...TRUNCATED"
+	text := string(b)
+	if len(text) > maxLogBody {
+		text = text[:maxLogBody] + "...TRUNCATED"
 	}
-	return string(b)
+	text = redactLoggedBody(text)
+	return text
+}
+
+func redactLoggedBody(text string) string {
+	lower := strings.ToLower(text)
+	if strings.Contains(lower, "data:image") || strings.Contains(lower, "authorization") || strings.Contains(lower, "api_key") || strings.Contains(lower, "apikey") {
+		return fmt.Sprintf("<redacted %d bytes>", len(text))
+	}
+	return text
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

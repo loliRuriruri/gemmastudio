@@ -119,7 +119,9 @@ function Start-Shim {
     # Windows PowerShell 5.1 has no Start-Process -Environment; child processes inherit
     # this process's environment, so set it here and restore it afterwards.
     $prevUpstream = $env:GEMMASTUDIO_DGX_UPSTREAM
+    $prevBodies = $env:GEMMASTUDIO_DGX_LOG_BODIES
     $env:GEMMASTUDIO_DGX_UPSTREAM = $Upstream
+    if ($env:GEMMASTUDIO_DGX_LOG_BODIES -ne '1') { $env:GEMMASTUDIO_DGX_LOG_BODIES = '0' }
     try {
         $p = Start-Process -FilePath $ShimExe `
                 -ArgumentList '--port', $LocalPort, '--host', '127.0.0.1', '--model', 'remote-qwen' `
@@ -127,6 +129,8 @@ function Start-Shim {
     } finally {
         if ($null -eq $prevUpstream) { Remove-Item Env:\GEMMASTUDIO_DGX_UPSTREAM -ErrorAction SilentlyContinue }
         else { $env:GEMMASTUDIO_DGX_UPSTREAM = $prevUpstream }
+        if ($null -eq $prevBodies) { Remove-Item Env:\GEMMASTUDIO_DGX_LOG_BODIES -ErrorAction SilentlyContinue }
+        else { $env:GEMMASTUDIO_DGX_LOG_BODIES = $prevBodies }
     }
     for ($i = 0; $i -lt 20; $i++) {
         Start-Sleep -Milliseconds 300

@@ -202,7 +202,11 @@ function ensureRemoteShim() {
     remoteShimProcess = spawn(binary, ['--port', String(SERVER_PORT), '--host', SERVER_HOST, '--model', 'remote-qwen'], {
       cwd: path.dirname(binary),
       windowsHide: true,
-      stdio: 'ignore'
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        GEMMASTUDIO_DGX_LOG_BODIES: process.env.GEMMASTUDIO_DGX_LOG_BODIES === '1' ? '1' : '0'
+      }
     });
     remoteShimProcess.on('error', () => { remoteShimProcess = null; });
     remoteShimProcess.on('exit', () => { remoteShimProcess = null; });
@@ -8717,10 +8721,10 @@ ipcMain.handle('prompt:paste', () => {
   return typeof text === 'string' ? text.slice(0, 20000) : '';
 });
 ipcMain.handle('prompt:cancel', () => { promptExtractionController?.abort(); });
-// Keep the raw reply in the log so a malformed answer can be diagnosed later.
+// Record the failure size only. The reply can contain a prompt or an image.
 function parseExtraction(value) {
   try { return PromptExtractor.parse(value); } catch (error) {
-    appendServerLog(`Prompt extraction raw reply (${String(value).length} chars): ${String(value).slice(0, 1500)}`);
+    appendServerLog(`Prompt extraction parse failed (${String(value == null ? '' : value).length} chars)`);
     throw error;
   }
 }
