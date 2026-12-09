@@ -1,19 +1,15 @@
-"""Light Vision manager.
+"""Retired dedicated Vision manager.
 
-GET /status never starts llama-server. POST /analyze and POST /restart can
-start it, and only after the LLM guard reports idle.
+GET /status does not start a server. POST handlers no longer start or stop
+llama-server. Style DNA uses the shared LLM already listening on 127.0.0.1:8000.
 """
 
 import json
-import os
 import socket
-import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from vision_supervisor import ProcessView, VisionSupervisor
-
-DEV = "/home/a2katsu2/style-dna-service-t2/scripts/run_vision_dev.sh"
 
 ROOT = Path(__file__).resolve().parent
 POLICY = ROOT / "runtime" / "policy.json"
@@ -144,10 +140,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def _script(cmd: str) -> None:
-    env = os.environ.copy()
-    idle = Handler.supervisor.policy.idle_seconds if Handler.supervisor else 180
-    env["STYLE_DNA_SLEEP_IDLE"] = str(idle)
-    subprocess.run([DEV, cmd], check=True, env=env)
+    raise RuntimeError(
+        f"dedicated vision server is retired ({cmd}); shared LLM on 127.0.0.1:8000 is reused"
+    )
 
 def main():
     Handler.supervisor = VisionSupervisor(POLICY, guard_idle, lambda: _script("start"), lambda: _script("stop"))

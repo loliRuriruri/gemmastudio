@@ -224,9 +224,9 @@ test('Extract cache hit/bypass, cancel leaves 0 cache files, and late response i
         style: sampleStyle,
         style_hash: computeStyleHash(sampleStyle),
         provenance: {
-          extractor_profile: 'dgx1-qwen35-9b-q8-mmproj-f16-llamacpp',
-          vlm_model: 'unsloth/Qwen3.5-9B-GGUF',
-          vlm_revision: '3885219b6810b007914f3a7950a8d1b469d598a5',
+          extractor_profile: 'dgx1-qwen4-dealignai-q8-korean-fix-mmproj-bf16-llamacpp',
+          vlm_model: 'Qwen4 DealignAI Q8 + Korean Fix',
+          vlm_revision: 'qwen4-dealignai-q8+mmproj-bf16+lora-multilingual-fix-v3.2@1.0+llamacpp-1579b02',
           prompt_version: '2.1',
           pixel_version: '1',
         },

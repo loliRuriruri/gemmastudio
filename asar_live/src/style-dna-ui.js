@@ -543,7 +543,7 @@
       state.extractRequestId = reqId;
       state.isExtracting = true;
       const bypass = bypassCacheOverride !== null ? Boolean(bypassCacheOverride) : Boolean(state.bypassCache);
-      setBanner('DGX1 Qwen3.5-9B Vision으로 Style DNA 추출 중... (취소 시 즉시 중단)', 'info');
+      setBanner('DGX1 공용 Qwen4 Vision으로 Style DNA 추출 중... (취소 시 이 요청만 중단)', 'info');
       renderControls();
 
       let res;
@@ -576,7 +576,9 @@
           ? 'DGX1 분석기에 연결할 수 없습니다. 저장된 프리셋·수동 JSON은 오프라인으로 계속 사용 가능합니다.'
           : res?.code === 'ANALYZER_BUSY'
             ? 'DGX1 Qwen4 대화 또는 다른 분석이 우선 실행 중입니다(409 BUSY). 잠시 후 다시 시도하거나 오프라인 프리셋을 사용하세요.'
-            : (res?.message || 'Style DNA 추출에 실패했습니다.');
+            : res?.code === 'VISION_UNSUPPORTED'
+              ? '현재 활성 모델은 Vision을 지원하지 않습니다. 새 참조 이미지 분석만 비활성화됩니다. 텍스트 LLM, 저장된 프리셋, 수동 JSON, 이미지 생성, Retake는 계속 사용할 수 있습니다.'
+              : (res?.message || 'Style DNA 추출에 실패했습니다.');
         setBanner(`[${res?.code || 'ERR'}] ${offlineNote}`, 'err');
         renderControls();
         return res;

@@ -23,13 +23,14 @@ class VisionSupervisorTest(unittest.TestCase):
         self.assertEqual(started, [])
         self.assertFalse(sup.status()["woke"])
 
-    def test_off_persists_and_does_not_auto_start(self):
-        sup, path, started, _ = self.make()
+    def test_off_persists_and_does_not_stop_the_shared_llm(self):
+        sup, path, started, stopped = self.make()
         sup.set_mode("off")
         again = VisionSupervisor(path, lambda: True)
         self.assertEqual(again.state, "DISABLED")
         self.assertEqual(again.request_analysis()["reason"], "disabled")
         self.assertEqual(started, [])
+        self.assertEqual(stopped, [])
 
     def test_busy_llm_fail_closed_without_start(self):
         sup, _, started, _ = self.make(idle=False)
@@ -48,12 +49,14 @@ class VisionSupervisorTest(unittest.TestCase):
         self.assertEqual(result["reason"], "guard_unavailable")
         self.assertEqual(sup.state, "ERROR")
 
-    def test_idle_analysis_starts_once(self):
-        sup, _, started, _ = self.make()
+    def test_idle_analysis_does_not_start_a_dedicated_server(self):
+        sup, _, started, stopped = self.make()
         result = sup.request_analysis()
-        self.assertTrue(result["ok"])
-        self.assertEqual(started, [1])
-        self.assertEqual(sup.state, "ANALYZING")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "shared_llm_reuse")
+        self.assertFalse(result["woke"])
+        self.assertEqual(started, [])
+        self.assertEqual(stopped, [])
 
     def test_sleep_is_not_a_full_stop(self):
         sup, _, _, _ = self.make()
@@ -82,23 +85,29 @@ class VisionSupervisorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sup.set_idle_seconds(10)
 
-    def test_cancel_does_not_claim_the_gpu_stopped(self):
-        sup, _, _, stopped = self.make()
-        sup.request_analysis()
+    def test_cancel_does_not_stop_the_shared_llm(self):
+        sup, _, started, stopped = self.make()
         result = sup.cancel()
-        self.assertTrue(result["stop_requested"])
+        self.assertFalse(result["stop_requested"])
         self.assertFalse(result["confirmed"])
         self.assertEqual(result["woke"], False)
-        self.assertEqual(stopped, [1])
-        self.assertEqual(sup.state, "ANALYZING")
-        self.assertEqual(sup.observe(ProcessView(running=False)), "STANDBY")
-
-    def test_restart_is_blocked_while_the_llm_is_busy(self):
-        sup, _, started, stopped = self.make(idle=False)
-        result = sup.restart()
-        self.assertEqual(result["reason"], "llm_busy")
+        self.assertEqual(result["reason"], "use_extract_cancel")
         self.assertEqual(started, [])
         self.assertEqual(stopped, [])
+        self.assertEqual(sup.observe(ProcessView(running=False)), "STANDBY")
+
+    def test_restart_never_starts_or_stops_a_server(self):
+        busy, _, started, stopped = self.make(idle=False)
+        blocked = busy.restart()
+        self.assertEqual(blocked["reason"], "llm_busy")
+        idle, _, started_idle, stopped_idle = self.make(idle=True)
+        reused = idle.restart()
+        self.assertEqual(reused["reason"], "shared_llm_reuse")
+        self.assertFalse(reused["woke"])
+        self.assertEqual(started, [])
+        self.assertEqual(stopped, [])
+        self.assertEqual(started_idle, [])
+        self.assertEqual(stopped_idle, [])
 
     def test_describe_files_reports_missing_without_creating_them(self):
         missing = describe_files([Path(tempfile.gettempdir()) / "style-dna-missing-model.gguf"])

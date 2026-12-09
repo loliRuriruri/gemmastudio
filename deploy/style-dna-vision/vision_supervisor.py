@@ -89,13 +89,12 @@ class VisionSupervisor:
         self.policy.mode = mode
         self.policy.save(self.policy_path)
         if mode == "off":
-            self.stopper()
             self.model_loaded = False
             self.state = "DISABLED"
-            self.detail = "operator off"
+            self.detail = "analysis disabled; shared llm left running"
         else:
             self.state = "STANDBY"
-            self.detail = "auto standby"
+            self.detail = "auto standby; shared llm is not started here"
         return self.state
 
     def set_idle_seconds(self, seconds: int) -> int:
@@ -107,15 +106,15 @@ class VisionSupervisor:
         return value
 
     def cancel(self) -> dict:
-        """Ask the model process to stop. This return does not prove the GPU is idle."""
-        self.stopper()
-        self.detail = "stop requested; process not confirmed"
+        """Do not stop the shared LLM. Request cancel belongs to the extract service."""
+        self.detail = "dedicated cancel retired"
         return {
-            "ok": True,
-            "stop_requested": True,
+            "ok": False,
+            "stop_requested": False,
             "confirmed": False,
             "state": self.state,
             "woke": False,
+            "reason": "use_extract_cancel",
         }
 
     def restart(self) -> dict:
@@ -131,16 +130,8 @@ class VisionSupervisor:
             self.state = "PREEMPTED"
             self.detail = "active llm"
             return self._deny("llm_busy")
-        self.stopper()
-        self.state = "STARTING"
-        self.detail = "restart requested"
-        try:
-            self.starter()
-        except Exception as exc:
-            self.state = "ERROR"
-            self.detail = type(exc).__name__
-            return self._deny("start_failed")
-        return {"ok": True, "state": self.state, "woke": True, "confirmed": False}
+        self.detail = "shared llm reuse; dedicated server not started"
+        return self._deny("shared_llm_reuse")
 
     def request_analysis(self) -> dict:
         if self.policy.mode == "off" or self.state == "DISABLED":
@@ -155,17 +146,8 @@ class VisionSupervisor:
             self.state = "PREEMPTED"
             self.detail = "active llm"
             return self._deny("llm_busy")
-        self.state = "STARTING"
-        try:
-            self.starter()
-        except Exception as exc:
-            self.state = "ERROR"
-            self.detail = type(exc).__name__
-            return self._deny("start_failed")
-        self.model_loaded = True
-        self.state = "ANALYZING"
-        self.detail = "analysis accepted"
-        return {"ok": True, "state": self.state, "woke": True}
+        self.detail = "shared llm reuse; dedicated server not started"
+        return self._deny("shared_llm_reuse")
 
     def observe(self, view: ProcessView) -> str:
         self.last_view = view
