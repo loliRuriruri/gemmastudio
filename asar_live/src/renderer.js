@@ -7314,7 +7314,61 @@ function removeLoraRowAnimated(row, remove) {
   setTimeout(remove, 200);
 }
 
-function creatorLoraRow(slot, index, catalog) {
+const CREATOR_LORA_MODEL_FAMILIES = [
+  { id: 'anima', label: 'Anima', pattern: /(?:^|[\\/\s._-])anima(?:$|[\\/\s._-])/i },
+  { id: 'qwen-image', label: 'Qwen Image', pattern: /qwen[\s._-]*image/i },
+  { id: 'krea2', label: 'Krea 2', pattern: /krea[\s._-]*2/i },
+  { id: 'flux', label: 'FLUX', pattern: /flux/i },
+  { id: 'sdxl', label: 'SDXL', pattern: /sd[\s._-]*xl/i },
+  { id: 'sd15', label: 'SD 1.5', pattern: /(?:sd|stable[\s._-]*diffusion)[\s._-]*1[._-]?5/i },
+  { id: 'wan', label: 'Wan', pattern: /\bwan(?:[\s._-]*2(?:[._-]?\d+)?)?\b/i },
+  { id: 'hunyuan', label: 'Hunyuan', pattern: /hunyuan/i },
+  { id: 'minimax-h3', label: 'MiniMax H3', pattern: /(?:\bminimax\b|\bh3(?:[\s._-]*(?:video|ref|pdmd|triprism|singularity|motion|booster))?\b)/i },
+  { id: '10eros', label: '10eros', pattern: /10[\s._-]*eros/i },
+  { id: 'hidream', label: 'HiDream', pattern: /hidream/i },
+  { id: 'z-image', label: 'Z-Image', pattern: /z[\s._-]*image/i },
+  { id: 'pixart', label: 'PixArt', pattern: /pixart/i },
+  { id: 'kolors', label: 'Kolors', pattern: /kolors/i },
+  { id: 'moss', label: 'MOSS', pattern: /moss/i },
+  { id: 'ming', label: 'Ming', pattern: /(?:^|[\\/\s._-])ming(?:$|[\\/\s._-])/i }
+];
+
+function creatorLoraModelFamily(value) {
+  const text = String(value || '');
+  return CREATOR_LORA_MODEL_FAMILIES.find(family => family.pattern.test(text)) || null;
+}
+
+function creatorLoraSelectedModel(tab) {
+  if (tab === 'video') return creatorVideoModel();
+  const selected = creatorModelSelection?.[tab];
+  const fallback = creatorModelChoicesCache?.[tab]?.defaultModel;
+  return selected || fallback || ({ anima: 'anima', real: 'krea2', qwen: 'qwen-image', moss: 'moss', ming: 'ming' })[tab] || '';
+}
+
+function creatorLoraOptionGroups(catalog, tab) {
+  const activeFamily = creatorLoraModelFamily(creatorLoraSelectedModel(tab));
+  const selected = [];
+  const other = new Map();
+  const unclassified = [];
+  for (const name of catalog) {
+    const family = creatorLoraModelFamily(name);
+    if (!family) {
+      unclassified.push(name);
+    } else if (activeFamily && family.id === activeFamily.id) {
+      selected.push(name);
+    } else {
+      if (!other.has(family.id)) other.set(family.id, { family, names: [] });
+      other.get(family.id).names.push(name);
+    }
+  }
+  const groups = [];
+  if (selected.length) groups.push({ label: `선택 모델 추정 · ${activeFamily.label}`, names: selected });
+  for (const { family, names } of other.values()) groups.push({ label: `다른 모델 · ${family.label}`, names });
+  if (unclassified.length) groups.push({ label: '모델 미분류', names: unclassified });
+  return groups;
+}
+
+function creatorLoraRow(slot, index, catalog, tab) {
   const row = document.createElement('div');
   row.className = 'creator-lora-slot';
   row.dataset.loraId = slot.id;
@@ -7345,11 +7399,16 @@ function creatorLoraRow(slot, index, catalog) {
     missing.textContent = `${slot.name} · 찾을 수 없음`;
     select.append(missing);
   }
-  for (const name of catalog) {
-    const option = document.createElement('option');
-    option.value = name;
-    option.textContent = name;
-    select.append(option);
+  for (const group of creatorLoraOptionGroups(catalog, tab)) {
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = group.label;
+    for (const name of group.names) {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      optgroup.append(option);
+    }
+    select.append(optgroup);
   }
   select.value = slot.name;
   selectLabel.append(selectTitle, select);
@@ -7385,7 +7444,7 @@ function renderCreatorAnimaLoras() {
     empty.textContent = creatorAnimaLoraCatalog.length ? '아래 버튼으로 첫 LoRA를 추가하세요.' : 'LoRA 파일을 추가한 뒤 다시 인식을 눌러 주세요.';
     elements.creatorAnimaLoraList.append(empty);
   }
-  creatorAnimaLoraSlots.forEach((slot, index) => elements.creatorAnimaLoraList.append(creatorLoraRow(slot, index, creatorAnimaLoraCatalog)));
+  creatorAnimaLoraSlots.forEach((slot, index) => elements.creatorAnimaLoraList.append(creatorLoraRow(slot, index, creatorAnimaLoraCatalog, 'anima')));
   elements.creatorAddAnimaLora.disabled = creatorAnimaLoraSlots.length >= 4 || !creatorAnimaLoraCatalog.length;
   elements.creatorAddAnimaLora.textContent = creatorAnimaLoraSlots.length >= 4 ? '최대 4개까지 추가할 수 있습니다' : '＋ LoRA 추가';
 }
@@ -7453,7 +7512,7 @@ function renderCreatorTabLoras(tab) {
     empty.textContent = catalog.length ? '아래 버튼으로 첫 LoRA를 추가하세요.' : 'LoRA 파일을 추가한 뒤 다시 인식을 눌러 주세요.';
     ui.list.append(empty);
   }
-  slots.forEach((slot, index) => ui.list.append(creatorLoraRow(slot, index, catalog)));
+  slots.forEach((slot, index) => ui.list.append(creatorLoraRow(slot, index, catalog, tab)));
   ui.add.disabled = slots.length >= 4 || !catalog.length;
   ui.add.textContent = slots.length >= 4 ? '최대 4개까지 추가할 수 있습니다' : '＋ LoRA 추가';
   if (tab === 'real') syncCreatorRealExtrasNote();
@@ -7678,6 +7737,7 @@ function syncMossModeCheckpoint({ notify = false } = {}) {
   }
   creatorMossAppliedMode = snapOn;
   syncCreatorModelNote('moss');
+  renderCreatorTabLoras('moss');
   syncMossPresetButtons();
 }
 
@@ -7693,6 +7753,8 @@ async function loadCreatorModelChoices() {
   renderCreatorModelPicker('anima');
   renderCreatorModelPicker('qwen');
   renderCreatorModelPicker('moss');
+  renderCreatorAnimaLoras();
+  for (const tab of ['real', 'video', 'qwen', 'moss', 'ming']) renderCreatorTabLoras(tab);
   renderCreatorModelPicker('ming');
 }
 
@@ -7832,6 +7894,8 @@ for (const tab of ['real', 'anima', 'qwen', 'moss', 'ming']) {
       if (typeof syncMingFields === 'function') syncMingFields();
     }
     syncCreatorModelNote(tab);
+    if (tab === 'anima') renderCreatorAnimaLoras();
+    else renderCreatorTabLoras(tab);
     if (tab === 'moss') renderCreatorMossFeatureTests();
     if (tab === 'anima') { renderCreatorFeatureTests(); syncAnimaDenoiseUi(); }
     syncCreatorSamplerRecommend();
@@ -7895,6 +7959,7 @@ function applyAnimaPreset(profileId) {
   const randomNegative = document.getElementById('creatorAnimaRandomNegative');
   if (randomNegative) randomNegative.value = profile.negative;
   renderCreatorModelPicker('anima');
+  renderCreatorAnimaLoras();
   syncCreatorSamplerRecommend();
   if (typeof renderCreatorFeatureTests === 'function') renderCreatorFeatureTests();
   if (typeof syncAnimaDenoiseUi === 'function') syncAnimaDenoiseUi();
@@ -10777,6 +10842,7 @@ $('#comicAnimateButton')?.addEventListener('click', async () => {
 elements.creatorVideoMode.addEventListener('change', () => {
   if (elements.creatorVideoMode.value === 'controlnet') elements.creatorVideoQuality.value = 'turbo';
   syncVideoModeFields();
+  renderCreatorTabLoras('video');
   saveCreatorForm();
   creatorConversionEpoch += 1;
   syncActiveConversionForKind('video');
@@ -10815,7 +10881,7 @@ document.getElementById('fineClearReference').addEventListener('click', () => {
   elements.creatorRealSourceName.textContent = '이미지를 선택하지 않았습니다.';
   syncCreatorImageModeFields('real'); saveCreatorForm();
 });
-document.getElementById('creatorVideoUseReference').addEventListener('change', () => { syncVideoModeFields(); saveCreatorForm(); });
+document.getElementById('creatorVideoUseReference').addEventListener('change', () => { syncVideoModeFields(); renderCreatorTabLoras('video'); saveCreatorForm(); });
 document.getElementById('creatorAnimaUseSnapRef').addEventListener('change', event => {
   if (event.target.checked) state.creatorAnimaSnapRefFolded = false;
   renderCreatorFeatureTests();
@@ -11004,6 +11070,7 @@ document.getElementById('creatorMossSnapRefModelSelect')?.addEventListener('chan
   if (mainSelect) mainSelect.value = event.target.value;
   if (creatorUsesRecommendedSampler()) applyMossRecommendationToForm({ forceFull: false });
   syncCreatorModelNote('moss');
+  renderCreatorTabLoras('moss');
   renderCreatorMossFeatureTests();
   syncCreatorSamplerRecommend();
   saveCreatorForm();
@@ -11255,6 +11322,7 @@ elements.creatorAnimaLoraList.addEventListener('input', event => {
 });
 document.getElementById('creatorVideoModel').addEventListener('change', () => {
   syncVideoModeFields();
+  renderCreatorTabLoras('video');
   saveCreatorForm();
   renderCreatorEstimates();
 });
