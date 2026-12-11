@@ -11,6 +11,7 @@ const {
   computeStyleHash,
   extractStyleFromDgx1,
   importStyleJson,
+  SCHEMA_PATH,
   validateStyleDna,
 } = require('./style-dna-core');
 const {
@@ -24,9 +25,70 @@ const DEFAULT_PROVENANCE = {
   extractor_profile: 'dgx1-qwen4-dealignai-q8-korean-fix-mmproj-bf16-llamacpp',
   vlm_model: 'Qwen4 DealignAI Q8 + Korean Fix',
   vlm_revision: 'qwen4-dealignai-q8+mmproj-bf16+lora-multilingual-fix-v3.2@1.0+llamacpp-1579b02',
-  prompt_version: '2.1',
+  prompt_version: '2.2',
   pixel_version: '1',
 };
+
+function collectEnumPaths(schema, prefix = [], found = new Map()) {
+  if (!schema || typeof schema !== 'object') return found;
+  for (const [key, child] of Object.entries(schema.properties || {})) {
+    collectEnumPaths(child, [...prefix, key], found);
+  }
+  for (const branch of schema.anyOf || []) collectEnumPaths(branch, prefix, found);
+  for (const value of schema.enum || []) {
+    if (typeof value !== 'string') continue;
+    const paths = found.get(value) || [];
+    paths.push(prefix);
+    found.set(value, paths);
+  }
+  return found;
+}
+
+const STYLE_ENUM_PATHS = collectEnumPaths(JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8')));
+
+function stylePathValue(style, keys) {
+  let value = style;
+  for (const key of keys) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    value = value[key];
+  }
+  return value;
+}
+
+function normalizeFreshAnalysisStyle(style) {
+  const repro = style && style.reproduction;
+  if (!repro || typeof repro !== 'object' || !Array.isArray(repro.must_keep) || !Array.isArray(repro.avoid)) return style;
+  const mustKeep = [];
+  for (const trait of repro.must_keep) {
+    const paths = typeof trait === 'string' ? (STYLE_ENUM_PATHS.get(trait) || []) : [];
+    if (!paths.length) {
+      mustKeep.push(trait);
+      continue;
+    }
+    const exact = paths.filter((keys) => stylePathValue(style, keys) === trait);
+    if (exact.length === 1) continue;
+    throw new StyleDnaError(
+      'INVALID_STYLE_SEMANTICS',
+      'A known style enum in reproduction.must_keep is missing from or ambiguous against its canonical field',
+      422,
+    );
+  }
+  const normalizeTrait = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+  const keepNorm = mustKeep.map(normalizeTrait);
+  const avoidNorm = repro.avoid.map(normalizeTrait);
+  if (new Set(keepNorm).size !== keepNorm.length || new Set(avoidNorm).size !== avoidNorm.length ||
+      avoidNorm.some((value) => keepNorm.includes(value))) {
+    throw new StyleDnaError('INVALID_STYLE_SEMANTICS', 'Conflicting or duplicate reproduction traits', 422);
+  }
+  return { ...style, reproduction: { ...repro, must_keep: mustKeep } };
+}
+
+function assertFreshAnalysisProvenance(provenance) {
+  if (!provenance || typeof provenance !== 'object' ||
+      Object.keys(DEFAULT_PROVENANCE).some((key) => provenance[key] !== DEFAULT_PROVENANCE[key])) {
+    throw new StyleDnaError('STALE_ANALYSIS_PROVENANCE', 'DGX1 analysis provenance is stale or incomplete; rerun analysis.', 502);
+  }
+}
 const {
   ALLOWED_COMPILE_LAYERS,
   COMPILER_VERSION,
@@ -403,9 +465,10 @@ class StyleDnaService {
         };
       }
 
-      const validStyle = validateStyleDna(result.style);
-      const prov = result.provenance || this.defaultProvenance;
-      if (result.provenance) this.defaultProvenance = { ...result.provenance };
+      const prov = result.provenance;
+      assertFreshAnalysisProvenance(prov);
+      const semanticStyle = normalizeFreshAnalysisStyle(result.style);
+      const validStyle = validateStyleDna(semanticStyle);
       const styleHash = computeStyleHash(validStyle);
       this.store.putCache({
         rawImageSha256: rawSha,

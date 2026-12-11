@@ -227,7 +227,7 @@ test('Extract cache hit/bypass, cancel leaves 0 cache files, and late response i
           extractor_profile: 'dgx1-qwen4-dealignai-q8-korean-fix-mmproj-bf16-llamacpp',
           vlm_model: 'Qwen4 DealignAI Q8 + Korean Fix',
           vlm_revision: 'qwen4-dealignai-q8+mmproj-bf16+lora-multilingual-fix-v3.2@1.0+llamacpp-1579b02',
-          prompt_version: '2.1',
+          prompt_version: '2.2',
           pixel_version: '1',
         },
         latencyMs: 120,
@@ -343,6 +343,81 @@ test('Submission freeze verification & Retake survivability after preset deletio
     styleDnaSnapshot: snapshot,
   }), (err) => err.code === 'SNAPSHOT_MISMATCH' && (err.httpStatus || err.statusCode) === 409);
 
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('fresh analysis removes only an exact canonical enum duplicate and rejects stale provenance', async () => {
+  const tmp = tempRoot('sdna-g-semantic-');
+  const imagePath = path.join(tmp, 'reference.png');
+  fs.writeFileSync(imagePath, Buffer.from('test image')); // measureFn below supplies the verified test metadata.
+  const expectedProvenance = {
+    extractor_profile: 'dgx1-qwen4-dealignai-q8-korean-fix-mmproj-bf16-llamacpp',
+    vlm_model: 'Qwen4 DealignAI Q8 + Korean Fix',
+    vlm_revision: 'qwen4-dealignai-q8+mmproj-bf16+lora-multilingual-fix-v3.2@1.0+llamacpp-1579b02',
+    prompt_version: '2.2',
+    pixel_version: '1',
+  };
+  const bad = makeSampleStyle({
+    measurements: { ...makeSampleStyle().measurements, image_sha256: 'b'.repeat(64) },
+    reproduction: { must_keep: ['anime_coloring', 'crisp cel lines'], avoid: ['photorealism'] },
+  });
+  const svc = new StyleDnaService({
+    styleDnaRoot: path.join(tmp, 'style-dna'),
+    creatorOutputRoot: path.join(tmp, 'output'),
+    env: { STYLE_DNA_EXTRACT_URL: 'http://127.0.0.1:18467/api/style-dna/extract', STYLE_DNA_EXTRACT_TOKEN: 'tok-test-123456' },
+    measureFn: () => ({ raw_image_sha256: 'b'.repeat(64), measurements: bad.measurements }),
+    extractFn: async () => ({ style: bad, provenance: expectedProvenance }),
+  });
+  const result = await svc.extractWithCache({ imagePath });
+  assert.deepEqual(result.style.reproduction.must_keep, ['crisp cel lines']);
+  assert.deepEqual(bad.reproduction.must_keep, ['anime_coloring', 'crisp cel lines']);
+
+  const analyze = async (name, style, promptVersion = '2.2') => {
+    const hash = name.charCodeAt(0).toString(16).padStart(2, '0').repeat(32);
+    const candidate = { ...style, measurements: { ...style.measurements, image_sha256: hash } };
+    const analyzer = new StyleDnaService({
+      styleDnaRoot: path.join(tmp, `${name}-style-dna`),
+      creatorOutputRoot: path.join(tmp, `${name}-output`),
+      env: { STYLE_DNA_EXTRACT_URL: 'http://127.0.0.1:18467/api/style-dna/extract', STYLE_DNA_EXTRACT_TOKEN: 'tok-test-123456' },
+      measureFn: () => ({ raw_image_sha256: hash, measurements: candidate.measurements }),
+      extractFn: async () => ({ style: candidate, provenance: { ...expectedProvenance, prompt_version: promptVersion } }),
+    });
+    return analyzer.extractWithCache({ imagePath });
+  };
+  for (const [name, layer, field, value] of [
+    ['flat', 'overview', 'rendering', 'flat'],
+    ['medium', 'palette', 'contrast', 'medium'],
+    ['none', 'materials_geometry', 'linework', 'none'],
+    ['realistic', 'overview', 'rendering', 'realistic'],
+  ]) {
+    const candidate = makeSampleStyle();
+    candidate[layer][field] = value;
+    candidate.materials_geometry.shading = 'cel';
+    candidate.lighting.film_grain = 'subtle';
+    candidate.reproduction.must_keep = [value, 'bronze statue'];
+    const normalized = await analyze(name, candidate);
+    assert.deepEqual(normalized.style.reproduction.must_keep, ['bronze statue']);
+  }
+  const avoidEnum = makeSampleStyle({ reproduction: { must_keep: ['bronze statue'], avoid: ['anime_coloring'] } });
+  assert.deepEqual((await analyze('avoid', avoidEnum)).style.reproduction.avoid, ['anime_coloring']);
+
+  const wrongField = makeSampleStyle({
+    overview: { medium: 'anime', rendering: 'painterly' },
+    reproduction: { must_keep: ['anime_coloring'], avoid: ['photorealism'] },
+  });
+  await assert.rejects(analyze('wrong', wrongField), (err) => err.code === 'INVALID_STYLE_SEMANTICS');
+  const conflict = makeSampleStyle({ reproduction: { must_keep: ['bronze statue'], avoid: ['bronze statue'] } });
+  await assert.rejects(analyze('conflict', conflict), (err) => err.code === 'INVALID_STYLE_SEMANTICS');
+
+  const staleSvc = new StyleDnaService({
+    styleDnaRoot: path.join(tmp, 'stale-style-dna'),
+    creatorOutputRoot: path.join(tmp, 'stale-output'),
+    env: { STYLE_DNA_EXTRACT_URL: 'http://127.0.0.1:18467/api/style-dna/extract', STYLE_DNA_EXTRACT_TOKEN: 'tok-test-123456' },
+    measureFn: () => ({ raw_image_sha256: 'c'.repeat(64), measurements: bad.measurements }),
+    extractFn: async () => ({ style: bad, provenance: { ...expectedProvenance, prompt_version: '2.1' } }),
+  });
+  await assert.rejects(staleSvc.extractWithCache({ imagePath }), (err) => err.code === 'STALE_ANALYSIS_PROVENANCE');
+  assert.equal(fs.existsSync(path.join(tmp, 'stale-style-dna', 'cache')), false);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
