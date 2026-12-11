@@ -24,6 +24,7 @@ const { runWdTagger } = require('./wd-tagger');
 const { inferenceArgs } = require('./inference-options');
 const { videoSteps } = require('./creator-estimates');
 const { StyleDnaService, redactStyleDnaText } = require('./style-dna-service');
+const QaIsolation = require('./qa-isolation');
 
 const APP_VERSION = '0.2.0';
 const FineV4 = require('./finev4-workflow');
@@ -74,7 +75,17 @@ function portableRoot() {
 }
 
 const rootDir = portableRoot();
-const DEPLOYMENT_MODE = DEPLOYMENT_TEST || fs.existsSync(path.join(rootDir, '.gemma-deployment'));
+const QA_MODE = process.env.GEMMASTUDIO_STYLE_DNA_QA === '1';
+const QA_CONFIG = QA_MODE ? QaIsolation.resolveQaConfig({
+  enabled: true,
+  root: process.env.GEMMASTUDIO_STYLE_DNA_QA_ROOT,
+  protectedRoot: process.env.GEMMASTUDIO_STYLE_DNA_QA_PROTECTED_ROOT,
+  protectedRoots: String(process.env.GEMMASTUDIO_STYLE_DNA_QA_PROTECTED_PATHS || '').split(path.delimiter).filter(Boolean),
+  runtimeRoot: process.env.GEMMASTUDIO_STYLE_DNA_QA_RUNTIME_ROOT,
+  remoteConfig: process.env.GEMMASTUDIO_STYLE_DNA_QA_REMOTE_CONFIG,
+  shimPath: process.env.GEMMASTUDIO_STYLE_DNA_QA_SHIM_PATH
+}) : null;
+const DEPLOYMENT_MODE = QA_MODE || DEPLOYMENT_TEST || fs.existsSync(path.join(rootDir, '.gemma-deployment'));
 if (DEPLOYMENT_MODE) {
   app.setName('Gemma Studio Deployment');
   app.setAppUserModelId('local.gemmastudio.deployment');
@@ -83,16 +94,20 @@ if (DEPLOYMENT_MODE) {
   COMIC_DIRECTOR_PORT = 46455;
 }
 const REALISTIC_MODEL = FineV4.MODEL;
-const bundleDir = path.join(rootDir, 'GemmaStudio_Data');
+const bundleDir = QA_MODE ? QA_CONFIG.root : path.join(rootDir, 'GemmaStudio_Data');
 const dataDir = path.join(bundleDir, 'data');
 const creatorEstimates = require('./creator-estimate-store').createEstimateStore(path.join(dataDir, 'creator-timings-v1.json'), `http://${SERVER_HOST}:${CREATOR_PORT}/system_stats`, REALISTIC_MODEL);
 const modelDir = path.join(bundleDir, 'models');
 const runtimeDir = path.join(bundleDir, 'runtime', 'llama');
 const imageSearchCacheDir = path.join(dataDir, 'image-search-cache');
 const creatorRoot = path.join(bundleDir, 'Creator');
-const creatorComfyRoot = path.join(bundleDir, 'Creator', 'ComfyUI');
-const creatorInputRoot = path.join(creatorComfyRoot, 'input');
-const creatorOutputRoot = path.join(creatorComfyRoot, 'output');
+const creatorComfyRoot = QA_MODE ? QA_CONFIG.runtimeRoot : path.join(bundleDir, 'Creator', 'ComfyUI');
+const creatorComfyDataRoot = path.join(creatorRoot, 'ComfyUI');
+const creatorInputRoot = QA_MODE ? QA_CONFIG.paths.input : path.join(creatorComfyRoot, 'input');
+const creatorOutputRoot = QA_MODE ? QA_CONFIG.paths.output : path.join(creatorComfyRoot, 'output');
+const creatorTempRoot = QA_MODE ? QA_CONFIG.paths.temp : path.join(creatorComfyRoot, 'temp');
+const creatorUserRoot = QA_MODE ? QA_CONFIG.paths.user : path.join(creatorComfyRoot, 'user');
+const creatorPreviewsRoot = QA_MODE ? QA_CONFIG.paths.previews : path.join(creatorComfyRoot, 'temp', 'previews');
 const styleDnaRoot = path.join(bundleDir, 'style-dna');
 const styleDnaService = new StyleDnaService({
   styleDnaRoot,
@@ -133,7 +148,28 @@ const creatorRealUpscalerPath = path.join(creatorComfyRoot, 'models', 'upscale_m
 for (const dir of [bundleDir, dataDir, modelDir, runtimeDir, imageSearchCacheDir]) {
   fs.mkdirSync(dir, { recursive: true });
 }
+if (QA_MODE) {
+  for (const dir of [...Object.values(QA_CONFIG.paths), path.join(creatorRoot, 'Settings')]) {
+    fs.mkdirSync(dir, { recursive: true });
+    const canonical = QaIsolation.canonicalPath(dir, { mustExist: true });
+    if (!QaIsolation.isWithin(QA_CONFIG.root, canonical)) throw new Error('QA 쓰기 경로가 QA 전용 폴더를 벗어났습니다.');
+    QaIsolation.assertDisjoint(canonical, QA_CONFIG.protectedRoots);
+  }
+}
 app.setPath('userData', dataDir);
+if (QA_MODE) {
+  fs.mkdirSync(creatorTempRoot, { recursive: true });
+  process.env.TEMP = creatorTempRoot;
+  process.env.TMP = creatorTempRoot;
+  process.env.HF_HOME = QA_CONFIG.paths.huggingfaceCache;
+  process.env.TORCH_HOME = QA_CONFIG.paths.torchCache;
+  process.env.XDG_CACHE_HOME = QA_CONFIG.paths.xdgCache;
+  process.env.PYTHONPYCACHEPREFIX = QA_CONFIG.paths.pycache;
+  app.setPath('temp', creatorTempRoot);
+  app.setPath('cache', QA_CONFIG.paths.electronCache);
+  app.setPath('sessionData', QA_CONFIG.paths.session);
+  app.setPath('crashDumps', QA_CONFIG.paths.crashDumps);
+}
 
 // ── DGX Spark 원격 추론 ────────────────────────────────────────────────────────
 // 로컬 llama.cpp 엔진(llama-server.exe)과 GGUF 가중치는 제거되었습니다.
@@ -158,7 +194,7 @@ let remoteReconnectTimer = null;
 let remoteShimProcess = null;
 let remoteTunnelProcess = null;
 // 접속 정보는 배포 폴더의 설정 파일에서 읽습니다(없으면 자동 복구를 건너뜁니다).
-const remoteConfigFile = path.join(rootDir, '_dgx_work', 'dgx-remote.json');
+const remoteConfigFile = QA_MODE ? QA_CONFIG.remoteConfig : path.join(rootDir, '_dgx_work', 'dgx-remote.json');
 // 마지막으로 확인된 원격 모델 ID. 오프라인일 때도 설정 화면에 표시하기 위해 남깁니다.
 const remoteModelFile = path.join(dataDir, 'remote-model.json');
 try {
@@ -188,7 +224,7 @@ function remoteUpstreamUrl() {
 }
 
 function remoteShimBinary() {
-  return path.join(rootDir, '_dgx_work', 'shim', 'llama-server-shim.exe');
+  return QA_MODE ? QA_CONFIG.shimPath : path.join(rootDir, '_dgx_work', 'shim', 'llama-server-shim.exe');
 }
 
 // 셰임이 떠 있지 않으면 앱이 직접 기동합니다. (예전에는 런처 스크립트에만 의존해서
@@ -925,6 +961,7 @@ function runCurlDownload(item, completedBytes, totalBytes) {
 }
 
 async function downloadMissingModels(featureIds = []) {
+  if (QA_MODE) throw new Error('QA 실행에서는 모델 다운로드를 사용할 수 없습니다.');
   if (['downloading', 'verifying'].includes(modelDownloadState.state)) return modelsStatus();
   modelDownloadCanceled = false;
   const selected = new Set((Array.isArray(featureIds) ? featureIds : [])
@@ -1623,12 +1660,20 @@ async function startCreatorHub(runtimeOptions = {}) {
     if (lifecycle !== creatorLifecycle) return creatorStatus();
     updateCreatorStartProgress(28, 'Gemma 모델이 완전히 종료됨 · Creator 엔진을 준비하는 중');
     updateCreatorStartProgress(34, 'Creator 전처리 구성요소를 확인하는 중');
-    repairDeploymentCreatorVenv();
-    for (const [source, target] of [[creatorVideoPreprocessorSource, creatorVideoPreprocessorTarget], [creatorH3CacheSource, creatorH3CacheTarget], [creatorKrea2EditSource, creatorKrea2EditTarget], [path.join(__dirname, 'creator_motion_booster.py'), path.join(creatorComfyRoot, 'custom_nodes', 'GemmaStudio-MotionBooster', '__init__.py')], [path.join(__dirname, 'creator_h3_pdmd.py'), path.join(creatorComfyRoot, 'custom_nodes', 'GemmaStudio-H3PDMD', '__init__.py')]]) {
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      const sourceBytes = fs.readFileSync(source);
-      const installedBytes = fs.existsSync(target) ? fs.readFileSync(target) : null;
-      if (!installedBytes || !sourceBytes.equals(installedBytes)) fs.writeFileSync(target, sourceBytes);
+    if (QA_MODE) {
+      if (!fs.existsSync(creatorPython) || !fs.existsSync(creatorMain)) throw new Error('QA에서 읽을 기존 ComfyUI 런타임을 찾지 못했습니다.');
+      const helperTargets = [creatorVideoPreprocessorTarget, creatorH3CacheTarget, creatorKrea2EditTarget,
+        path.join(creatorComfyRoot, 'custom_nodes', 'GemmaStudio-MotionBooster', '__init__.py'),
+        path.join(creatorComfyRoot, 'custom_nodes', 'GemmaStudio-H3PDMD', '__init__.py')];
+      if (helperTargets.some(target => !fs.existsSync(target))) throw new Error('운영 ComfyUI의 기존 Creator 노드가 모두 설치되어 있지 않아 QA 쓰기 없이 시작할 수 없습니다.');
+    } else {
+      repairDeploymentCreatorVenv();
+      for (const [source, target] of [[creatorVideoPreprocessorSource, creatorVideoPreprocessorTarget], [creatorH3CacheSource, creatorH3CacheTarget], [creatorKrea2EditSource, creatorKrea2EditTarget], [path.join(__dirname, 'creator_motion_booster.py'), path.join(creatorComfyRoot, 'custom_nodes', 'GemmaStudio-MotionBooster', '__init__.py')], [path.join(__dirname, 'creator_h3_pdmd.py'), path.join(creatorComfyRoot, 'custom_nodes', 'GemmaStudio-H3PDMD', '__init__.py')]]) {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        const sourceBytes = fs.readFileSync(source);
+        const installedBytes = fs.existsSync(target) ? fs.readFileSync(target) : null;
+        if (!installedBytes || !sourceBytes.equals(installedBytes)) fs.writeFileSync(target, sourceBytes);
+      }
     }
     // Install FineV4 reference and inpaint extensions alongside the original nodes.
     const extensionRoot = path.join(creatorRoot, 'Extensions');
@@ -1656,6 +1701,7 @@ async function startCreatorHub(runtimeOptions = {}) {
       '--listen', SERVER_HOST,
       '--port', String(CREATOR_PORT),
       '--input-directory', creatorInputRoot, '--output-directory', creatorOutputRoot,
+      ...(QA_MODE ? ['--temp-directory', creatorComfyDataRoot, '--user-directory', creatorUserRoot, '--previews-directory', creatorPreviewsRoot] : []),
       '--disable-auto-launch',
       '--reserve-vram', '1.0',
       '--disable-metadata',
@@ -3120,8 +3166,22 @@ function creatorMediaItem(filePath, kind = '') {
   };
 }
 
+function qaWriteFilePath(filePath) {
+  if (!QA_MODE) return filePath;
+  const resolved = QaIsolation.resolveOutputDirectory(QA_CONFIG, filePath);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  QaIsolation.resolveOutputDirectory(QA_CONFIG, resolved);
+  return resolved;
+}
+
 function creatorOutputDirectory(kind, requested = '') {
   const custom = String(requested || '').trim();
+  if (QA_MODE) {
+    const resolved = QaIsolation.resolveOutputDirectory(QA_CONFIG, custom);
+    fs.mkdirSync(resolved, { recursive: true });
+    QaIsolation.resolveOutputDirectory(QA_CONFIG, resolved);
+    return resolved;
+  }
   if (custom && path.isAbsolute(custom)) {
     const resolved = path.resolve(custom);
     fs.mkdirSync(resolved, { recursive: true });
@@ -4230,7 +4290,9 @@ function availableDesktopPath(fileName) {
 async function copyCreatorOutputToDesktop(payload = {}) {
   const target = validatedCreatorOutputPath(payload);
   if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new Error('원본 결과 파일을 찾을 수 없습니다.');
-  const destination = availableDesktopPath(path.basename(target));
+  const destination = QA_MODE
+    ? qaWriteFilePath(path.join(QA_CONFIG.root, 'exports', path.basename(target)))
+    : availableDesktopPath(path.basename(target));
   await fs.promises.copyFile(target, destination);
   return { ok: true, path: destination, name: path.basename(destination) };
 }
@@ -4243,12 +4305,13 @@ async function saveCreatorPngAs(payload = {}) {
   const suggested = path.basename(String(payload.suggestedName || path.basename(target)));
   const saveResult = await dialog.showSaveDialog(mainWindow, {
     title: 'PNG 저장',
-    defaultPath: path.join(app.getPath('desktop'), suggested),
+    defaultPath: path.join(QA_MODE ? path.join(QA_CONFIG.root, 'exports') : app.getPath('desktop'), suggested),
     filters: [{ name: 'PNG 이미지', extensions: ['png'] }]
   });
   if (saveResult.canceled || !saveResult.filePath) return { ok: false, canceled: true };
-  await fs.promises.copyFile(target, saveResult.filePath);
-  return { ok: true, path: saveResult.filePath, name: path.basename(saveResult.filePath) };
+  const destination = qaWriteFilePath(saveResult.filePath);
+  await fs.promises.copyFile(target, destination);
+  return { ok: true, path: destination, name: path.basename(destination) };
 }
 
 async function exportMingLayerZip(payload = {}) {
@@ -4308,15 +4371,16 @@ async function exportMingLayerZip(payload = {}) {
   const stem = path.basename(compositePath, path.extname(compositePath));
   const saveResult = await dialog.showSaveDialog(mainWindow, {
     title: 'Ming 레이어 패키지(ZIP) 저장',
-    defaultPath: path.join(app.getPath('desktop'), `${stem}_layers.zip`),
+    defaultPath: path.join(QA_MODE ? path.join(QA_CONFIG.root, 'exports') : app.getPath('desktop'), `${stem}_layers.zip`),
     filters: [{ name: 'ZIP 아카이브', extensions: ['zip'] }]
   });
   if (saveResult.canceled || !saveResult.filePath) return { ok: false, canceled: true };
-  await fs.promises.writeFile(saveResult.filePath, zipBuffer);
+  const destination = qaWriteFilePath(saveResult.filePath);
+  await fs.promises.writeFile(destination, zipBuffer);
   return {
     ok: true,
-    path: saveResult.filePath,
-    name: path.basename(saveResult.filePath),
+    path: destination,
+    name: path.basename(destination),
     entryNames: entries.map(e => e.name),
     manifest: zipManifest
   };
@@ -4558,7 +4622,8 @@ function gs24Probe(candidate) {
 }
 
 async function gs24SelectFastest() {
-  const configFile = path.join(rootDir, '_dgx_work', 'dgx-remote.json');
+  if (QA_MODE) return readRemoteConfig();
+  const configFile = remoteConfigFile;
   // GS-34: 수동 고정 모드면 자동 선택을 건너뛴다.
   try {
     const cur = JSON.parse(fs.readFileSync(configFile, 'utf8'));
@@ -4628,7 +4693,7 @@ async function gs24SelectFastest() {
 
 // ===== GS-34: DGX 호스트 수동 선택 =====
 ipcMain.handle('dgxhost:list', async () => {
-  const configFile = path.join(rootDir, '_dgx_work', 'dgx-remote.json');
+  const configFile = remoteConfigFile;
   let cur = {};
   try { cur = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch (e) {}
   return {
@@ -4651,10 +4716,11 @@ ipcMain.handle('dgxhost:list', async () => {
 });
 
 ipcMain.handle('dgxhost:select', async (_event, payload) => {
+  if (QA_MODE) return { ok: false, error: 'QA 실행에서는 DGX 운영 경로 설정을 변경할 수 없습니다.' };
   const id = String((payload && payload.id) || '');
   const cand = GS24_CANDIDATES.find((c) => c.id === id);
   if (!cand) return { ok: false, error: '알 수 없는 호스트: ' + id };
-  const configFile = path.join(rootDir, '_dgx_work', 'dgx-remote.json');
+  const configFile = remoteConfigFile;
   const next = {
     dgxUser: cand.dgxUser,
     dgxHost: cand.dgxHost,
@@ -4696,7 +4762,8 @@ ipcMain.handle('dgxhost:select', async (_event, payload) => {
 });
 
 ipcMain.handle('dgxhost:auto', async () => {
-  const configFile = path.join(rootDir, '_dgx_work', 'dgx-remote.json');
+  if (QA_MODE) return { ok: false, error: 'QA 실행에서는 DGX 운영 경로 설정을 변경할 수 없습니다.' };
+  const configFile = remoteConfigFile;
   try {
     const cur = JSON.parse(fs.readFileSync(configFile, 'utf8'));
     cur.autoSelect = true;
@@ -8540,6 +8607,7 @@ ipcMain.handle('creator:builtin-loras', () => [...CREATOR_BUILT_IN_LORAS]);
 ipcMain.handle('creator:model-choices', () => ({ real: creatorModelChoices('real'), anima: creatorModelChoices('anima'), qwen: creatorModelChoices('qwen'), moss: creatorModelChoices('moss') }));
 ipcMain.handle('models:status', () => modelsStatus());
 ipcMain.handle('models:download-missing', (_, featureIds) => {
+  if (QA_MODE) return { ...modelsStatus(), error: 'QA 실행에서는 모델 다운로드를 사용할 수 없습니다.' };
   downloadMissingModels(featureIds).catch(() => {});
   return modelsStatus();
 });
@@ -8580,12 +8648,13 @@ ipcMain.handle('comic:export-page', async (_, payload) => {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, '');
   const result = await dialog.showSaveDialog(mainWindow, {
     title: `만화 페이지 ${format.toUpperCase()} 저장`,
-    defaultPath: path.join(rootDir, `ComicPage_${stamp}.${format}`),
+    defaultPath: path.join(QA_MODE ? path.join(QA_CONFIG.root, 'exports') : rootDir, `ComicPage_${stamp}.${format}`),
     filters: [{ name: `${format.toUpperCase()} 이미지`, extensions: [format] }]
   });
   if (result.canceled || !result.filePath) return { ok: false, canceled: true };
-  fs.writeFileSync(result.filePath, bytes);
-  return { ok: true, path: result.filePath };
+  const destination = qaWriteFilePath(result.filePath);
+  fs.writeFileSync(destination, bytes);
+  return { ok: true, path: destination };
 });
 ipcMain.handle('comic:image-data', (_, requestedPath) => {
   const safePath = path.resolve(String(requestedPath || ''));
@@ -8916,12 +8985,13 @@ ipcMain.handle('style-dna:export-file', async (_, payload = {}) => {
     const baseName = String(payload.suggestedName || 'style-dna').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 64) || 'style-dna';
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Style DNA JSON 내보내기',
-      defaultPath: `${baseName}.json`,
+      defaultPath: path.join(QA_MODE ? path.join(QA_CONFIG.root, 'exports') : '', `${baseName}.json`),
       filters: [{ name: 'JSON', extensions: ['json'] }]
     });
     if (result.canceled || !result.filePath) return { ok: true, canceled: true };
-    fs.writeFileSync(result.filePath, imported.json_text, 'utf8');
-    return { ok: true, canceled: false, filePath: result.filePath, style_hash: imported.style_hash };
+    const destination = qaWriteFilePath(result.filePath);
+    fs.writeFileSync(destination, imported.json_text, 'utf8');
+    return { ok: true, canceled: false, filePath: destination, style_hash: imported.style_hash };
   } catch (err) {
     return styleDnaFail(err);
   }
@@ -9114,11 +9184,11 @@ ipcMain.handle('dialog:export', async (_, { title, content }) => {
   const safeTitle = String(title || 'Gemma 대화').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80);
   const result = await dialog.showSaveDialog(mainWindow, {
     title: '대화 내보내기',
-    defaultPath: path.join(rootDir, `${safeTitle}.md`),
+    defaultPath: path.join(QA_MODE ? path.join(QA_CONFIG.root, 'exports') : rootDir, `${safeTitle}.md`),
     filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Text', extensions: ['txt'] }]
   });
   if (result.canceled || !result.filePath) return false;
-  fs.writeFileSync(result.filePath, String(content || ''), 'utf8');
+  fs.writeFileSync(qaWriteFilePath(result.filePath), String(content || ''), 'utf8');
   return true;
 });
 ipcMain.handle('shell:open-data', () => shell.openPath(bundleDir));
@@ -9741,16 +9811,17 @@ const meta = (payload && payload.meta) || {};
     try { value = JSON.parse(text); } catch { return { ok: false, error: 'JSON이 아닙니다. 저장하지 않았습니다.' }; }
     if (!value || typeof value !== 'object') return { ok: false, error: 'JSON 객체가 아닙니다.' };
     const safe = JSON.stringify(value, null, 2);
-    const workflows = pathMeta.join(creatorComfyRoot, 'user', 'default', 'workflows');
+    const workflows = pathMeta.join(creatorUserRoot, 'default', 'workflows');
     const folder = fsMeta.existsSync(workflows) ? workflows : app.getPath('documents');
     const result = await dialog.showSaveDialog(mainWindow, {
       title: '워크플로 JSON 저장',
-      defaultPath: pathMeta.join(folder, 'workflow.json'),
+      defaultPath: QA_MODE ? pathMeta.join(QA_CONFIG.paths.user, 'default', 'workflows', 'workflow.json') : pathMeta.join(folder, 'workflow.json'),
       filters: [{ name: 'JSON', extensions: ['json'] }]
     });
     if (result.canceled || !result.filePath) return { ok: false, canceled: true };
-    fsMeta.writeFileSync(result.filePath, safe, 'utf8');
-    return { ok: true, path: result.filePath };
+    const destination = qaWriteFilePath(result.filePath);
+    fsMeta.writeFileSync(destination, safe, 'utf8');
+    return { ok: true, path: destination };
   });
 
   ipcMain.handle('meta:caption', async (_, payload) => {
@@ -9871,7 +9942,9 @@ else {
   });
   app.whenReady().then(async () => {
   // GS-24: 시작 시 살아있는 DGX 호스트를 골라 설정에 기록
-  try { await gs24SelectFastest(); } catch (e) { try { appendServerLog("[GS-24] " + e.message); } catch (_) {} }
+  if (!QA_MODE) {
+    try { await gs24SelectFastest(); } catch (e) { try { appendServerLog("[GS-24] " + e.message); } catch (_) {} }
+  }
   if (IMAGE_SEARCH_TEST) return runImageSearchSelfTest();
   if (SEARCH_TEST) return runSearchSelfTest();
   return createWindow();
