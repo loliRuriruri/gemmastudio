@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { assertDisjoint, canonicalPath, isWithin, resolveOutputDirectory, resolveQaConfig } = require('../../src/qa-isolation');
+const mainSource = fs.readFileSync(path.join(__dirname, '../../src/main.js'), 'utf8');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'style-dna-qa-'));
@@ -72,4 +73,21 @@ test('a Windows junction cannot redirect QA output into operations', t => {
   const link = path.join(f.root, 'candidate', 'junction');
   fs.symlinkSync(f.protectedRoot, link, 'junction');
   assert.throws(() => canonicalPath(path.join(link, 'Creator', 'ComfyUI', 'output')), /링크/);
+});
+
+test('QA main-process side paths use the isolated output, temp, and read-only runtime', () => {
+  const comicStart = mainSource.indexOf("ipcMain.handle('comic:export-animation'");
+  assert.notEqual(comicStart, -1);
+  const comicEnd = mainSource.indexOf("\nipcMain.handle('", comicStart + 1);
+  const comicHandler = mainSource.slice(comicStart, comicEnd);
+  assert.match(comicHandler, /defaultPath:\s*path\.join\(QA_MODE\s*\?\s*creatorOutputRoot\s*:\s*rootDir,/);
+  assert.match(comicHandler, /const webpPath\s*=\s*qaWriteFilePath\(result\.filePath\)/);
+  assert.match(mainSource, /'--temp-directory',\s*creatorTempRoot/);
+
+  const wdStart = mainSource.indexOf('async function analyzeWdImage(');
+  assert.notEqual(wdStart, -1);
+  const wdEnd = mainSource.indexOf('\nipcMain.handle(', wdStart + 1);
+  const wdHandler = mainSource.slice(wdStart, wdEnd);
+  assert.match(wdHandler, /if\s*\(QA_MODE\)[\s\S]*?fs\.existsSync\(creatorPython\)/);
+  assert.match(wdHandler, /else\s*\{\s*repairDeploymentCreatorVenv\(\);\s*\}/);
 });

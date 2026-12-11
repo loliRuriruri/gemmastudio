@@ -1701,7 +1701,7 @@ async function startCreatorHub(runtimeOptions = {}) {
       '--listen', SERVER_HOST,
       '--port', String(CREATOR_PORT),
       '--input-directory', creatorInputRoot, '--output-directory', creatorOutputRoot,
-      ...(QA_MODE ? ['--temp-directory', creatorComfyDataRoot, '--user-directory', creatorUserRoot, '--previews-directory', creatorPreviewsRoot] : []),
+      ...(QA_MODE ? ['--temp-directory', creatorTempRoot, '--user-directory', creatorUserRoot, '--previews-directory', creatorPreviewsRoot] : []),
       '--disable-auto-launch',
       '--reserve-vram', '1.0',
       '--disable-metadata',
@@ -8678,11 +8678,11 @@ ipcMain.handle('comic:export-animation', async (_, payload) => {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, '');
   const result = await dialog.showSaveDialog(mainWindow, {
     title: 'Living Comic Page 저장',
-    defaultPath: path.join(rootDir, `LivingComic_${stamp}.webp`),
+    defaultPath: path.join(QA_MODE ? creatorOutputRoot : rootDir, `LivingComic_${stamp}.webp`),
     filters: [{ name: '애니메이션 WebP', extensions: ['webp'] }]
   });
   if (result.canceled || !result.filePath) return { ok: false, canceled: true };
-  const webpPath = result.filePath;
+  const webpPath = qaWriteFilePath(result.filePath);
   const mp4Path = uniqueCreatorPath(path.dirname(webpPath), `${path.basename(webpPath, path.extname(webpPath))}.mp4`);
   await fs.promises.mkdir(path.dirname(creatorAnimatedComicScript), { recursive: true });
   await fs.promises.copyFile(path.join(__dirname, 'animated_comic_page.py'), creatorAnimatedComicScript);
@@ -8775,7 +8775,11 @@ async function analyzeWdImage(file, signal, report) {
   if (assets.length !== 2 || !assets.every(modelFileReady)) throw new Error('모델 다운로드에서 빠른 이미지 분석(WD 태거)을 설치해 주세요.');
   const deps = path.join(creatorRoot, 'wd-tagger-deps');
   if (!fs.existsSync(path.join(deps, 'onnxruntime'))) throw new Error('WD 실행 환경이 없습니다. 최신 배포본으로 업데이트해 주세요.');
-  repairDeploymentCreatorVenv();
+  if (QA_MODE) {
+    if (!fs.existsSync(creatorPython)) throw new Error('QA에서 읽을 기존 WD 태거 Python 런타임을 찾지 못했습니다.');
+  } else {
+    repairDeploymentCreatorVenv();
+  }
   const script = path.join(creatorRoot, 'Settings', 'wd_tagger.py');
   fs.mkdirSync(path.dirname(script), {recursive:true});
   fs.writeFileSync(script, fs.readFileSync(path.join(__dirname, 'wd_tagger.py')));
