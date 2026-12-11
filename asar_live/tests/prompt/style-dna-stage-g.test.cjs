@@ -411,6 +411,8 @@ test('fresh analysis removes only an exact canonical enum duplicate and rejects 
   const enumConflict = makeSampleStyle({ reproduction: { must_keep: ['anime_coloring'], avoid: ['anime_coloring'] } });
   await assert.rejects(analyze('enum-conflict', enumConflict), (err) => err.code === 'INVALID_STYLE_SEMANTICS');
   assert.deepEqual(enumConflict.reproduction, { must_keep: ['anime_coloring'], avoid: ['anime_coloring'] });
+  const unicodeConflict = makeSampleStyle({ reproduction: { must_keep: ['straße'], avoid: ['STRASSE'] } });
+  await assert.rejects(analyze('unicode-conflict', unicodeConflict), (err) => err.code === 'INVALID_STYLE_SEMANTICS');
 
   const staleSvc = new StyleDnaService({
     styleDnaRoot: path.join(tmp, 'stale-style-dna'),

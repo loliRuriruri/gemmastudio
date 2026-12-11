@@ -59,7 +59,7 @@ function normalizeFreshAnalysisStyle(style) {
   const repro = style && style.reproduction;
   if (!repro || typeof repro !== 'object' || !Array.isArray(repro.must_keep) || !Array.isArray(repro.avoid)) return style;
   if (repro.must_keep.every((value) => typeof value === 'string') && repro.avoid.every((value) => typeof value === 'string')) {
-    const normalizeTrait = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+    const normalizeTrait = (value) => value.toUpperCase().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
     const originalKeepNorm = repro.must_keep.map(normalizeTrait);
     const originalAvoidNorm = repro.avoid.map(normalizeTrait);
     if (new Set(originalKeepNorm).size !== originalKeepNorm.length ||
@@ -83,7 +83,7 @@ function normalizeFreshAnalysisStyle(style) {
       422,
     );
   }
-  const normalizeTrait = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+  const normalizeTrait = (value) => String(value).toUpperCase().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
   const keepNorm = mustKeep.map(normalizeTrait);
   const avoidNorm = repro.avoid.map(normalizeTrait);
   if (new Set(keepNorm).size !== keepNorm.length || new Set(avoidNorm).size !== avoidNorm.length ||
