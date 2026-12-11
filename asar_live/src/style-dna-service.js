@@ -58,6 +58,16 @@ function stylePathValue(style, keys) {
 function normalizeFreshAnalysisStyle(style) {
   const repro = style && style.reproduction;
   if (!repro || typeof repro !== 'object' || !Array.isArray(repro.must_keep) || !Array.isArray(repro.avoid)) return style;
+  if (repro.must_keep.every((value) => typeof value === 'string') && repro.avoid.every((value) => typeof value === 'string')) {
+    const normalizeTrait = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+    const originalKeepNorm = repro.must_keep.map(normalizeTrait);
+    const originalAvoidNorm = repro.avoid.map(normalizeTrait);
+    if (new Set(originalKeepNorm).size !== originalKeepNorm.length ||
+        new Set(originalAvoidNorm).size !== originalAvoidNorm.length ||
+        originalAvoidNorm.some((value) => originalKeepNorm.includes(value))) {
+      throw new StyleDnaError('INVALID_STYLE_SEMANTICS', 'Conflicting or duplicate reproduction traits', 422);
+    }
+  }
   const mustKeep = [];
   for (const trait of repro.must_keep) {
     const paths = typeof trait === 'string' ? (STYLE_ENUM_PATHS.get(trait) || []) : [];
