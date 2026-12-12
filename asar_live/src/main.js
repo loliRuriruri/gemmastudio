@@ -1944,10 +1944,10 @@ function isCreatorSnapRefV3Adapter(name) {
   return /^snapref_v3(?:_fp8)?\.safetensors$/i.test(String(name || ''));
 }
 
-function findCreatorSnapRefV3Adapter() {
+function findCreatorSnapRefV3Adapter(requested = '') {
   const dir = path.join(creatorComfyRoot, 'models', 'loras');
   const entries = creatorSnapRefFiles()
-    .filter(name => isCreatorSnapRefV3Adapter(name))
+    .filter(name => isCreatorSnapRefV3Adapter(name) && (!requested || name === requested))
     .map(name => ({ name, summary: readSnapRefSummary(path.join(dir, name)) }))
     .filter(entry => entry.summary?.duo);
   entries.sort((left, right) => Number(/fp8/i.test(left.name)) - Number(/fp8/i.test(right.name)));
@@ -1958,8 +1958,8 @@ function assertCreatorSnapRefV3Duo(options, uploaded = false) {
   if (options.snapRefVersion !== 'v3' || !isCreatorSnapRefV3Adapter(options.snapRefAdapter)) {
     throw new Error('두 캐릭터에는 SnapRef v3 가중치가 필요합니다. 기존 가중치로 자동 전환하지 않습니다.');
   }
-  if (!['cs', 'char'].includes(creatorSnapRefMode(options.snapRefMode))) {
-    throw new Error('두 캐릭터는 캐릭터와 화풍 또는 캐릭터만 모드에서만 사용할 수 있습니다.');
+  if (!['cs', 'char', 'mix'].includes(creatorSnapRefMode(options.snapRefMode))) {
+    throw new Error('화풍만 모드에서는 두 캐릭터를 사용할 수 없습니다.');
   }
   const first = String((uploaded ? options.uploadedSnapImage : options.snapRefImage) || '').trim();
   const second = String((uploaded ? options.uploadedSnapImage2 : options.snapRefImage2) || '').trim();
@@ -1967,6 +1967,64 @@ function assertCreatorSnapRefV3Duo(options, uploaded = false) {
   if (first.toLowerCase() === second.toLowerCase()) throw new Error('두 캐릭터에는 서로 다른 참조 이미지가 필요합니다.');
   if (Number(options.snapRefWeight1 ?? 1) <= 0 || Number(options.snapRefWeight2 ?? 1) <= 0) {
     throw new Error('두 캐릭터의 참조 비중은 모두 0보다 커야 합니다.');
+  }
+}
+
+function creatorSnapRefV3MixPlan(options, uploaded = false) {
+  const duo = options.snapRefTwoCharacters === true;
+  const character = String((uploaded ? options.uploadedSnapImage : options.snapRefImage) || '').trim();
+  const second = duo ? String((uploaded ? options.uploadedSnapImage2 : options.snapRefImage2) || '').trim() : '';
+  const styleCandidate = String((uploaded ? options.uploadedSnapMixStyle : options.snapRefMixStyleImage) || '').trim();
+  const characterStrength = Number(options.snapRefMixCharacterStrength ?? 1);
+  const styleStrength = Number(options.snapRefMixStyleStrength ?? 1);
+  const fidelity = Number(options.snapRefFidelity ?? 1);
+  if (!character) throw new Error('SnapRef Mix에 캐릭터 1 참조를 선택해 주세요.');
+  if (duo) assertCreatorSnapRefV3Duo(options, uploaded);
+  if (!Number.isFinite(characterStrength) || characterStrength <= 0 || characterStrength > 2) throw new Error('캐릭터 비중은 0 초과~2 사이로 입력해 주세요.');
+  if (!Number.isFinite(styleStrength) || styleStrength < 0 || styleStrength > 2) throw new Error('화풍 비중은 0~2 사이로 입력해 주세요.');
+  if (!Number.isFinite(fidelity) || fidelity < 0 || fidelity > 1) throw new Error('원본 유지도는 0~1 사이로 입력해 주세요.');
+  const style = styleStrength > 0 ? styleCandidate : '';
+  if (!duo && !style) throw new Error('한 캐릭터 Mix에는 별도 화풍 이미지와 0보다 큰 화풍 비중이 필요합니다.');
+  if (style && [character, second].some(item => item.toLowerCase() === style.toLowerCase())) throw new Error('별도 화풍 이미지는 캐릭터 참조와 다른 파일을 선택해 주세요.');
+  const characterMode = options.snapRefMixCharacterMode === 'Character & Style' ? 'Character & Style' : 'Character';
+  return { duo, character, second, style, characterStrength, styleStrength, fidelity, characterMode };
+}
+
+function buildCreatorSnapRefV3Mix(graph, options, modelRef, clipRef, adapter) {
+  const mix = creatorSnapRefV3MixPlan(options, true);
+  const inputs = {
+    model: modelRef, clip: clipRef, vae: creatorRef(3), adapter,
+    character_mode: mix.characterMode, character_strength: mix.characterStrength,
+    style_strength: mix.styleStrength, fidelity: mix.fidelity
+  };
+  graph['30'] = creatorNode('LoadImage', { image: mix.character });
+  inputs.character = creatorRef(30);
+  if (mix.duo) {
+    graph['34'] = creatorNode('LoadImage', { image: mix.second });
+    inputs.character_2 = creatorRef(34);
+    inputs.two_characters = true;
+  }
+  if (mix.style) {
+    graph['36'] = creatorNode('LoadImage', { image: mix.style });
+    inputs.style = creatorRef(36);
+  }
+  graph['33'] = creatorNode('SnapRefMixSockets', inputs);
+  return creatorRef(33);
+}
+
+function assertDistinctCreatorSnapRefs(files) {
+  const seen = [];
+  for (const file of files.filter(Boolean)) {
+    let full, stat;
+    try {
+      full = fs.realpathSync.native(file);
+      stat = fs.statSync(full, { bigint: true });
+      if (!stat.isFile()) throw new Error('Not a file');
+    } catch { throw new Error('참조 파일을 찾지 못했습니다. 이미지를 다시 선택해 주세요.'); }
+    if (seen.some(ref => !path.relative(full, ref.full) || (stat.ino > 0n && stat.dev === ref.stat.dev && stat.ino === ref.stat.ino))) {
+      throw new Error('캐릭터와 화풍에는 서로 다른 참조 이미지 파일을 선택해 주세요.');
+    }
+    seen.push({ full, stat });
   }
 }
 
@@ -2034,13 +2092,19 @@ function creatorSnapRefNodeInfo() {
   const hasSimple = fs.existsSync(path.join(dir, 'simple.py'));
   const initSha = readSnapRefAdapterSha256(path.join(dir, '__init__.py'));
   let twoCharacters = false;
+  let v3Mix = false;
   try {
     twoCharacters = hasInit && /"two_characters"\s*:\s*\("BOOLEAN"/.test(fs.readFileSync(path.join(dir, '__init__.py'), 'utf8'));
+    if (hasMix) {
+      const mixSource = fs.readFileSync(path.join(dir, 'mix.py'), 'utf8');
+      v3Mix = /class SnapRefMixSockets\s*:/.test(mixSource) && /"two_characters"\s*:\s*\("BOOLEAN"/.test(mixSource);
+    }
   } catch {}
   return {
     installed: hasInit,
     mixSupported: hasInit && hasMix && hasSimple,
     twoCharacters,
+    v3Mix,
     revision: twoCharacters
       ? (initSha.toLowerCase() === '767ad31db5194584f6625f4643306b518fcad77bf03a25fa074dd1309166813a' ? SNAPREF_V3_UPSTREAM_REVISION : 'v3-capable')
       : (hasInit && hasMix ? SNAPREF_UPSTREAM_REVISION : (hasInit ? '0bf68558b01d58e0b0be5392ade77abdefae66dd' : '')),
@@ -2210,14 +2274,15 @@ function parseAnimaSnapRefRuntimeLogs(logs, graph = {}, context = {}) {
   const summaryLine = mixLine || stdLine || snapLines[snapLines.length - 1] || '';
   const simpleNode = Object.values(graph || {}).find(node => node && node.class_type === 'SnapRefSimple');
   const advNode = Object.values(graph || {}).find(node => node && node.class_type === 'SnapRef');
-  const activeNode = simpleNode || advNode || null;
+  const mixSockets = Object.values(graph || {}).find(node => node && node.class_type === 'SnapRefMixSockets');
+  const activeNode = mixSockets || simpleNode || advNode || null;
   const adapterName = String(activeNode?.inputs?.adapter || context.adapter || '');
   const styleAppliedFromBlock = /from block\s+(\d+)/i.exec(summaryLine)?.[1] || (context.hasStyle ? '10' : '');
   const kvCacheStatus = summaryLine
     ? (/reused|cache/i.test(summaryLine) ? '재사용 가능 (컨텐츠/역할 키 동일 시 스킵)' : '인코딩 완료 · CPU 대기 캐시 적재')
     : '실행 로그 미관측 (캐시 히트 또는 로그 대기)';
   return {
-    engine: simpleNode ? 'SnapRefSimple (Mix)' : 'SnapRef (Advanced)',
+    engine: mixSockets ? 'SnapRefMixSockets (Mix)' : simpleNode ? 'SnapRefSimple (Mix)' : 'SnapRef (Advanced)',
     revision: String(context.revision || SNAPREF_UPSTREAM_REVISION),
     ...(activeNode?.inputs?.two_characters === true ? { twoCharacters: true } : {}),
     adapterName,
@@ -2504,10 +2569,13 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     const twoCharacters = options.snapRefTwoCharacters === true;
     if (twoCharacters) assertCreatorSnapRefV3Duo(options, true);
     if (options.snapRefVersion === 'v3') {
-      if (!isCreatorSnapRefV3Adapter(adapter) || snapMode === 'mix') throw new Error('SnapRef v3는 전용 가중치와 C&S/Char/Style 모드가 필요합니다.');
+      if (!isCreatorSnapRefV3Adapter(adapter)) throw new Error('SnapRef v3는 전용 가중치가 필요합니다.');
       if (graph['1'].inputs.unet_name !== 'anima-base-v1.0.safetensors') throw new Error('SnapRef v3는 현재 Anima Base v1.0에서만 사용할 수 있습니다.');
     }
-    if (snapMode === 'mix') {
+    if (snapMode === 'mix' && options.snapRefVersion === 'v3') {
+      if (useRsSampler || useCamera) throw new Error('SnapRef Mix는 다인 샘플러(RS)·카메라 테스트와 함께 사용할 수 없습니다.');
+      animaModelRef = buildCreatorSnapRefV3Mix(graph, options, animaModelRef, animaClipRef, adapter);
+    } else if (snapMode === 'mix') {
       if (useRsSampler || useCamera) {
         throw new Error('Anima SnapRef Mix는 현재 다인 샘플러(RS) 및 카메라 제어와 함께 사용할 수 없습니다.');
       }
@@ -3655,6 +3723,7 @@ async function generateCreator(options = {}) {
   if (useSnapRef) {
     options.snapRefMode = creatorSnapRefMode(options.snapRefMode);
     const selectV3 = options.snapRefVersion === 'v3';
+    if (!selectV3 && isCreatorSnapRefV3Adapter(options.snapRefAdapter)) throw new Error('SnapRef v3 가중치에는 v3 생성 요청이 필요합니다.');
     if (options.snapRefTwoCharacters === true && !selectV3) {
       throw new Error('두 캐릭터에는 SnapRef v3를 선택해 주세요.');
     }
@@ -3663,28 +3732,30 @@ async function generateCreator(options = {}) {
       if (options.modelName !== 'anima-base-v1.0.safetensors' || !creatorModelChoices('anima').models.some(entry => entry.name === options.modelName)) {
         throw new Error('SnapRef v3는 설치된 Anima Base v1.0에서만 사용할 수 있습니다.');
       }
-      if (options.snapRefMode === 'mix') throw new Error('기존 Mix를 쓰려면 SnapRef 버전에서 기존 v2s를 선택해 주세요.');
-      selectedV3 = findCreatorSnapRefV3Adapter();
+      selectedV3 = findCreatorSnapRefV3Adapter(String(options.snapRefAdapter || '').trim());
       if (!selectedV3 || !creatorSnapRefNodeInfo().twoCharacters) throw new Error('SnapRef v3 노드와 전용 가중치가 필요합니다.');
-      if (options.snapRefMode === 'style' && !selectedV3.summary.style) throw new Error('선택한 SnapRef v3 가중치에 화풍 모드가 없습니다.');
       options.snapRefAdapter = selectedV3.name;
-      if (options.snapRefTwoCharacters === true) {
-        assertCreatorSnapRefV3Duo(options);
-        let first, second, firstStat, secondStat;
-        try {
-          first = fs.realpathSync.native(options.snapRefImage);
-          second = fs.realpathSync.native(options.snapRefImage2);
-          firstStat = fs.statSync(first, { bigint: true });
-          secondStat = fs.statSync(second, { bigint: true });
-          if (!firstStat.isFile() || !secondStat.isFile()) throw new Error('Not a file');
-        } catch { throw new Error('캐릭터 1과 2의 참조 파일을 다시 선택해 주세요.'); }
-        if (!path.relative(first, second) || (firstStat.ino > 0n && firstStat.dev === secondStat.dev && firstStat.ino === secondStat.ino)) {
-          throw new Error('두 캐릭터에는 서로 다른 참조 이미지가 필요합니다.');
-        }
+      if (options.snapRefMode === 'mix') {
+        if (useRsSampler || useCamera) throw new Error('SnapRef Mix는 다인 샘플러(RS)·카메라 테스트와 함께 사용할 수 없습니다.');
+        const mix = creatorSnapRefV3MixPlan(options);
+        if (mix.style && !selectedV3.summary.style) throw new Error('선택한 SnapRef v3 가중치에 화풍 모드가 없습니다.');
+        assertDistinctCreatorSnapRefs([mix.character, mix.second, mix.style]);
+        options.snapRefImage = mix.character;
+        options.snapRefImage2 = mix.second;
         options.snapRefImage3 = '';
+        options.snapRefMixStyleImage = mix.style;
+        options.snapRefWeight1 = options.snapRefWeight2 = 1;
+        options._v3MixPlan = mix;
+      } else {
+        if (options.snapRefMode === 'style' && !selectedV3.summary.style) throw new Error('선택한 SnapRef v3 가중치에 화풍 모드가 없습니다.');
+        if (options.snapRefTwoCharacters === true) {
+          assertCreatorSnapRefV3Duo(options);
+          assertDistinctCreatorSnapRefs([options.snapRefImage, options.snapRefImage2]);
+          options.snapRefImage3 = '';
+        }
       }
     }
-    if (options.snapRefMode === 'mix') {
+    if (options.snapRefMode === 'mix' && !selectV3) {
       if (useRsSampler || useCamera) throw new Error('Anima SnapRef Mix는 현재 다인 샘플러(RS) 및 카메라 제어와 함께 사용할 수 없습니다.');
       const mixPlan = normalizeAnimaSnapRefMixSlots(options.snapRefMixSlots, options);
       if (!mixPlan.activeSlots.length) {
@@ -3708,9 +3779,15 @@ async function generateCreator(options = {}) {
       }
       options.snapRefFidelity = clampNumber(Number.isFinite(snapFidelity) ? snapFidelity : 1, 0, 1);
       options._mixPlan = mixPlan;
-    } else {
+    } else if (options.snapRefMode !== 'mix') {
       if (!options.snapRefImage) throw new Error(options.snapRefMode === 'style' ? '화풍 모드에는 1번 화풍 이미지를 선택해 주세요.' : 'SnapRef 테스트에는 1번 참조 이미지를 선택해 주세요.');
-      const adapter = selectedV3?.name || (options.snapRefMode === 'style' ? findCreatorSnapRefStyleAdapter() : findCreatorSnapRefAdapter());
+      const requested = String(options.snapRefAdapter || '').trim();
+      const wantedLegacy = !selectV3 && requested;
+      if (wantedLegacy && (!creatorSnapRefFiles().includes(requested)
+          || (options.snapRefMode === 'style' && !isSnapRefV2sAdapter(requested, readSnapRefSummary(path.join(creatorComfyRoot, 'models', 'loras', requested)))))) {
+        throw new Error('이전 설정의 SnapRef 가중치를 찾을 수 없습니다. 다른 가중치로 자동 전환하지 않습니다.');
+      }
+      const adapter = selectedV3?.name || wantedLegacy || (options.snapRefMode === 'style' ? findCreatorSnapRefStyleAdapter() : findCreatorSnapRefAdapter());
       if (!adapter) throw new Error(options.snapRefMode === 'style'
         ? '화풍 모드는 snapref_v2s 가중치가 필요합니다. models/loras에 snapref_v2s_pre1_fp8.safetensors를 넣어 주세요.'
         : 'SnapRef 가중치가 없습니다. models/loras에 snapref_v2s_pre1_fp8.safetensors 또는 snapref_v2a_fp8.safetensors를 넣어 주세요.');
@@ -3910,7 +3987,13 @@ async function generateCreator(options = {}) {
         fs.writeFileSync(path.join(creatorInputRoot, uploadedReference), bytes);
       }
       if (useSnapRef) {
-        if (options.snapRefMode === 'mix') {
+        if (options.snapRefMode === 'mix' && options.snapRefVersion === 'v3') {
+          const info = await (await creatorFetch('object_info/SnapRefMixSockets', { signal: controller.signal })).json();
+          const schema = info.SnapRefMixSockets?.input;
+          if (schema?.optional?.two_characters?.[0] !== 'BOOLEAN' || schema?.optional?.character_2?.[0] !== 'IMAGE' || schema?.optional?.style?.[0] !== 'IMAGE') {
+            throw new Error('실행 중인 Creator 엔진에 SnapRef v3 Mix 소켓이 없습니다. 엔진을 다시 시작해 주세요.');
+          }
+        } else if (options.snapRefMode === 'mix') {
           const info = await (await creatorFetch('object_info/SnapRefSimple', { signal: controller.signal })).json();
           const simpleSchema = info.SnapRefSimple?.input;
           if (!simpleSchema?.optional?.mix_roles || !simpleSchema?.required?.mode?.[0]?.includes('Mix')) {
@@ -3938,7 +4021,12 @@ async function generateCreator(options = {}) {
       }
       if (useSnapRef) {
         emit('creator:generation', { state: 'preparing', kind, message: 'SnapRef 참조 이미지를 준비하는 중', percent: 4 });
-        if (options.snapRefMode === 'mix') {
+        if (options.snapRefMode === 'mix' && options.snapRefVersion === 'v3') {
+          const mix = options._v3MixPlan;
+          options.uploadedSnapImage = await uploadCreatorFile(mix.character, controller.signal, 'image');
+          options.uploadedSnapImage2 = mix.duo ? await uploadCreatorFile(mix.second, controller.signal, 'image') : '';
+          options.uploadedSnapMixStyle = mix.style ? await uploadCreatorFile(mix.style, controller.signal, 'image') : '';
+        } else if (options.snapRefMode === 'mix') {
           options.uploadedSnapMixSlots = [];
           for (const slot of (options._mixPlan?.activeSlots || [])) {
             const uploadedName = await uploadCreatorFile(slot.path, controller.signal, 'image');
@@ -4080,9 +4168,10 @@ async function generateCreator(options = {}) {
         adapter: options.snapRefAdapter,
         ...(options.snapRefVersion === 'v3' ? { revision: creatorSnapRefNodeInfo().revision } : {}),
         adapterSha256: findCreatorSnapRefAdapterSha256(options.snapRefAdapter, false),
-        activeCount: options.snapRefMode === 'mix' ? (options._mixPlan?.activeSlots?.length || 0) : ((options.snapRefWeight1 > 0 ? 1 : 0) + (options.uploadedSnapImage2 ? 1 : 0) + (options.uploadedSnapImage3 ? 1 : 0)),
+        activeCount: options._v3MixPlan ? 1 + Number(options._v3MixPlan.duo) + Number(Boolean(options._v3MixPlan.style))
+          : options.snapRefMode === 'mix' ? (options._mixPlan?.activeSlots?.length || 0) : ((options.snapRefWeight1 > 0 ? 1 : 0) + (options.uploadedSnapImage2 ? 1 : 0) + (options.uploadedSnapImage3 ? 1 : 0)),
         inactiveZeroCount: options.snapRefMode === 'mix' ? Math.max(0, (options._mixPlan?.allSlots?.length || 0) - (options._mixPlan?.activeSlots?.length || 0)) : 0,
-        hasStyle: options.snapRefMode === 'style' || Boolean(options._mixPlan?.hasStyle)
+        hasStyle: options.snapRefMode === 'style' || Boolean(options._mixPlan?.hasStyle || options._v3MixPlan?.style)
       });
     }
     if (useMossSnapRef && submission) {
@@ -9274,6 +9363,7 @@ ipcMain.handle('creator:feature-status', async () => {
     snapRefV3Adapter: v3?.name || '',
     snapRefV3Style: Boolean(v3?.summary.style),
     snapRefV3Duo: Boolean(snapNodeInfo.twoCharacters && v3?.summary.duo),
+    snapRefV3Mix: Boolean(snapNodeInfo.v3Mix && v3?.summary.duo),
     snapRefNodeRevision: snapNodeInfo.revision,
     snapRefNodeSha256: snapNodeInfo.sha256,
     snapRefAdapter,

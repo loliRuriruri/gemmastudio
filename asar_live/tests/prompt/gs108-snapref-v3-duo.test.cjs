@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 const main = fs.readFileSync(path.join(__dirname, '../../src/main.js'), 'utf8');
 const renderer = fs.readFileSync(path.join(__dirname, '../../src/renderer.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../../src/index.html'), 'utf8');
@@ -37,7 +38,7 @@ function context() {
     creatorSnapRefAdapter: legacy
   };
   vm.createContext(ctx);
-  vm.runInContext(['clampNumber','clampInt','creatorSnapRefMode','isCreatorSnapRefV3Adapter','assertCreatorSnapRefV3Duo','buildCreatorImageGraph'].map(n=>fn(main,n)).join('\n'),ctx);
+  vm.runInContext(['clampNumber','clampInt','creatorSnapRefMode','isCreatorSnapRefV3Adapter','assertCreatorSnapRefV3Duo','creatorSnapRefV3MixPlan','buildCreatorSnapRefV3Mix','buildCreatorImageGraph'].map(n=>fn(main,n)).join('\n'),ctx);
   return ctx;
 }
 test('Anima v3 uses distinct dedicated refs in official Advanced node order, no third source', () => {
@@ -61,7 +62,7 @@ test('Anima v3 uses distinct dedicated refs in official Advanced node order, no 
 test('Anima v3 duo fails closed on unavailable adapter, invalid mode, missing or duplicate references', () => {
   const ctx = context();
   for (const variation of [
-    {snapRefAdapter:legacy}, {snapRefMode:'style'}, {snapRefMode:'mix'},
+    {snapRefAdapter:legacy}, {snapRefMode:'style'},
     {uploadedSnapImage2:''}, {uploadedSnapImage2:'first.png'}, {snapRefVersion:'legacy'},
     {modelName:'anima-turbo-v1.2.safetensors'}, {modelName:'anima-aesthetic-v1.1.safetensors'}
   ]) assert.throws(() => ctx.buildCreatorImageGraph({...shots,snapRefMode:'cs',snapRefVersion:'v3',snapRefTwoCharacters:true,snapRefAdapter:adapter,...variation}, 'CreatorHub/x'));
@@ -77,8 +78,8 @@ test('legacy and v3 single mode leave the optional duo field out without changin
   assert.equal(one.graph['33'].inputs.mode, 'style');
   assert.equal(one.graph['33'].inputs.two_characters, undefined);
 });
-test('renderer dual reference options never read old image slot 2 or 3 and do not become active in Style or Mix', () => {
-  const inputs = { creatorAnimaSnapRefVersion:'v3', creatorAnimaSnapRefMode:'cs' };
+test('renderer dual reference options never read old image slot 2 or 3 and are active in Mix but not Style', () => {
+  const inputs = { creatorAnimaSnapRefMode:'cs' };
   const ctx = vm.createContext({creatorInputValue:id=>inputs[id],creatorChecked:()=>true,state:{
     creatorAnimaSnapRefDuoImage1:'A.png',creatorAnimaSnapRefDuoImage2:'B.png',
     creatorAnimaSnapRefImage:'old1.png',creatorAnimaSnapRefImage2:'old2.png',creatorAnimaSnapRefImage3:'old3.png'
@@ -88,14 +89,13 @@ test('renderer dual reference options never read old image slot 2 or 3 and do no
   assert.equal(on.twoCharacters,true);
   assert.equal(on.image1,'A.png');
   assert.equal(on.image2,'B.png');
-  for (const mode of ['style','mix']) {
-    inputs.creatorAnimaSnapRefMode = mode;
-    assert.equal(ctx.creatorAnimaSnapRefV3Form().twoCharacters,false);
-  }
-  inputs.creatorAnimaSnapRefMode = 'cs';
-  inputs.creatorAnimaSnapRefVersion = 'legacy';
+  inputs.creatorAnimaSnapRefMode = 'style';
   assert.equal(ctx.creatorAnimaSnapRefV3Form().twoCharacters,false);
-  assert.match(html,/id="creatorAnimaSnapRefVersion"[\s\S]{0,220}<option value="legacy" selected/);
+  inputs.creatorAnimaSnapRefMode = 'mix';
+  assert.equal(ctx.creatorAnimaSnapRefV3Form().twoCharacters,true);
+  assert.equal(ctx.creatorAnimaSnapRefV3Form().mix,true);
+  assert.doesNotMatch(html,/id="creatorAnimaSnapRefVersion"/);
+  assert.match(html,/id="creatorPickAnimaSnapRefMixStyle"/);
   assert.match(html,/id="creatorAnimaSnapRefTwoCharacters" type="checkbox"/);
 });
 
@@ -113,4 +113,67 @@ test('SnapRef v3 accepts blank built-in model only when catalog default is prese
   assert.equal(ctx.creatorSnapRefV3BaseChoice('',{...catalog,models:[{name:turbo}]}),false);
   assert.equal(ctx.creatorSnapRefV3BaseChoice('',null),false);
   assert.match(main, /options\.modelName = resolveCreatorModel\(kind, options\.modelName, options\.mode\)/);
+});
+
+
+test('v3 Mix wires exact sockets while keeping character and style roles distinct', () => {
+  const ctx = context();
+  const v3 = { ...shots, snapRefVersion:'v3', snapRefMode:'mix', snapRefAdapter:adapter, uploadedSnapMixStyle:'art.png',
+    snapRefMixCharacterMode:'Character & Style', snapRefMixCharacterStrength:.6, snapRefMixStyleStrength:1.4, snapRefFidelity:.8 };
+  const single = ctx.buildCreatorImageGraph(v3,'CreatorHub/x').graph;
+  assert.equal(single[33].class_type,'SnapRefMixSockets');
+  assert.equal(single[33].inputs.adapter,adapter);
+  assert.equal(single[single[33].inputs.character[0]].inputs.image,'first.png');
+  assert.equal(single[single[33].inputs.style[0]].inputs.image,'art.png');
+  assert.equal(single[33].inputs.character_mode,'Character & Style');
+  assert.equal(single[33].inputs.character_strength,.6);
+  assert.equal(single[33].inputs.style_strength,1.4);
+  assert.equal(single[33].inputs.fidelity,.8);
+  assert.equal(single[33].inputs.character_2,undefined);
+  assert.equal(single[33].inputs.two_characters,undefined);
+  const duo = ctx.buildCreatorImageGraph({...v3,snapRefTwoCharacters:true, uploadedSnapImage3:'legacy-third.png'},'CreatorHub/x').graph;
+  const n=duo[33].inputs;
+  assert.equal(n.two_characters,true);
+  assert.equal(duo[n.character_2[0]].inputs.image,'second.png');
+  assert.equal(duo[n.style[0]].inputs.image,'art.png');
+  assert.equal(n.style_2,undefined);
+  assert.equal(n.image_3,undefined);
+  assert.equal(n.mix_roles,undefined);
+  assert.ok(!JSON.stringify(duo).includes('legacy-third.png'));
+  const duoNoStyle = ctx.buildCreatorImageGraph({...v3,snapRefTwoCharacters:true, uploadedSnapMixStyle:''},'CreatorHub/x').graph;
+  assert.equal(duoNoStyle[33].inputs.style,undefined);
+  assert.throws(()=>ctx.buildCreatorImageGraph({...v3,uploadedSnapMixStyle:''},'CreatorHub/x'));
+  assert.throws(()=>ctx.buildCreatorImageGraph({...v3,uploadedSnapMixStyle:'first.png'},'CreatorHub/x'));
+  assert.throws(()=>ctx.buildCreatorImageGraph({...v3,snapRefTwoCharacters:true,uploadedSnapImage2:''},'CreatorHub/x'));
+  assert.throws(()=>ctx.buildCreatorImageGraph({...v3,snapRefMixCharacterStrength:0},'CreatorHub/x'));
+});
+test('frozen fixed-seed v2s Advanced and Mix retain baseline graph hashes', () => {
+  const ctx = context();
+  const expected = {
+    char:'61644d4b042e5b9f6b588f96f1181e266ceb282589f7f8db2f6bfa2095c37901',
+    mix:'8032d0f1befd4e9a48e30b3f2de5bf6f8db880577e9643285c77397a6ba4ce9d'
+  };
+  for (const mode of ['char','mix']) {
+    const base={...shots,snapRefMode:mode,snapRefAdapter:legacy,uploadedSnapImage3:'third.png',
+      uploadedSnapMixSlots:[{uploadedName:'first.png',role:'char',strength:1},{uploadedName:'style.png',role:'style',strength:.75}],snapRefFidelity:.9};
+    const output=ctx.buildCreatorImageGraph(base,'CreatorHub/x');
+    assert.equal(crypto.createHash('sha256').update(JSON.stringify(output.graph)).digest('hex'),expected[mode]);
+  }
+});
+
+
+test('unified v3 Mix digest uses explicit role images, ignores legacy arrays, changes when roles change', () => {
+  const ctx = vm.createContext({state:{creatorAnimaSnapRefMixMeta:{}},window:{PromptContract:{browserHash:value=>value}},creatorInputValue:()=>''});
+  vm.runInContext(['creatorAnimaSnapRefV3MixSlots','computeAnimaSnapRefDigest'].map(n=>fn(renderer,n)).join('\n'),ctx);
+  const options={snapRefVersion:'v3',snapRefTwoCharacters:true,snapRefImage:'A.png',snapRefImage2:'B.png',
+    snapRefMixStyleImage:'S.png',snapRefMixCharacterStrength:1,snapRefMixStyleStrength:1};
+  const digest=ctx.computeAnimaSnapRefDigest('anima',options,[{path:'HIDDEN-OLD.png',role:'style',strength:1}],'mix');
+  assert.doesNotMatch(digest,/HIDDEN-OLD/);
+  const parsed=JSON.parse(digest);
+  assert.equal(parsed.version,'v3');
+  assert.equal(parsed.twoCharacters,true);
+  assert.deepEqual(parsed.parts.map(p=>[p.p,p.r]),[['A.png','char'],['B.png','char'],['S.png','style']]);
+  assert.equal(ctx.computeAnimaSnapRefDigest('anima',{...options,snapRefMixStyleStrength:.5},[],'mix'),digest);
+  assert.notEqual(ctx.computeAnimaSnapRefDigest('anima',{...options,snapRefMixStyleStrength:0},[],'mix'),digest);
+  assert.notEqual(ctx.computeAnimaSnapRefDigest('anima',{...options,snapRefMixCharacterMode:'Character & Style'},[],'mix'),digest);
 });
