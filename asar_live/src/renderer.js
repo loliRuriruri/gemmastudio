@@ -6415,12 +6415,30 @@ function hasDuplicateSnapRefSlot(slots) {
   return false;
 }
 
+function applySnapRefBlendWeights(ratioOrWeights) {
+  const slots = state.creatorAnimaSnapRefReferences || [];
+  const activeChars = slots.filter(slot => slot.path && slot.strength > 0 && slot.role !== 'style');
+  if (activeChars.length !== 2) return false;
+  if (Array.isArray(ratioOrWeights) && ratioOrWeights.length === 2) {
+    activeChars[0].strength = Math.max(0, Math.min(2, Math.round(Number(ratioOrWeights[0]) * 100) / 100));
+    activeChars[1].strength = Math.max(0, Math.min(2, Math.round(Number(ratioOrWeights[1]) * 100) / 100));
+  } else {
+    const x = Math.max(0.1, Math.min(0.9, Math.round(Number(ratioOrWeights) * 100) / 100));
+    activeChars[0].strength = x;
+    activeChars[1].strength = Math.round((1 - x) * 100) / 100;
+  }
+  return true;
+}
+
 function renderAnimaSnapRefCardStatus() {
   const countEl = document.getElementById('creatorAnimaSnapRefMixCount');
   const guideEl = document.getElementById('creatorAnimaSnapRefMixGuide');
   const warningEl = document.getElementById('creatorAnimaSnapRefWarning');
   const clearBtn = document.getElementById('creatorAnimaSnapRefMixClear');
   const addBtn = document.getElementById('creatorAnimaSnapRefMixAdd');
+  const blendBar = document.getElementById('creatorAnimaSnapRefBlendBar');
+  const blendRange = document.getElementById('creatorAnimaSnapRefBlendRatio');
+  const blendLabel = document.getElementById('creatorAnimaSnapRefBlendLabel');
   const form = creatorAnimaSnapRefV3Form();
   const slots = form.references || [];
   const active = slots.filter(slot => slot.strength > 0);
@@ -6429,9 +6447,25 @@ function renderAnimaSnapRefCardStatus() {
   if (clearBtn) clearBtn.disabled = !slots.length;
   if (addBtn) addBtn.disabled = slots.length >= 8;
   if (guideEl) {
-    guideEl.textContent = form.mix
-      ? 'Mix는 이미지마다 역할을 선택합니다. 기본 강도는 1이며 0인 이미지는 생성에서 제외됩니다.'
-      : '기본 강도는 1이며 0인 이미지는 생성에서 제외됩니다.';
+    const modeGuides = {
+      cs: '캐릭터와 화풍: 인물 외형·화풍은 이미지가 담당합니다. 프롬프트에는 행동·표정·배경·구도를 적고, 각 이미지 강도(0~2, 0=제외)를 조절하세요.',
+      char: '캐릭터만: 인물 외형은 이미지, 화풍은 프롬프트/모델이 담당합니다. 원하는 화풍·작가·장면을 프롬프트에 적고, 강도 0은 제외됩니다.',
+      style: '화풍만: 화풍·질감은 이미지가 담당합니다. 인물·의상·장면을 프롬프트에 직접 적으세요 (두 캐릭터 미적용, 0=제외).',
+      mix: 'Mix: 이미지마다 역할(Char/Style/C&S)을 선택합니다. 기본 강도는 1이며 0인 이미지는 생성에서 제외됩니다.'
+    };
+    guideEl.textContent = modeGuides[form.mode] || modeGuides.cs;
+  }
+  const showBlend = !form.legacy && !form.twoCharacters && form.mode !== 'style' && characters.length === 2 && active.length === 2;
+  if (blendBar) {
+    blendBar.hidden = !showBlend;
+    if (showBlend) {
+      const s1 = Number(characters[0].strength);
+      const s2 = Number(characters[1].strength);
+      const total = s1 + s2;
+      const ratio = total > 0 ? Math.max(0.1, Math.min(0.9, Math.round((s1 / total) * 20) / 20)) : 0.5;
+      if (blendRange) blendRange.value = String(ratio);
+      if (blendLabel) blendLabel.textContent = `1번 ${s1.toFixed(2)} · 2번 ${s2.toFixed(2)}`;
+    }
   }
   let warning = '';
   if (form.twoCharacters && (characters.length < 1 || characters.length > 2)) {
@@ -6579,6 +6613,16 @@ function renderCreatorAnimaSnapRefMix() {
     strengthRow.className = 'creator-snapref-mix-row';
     const strengthLabel = document.createElement('span');
     strengthLabel.textContent = isInactive ? '강도 (0=제외)' : '강도 (0~2)';
+    const strengthWrap = document.createElement('div');
+    strengthWrap.className = 'creator-snapref-mix-strength-wrap';
+    const strengthRange = document.createElement('input');
+    strengthRange.type = 'range';
+    strengthRange.className = 'creator-snapref-strength-range';
+    strengthRange.min = '0';
+    strengthRange.max = '2';
+    strengthRange.step = '0.05';
+    strengthRange.value = String(slot.strength);
+    strengthRange.setAttribute('aria-label', `${index + 1}번 슬롯 강도 슬라이더`);
     const strengthInput = document.createElement('input');
     strengthInput.type = 'number';
     strengthInput.min = '0';
@@ -6586,30 +6630,41 @@ function renderCreatorAnimaSnapRefMix() {
     strengthInput.step = '0.05';
     strengthInput.value = String(slot.strength);
     strengthInput.setAttribute('aria-label', `${index + 1}번 슬롯 선형 강도`);
-    strengthInput.addEventListener('input', () => {
+    const applyStrength = rawVal => {
       const target = state.creatorAnimaSnapRefReferences[index];
       if (!target) return;
-      if (strengthInput.value.trim() === '') return;
       const wasActive = Number(target.strength) > 0;
-      const parsed = Number(strengthInput.value);
-      const nextVal = Math.max(0, Math.min(2, Number.isFinite(parsed) ? parsed : 1));
+      const parsed = Number(rawVal);
+      const nextVal = Math.max(0, Math.min(2, Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : 1));
       target.strength = nextVal;
+      strengthRange.value = String(nextVal);
+      if (document.activeElement !== strengthInput) strengthInput.value = String(nextVal);
       const nowActive = nextVal > 0;
       card.classList.toggle('is-inactive', !nowActive);
       strengthLabel.textContent = nowActive ? '강도 (0~2)' : '강도 (0=제외)';
       badge.textContent = `${index + 1}번 · ${roleLabels[slot.role]}${nowActive ? '' : ' (비활성)'}`;
+      renderAnimaSnapRefCardStatus();
       if (wasActive !== nowActive) {
-        renderAnimaSnapRefCardStatus();
         creatorConversionEpoch += 1;
         if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
       }
       scheduleCreatorFormSave();
+    };
+    strengthRange.addEventListener('input', () => {
+      strengthInput.value = strengthRange.value;
+      applyStrength(strengthRange.value);
+    });
+    strengthRange.addEventListener('change', () => renderCreatorFeatureTests());
+    strengthInput.addEventListener('input', () => {
+      if (strengthInput.value.trim() === '') return;
+      applyStrength(strengthInput.value);
     });
     strengthInput.addEventListener('change', () => {
       strengthInput.value = String(state.creatorAnimaSnapRefReferences[index]?.strength ?? slot.strength);
       renderCreatorFeatureTests();
     });
-    strengthRow.append(strengthLabel, strengthInput);
+    strengthWrap.append(strengthRange, strengthInput);
+    strengthRow.append(strengthLabel, strengthWrap);
 
     const moveRow = document.createElement('div');
     moveRow.className = 'creator-snapref-mix-row';
@@ -6876,6 +6931,7 @@ function creatorAnimaSnapRefV3Form() {
   const legacy = typeof creatorChecked === 'function' && creatorChecked('creatorAnimaSnapRefLegacy');
   return {
     version: 'v3',
+    mode,
     mix,
     legacy,
     ...(legacy ? {} : { references: (state.creatorAnimaSnapRefReferences || []).map(slot => ({
@@ -6957,7 +7013,11 @@ function renderCreatorFeatureTests(forceRefresh = false) {
   if (legacyWrap) legacyWrap.hidden = !v3.legacy || isMix || v3.twoCharacters;
   if (mixPanel) mixPanel.hidden = v3.legacy;
   if (strengthField) strengthField.hidden = !v3.legacy || isMix;
+  const fidRange = document.getElementById('creatorAnimaSnapRefFidelityRange');
+  const fidNum = document.getElementById('creatorAnimaSnapRefFidelity');
+  if (fidRange && fidNum && fidNum.value !== '') fidRange.value = fidNum.value;
   if (!v3.legacy && snapOn) renderCreatorAnimaSnapRefMix();
+  if (typeof renderAnimaSnapRefCompare === 'function') renderAnimaSnapRefCompare();
   const snapPath = state.creatorAnimaSnapRefImage || '';
   bindCreatorLocalPreview('creatorAnimaSnapRefPreview', 'creatorAnimaSnapRefName', 'creatorClearAnimaSnapRef', snapPath);
   bindCreatorLocalPreview('creatorAnimaSnapRefPreview2', 'creatorAnimaSnapRefName2', 'creatorClearAnimaSnapRef2', state.creatorAnimaSnapRefImage2 || '');
@@ -8564,6 +8624,9 @@ function restoreCreatorForm() {
     if (typeof refreshAnimaSnapRefMixMeta === 'function') {
       refreshAnimaSnapRefMixMeta(state.creatorAnimaSnapRefReferences.map(slot => slot.path));
     }
+    const fidNum = document.getElementById('creatorAnimaSnapRefFidelity');
+    const fidRange = document.getElementById('creatorAnimaSnapRefFidelityRange');
+    if (fidNum && fidRange && fidNum.value !== '') fidRange.value = fidNum.value;
     if (state.creatorAnimaSourceImage) refreshAnimaSourceMeta(state.creatorAnimaSourceImage);
     state.creatorAnimaSnapRefFolded = values.creatorAnimaSnapRefFolded === true;
     state.creatorAnimaSnapRefExtrasFolded = values.creatorAnimaSnapRefExtrasFolded !== false;
@@ -11486,7 +11549,361 @@ document.getElementById('creatorPickAnimaSnapRefMixStyle')?.addEventListener('cl
 });
 document.getElementById('creatorClearAnimaSnapRefMixStyle')?.addEventListener('click', () => setCreatorAnimaSnapRefMixStyle(''));
 document.getElementById('creatorAnimaSnapRefStrength').addEventListener('input', scheduleCreatorFormSave);
-document.getElementById('creatorAnimaSnapRefFidelity').addEventListener('input', () => { renderCreatorFeatureTests(); scheduleCreatorFormSave(); });
+document.getElementById('creatorAnimaSnapRefFidelity').addEventListener('input', () => {
+  const fidNum = document.getElementById('creatorAnimaSnapRefFidelity');
+  const fidRange = document.getElementById('creatorAnimaSnapRefFidelityRange');
+  if (fidRange && fidNum && fidNum.value !== '') fidRange.value = fidNum.value;
+  renderCreatorFeatureTests();
+  scheduleCreatorFormSave();
+});
+document.getElementById('creatorAnimaSnapRefFidelityRange')?.addEventListener('input', event => {
+  const fidNum = document.getElementById('creatorAnimaSnapRefFidelity');
+  if (fidNum) fidNum.value = event.target.value;
+  renderCreatorFeatureTests();
+  scheduleCreatorFormSave();
+});
+async function handleAnimaSnapRefPaste() {
+  if (!window.gemma?.pasteCreatorImage) return false;
+  try {
+    const pastedPath = await window.gemma.pasteCreatorImage();
+    if (!pastedPath) {
+      showToast('클립보드에 붙여넣을 이미지가 없습니다.');
+      return false;
+    }
+    addAnimaSnapRefMixImages([pastedPath]);
+    return true;
+  } catch (error) {
+    showToast(`이미지 붙여넣기 실패: ${error.message}`);
+    return false;
+  }
+}
+document.getElementById('creatorAnimaSnapRefMixPaste')?.addEventListener('click', handleAnimaSnapRefPaste);
+document.getElementById('creatorAnimaSnapRefMixPanel')?.addEventListener('paste', async event => {
+  const hasImage = Array.from(event.clipboardData?.items || []).some(item => item.type.startsWith('image/'));
+  if (!hasImage && !window.gemma?.pasteCreatorImage) return;
+  if (hasImage) {
+    event.preventDefault();
+    event.stopPropagation();
+    await handleAnimaSnapRefPaste();
+  }
+});
+document.addEventListener('paste', async event => {
+  if (state.creatorTab !== 'anima' || !creatorChecked('creatorAnimaUseSnapRef')) return;
+  if (creatorChecked('creatorAnimaSnapRefLegacy')) return;
+  const activeTag = document.activeElement?.tagName?.toLowerCase();
+  if (activeTag === 'textarea' || (activeTag === 'input' && document.activeElement?.type !== 'range' && document.activeElement?.type !== 'checkbox')) return;
+  const hasImage = Array.from(event.clipboardData?.items || []).some(item => item.type.startsWith('image/'));
+  if (!hasImage) return;
+  event.preventDefault();
+  await handleAnimaSnapRefPaste();
+});
+document.getElementById('creatorAnimaSnapRefBlendRatio')?.addEventListener('input', event => {
+  if (applySnapRefBlendWeights(event.target.value)) {
+    renderCreatorFeatureTests();
+    scheduleCreatorFormSave();
+  }
+});
+document.getElementById('creatorAnimaSnapRefBlendBar')?.addEventListener('click', event => {
+  const btn = event.target.closest('[data-snapref-blend]');
+  if (!btn) return;
+  const parts = String(btn.dataset.snaprefBlend || '').split(',').map(Number);
+  if (parts.length === 2 && applySnapRefBlendWeights(parts)) {
+    renderCreatorFeatureTests();
+    saveCreatorForm();
+  }
+});
+function readAnimaSnapRefSets() {
+  if (!window.SnapRefSets) return [];
+  const raw = localStorage.getItem(window.SnapRefSets.STORAGE_KEY);
+  const parsed = window.SnapRefSets.parseSets(raw || '[]');
+  return parsed.sets || [];
+}
+function writeAnimaSnapRefSets(sets) {
+  if (!window.SnapRefSets) return;
+  localStorage.setItem(window.SnapRefSets.STORAGE_KEY, JSON.stringify(sets));
+}
+function renderAnimaSnapRefSets() {
+  const sel = document.getElementById('creatorAnimaSnapRefSetSelect');
+  if (!sel) return;
+  const currentVal = sel.value;
+  const sets = readAnimaSnapRefSets();
+  sel.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = sets.length ? `저장된 참조 세트 (${sets.length}개)…` : '저장된 참조 세트…';
+  sel.appendChild(placeholder);
+  for (const s of sets) {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = `${s.name} (${s.references.length}장 · ${s.mode})`;
+    if (s.id === currentVal) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+renderAnimaSnapRefSets();
+document.getElementById('creatorAnimaSnapRefSetSave')?.addEventListener('click', async () => {
+  if (!window.SnapRefSets) return;
+  try {
+    const nameInput = document.getElementById('creatorAnimaSnapRefSetName');
+    const paths = (state.creatorAnimaSnapRefReferences || []).map(s => s.path).filter(Boolean);
+    if (paths.length) await refreshAnimaSnapRefMixMeta(paths);
+    const refsWithHash = (state.creatorAnimaSnapRefReferences || []).map(slot => ({
+      ...slot,
+      sha256: slot.sha256 || state.creatorAnimaSnapRefMixMeta?.[slot.path]?.sha256 || ''
+    }));
+    const setObj = window.SnapRefSets.serializeSet(nameInput?.value, {
+      mode: creatorInputValue('creatorAnimaSnapRefMode') || 'cs',
+      twoCharacters: creatorChecked('creatorAnimaSnapRefTwoCharacters'),
+      fidelity: Number(creatorInputValue('creatorAnimaSnapRefFidelity') || '1'),
+      countTag: creatorInputValue('creatorAnimaSnapRefCount'),
+      references: refsWithHash
+    });
+    const sets = readAnimaSnapRefSets().filter(item => item.name !== setObj.name);
+    sets.unshift(setObj);
+    writeAnimaSnapRefSets(sets);
+    renderAnimaSnapRefSets();
+    const sel = document.getElementById('creatorAnimaSnapRefSetSelect');
+    if (sel) sel.value = setObj.id;
+    if (nameInput) nameInput.value = '';
+    showToast(`참조 세트 "${setObj.name}"을(를) 저장했습니다.`);
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+document.getElementById('creatorAnimaSnapRefSetLoad')?.addEventListener('click', async () => {
+  if (!window.SnapRefSets) return;
+  const sel = document.getElementById('creatorAnimaSnapRefSetSelect');
+  const chosen = readAnimaSnapRefSets().find(s => s.id === sel?.value);
+  if (!chosen) return showToast('불러올 참조 세트를 선택해 주세요.');
+  try {
+    const inspectMap = {};
+    for (const ref of chosen.references) {
+      try {
+        const meta = window.gemma?.inspectCreatorImage ? await window.gemma.inspectCreatorImage(ref.path) : null;
+        inspectMap[ref.path] = meta ? { exists: true, sha256: meta.sha256 || '' } : { exists: false };
+      } catch {
+        inspectMap[ref.path] = { exists: false };
+      }
+    }
+    const check = window.SnapRefSets.validateRestoredSet(chosen, inspectMap);
+    state.creatorAnimaSnapRefReferences = check.validReferences;
+    const modeEl = document.getElementById('creatorAnimaSnapRefMode');
+    if (modeEl) modeEl.value = chosen.mode;
+    const duoEl = document.getElementById('creatorAnimaSnapRefTwoCharacters');
+    if (duoEl) duoEl.checked = chosen.twoCharacters;
+    const fidEl = document.getElementById('creatorAnimaSnapRefFidelity');
+    if (fidEl) fidEl.value = String(chosen.fidelity);
+    const countEl = document.getElementById('creatorAnimaSnapRefCount');
+    if (countEl) countEl.value = chosen.countTag || '';
+    const legacyEl = document.getElementById('creatorAnimaSnapRefLegacy');
+    if (legacyEl) legacyEl.checked = false;
+    creatorConversionEpoch += 1;
+    renderCreatorFeatureTests();
+    saveCreatorForm();
+    if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+    if (check.warnings.length) showToast(check.warnings.join(' '));
+    else showToast(`참조 세트 "${chosen.name}"을(를) 불러왔습니다.`);
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+document.getElementById('creatorAnimaSnapRefSetDelete')?.addEventListener('click', () => {
+  const sel = document.getElementById('creatorAnimaSnapRefSetSelect');
+  const id = sel?.value;
+  if (!id) return;
+  const next = readAnimaSnapRefSets().filter(s => s.id !== id);
+  writeAnimaSnapRefSets(next);
+  renderAnimaSnapRefSets();
+  showToast('선택한 참조 세트를 삭제했습니다.');
+});
+function getAnimaCompareVariants() {
+  if (!Array.isArray(state.creatorAnimaSnapRefCompareVariants) || state.creatorAnimaSnapRefCompareVariants.length < 2) {
+    const mode = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
+    const fidelity = Number(creatorInputValue('creatorAnimaSnapRefFidelity') || '1');
+    const twoChars = creatorChecked('creatorAnimaSnapRefTwoCharacters');
+    const strengths = (state.creatorAnimaSnapRefReferences || []).map(s => Number(s.strength ?? 1));
+    const altStrengths = strengths.map((s, idx) => (idx === 1 ? 0.4 : s));
+    state.creatorAnimaSnapRefCompareVariants = [
+      { label: '비교 A (기준)', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: fidelity, strengths },
+      { label: '비교 B (변형)', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: fidelity, strengths: altStrengths }
+    ];
+  }
+  return state.creatorAnimaSnapRefCompareVariants;
+}
+function renderAnimaSnapRefCompare() {
+  const listEl = document.getElementById('creatorAnimaSnapRefCompareList');
+  const sumEl = document.getElementById('creatorAnimaSnapRefCompareSummary');
+  const addBtn = document.getElementById('creatorAnimaSnapRefCompareAdd');
+  if (!listEl) return;
+  const variants = getAnimaCompareVariants();
+  if (addBtn) addBtn.disabled = variants.length >= 4;
+  listEl.replaceChildren();
+  variants.forEach((v, idx) => {
+    const row = document.createElement('div');
+    row.className = 'creator-snapref-compare-row';
+    const labelIn = document.createElement('input');
+    labelIn.type = 'text';
+    labelIn.value = v.label || `비교 ${idx + 1}`;
+    labelIn.setAttribute('aria-label', `${idx + 1}번 비교 이름`);
+    labelIn.addEventListener('input', () => { v.label = labelIn.value; updateAnimaCompareSummary(); });
+    const rightControls = document.createElement('div');
+    rightControls.style.display = 'flex';
+    rightControls.style.gap = '4px';
+    rightControls.style.alignItems = 'center';
+    const fidIn = document.createElement('input');
+    fidIn.type = 'number';
+    fidIn.min = '0';
+    fidIn.max = '1';
+    fidIn.step = '0.05';
+    fidIn.value = String(v.snapRefFidelity ?? 1);
+    fidIn.style.width = '58px';
+    fidIn.title = 'Fidelity (0~1)';
+    fidIn.addEventListener('input', () => {
+      const n = Number(fidIn.value);
+      if (Number.isFinite(n)) { v.snapRefFidelity = Math.max(0, Math.min(1, n)); updateAnimaCompareSummary(); }
+    });
+    const strIn = document.createElement('input');
+    strIn.type = 'text';
+    strIn.value = Array.isArray(v.strengths) ? v.strengths.join(', ') : '';
+    strIn.placeholder = '강도 예: 1, 0.4';
+    strIn.style.width = '88px';
+    strIn.title = '슬롯별 강도 (쉼표 구분)';
+    strIn.addEventListener('input', () => {
+      v.strengths = strIn.value.split(',').map(x => Number(x.trim())).filter(n => Number.isFinite(n) && n >= 0 && n <= 2);
+      updateAnimaCompareSummary();
+    });
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.textContent = '×';
+    rmBtn.disabled = variants.length <= 2;
+    rmBtn.addEventListener('click', () => {
+      if (variants.length <= 2) return;
+      variants.splice(idx, 1);
+      renderAnimaSnapRefCompare();
+    });
+    rightControls.append(fidIn, strIn, rmBtn);
+    row.append(labelIn, rightControls);
+    listEl.appendChild(row);
+  });
+  updateAnimaCompareSummary();
+}
+function updateAnimaCompareSummary() {
+  const sumEl = document.getElementById('creatorAnimaSnapRefCompareSummary');
+  if (!sumEl || !window.SnapRefCompare) return;
+  try {
+    const base = {
+      ...creatorGenerationOptions(),
+      promptSource: String(state.promptConversions?.anima?.source || '')
+    };
+    const compareMode = creatorInputValue('creatorAnimaSnapRefCompareMode') || 'settings-only';
+    const plan = window.SnapRefCompare.buildComparePlan(base, getAnimaCompareVariants(), { compareMode });
+    sumEl.textContent = plan.summaryText.replace(/\n/g, ' | ');
+  } catch (error) {
+    sumEl.textContent = error.message;
+  }
+}
+document.getElementById('creatorAnimaSnapRefCompareMode')?.addEventListener('change', updateAnimaCompareSummary);
+document.getElementById('creatorAnimaSnapRefComparePresetHf08')?.addEventListener('click', () => {
+  state.creatorAnimaSnapRefCompareVariants = [
+    { label: 'HF08 기준 (1.0 / 1.0)', snapRefMode: 'cs', snapRefTwoCharacters: false, snapRefFidelity: 1.0, strengths: [1.0, 1.0] },
+    { label: 'HF08 혼합 (1.0 / 0.4)', snapRefMode: 'cs', snapRefTwoCharacters: false, snapRefFidelity: 1.0, strengths: [1.0, 0.4] }
+  ];
+  renderAnimaSnapRefCompare();
+});
+document.getElementById('creatorAnimaSnapRefComparePresetFidelity')?.addEventListener('click', () => {
+  const mode = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
+  const twoChars = creatorChecked('creatorAnimaSnapRefTwoCharacters');
+  const strengths = (state.creatorAnimaSnapRefReferences || []).map(s => Number(s.strength ?? 1));
+  state.creatorAnimaSnapRefCompareVariants = [
+    { label: 'Fidelity 1.0', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 1.0, strengths },
+    { label: 'Fidelity 0.5', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 0.5, strengths }
+  ];
+  renderAnimaSnapRefCompare();
+});
+document.getElementById('creatorAnimaSnapRefCompareAdd')?.addEventListener('click', () => {
+  const variants = getAnimaCompareVariants();
+  if (variants.length >= 4) return;
+  const last = variants[variants.length - 1];
+  variants.push({ ...last, label: `비교 ${variants.length + 1}`, strengths: [...(last.strengths || [])] });
+  renderAnimaSnapRefCompare();
+});
+document.getElementById('creatorAnimaSnapRefCompareRun')?.addEventListener('click', async () => {
+  if (!window.SnapRefCompare) return;
+  if (state.creatorGenerating) return showToast('이미 생성 작업이 진행 중입니다.');
+  const refs = state.creatorAnimaSnapRefReferences || [];
+  if (!refs.some(s => s.path && s.strength > 0)) return showToast('강도가 0보다 큰 SnapRef 참조 이미지를 최소 1장 추가해 주세요.');
+  const base = {
+    ...creatorGenerationOptions(),
+    promptSource: String(state.promptConversions?.anima?.source || '')
+  };
+  const compareMode = creatorInputValue('creatorAnimaSnapRefCompareMode') || 'settings-only';
+  let plan;
+  try {
+    plan = window.SnapRefCompare.buildComparePlan(base, getAnimaCompareVariants(), { compareMode });
+  } catch (error) {
+    return showToast(error.message);
+  }
+  if (typeof window.confirm === 'function' && !window.confirm(plan.summaryText)) return;
+  const paths = [...new Set(plan.jobs.flatMap(j => (j.options.snapRefReferences || []).filter(s => s.strength > 0).map(s => s.path)))];
+  if (paths.length && typeof refreshAnimaSnapRefMixMeta === 'function') await refreshAnimaSnapRefMixMeta(paths);
+  let completed = 0;
+  try {
+    for (const job of plan.jobs) {
+      applyCreatorGeneration({ state: 'preparing', message: `SnapRef Compare ${job.index + 1}/${plan.count} (${job.label})`, percent: 2 });
+      job.options.snapRefReferences = (job.options.snapRefReferences || []).map(slot => {
+        const sha256 = state.creatorAnimaSnapRefMixMeta?.[slot.path]?.sha256;
+        return sha256 && slot.strength > 0 ? { ...slot, sha256 } : slot;
+      });
+      if (!job.skipPromptConversion && state.settings?.creatorPromptTranslate !== false && String(job.options.prompt || '').trim()) {
+        const snapMeta = creatorActiveSnapInfo('anima', job.options);
+        const expanded = await window.gemma.expandCreatorPrompt({
+          kind: 'anima',
+          mode: 'text',
+          request: job.options.prompt,
+          fallback: job.options.prompt,
+          safety: state.settings.creatorSafetyLevel,
+          fidelity: state.settings.creatorFidelityLevel,
+          appearance: (!snapMeta.activeSnapMode || snapMeta.activeSnapMode === 'style' || (snapMeta.activeSnapMode === 'mix' && !snapMeta.snapRefHasChar) || snapMeta.snapRefTextCompanion) ? creatorAppearanceOption('anima') : false,
+          animaProfile: creatorAnimaProfileId(),
+          modelName: job.options.modelName || undefined,
+          useSnapRef: true,
+          snapRefMode: snapMeta.activeSnapMode,
+          snapRefAdapter: snapMeta.activeSnapAdapter,
+          snapRefRoles: snapMeta.snapRefRoles,
+          snapRefHasChar: snapMeta.snapRefHasChar,
+          snapRefHasStyle: snapMeta.snapRefHasStyle,
+          snapRefImageDigest: snapMeta.snapRefImageDigest,
+          snapRefNodeRevision: snapMeta.snapRefNodeRevision,
+          snapRefRolePolicy: snapMeta.snapRefRolePolicy,
+          snapRefTwoCharacters: snapMeta.snapRefTwoCharacters,
+          snapRefTextCompanion: snapMeta.snapRefTextCompanion,
+          snapRefCount: snapMeta.snapRefCount
+        });
+        if (expanded?.prompt) job.options.prompt = expanded.prompt;
+        if (expanded?.negativePrompt && creatorUsesConvertedNegative()) job.options.negativePrompt = expanded.negativePrompt;
+      }
+      if (typeof applyCreatorGenerationStamps === 'function') applyCreatorGenerationStamps(job.options);
+      job.options.trace = {
+        requestId: `cmp-${Date.now().toString(36)}-${job.index}`,
+        formRevision: creatorFormRevision,
+        currentFormRevision: creatorFormRevision,
+        canceled: false,
+        path: 'anima',
+        seedMode: 'fixed',
+        compareMode: job.compareMode,
+        compareLabel: job.label
+      };
+      const res = await window.gemma.generateCreator(job.options);
+      if (res?.ok !== false) completed += 1;
+    }
+    showToast(`SnapRef 비교 생성 ${completed}/${plan.count}건 완료 (고정 시드 ${plan.seed})`);
+    if (typeof loadCreatorGallery === 'function') loadCreatorGallery({ previewLatest: true, previewKind: 'anima' });
+  } catch (error) {
+    showToast(`SnapRef 비교 생성 중단: ${error.message}`);
+  } finally {
+    applyCreatorGeneration({ state: 'idle', message: '', percent: 0 });
+  }
+});
 document.getElementById('creatorAnimaSnapRefMixAdd')?.addEventListener('click', async () => {
   try {
     const selected = await window.gemma.pickCreatorImages({ maxCount: 8, title: 'SnapRef 참조 이미지 선택 (최대 8장)' });
@@ -11915,6 +12332,59 @@ window.addEventListener('resize', () => {
   cancelAnimationFrame(creatorLightboxResizeFrame);
   creatorLightboxResizeFrame = requestAnimationFrame(fitCreatorLightboxImage);
 });
+async function handleCreatorResultSnapRefAction(action, item) {
+  if (!item?.path || item.isVideo || item.kind === 'video' || !/\.(png|jpe?g|webp|bmp)$/i.test(item.path)) {
+    return showToast('정지 이미지 결과에서만 사용할 수 있습니다.');
+  }
+  if (action === 'snapref-seed') {
+    if (!window.gemma?.readCreatorImageMetadata) return showToast('이미지 메타데이터 읽기 기능을 찾지 못했습니다.');
+    try {
+      const report = await window.gemma.readCreatorImageMetadata(item.path);
+      const rawSeed = report?.generation?.seed;
+      const seed = (rawSeed !== undefined && rawSeed !== null && String(rawSeed).trim() !== '') ? Number(rawSeed) : NaN;
+      if (!Number.isSafeInteger(seed) || seed < 0) {
+        return showToast('이 이미지에서 복원할 수 있는 시드를 찾지 못했습니다.');
+      }
+      if (typeof setCreatorTab === 'function') setCreatorTab('anima');
+      const seedEl = document.getElementById('creatorAnimaSeed');
+      const randEl = document.getElementById('creatorAnimaRandomSeed');
+      if (seedEl) seedEl.value = String(seed);
+      if (randEl) randEl.checked = false;
+      saveCreatorForm();
+      showToast(`이미지 시드 ${seed}을(를) Anima에 복원했습니다.`);
+    } catch (error) {
+      showToast(`시드 복원 실패: ${error.message}`);
+    }
+    return;
+  }
+  if (typeof setCreatorTab === 'function') setCreatorTab('anima');
+  const useSnap = document.getElementById('creatorAnimaUseSnapRef');
+  const modeEl = document.getElementById('creatorAnimaSnapRefMode');
+  const legacyEl = document.getElementById('creatorAnimaSnapRefLegacy');
+  if (useSnap) useSnap.checked = true;
+  if (legacyEl) legacyEl.checked = false;
+  if (!Array.isArray(state.creatorAnimaSnapRefReferences)) state.creatorAnimaSnapRefReferences = [];
+  if (action === 'snapref-char') {
+    if (modeEl) modeEl.value = 'char';
+    state.creatorAnimaSnapRefReferences = [{ id: `snapref-${Date.now()}-0`, path: item.path, role: 'char', strength: 1 }];
+    showToast('선택한 결과를 SnapRef 캐릭터 참조로 넣었습니다.');
+  } else if (action === 'snapref-style') {
+    if (modeEl) modeEl.value = 'style';
+    state.creatorAnimaSnapRefReferences = [{ id: `snapref-${Date.now()}-0`, path: item.path, role: 'style', strength: 1 }];
+    showToast('선택한 결과를 SnapRef 화풍 참조로 넣었습니다.');
+  } else if (action === 'snapref-add') {
+    if (state.creatorAnimaSnapRefReferences.length >= 8) {
+      return showToast('SnapRef 참조는 최대 8장까지 추가할 수 있습니다.');
+    }
+    addAnimaSnapRefMixImages([item.path]);
+    return;
+  }
+  creatorConversionEpoch += 1;
+  if (typeof refreshAnimaSnapRefMixMeta === 'function') refreshAnimaSnapRefMixMeta([item.path]);
+  renderCreatorFeatureTests();
+  saveCreatorForm();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+}
 function canReadCreatorResultMetadata(item) {
   return Boolean(item?.path && !item.isVideo && item.kind !== 'video' && /\.(png|jpe?g|webp|bmp)$/i.test(item.path));
 }
@@ -11923,7 +12393,7 @@ function openCreatorResultContextMenu(event, item) {
   event.preventDefault();
   state.creatorResultContextItem = item;
   const menu = elements.creatorResultContextMenu;
-  for (const button of menu.querySelectorAll('[data-creator-result-action^="metadata-"]')) button.hidden = !canReadCreatorResultMetadata(item);
+  for (const button of menu.querySelectorAll('[data-creator-result-action^="metadata-"], [data-creator-result-action^="snapref-"]')) button.hidden = !canReadCreatorResultMetadata(item);
   menu.hidden = false;
   menu.style.left = `${Math.max(0, Math.min(event.clientX, innerWidth - menu.offsetWidth - 4))}px`;
   menu.style.top = `${Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight - 4))}px`;
@@ -11949,6 +12419,13 @@ elements.creatorResultContextMenu.addEventListener('click', async event => {
     const handler = action === 'metadata-view' ? inspector?.openCreatorImage : inspector?.copyCreatorImage;
     if (!handler) { showToast('이미지 정보 기능을 찾지 못했습니다.'); return; }
     await handler(item);
+    return;
+  }
+  if (action === 'snapref-char' || action === 'snapref-style' || action === 'snapref-add' || action === 'snapref-seed') {
+    if (!canReadCreatorResultMetadata(item)) return;
+    if (typeof handleCreatorResultSnapRefAction === 'function') {
+      await handleCreatorResultSnapRefAction(action, item);
+    }
     return;
   }
   if (actionButton.dataset.creatorResultAction === 'desktop') {
@@ -15706,7 +16183,39 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     if (random.checked) random.checked = false;
   }
 
+  function parseUsedSeedText(text) {
+    const m = String(text || '').match(/(\d+)\s*$/);
+    if (!m) return null;
+    const n = Number(m[1]);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  }
+
+  function applyUsedSeed(kind) {
+    const ids = KIND_IDS[kind];
+    if (!ids) return null;
+    const used = $(ids.used);
+    const seedInput = $(ids.seed);
+    const random = $(ids.random);
+    const seed = parseUsedSeedText(used?.textContent);
+    if (seed === null || !seedInput) {
+      if (typeof showToast === 'function') showToast('복원할 직전 사용 시드가 없습니다.');
+      return null;
+    }
+    seedInput.value = String(seed);
+    if (random) random.checked = false;
+    seedInput.dispatchEvent(new Event('change', { bubbles: true }));
+    if (typeof showToast === 'function') showToast(`사용 시드 ${seed}을(를) 고정했습니다.`);
+    return seed;
+  }
+
   function bindSeedFix() {
+    const applyBtn = $('creatorAnimaApplyUsedSeed');
+    if (applyBtn && applyBtn.dataset.gsUsedSeedBound !== '1') {
+      applyBtn.dataset.gsUsedSeedBound = '1';
+      applyBtn.addEventListener('click', function () {
+        applyUsedSeed('anima');
+      });
+    }
     Object.keys(KIND_IDS).forEach(function (kind) {
       const ids = KIND_IDS[kind];
       const random = $(ids.random);

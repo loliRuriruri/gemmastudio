@@ -1498,6 +1498,26 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 .creator-snapref-mix-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; }
 .creator-snapref-mix-row select, .creator-snapref-mix-row input { min-width: 0; font-size: 11.5px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
 .creator-snapref-mix-row input[type="number"] { width: 72px; }
+.creator-snapref-mix-strength-wrap { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.creator-snapref-strength-range { flex: 1; min-width: 50px; accent-color: var(--accent); }
+.creator-snapref-fidelity-row { display: flex; align-items: center; gap: 8px; }
+.creator-snapref-fidelity-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+.creator-snapref-fidelity-row input[type="number"] { width: 76px; }
+.creator-snapref-blend-bar:not([hidden]) { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.creator-snapref-blend-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; }
+.creator-snapref-blend-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.creator-snapref-blend-controls input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+.creator-snapref-blend-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+.creator-snapref-blend-presets button, .creator-snapref-sets-bar button, .creator-snapref-compare-presets button { padding: 3px 8px; font-size: 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+.creator-snapref-sets-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.creator-snapref-sets-bar input, .creator-snapref-sets-bar select { min-width: 110px; flex: 1; font-size: 11.5px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
+.creator-snapref-compare, .creator-snapref-advanced { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.creator-snapref-compare > summary, .creator-snapref-advanced > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text); }
+.creator-snapref-compare-body, .creator-snapref-advanced-body { display: grid; gap: 8px; margin-top: 8px; }
+.creator-snapref-compare-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.creator-snapref-compare-list { display: grid; gap: 6px; }
+.creator-snapref-compare-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); font-size: 11.5px; }
+.creator-snapref-compare-row input[type="text"], .creator-snapref-compare-row input[type="number"], .creator-snapref-compare-row select { font-size: 11.5px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--input-bg); color: var(--text); }
 .creator-snapref-mix-move { display: flex; gap: 4px; }
 .creator-snapref-mix-move button { padding: 2px 6px; font-size: 11px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); color: var(--text-soft); cursor: pointer; }
 .creator-snapref-mix-move button:disabled { opacity: .4; cursor: not-allowed; }
