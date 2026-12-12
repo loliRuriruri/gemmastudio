@@ -2828,13 +2828,14 @@ function addAnimaSnapRefMixImages(paths) {
     showToast('SnapRef 참조는 최대 8장까지 추가할 수 있습니다.');
     return 0;
   }
+  const mode = typeof creatorInputValue === 'function' ? (creatorInputValue('creatorAnimaSnapRefMode') || 'cs') : 'cs';
   const duoLimit = creatorChecked('creatorAnimaSnapRefTwoCharacters') ? 2 : 1;
   const charCount = slots.filter(slot => slot.role !== 'style' && slot.strength > 0).length;
   incoming.forEach((filePath, offset) => {
     slots.push({
       id: `snapref-${Date.now()}-${slots.length}-${offset}`,
       path: filePath,
-      role: charCount + offset < duoLimit ? 'char' : 'style',
+      role: mode === 'mix' ? (charCount + offset < duoLimit ? 'char' : 'style') : mode,
       strength: 1
     });
   });
@@ -6416,9 +6417,12 @@ function hasDuplicateSnapRefSlot(slots) {
 }
 
 function applySnapRefBlendWeights(ratioOrWeights) {
+  const form = typeof creatorAnimaSnapRefV3Form === 'function' ? creatorAnimaSnapRefV3Form() : null;
+  if (form && (form.legacy || form.twoCharacters || form.mode === 'style')) return false;
   const slots = state.creatorAnimaSnapRefReferences || [];
-  const activeChars = slots.filter(slot => slot.path && slot.strength > 0 && slot.role !== 'style');
-  if (activeChars.length !== 2) return false;
+  const active = slots.filter(slot => slot.path && slot.strength > 0);
+  const activeChars = active.filter(slot => (form?.mix ? slot.role : (form?.mode || slot.role)) !== 'style');
+  if (active.length !== 2 || activeChars.length !== 2) return false;
   if (Array.isArray(ratioOrWeights) && ratioOrWeights.length === 2) {
     activeChars[0].strength = Math.max(0, Math.min(2, Math.round(Number(ratioOrWeights[0]) * 100) / 100));
     activeChars[1].strength = Math.max(0, Math.min(2, Math.round(Number(ratioOrWeights[1]) * 100) / 100));

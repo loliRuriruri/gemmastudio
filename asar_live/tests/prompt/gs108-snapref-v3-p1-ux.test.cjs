@@ -263,6 +263,21 @@ test('SR18 & HF01-05 UI UX: markup, blend ratio, mode guides, gallery still re-r
   assert.equal(seedCtx.parseUsedSeedText('사용 시드: 0'), 0);
   assert.equal(seedCtx.parseUsedSeedText('사용 시드: 442743729'), 442743729);
   assert.equal(seedCtx.parseUsedSeedText('사용 시드: —'), null);
+
+  // Adding 2 images in cs mode assigns 'cs' to both, and mix-originated roles still blend in cs mode
+  state.creatorAnimaSnapRefReferences = [];
+  elements.get('creatorAnimaSnapRefMode').value = 'cs';
+  elements.get('creatorAnimaSnapRefTwoCharacters').checked = false;
+  vm.runInContext(sliceFunction(rendererSrc, 'addAnimaSnapRefMixImages'), ctx, { filename: 'renderer.js' });
+  ctx.addAnimaSnapRefMixImages(['C:\\refs\\a.png', 'C:\\refs\\b.png']);
+  assert.deepEqual(state.creatorAnimaSnapRefReferences.map(r => r.role), ['cs', 'cs']);
+  assert.equal(ctx.applySnapRefBlendWeights([1, 0.4]), true);
+  assert.deepEqual(state.creatorAnimaSnapRefReferences.map(r => r.strength), [1, 0.4]);
+
+  // Even if slots originated with mix role ['char', 'style'], switching to cs still blends them
+  state.creatorAnimaSnapRefReferences[1].role = 'style';
+  assert.equal(ctx.applySnapRefBlendWeights(0.7), true);
+  assert.deepEqual(state.creatorAnimaSnapRefReferences.map(r => r.strength), [0.7, 0.3]);
 });
 
 test('main.js has zero duplicate ipcMain.handle channels and one creator:paste-image handler', () => {
