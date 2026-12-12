@@ -3660,7 +3660,9 @@ async function generateCreator(options = {}) {
     }
     let selectedV3 = null;
     if (selectV3) {
-      if (options.modelName !== 'anima-base-v1.0.safetensors') throw new Error('SnapRef v3는 현재 Anima Base v1.0에서만 사용할 수 있습니다.');
+      if (options.modelName !== 'anima-base-v1.0.safetensors' || !creatorModelChoices('anima').models.some(entry => entry.name === options.modelName)) {
+        throw new Error('SnapRef v3는 설치된 Anima Base v1.0에서만 사용할 수 있습니다.');
+      }
       if (options.snapRefMode === 'mix') throw new Error('기존 Mix를 쓰려면 SnapRef 버전에서 기존 v2s를 선택해 주세요.');
       selectedV3 = findCreatorSnapRefV3Adapter();
       if (!selectedV3 || !creatorSnapRefNodeInfo().twoCharacters) throw new Error('SnapRef v3 노드와 전용 가중치가 필요합니다.');

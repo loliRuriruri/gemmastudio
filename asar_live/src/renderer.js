@@ -6740,6 +6740,12 @@ function syncCreatorAnimaQuality(capsOverride = null) {
   }
 }
 
+function creatorSnapRefV3BaseChoice(requested, choices) {
+  const expected = 'anima-base-v1.0.safetensors';
+  const resolved = String(requested || choices?.defaultModel || '').trim().toLowerCase();
+  return resolved === expected && Boolean(choices?.models?.some(entry => String(entry?.name || '').toLowerCase() === expected));
+}
+
 function creatorAnimaSnapRefV3Form() {
   const version = creatorInputValue('creatorAnimaSnapRefVersion') === 'v3' ? 'v3' : 'legacy';
   const mode = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
@@ -6916,7 +6922,7 @@ function renderCreatorFeatureTests(forceRefresh = false) {
       const adapter = feature?.snapRefAdapter || '';
       const modeNow = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
       if (versionNow === 'v3') {
-        const baseModel = creatorModelSelection.anima === 'anima-base-v1.0.safetensors';
+        const baseModel = creatorSnapRefV3BaseChoice(creatorModelSelection.anima, creatorModelChoicesCache?.anima);
         const validMode = modeNow !== 'mix' && (modeNow !== 'style' || feature?.snapRefV3Style);
         if (!baseModel) snapStatus.textContent = 'SnapRef v3를 쓰려면 Anima Base v1.0을 선택해 주세요.';
         else if (!feature?.snapRefV3Duo) snapStatus.textContent = 'SnapRef v3 노드와 전용 가중치가 필요합니다.';
@@ -9564,7 +9570,7 @@ async function startCreatorGeneration(control = {}) {
     if (options.kind === 'ming' && options.mode === 'layer' && !options.sourceImage) return showToast('레이어 분해할 원본 이미지를 선택해 주세요.');
     if (options.kind === 'moss' && options.useSnapRef && !options.snapRefImage) return showToast('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
     if (options.kind === 'anima' && options.useSnapRef && options.snapRefVersion === 'v3') {
-      if (options.modelName !== 'anima-base-v1.0.safetensors') return showToast('SnapRef v3는 Anima Base v1.0에서만 사용할 수 있습니다.');
+      if (!creatorSnapRefV3BaseChoice(options.modelName, creatorModelChoicesCache?.anima)) return showToast('SnapRef v3는 설치된 Anima Base v1.0에서만 사용할 수 있습니다.');
       if (options.snapRefMode === 'mix') return showToast('Mix는 기존 버전에서 사용할 수 있습니다.');
       if (options.snapRefTwoCharacters) {
         if (!options.snapRefImage || !options.snapRefImage2) return showToast('캐릭터 1과 캐릭터 2의 참조 이미지를 각각 한 장 선택해 주세요.');

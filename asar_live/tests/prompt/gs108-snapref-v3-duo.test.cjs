@@ -98,3 +98,19 @@ test('renderer dual reference options never read old image slot 2 or 3 and do no
   assert.match(html,/id="creatorAnimaSnapRefVersion"[\s\S]{0,220}<option value="legacy" selected/);
   assert.match(html,/id="creatorAnimaSnapRefTwoCharacters" type="checkbox"/);
 });
+
+
+test('SnapRef v3 accepts blank built-in model only when catalog default is present Base v1.0', () => {
+  const file = 'anima-base-v1.0.safetensors';
+  const turbo = 'anima-turbo-v1.2.safetensors';
+  const catalog = {defaultModel:file, models:[{name:file,isDefault:true},{name:turbo}]};
+  const ctx = vm.createContext({});
+  vm.runInContext(fn(renderer, 'creatorSnapRefV3BaseChoice'), ctx);
+  assert.equal(ctx.creatorSnapRefV3BaseChoice('',catalog),true);
+  assert.equal(ctx.creatorSnapRefV3BaseChoice(file,catalog),true);
+  assert.equal(ctx.creatorSnapRefV3BaseChoice(turbo,catalog),false);
+  assert.equal(ctx.creatorSnapRefV3BaseChoice('',{...catalog,defaultModel:turbo}),false);
+  assert.equal(ctx.creatorSnapRefV3BaseChoice('',{...catalog,models:[{name:turbo}]}),false);
+  assert.equal(ctx.creatorSnapRefV3BaseChoice('',null),false);
+  assert.match(main, /options\.modelName = resolveCreatorModel\(kind, options\.modelName, options\.mode\)/);
+});
