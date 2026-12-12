@@ -11577,14 +11577,18 @@ window.addEventListener('resize', () => {
   cancelAnimationFrame(creatorLightboxResizeFrame);
   creatorLightboxResizeFrame = requestAnimationFrame(fitCreatorLightboxImage);
 });
+function canReadCreatorResultMetadata(item) {
+  return Boolean(item?.path && !item.isVideo && item.kind !== 'video' && /\.(png|jpe?g|webp|bmp)$/i.test(item.path));
+}
 function openCreatorResultContextMenu(event, item) {
   if (!item?.path) return;
   event.preventDefault();
   state.creatorResultContextItem = item;
   const menu = elements.creatorResultContextMenu;
+  for (const button of menu.querySelectorAll('[data-creator-result-action^="metadata-"]')) button.hidden = !canReadCreatorResultMetadata(item);
   menu.hidden = false;
-  menu.style.left = `${Math.min(event.clientX, innerWidth - 165)}px`;
-  menu.style.top = `${Math.min(event.clientY, innerHeight - 48)}px`;
+  menu.style.left = `${Math.max(0, Math.min(event.clientX, innerWidth - menu.offsetWidth - 4))}px`;
+  menu.style.top = `${Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight - 4))}px`;
 }
 elements.creatorPreviewStage.addEventListener('contextmenu', event => openCreatorResultContextMenu(event, state.creatorLatestItem));
 elements.creatorGallery.addEventListener('contextmenu', event => {
@@ -11596,6 +11600,15 @@ elements.creatorResultContextMenu.addEventListener('click', async event => {
   if (!actionButton) return;
   const item = state.creatorResultContextItem;
   elements.creatorResultContextMenu.hidden = true;
+  const action = actionButton.dataset.creatorResultAction;
+  if (action === 'metadata-view' || action === 'metadata-copy') {
+    if (!canReadCreatorResultMetadata(item)) return;
+    const inspector = window.GemmaMetaInspector;
+    const handler = action === 'metadata-view' ? inspector?.openCreatorImage : inspector?.copyCreatorImage;
+    if (!handler) { showToast('이미지 정보 기능을 찾지 못했습니다.'); return; }
+    await handler(item);
+    return;
+  }
   if (actionButton.dataset.creatorResultAction === 'desktop') {
     if (!item?.path) return;
     try {

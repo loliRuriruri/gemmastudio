@@ -68,6 +68,7 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
   getCreatorGallery: directories => ipcRenderer.invoke('creator:gallery', directories),
   pickCreatorImages: options => ipcRenderer.invoke('creator:pick-images', options),
   inspectCreatorImage: filePath => ipcRenderer.invoke('creator:inspect-image', filePath),
+  readCreatorImageMetadata: filePath => ipcRenderer.invoke('creator:read-image-metadata', filePath),
   pickCreatorImage: () => ipcRenderer.invoke('creator:pick-image'),
   pickCreatorVideo: () => ipcRenderer.invoke('creator:pick-video'),
   pickCreatorOutput: (kind, current) => ipcRenderer.invoke('creator:pick-output', kind, current),

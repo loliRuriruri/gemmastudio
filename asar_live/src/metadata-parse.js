@@ -790,6 +790,7 @@
   async function parsePng(bytes, options, deadline) {
     const warnings = [];
     const texts = [];
+    const exifTags = [];
     let width = 0;
     let height = 0;
     let bitDepth = 0;
@@ -850,6 +851,8 @@
         } catch (error) {
           warnings.push(type + ' 처리 중 오류: ' + String(error && error.message || error));
         }
+      } else if (type === 'eXIf' && data.length <= LIMITS.maxTextBytes && !exifTags.length) {
+        exifTags.push(...readTiff(data, warnings));
       } else if (type === 'iCCP') {
         warnings.push('ICC 프로필 청크가 있습니다. 색변환은 하지 않습니다.');
       } else if (type === 'IDAT') idat.push(data);
@@ -877,7 +880,7 @@
     } else if (idat.length && pixels > LIMITS.maxStealthPixels) {
       warnings.push('이미지가 2메가픽셀을 넘어 스테일스 PNG는 확인하지 않았습니다.');
     }
-    return { format: 'png', width, height, texts, warnings, stealth, icc: warnings.some(item => item.indexOf('ICC') === 0) };
+    return { format: 'png', width, height, texts, warnings, stealth, exifTags, icc: warnings.some(item => item.indexOf('ICC') === 0) };
   }
 
   function tiffValue(bytes, order, type, count, valueOffset, tiffStart) {
@@ -1423,6 +1426,19 @@
     };
   }
 
+  function parseBmp(bytes) {
+    if (bytes.length < 26) return null;
+    const size = u32le(bytes, 14);
+    const pixelOffset = u32le(bytes, 10);
+    if ((size !== 12 && size < 40) || 14 + size > bytes.length || pixelOffset < 14 + size || pixelOffset >= bytes.length) return null;
+    const core = size === 12;
+    const width = core ? u16le(bytes, 18) : viewAt(bytes, 18, 4).getInt32(0, true);
+    const height = core ? u16le(bytes, 20) : Math.abs(viewAt(bytes, 22, 4).getInt32(0, true));
+    const planes = u16le(bytes, core ? 22 : 26);
+    if (width < 1 || height < 1 || planes !== 1) return null;
+    return { format: 'bmp', width, height, texts: [], warnings: [] };
+  }
+
   async function parse(input, options) {
     const opts = options || {};
     const deadline = opts.deadline === 0 ? 0 : (opts.deadline || (Date.now() + LIMITS.deadlineMs));
@@ -1445,6 +1461,7 @@
     if (bytes.length >= 8 && PNG_SIG.every((b, i) => bytes[i] === b)) container = await parsePng(bytes, opts, deadline);
     else if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8) container = parseJpeg(bytes, warnings, deadline);
     else if (bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP') container = parseWebp(bytes, warnings, deadline);
+    else if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) container = parseBmp(bytes);
     else if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) container = parseWebm(bytes, warnings, deadline);
     else container = parseMp4(bytes, warnings, deadline, fileSize);
     if (!container) {

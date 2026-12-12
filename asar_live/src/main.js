@@ -3194,6 +3194,64 @@ function creatorOutputDirectory(kind, requested = '') {
   return path.resolve(creatorOutputRoot);
 }
 
+const creatorImageMetadataRoots = new Map();
+const CREATOR_IMAGE_METADATA_MAX_BYTES = 64 * 1024 * 1024;
+
+// Only main-process destinations made by Creator or explicitly chosen by the user
+// can extend the default output scope. The metadata IPC accepts no roots from the renderer.
+function registerCreatorImageMetadataRoot(directory) {
+  try {
+    const root = path.resolve(directory);
+    const real = fs.realpathSync.native(root);
+    if (!fs.statSync(real).isDirectory()) return;
+    if (creatorImageMetadataRoots.size >= 64 && !creatorImageMetadataRoots.has(root)) {
+      creatorImageMetadataRoots.delete(creatorImageMetadataRoots.keys().next().value);
+    }
+    creatorImageMetadataRoots.set(root, real);
+  } catch {}
+}
+
+function creatorImageMetadataWithin(root, target) {
+  const relative = path.relative(root, target);
+  return Boolean(relative) && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
+async function readCreatorImageMetadata(input) {
+  const invalid = { ok: false, error: 'Creator 이미지 출력 폴더에 있는 파일만 읽을 수 있습니다.' };
+  if (typeof input !== 'string' || input.length > 4096 || !path.isAbsolute(input) || input.includes('\0') || input.split(/[\\/]/).includes('..')) return invalid;
+  const target = path.resolve(input);
+  if (!creatorImageExtensions.has(path.extname(target).toLowerCase()) || target.slice(path.parse(target).root.length).includes(':')) return invalid;
+  let handle;
+  try {
+    const root = path.resolve(creatorOutputRoot);
+    if (!creatorImageMetadataRoots.has(root)) registerCreatorImageMetadataRoot(root);
+    const allowed = [...creatorImageMetadataRoots].filter(([outer]) => creatorImageMetadataWithin(outer, target));
+    if (!allowed.length) return invalid;
+    const real = await fs.promises.realpath(target);
+    if (!allowed.some(([, inner]) => creatorImageMetadataWithin(inner, real))) return invalid;
+    const initial = await fs.promises.stat(real);
+    if (!initial.isFile() || initial.nlink !== 1) return invalid;
+    if (initial.size > CREATOR_IMAGE_METADATA_MAX_BYTES) return { ok: false, error: '64MB를 넘는 이미지는 분석하지 않습니다.' };
+    handle = await fs.promises.open(real, 'r');
+    const opened = await handle.stat();
+    if (!opened.isFile() || opened.nlink !== 1 || opened.dev !== initial.dev || opened.ino !== initial.ino || opened.size !== initial.size) return invalid;
+    const bytes = Buffer.alloc(opened.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    const final = await handle.stat();
+    if (offset !== bytes.length || final.size !== opened.size || final.mtimeMs !== opened.mtimeMs) return { ok: false, error: '이미지가 변경되었습니다. 다시 시도해 주세요.' };
+    return { ok: true, name: path.basename(target), size: bytes.length, bytes };
+  } catch {
+    return { ok: false, error: '이미지 파일을 읽지 못했습니다.' };
+  } finally {
+    if (handle) await handle.close().catch(() => {});
+  }
+}
+
 function moveCreatorFile(source, destination) {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   try {
@@ -3220,6 +3278,7 @@ async function copyCreatorResult(result, kind, requestedDirectory = '') {
   }
   const destination = uniqueCreatorPath(targetDir, path.basename(source));
   moveCreatorFile(source, destination);
+  if (creatorImageExtensions.has(path.extname(destination).toLowerCase())) registerCreatorImageMetadataRoot(targetDir);
   return creatorMediaItem(destination, kind);
 }
 
@@ -9016,6 +9075,7 @@ ipcMain.handle('creator:copy-to-desktop', (_, payload) => copyCreatorOutputToDes
 ipcMain.handle('creator:save-png-as', (_, payload) => saveCreatorPngAs(payload || {}));
 ipcMain.handle('creator:export-ming-zip', (_, payload) => exportMingLayerZip(payload || {}));
 ipcMain.handle('creator:inspect-image', (_, filePath) => inspectCreatorImageMeta(filePath));
+ipcMain.handle('creator:read-image-metadata', (_, filePath) => readCreatorImageMetadata(filePath));
 ipcMain.handle('creator:pick-images', async (_, options = {}) => {
   const maxCount = Math.max(1, Math.min(8, Number(options?.maxCount) || 4));
   const title = String(options?.title || (maxCount >= 8 ? '편집할 이미지 선택 (최대 8장)' : '합성할 이미지 선택 (2~4장)'));
@@ -9044,7 +9104,9 @@ ipcMain.handle('creator:pick-output', async (_, kind, current) => {
     defaultPath: String(current || '').trim() || creatorOutputDirs[kind] || creatorRoot,
     properties: ['openDirectory', 'createDirectory']
   });
-  return result.canceled ? '' : result.filePaths[0];
+  if (result.canceled || !result.filePaths[0]) return '';
+  if (!QA_MODE) registerCreatorImageMetadataRoot(result.filePaths[0]);
+  return result.filePaths[0];
 });
 async function resolveAnimaQualityCaps() {
   const hasNode = dir => fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', dir, '__init__.py'));

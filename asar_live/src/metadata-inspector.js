@@ -115,7 +115,66 @@
     }
   }
 
-  async function openItem(item) {
+  async function loadCreatorImageReport(item) {
+    if (!root.gemma || typeof root.gemma.readCreatorImageMetadata !== 'function') throw new Error('이미지 정보 읽기 기능이 없습니다.');
+    const result = await root.gemma.readCreatorImageMetadata(item && item.path);
+    if (!result || !result.ok) throw new Error(result && result.error || '이미지 파일을 읽지 못했습니다.');
+    const report = await parseReport(bytesOf(result.bytes), result.name, result.size || 0);
+    if (!report || !report.ok || report.video) throw new Error(report && report.error || '이미지 정보를 읽지 못했습니다.');
+    return report;
+  }
+
+  function creatorSummary(report) {
+    const lines = [];
+    const clean = (value, max = 256) => {
+      if (typeof value !== 'string' && typeof value !== 'number') return '';
+      const str = String(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
+      if (/[/\\]|(?:file|https?|data):/i.test(str)) return '';
+      return str.slice(0, max);
+    };
+    const leaf = value => clean(String(value || '').split(/[/\\]/).pop());
+    const row = (label, value) => {
+      const text = clean(value);
+      if (text) lines.push(label + ': ' + text);
+    };
+    row('파일', leaf(report.fileName));
+    row('형식', report.format);
+    if (report.width > 0 && report.height > 0) row('해상도', report.width + ' × ' + report.height);
+    if (report.byteLength > 0) row('파일 크기', report.byteLength + ' B');
+    const gen = report.generation || {};
+    row('생성 정보', gen.kind && gen.kind !== 'none' && !gen.missing ? gen.kind : '없음');
+    row('시드', gen.seed);
+    row('스텝', gen.steps);
+    row('CFG', gen.cfg);
+    row('샘플러', gen.sampler);
+    row('스케줄러', gen.scheduler);
+    for (const resource of (gen.resources || []).slice(0, 12)) {
+      const name = leaf(resource.name);
+      if (name && resource.used !== false) row('모델·LoRA', name);
+    }
+    const exifAllow = new Set(['Make', 'Model', 'Orientation', 'ExposureTime', 'FNumber', 'ISO', 'PhotographicSensitivity', 'FocalLength', 'ColorSpace']);
+    let safeExif = 0;
+    for (const tag of (report.exif?.tags || []).slice(0, 100)) {
+      if (exifAllow.has(tag.name) && clean(tag.value) && safeExif < 12) {
+        row(tag.name, tag.value);
+        safeExif += 1;
+      }
+    }
+    if (!safeExif) row('복사 가능한 EXIF', '없음');
+    return lines.join('\n');
+  }
+
+  async function copyCreatorImage(item) {
+    try {
+      const report = await loadCreatorImageReport(item);
+      await copyText(creatorSummary(report), '이미지 정보를 복사했습니다.');
+    } catch (error) {
+      toast(String(error && error.message || error));
+    }
+  }
+
+  async function openItem(item, { creatorOnly = false } = {}) {
+    if (creatorOnly) tab = '요약';
     if (typeof root.setCreatorTab === 'function') root.setCreatorTab('meta');
     const path = item && (item.path || item.url) || '';
     const name = item && (item.name || path.split(/[\\/]/).pop()) || '갤러리 파일';
@@ -125,15 +184,19 @@
     renderList();
     renderCurrent();
     try {
-      if (!root.gemma || typeof root.gemma.readMetaBytes !== 'function') throw new Error('파일 읽기 기능이 없습니다.');
-      const result = await root.gemma.readMetaBytes({ path });
-      if (!result || !result.ok) throw new Error(result && result.error || '파일을 읽지 못했습니다.');
-      entry.path = result.path || path;
-      entry.name = result.name || name;
-      const input = result.kind === 'video'
-        ? { head: bytesOf(result.head), tail: bytesOf(result.tail), size: result.size, name: entry.name }
-        : bytesOf(result.bytes);
-      entry.report = await parseReport(input, entry.name, result.size || 0);
+      if (creatorOnly) {
+        entry.report = await loadCreatorImageReport(item);
+      } else {
+        if (!root.gemma || typeof root.gemma.readMetaBytes !== 'function') throw new Error('파일 읽기 기능이 없습니다.');
+        const result = await root.gemma.readMetaBytes({ path });
+        if (!result || !result.ok) throw new Error(result && result.error || '파일을 읽지 못했습니다.');
+        entry.path = result.path || path;
+        entry.name = result.name || name;
+        const input = result.kind === 'video'
+          ? { head: bytesOf(result.head), tail: bytesOf(result.tail), size: result.size, name: entry.name }
+          : bytesOf(result.bytes);
+        entry.report = await parseReport(input, entry.name, result.size || 0);
+      }
     } catch (error) {
       entry.error = String(error && error.message || error);
     }
@@ -313,6 +376,7 @@
       actions.append(node);
       return node;
     }
+    if (report?.ok && !report.video) button('이미지 정보 복사', () => copyText(creatorSummary(report), '이미지 정보를 복사했습니다.'));
     button('프롬프트 복사', () => copyText(generation.positive || ''));
     if (generation.memo) button('메모 복사', () => copyText(generation.memo, '메모를 복사했습니다.'));
     for (const kind of ['real', 'anima', 'qwen', 'moss', 'ming']) button(kind + '에 적용', () => applySettings(kind, generation, report));
@@ -464,7 +528,7 @@
     loadResources();
   }
 
-  root.GemmaMetaInspector = { openItem, addFiles };
+  root.GemmaMetaInspector = { openItem, addFiles, openCreatorImage: item => openItem(item, { creatorOnly: true }), copyCreatorImage, creatorSummary };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, { once: true });
   else bind();
 })(typeof window !== 'undefined' ? window : globalThis);
