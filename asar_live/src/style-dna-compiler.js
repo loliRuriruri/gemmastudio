@@ -32,12 +32,12 @@ const ANIMA_PROSE_SPECS = [
   {
     layer: 'materials_geometry', field: 'shading',
     phrases: { gradient: 'smooth gradient shadows' },
-    explicit: /(?:\b(?:(?:cel|flat|painterly|smooth|gradient|hard|sharp|soft)[ _-]+(?:shading|shaded)|gradient[ _-]+(?:shadows?|tones?)|cel[ _-]+rendering|flat[ _-]+colou?rs?|(?:soft|hard|sharp|smooth|crisp|solid)[ _-]+shadows?)\b|(?:부드러운|강한|선명한|셀)[ _-]?(?:음영|명암|채색)|그라데이션[ _-]?(?:음영|그림자))/i,
+    explicit: /(?:\b(?:(?:cel|flat|painterly|smooth|gradient|hard|sharp|soft)[ _-]+(?:shading|shaded)|gradient[ _-]+(?:shadows?|tones?)|cel[ _-]+rendering|flat[ _-]+colou?rs?|(?:soft|hard|sharp|smooth|crisp|solid|flat|no)[ _-]+shadows?)\b|(?:부드러운|강한|선명한|셀)[ _-]?(?:음영|명암|채색)|그라데이션[ _-]?(?:음영|그림자)|(?:그림자|음영|명암)(?:은|는|이|가|을|를)?\s*(?:없|빼|제외))/i,
   },
   {
     layer: 'lighting', field: 'quality',
     phrases: { soft: 'soft and diffuse', diffuse: 'diffuse and even', hard: 'hard and directional' },
-    explicit: /(?:\b(?:(?:soft|hard|harsh|diffuse[d]?|even|direct|directional)[ _-]+(?:lighting|lights?|illumination)|(?:lighting|lights?|illumination)[ _-]+(?:is[ _-]+)?(?:soft|hard|harsh|diffused?|even|direct|directional)|(?:sharp|hard)[ _-]+shadows?)\b|(?:부드러운|강한|직접적인|확산된|고른)[ _-]?(?:조명|광원)|직사광|확산광)/i,
+    explicit: /(?:\b(?:(?:soft|hard|harsh|diffuse[d]?|even|direct|directional)[ _-]+(?:lighting|lights?|illumination)|(?:lighting|lights?|illumination)[ _-]+(?:is[ _-]+)?(?:soft|hard|harsh|diffused?|even|direct|directional)|(?:sharp|hard)[ _-]+shadows?)\b|(?:부드러운|강한|직접적인|확산된|고른)[ _-]?(?:조명|광원)|(?:조명|광원)(?:은|는|이|가|을|를)?\s*(?:강|부드럽|약|직접|확산|없|빼)|직사광|확산광)/i,
   },
 ];
 
@@ -702,7 +702,7 @@ function compileStyleDna({
       else if (matches(exclTerms)) reason = 'USER_EXCLUSION_CONFLICT';
       else if (normalizeToken(combinedUnquoted).includes(normalizeToken(candidate))) reason = 'ALREADY_PRESENT';
       else if (userMediumConflict) reason = 'USER_MEDIUM_CONFLICT';
-      else if (explicit.test(combinedUnquoted)) reason = 'USER_STYLE_CONFLICT';
+      else if ((field === 'linework' && userLineless) || explicit.test(combinedUnquoted)) reason = 'USER_STYLE_CONFLICT';
       else if (proseItems.length >= ANIMA_PROSE_CAPS[strength]) reason = 'STRENGTH_CAP_EXCEEDED';
       else {
         const prose = renderAnimaProse([...proseItems, item]);

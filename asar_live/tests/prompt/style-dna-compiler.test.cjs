@@ -386,3 +386,13 @@ test('Turbo B style description reaches the real sampler positive encoder and ch
   after.graph[positive].inputs.text = before.graph[positive].inputs.text;
   assert.deepEqual(after, before);
 });
+
+test('Anima style prose cannot override explicit Korean lineless, no-shadow or strong-light instructions', () => {
+  const basePrompt = 'A porcelain cup with a red ribbon.';
+  const args = { modelId: 'anima:turbo_b', style: ANIMA_PROSE_STYLE, strength: 'balanced', basePrompt };
+  const ko = compileStyleDna({ ...args, sourcePrompt: '선 없이 그려줘. 그림자는 없이, 조명은 강하고 직접적으로.' });
+  assert.equal(ko.final_prompt, basePrompt);
+  assert.equal(ko.skipped.filter((x) => x.format === 'prose' && /USER_.+_CONFLICT/.test(x.reason)).length, 3);
+  const en = compileStyleDna({ ...args, sourcePrompt: 'Use flat shadows.' });
+  assert.doesNotMatch(en.final_prompt, /smooth gradient shadows/);
+});
