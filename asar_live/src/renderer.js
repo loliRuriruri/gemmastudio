@@ -6491,7 +6491,7 @@ function renderCreatorAnimaSnapRefMix() {
   const form = creatorAnimaSnapRefV3Form();
   const slots = form.references || [];
   renderAnimaSnapRefCardStatus();
-  list.replaceChildren();
+  while (list.firstChild) list.firstChild.remove();
   const roleLabels = { char: '캐릭터 (Char)', style: '화풍 (Style)', cs: '캐릭터+화풍 (C&S)' };
   slots.forEach((slot, index) => {
     const card = document.createElement('div');
@@ -6654,14 +6654,20 @@ function renderCreatorAnimaSnapRefMix() {
       strengthInput.value = strengthRange.value;
       applyStrength(strengthRange.value);
     });
-    strengthRange.addEventListener('change', () => renderCreatorFeatureTests());
+    strengthRange.addEventListener('change', () => {
+      renderAnimaSnapRefCardStatus();
+      saveCreatorForm();
+      if (typeof updateAnimaCompareSummary === 'function') updateAnimaCompareSummary();
+    });
     strengthInput.addEventListener('input', () => {
       if (strengthInput.value.trim() === '') return;
       applyStrength(strengthInput.value);
     });
     strengthInput.addEventListener('change', () => {
       strengthInput.value = String(state.creatorAnimaSnapRefReferences[index]?.strength ?? slot.strength);
-      renderCreatorFeatureTests();
+      renderAnimaSnapRefCardStatus();
+      saveCreatorForm();
+      if (typeof updateAnimaCompareSummary === 'function') updateAnimaCompareSummary();
     });
     strengthWrap.append(strengthRange, strengthInput);
     strengthRow.append(strengthLabel, strengthWrap);

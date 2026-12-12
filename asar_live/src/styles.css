@@ -1480,13 +1480,13 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 .creator-snapref-mix-head small { display: block; font-size: 11px; color: var(--text-soft); }
 .creator-snapref-mix-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .creator-snapref-mix-actions button { padding: 5px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font-size: 12px; cursor: pointer; }
-.creator-snapref-mix-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
-.creator-snapref-mix-card { display: grid; gap: 7px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); cursor: grab; user-select: none; min-width: 0; }
+.creator-snapref-mix-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
+.creator-snapref-mix-card { display: grid; gap: 7px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); cursor: grab; user-select: none; min-width: 0; overflow: hidden; }
 .creator-snapref-mix-card.is-inactive { opacity: .62; border-style: dashed; }
 .creator-snapref-mix-card.is-dragging { opacity: .45; cursor: grabbing; }
 .creator-snapref-mix-card.is-drop-target { outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
-.creator-snapref-mix-card-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; }
-.creator-snapref-mix-badge { padding: 1px 6px; border-radius: 999px; font-weight: 600; font-size: 10.5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-soft); }
+.creator-snapref-mix-card-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; min-width: 0; }
+.creator-snapref-mix-badge { padding: 1px 6px; border-radius: 999px; font-weight: 600; font-size: 10.5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-soft); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
 .creator-snapref-mix-badge.role-char { border-color: color-mix(in srgb, #38bdf8 55%, var(--border)); color: #7dd3fc; }
 .creator-snapref-mix-badge.role-style { border-color: color-mix(in srgb, #f472b6 55%, var(--border)); color: #f9a8d4; }
 .creator-snapref-mix-badge.role-cs { border-color: color-mix(in srgb, #a78bfa 55%, var(--border)); color: #c4b5fd; }
@@ -1495,11 +1495,11 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 .creator-snapref-mix-actions button:disabled { opacity: .4; cursor: not-allowed; }
 .creator-snapref-mix-name { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .creator-snapref-mix-controls { display: grid; gap: 5px; }
-.creator-snapref-mix-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; }
+.creator-snapref-mix-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; min-width: 0; }
 .creator-snapref-mix-row select, .creator-snapref-mix-row input { min-width: 0; font-size: 11.5px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-bg); color: var(--text); }
-.creator-snapref-mix-row input[type="number"] { width: 72px; }
+.creator-snapref-mix-row input[type="number"] { width: 56px; flex-shrink: 0; }
 .creator-snapref-mix-strength-wrap { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.creator-snapref-strength-range { flex: 1; min-width: 50px; accent-color: var(--accent); }
+.creator-snapref-strength-range { flex: 1 1 56px; min-width: 0; width: 100%; accent-color: var(--accent); }
 .creator-snapref-fidelity-row { display: flex; align-items: center; gap: 8px; }
 .creator-snapref-fidelity-row input[type="range"] { flex: 1; accent-color: var(--accent); }
 .creator-snapref-fidelity-row input[type="number"] { width: 76px; }
@@ -1518,7 +1518,7 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 .creator-snapref-compare-list { display: grid; gap: 6px; }
 .creator-snapref-compare-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); font-size: 11.5px; }
 .creator-snapref-compare-row input[type="text"], .creator-snapref-compare-row input[type="number"], .creator-snapref-compare-row select { font-size: 11.5px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--input-bg); color: var(--text); }
-.creator-snapref-mix-move { display: flex; gap: 4px; }
+.creator-snapref-mix-move { display: flex; gap: 4px; flex-shrink: 0; }
 .creator-snapref-mix-move button { padding: 2px 6px; font-size: 11px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); color: var(--text-soft); cursor: pointer; }
 .creator-snapref-mix-move button:disabled { opacity: .4; cursor: not-allowed; }
 #creatorAnimaSnapRefMixGuide { font-size: 11.5px; line-height: 1.5; color: var(--text-soft); }
