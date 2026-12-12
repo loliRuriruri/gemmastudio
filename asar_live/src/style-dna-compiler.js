@@ -3,7 +3,8 @@
 const crypto = require('crypto');
 const { computeStyleHash, validateStyleDna } = require('./style-dna-core');
 
-const COMPILER_VERSION = 'style-dna-compiler-v1.1.0';
+const LEGACY_COMPILER_VERSION = 'style-dna-compiler-v1.1.0';
+const COMPILER_VERSION = 'style-dna-compiler-v1.2.0';
 const ALLOWED_COMPILE_LAYERS = ['overview', 'palette', 'lighting', 'materials_geometry'];
 const BLOCKED_LAYERS = new Set(['measurements', 'composition', 'typography', 'reproduction']);
 const STRENGTH_CAPS = { weak: 2, balanced: 4, strong: 7 };
@@ -19,6 +20,37 @@ const GEMMA_SUPPORTED_MODELS = {
   'moss:base_bf16': { adapterId: 'moss_sft_prose', profile: 'base', maxChars: 1500 },
   'moss:yume_int8': { adapterId: 'moss_yume_mixed', profile: 'yume', maxChars: 1500 },
 };
+
+// These are fixed style-only descriptions, never raw text from a reference JSON.
+const ANIMA_PROSE_CAPS = { weak: 1, balanced: 3, strong: 3 };
+const ANIMA_PROSE_SPECS = [
+  {
+    layer: 'materials_geometry', field: 'linework',
+    phrases: { clean: 'cleanly drawn outlines', fine: 'fine colored outlines' },
+    explicit: /(?:\b(?:lineless|line[ _-]?(?:art|work)|(?:(?:no|thick|heavy|bold|fine|thin|clean|rough|sketchy|inked|delicate|colored|black|white|controlled)[ _-]+(?:colored[ _-]+)?(?:outlines?|contour lines?)))\b|선화|외곽선|윤곽선|무테)/i,
+  },
+  {
+    layer: 'materials_geometry', field: 'shading',
+    phrases: { gradient: 'smooth gradient shadows' },
+    explicit: /(?:\b(?:(?:cel|flat|painterly|smooth|gradient|hard|sharp|soft)[ _-]+(?:shading|shaded)|gradient[ _-]+(?:shadows?|tones?)|cel[ _-]+rendering|flat[ _-]+colou?rs?|(?:soft|hard|sharp|smooth|crisp|solid)[ _-]+shadows?)\b|(?:부드러운|강한|선명한|셀)[ _-]?(?:음영|명암|채색)|그라데이션[ _-]?(?:음영|그림자))/i,
+  },
+  {
+    layer: 'lighting', field: 'quality',
+    phrases: { soft: 'soft and diffuse', diffuse: 'diffuse and even', hard: 'hard and directional' },
+    explicit: /(?:\b(?:(?:soft|hard|harsh|diffuse[d]?|even|direct|directional)[ _-]+(?:lighting|lights?|illumination)|(?:lighting|lights?|illumination)[ _-]+(?:is[ _-]+)?(?:soft|hard|harsh|diffused?|even|direct|directional)|(?:sharp|hard)[ _-]+shadows?)\b|(?:부드러운|강한|직접적인|확산된|고른)[ _-]?(?:조명|광원)|직사광|확산광)/i,
+  },
+];
+
+function compilerVersionForModel(modelId) {
+  return GEMMA_SUPPORTED_MODELS[modelId]?.adapterId === 'anima' ? COMPILER_VERSION : LEGACY_COMPILER_VERSION;
+}
+
+function renderAnimaProse(items) {
+  const material = items.filter((item) => item.layer !== 'lighting').map((item) => item.candidate);
+  const light = items.find((item) => item.layer === 'lighting');
+  return [material.length ? 'Use ' + material.join(' and ') + '.' : '',
+    light ? 'Keep the lighting ' + light.candidate + '.' : ''].filter(Boolean).join(' ');
+}
 
 const NON_2D_MEDIUMS = new Set(['photo', '3d', 'pixel_art', 'graphic_design']);
 const NON_2D_RENDERINGS = new Set(['realistic', 'photorealistic', 'graphic']);
@@ -292,6 +324,7 @@ function compileStyleDna({
   maxPromptChars = null,
   useSnapRef = false,
   rsCommonTarget = false,
+  compilerVersion = compilerVersionForModel(modelId),
 }) {
   if (typeof basePrompt !== 'string') {
     throw new Error('basePrompt must be a string');
@@ -300,6 +333,11 @@ function compileStyleDna({
     throw new Error(`Invalid strength: ${String(strength)}`);
   }
 
+  const currentVersion = compilerVersionForModel(modelId);
+  if (compilerVersion !== currentVersion && compilerVersion !== LEGACY_COMPILER_VERSION) {
+    throw new Error('Unsupported Style DNA compiler version: ' + compilerVersion);
+  }
+  const useAnimaProse = compilerVersion === COMPILER_VERSION && !rsCommonTarget;
   const warnings = [];
   const normalizedLayers = [];
   for (const layer of enabledLayers || ALLOWED_COMPILE_LAYERS) {
@@ -355,7 +393,7 @@ function compileStyleDna({
       adapter_id: adapterId,
       preset_id: presetId,
       revision,
-      compiler_version: COMPILER_VERSION,
+      compiler_version: compilerVersion,
       base_hash: baseHash,
       style_hash: styleHash,
       final_hash: finalHash,
@@ -367,7 +405,7 @@ function compileStyleDna({
         style_hash: styleHash,
         model_id: modelId,
         adapter_id: adapterId,
-        compiler_version: COMPILER_VERSION,
+        compiler_version: compilerVersion,
         enabled_layers: orderedLayers,
         strength,
         base_hash: baseHash,
@@ -400,11 +438,13 @@ function compileStyleDna({
   }
 
   const isMoss = modelSpec.adapterId !== 'anima';
-  if (isMoss && useSnapRef) {
+  if (useSnapRef && (isMoss || useAnimaProse)) {
     return finish({
       finalPrompt: basePrompt,
       appliedItems: [],
-      skipped: [{ layer: null, field: 'snapref', value: true, candidate: null, reason: 'SNAPREF_MOSS_ACTIVE', detail: 'Skipped when SnapRefMossAdvanced is active' }],
+      skipped: [{ layer: null, field: 'snapref', value: true, candidate: null,
+        reason: isMoss ? 'SNAPREF_MOSS_ACTIVE' : 'SNAPREF_BYPASS',
+        detail: isMoss ? 'Skipped when SnapRefMossAdvanced is active' : 'Skipped when Anima SnapRef is active' }],
       adapterId: modelSpec.adapterId,
       boundaryStatus: 'snapref_skipped',
     });
@@ -416,7 +456,7 @@ function compileStyleDna({
   const sourceUnquoted = maskQuotes(sourcePrompt);
   const combinedUnquoted = `${sourceUnquoted}\n${baseUnquoted}`;
   const existingNorm = normalizeToken(baseUnquoted);
-  const existingTags = new Set(baseUnquoted.split(',').map((t) => normalizeToken(t)).filter(Boolean));
+  const existingTags = new Set(baseUnquoted.split(useAnimaProse ? /[,\n]/ : ',').map((t) => normalizeToken(t)).filter(Boolean));
   const negTerms = new Set(String(negativePrompt || '').split(',').map(normalizeToken).filter(Boolean));
   const exclTerms = new Set(exclNorm);
 
@@ -502,6 +542,7 @@ function compileStyleDna({
 
     const cand = (isMoss ? spec.moss : spec.anima)[val];
     if (!cand) {
+      if (useAnimaProse && ANIMA_PROSE_SPECS.some((entry) => entry.field === spec.field && entry.phrases[val])) continue;
       if (!(spec.layer === 'materials_geometry' && spec.field === 'shading' && val === 'realistic')) {
         const isRemovedCleanLinework = !isMoss && spec.layer === 'materials_geometry' && spec.field === 'linework' && (val === 'clean' || val === 'fine');
         skipped.push({
@@ -641,9 +682,45 @@ function compileStyleDna({
     }
   }
 
+  // Keep the established tag budget/order. The bounded prose can only add future-facing Anima cues.
+  const proseItems = [];
+  if (useAnimaProse) {
+    const baseWithTags = finalPrompt;
+    const protectedText = [...(validStyle.reproduction?.must_keep || []), ...(validStyle.reproduction?.avoid || [])]
+      .map((item) => item.toLowerCase())
+      .filter((item) => item.length >= 4 && !baseWithTags.toLowerCase().includes(item));
+    for (const { layer, field, phrases, explicit } of ANIMA_PROSE_SPECS) {
+      const value = validStyle[layer]?.[field];
+      if (!enabledSet.has(layer) || !value || !phrases[value]) continue;
+      const candidate = field === 'linework' && value === 'fine' && (userMono || styleIsMono)
+        ? 'fine outlines' : phrases[value];
+      const item = { layer, field, value, candidate, format: 'prose' };
+      const generic = field === 'quality' ? /^(?:light|lighting|illumination)$/i : field === 'shading' ? /^(?:shading|shadows?)$/i : /^(?:outlines?|contours?)$/i;
+      const matches = (terms) => [...terms].some((term) => generic.test(term) || explicit.test(term) || normalizeToken(candidate).includes(term));
+      let reason = null;
+      if (matches(negTerms)) reason = 'USER_NEGATIVE_CONFLICT';
+      else if (matches(exclTerms)) reason = 'USER_EXCLUSION_CONFLICT';
+      else if (normalizeToken(combinedUnquoted).includes(normalizeToken(candidate))) reason = 'ALREADY_PRESENT';
+      else if (userMediumConflict) reason = 'USER_MEDIUM_CONFLICT';
+      else if (explicit.test(combinedUnquoted)) reason = 'USER_STYLE_CONFLICT';
+      else if (proseItems.length >= ANIMA_PROSE_CAPS[strength]) reason = 'STRENGTH_CAP_EXCEEDED';
+      else {
+        const prose = renderAnimaProse([...proseItems, item]);
+        const merged = baseWithTags.trim() ? baseWithTags + '\n' + prose : prose;
+        if (merged.length > charLimit) reason = 'PROMPT_LENGTH_LIMIT';
+        else if (protectedText.some((term) => merged.toLowerCase().includes(term))) reason = 'BLOCKED_REPRODUCTION_TEXT';
+        else {
+          proseItems.push(item);
+          finalPrompt = merged;
+        }
+      }
+      if (reason) skipped.push({ ...item, reason, detail: 'Anima style description omitted: ' + reason });
+    }
+  }
+
   return finish({
     finalPrompt,
-    appliedItems: chosen,
+    appliedItems: [...chosen, ...proseItems],
     skipped,
     adapterId: modelSpec.adapterId,
     boundaryStatus,
@@ -655,6 +732,8 @@ module.exports = {
   ALLOWED_COMPILE_LAYERS,
   BLOCKED_LAYERS,
   COMPILER_VERSION,
+  LEGACY_COMPILER_VERSION,
+  compilerVersionForModel,
   GEMMA_SUPPORTED_MODELS,
   STRENGTH_CAPS,
   compileStyleDna,

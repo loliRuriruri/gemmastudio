@@ -289,9 +289,11 @@
       }
 
       const appliedCount = Array.isArray(p.applied_items) ? p.applied_items.length : 0;
+      const proseCount = Array.isArray(p.applied_items) ? p.applied_items.filter((item) => item.format === 'prose').length : 0;
       const skippedCount = Array.isArray(p.skipped) ? p.skipped.length : 0;
       if (els.previewStatus) {
-        els.previewStatus.textContent = `${p.compiler_version} · ${p.model_id} · 적용 ${appliedCount}개 · 생략 ${skippedCount}개`;
+        const appliedLabel = proseCount ? `태그 ${appliedCount - proseCount}개 · 문장 단서 ${proseCount}개` : `적용 ${appliedCount}개`;
+        els.previewStatus.textContent = `${p.compiler_version} · ${p.model_id} · ${appliedLabel} · 생략 ${skippedCount}개`;
       }
       if (els.finalPromptPreview) {
         els.finalPromptPreview.textContent = p.final_prompt || '';
@@ -301,7 +303,7 @@
           const span = document.createElement('span');
           span.className = 'sdna-chip is-applied';
           span.title = `${item.layer}.${item.field}=${item.value}`;
-          span.textContent = `+ ${item.candidate}`;
+          span.textContent = item.format === 'prose' ? `+ [문장] ${item.candidate}` : `+ ${item.candidate}`;
           return span;
         }));
       }

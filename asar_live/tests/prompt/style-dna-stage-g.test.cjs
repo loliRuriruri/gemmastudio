@@ -545,3 +545,47 @@ test('Bidirectional DGX2 <-> GemmaStudio Schema 1.0 JSON exchange preserves exac
   fs.rmSync(tmpA, { recursive: true, force: true });
   fs.rmSync(tmpB, { recursive: true, force: true });
 });
+
+test('pre-change v1.1.0 Anima frozen prompts verify unmodified for 0 and 3 applied tags', () => {
+  const tmp = tempRoot('sdna-g-legacy-');
+  const svc = new StyleDnaService({
+    styleDnaRoot: path.join(tmp, 'style-dna'), creatorOutputRoot: path.join(tmp, 'output'),
+    getDiffusionModelFiles: () => INSTALLED_DISK_FILES, env: {},
+  });
+  const modelName = 'anima-turbo-v1.2b.safetensors';
+  const basePrompt = 'A porcelain cup with a red ribbon on a blue table.';
+  const baseHash = 'b301eec998e139d1fba9add494cb9e0e80d13024e7c55aedf51f151a1e879769';
+  const plain = makeSampleStyle({
+    measurements: null, overview: null, palette: null, composition: null, reproduction: null,
+    lighting: { quality: 'soft', direction: null, atmosphere: null, film_grain: null },
+    materials_geometry: { linework: 'fine', shading: 'gradient', surface: 'smooth', stylization: null },
+  });
+  const tagged = { ...plain, overview: { medium: 'anime', rendering: 'anime_coloring' },
+    palette: { temperature: 'cool', saturation: 'balanced', contrast: 'low', scheme: 'pastel' } };
+  // Locked vectors produced by cdc7baa before this change, not re-derived from the current compiler.
+  const vectors = [
+    [plain, basePrompt, baseHash, 'b2419f10cd6e4b25a092caa33c9f389c2fc979ccee666ce1a294451062d8f13c', 0],
+    [tagged, basePrompt + ', anime coloring, pastel colors, cool colors',
+      'dccdfa9ab213f163d659ad29e36c2ddadc737726628c08b2a4c68712cf86d252',
+      '3a86fa1ecadb4d7eeabe87b1a12ff84a312af8a09f62068c883e09812c215c79', 3],
+  ];
+  try {
+    for (const [style, prompt, finalHash, styleHash, applied] of vectors) {
+      const styleDnaSnapshot = {
+        compiler_version: 'style-dna-compiler-v1.1.0', model_id: 'anima:turbo_b', style_enabled: true,
+        base_prompt: basePrompt, base_hash: baseHash, final_hash: finalHash, style_hash: styleHash,
+        enabled_layers: ['overview', 'palette', 'lighting', 'materials_geometry'], strength: 'balanced', style,
+      };
+      const verified = svc.verifySubmissionFreeze({ kind: 'anima', modelName, mode: 'text', prompt, styleDnaSnapshot });
+      assert.equal(verified.active, true);
+      assert.equal(verified.metadata.final_hash, finalHash);
+      assert.equal(verified.metadata.compiler_version, 'style-dna-compiler-v1.1.0');
+      assert.equal(verified.metadata.applied_items.length, applied);
+      const newer = svc.compile({ kind: 'anima', modelName, mode: 'text', basePrompt, style, styleEnabled: true });
+      assert.equal(newer.compiler_version, COMPILER_VERSION);
+      assert.notEqual(newer.final_hash, finalHash);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

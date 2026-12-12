@@ -102,6 +102,8 @@ function assertFreshAnalysisProvenance(provenance) {
 const {
   ALLOWED_COMPILE_LAYERS,
   COMPILER_VERSION,
+  LEGACY_COMPILER_VERSION,
+  compilerVersionForModel,
   GEMMA_SUPPORTED_MODELS,
   STRENGTH_CAPS,
   compileStyleDna,
@@ -667,7 +669,7 @@ class StyleDnaService {
           rsCommonTarget: false,
         })
       : {
-          compiler_version: COMPILER_VERSION,
+          compiler_version: compilerVersionForModel(resolvedModelId),
           model_id: resolvedModelId,
           style_enabled: false,
           preset_id: effectivePresetId,
@@ -737,8 +739,9 @@ class StyleDnaService {
     if (!elig.eligible) {
       throw new StyleDnaError('SNAPSHOT_INELIGIBLE', elig.detail || 'Current generation path is not eligible for frozen Style DNA snapshot', 409);
     }
-    if (snap.compiler_version !== COMPILER_VERSION) {
-      throw new StyleDnaError('SNAPSHOT_MISMATCH', `Style DNA compiler version mismatch (expected ${COMPILER_VERSION}, got ${snap.compiler_version || 'none'})`, 409);
+    const currentVersion = compilerVersionForModel(elig.modelId);
+    if (snap.compiler_version !== currentVersion && snap.compiler_version !== LEGACY_COMPILER_VERSION) {
+      throw new StyleDnaError('SNAPSHOT_MISMATCH', `Style DNA compiler version mismatch (expected ${currentVersion}, got ${snap.compiler_version || 'none'})`, 409);
     }
     if (snap.model_id !== elig.modelId) {
       throw new StyleDnaError('SNAPSHOT_MISMATCH', `Style DNA model mismatch (frozen=${snap.model_id}, runtime=${elig.modelId})`, 409);
@@ -771,6 +774,7 @@ class StyleDnaService {
       modelId: elig.modelId,
       style: validStyle,
       styleEnabled: true,
+      compilerVersion: snap.compiler_version,
       sourcePrompt: String(snap.source_prompt || ''),
       negativePrompt: String(options.negativePrompt || options.negative || ''),
       explicitExclusions: Array.isArray(snap.explicit_exclusions) ? snap.explicit_exclusions : [],

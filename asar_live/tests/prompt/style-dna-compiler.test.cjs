@@ -48,7 +48,7 @@ test('GemmaStudio Style DNA compiler covers Anima/MOSS/Yume, strict leak block, 
     revision: 3,
   });
   assert.equal(animaRes.applied, true);
-  assert.equal(animaRes.applied_items.length, 4);
+  assert.equal(animaRes.applied_items.filter((item) => item.format !== 'prose').length, 4);
   assert.equal(animaRes.compiler_version, COMPILER_VERSION);
   assert.ok(!animaRes.final_prompt.includes('#FE0012'));
   assert.ok(!animaRes.final_prompt.includes('bronze_statue'));
@@ -79,10 +79,10 @@ test('GemmaStudio Style DNA compiler covers Anima/MOSS/Yume, strict leak block, 
   assert.equal(repeat.final_prompt, animaRes.final_prompt);
   assert.equal(repeat.applied, false);
 
-  // 3. Strength caps 2 / 4 / 7
-  assert.equal(compileStyleDna({ basePrompt: '1girl', modelId: 'anima:turbo', style: SAMPLE_ANIME_STYLE, strength: 'weak' }).applied_items.length, 2);
-  assert.equal(compileStyleDna({ basePrompt: '1girl', modelId: 'anima:turbo', style: SAMPLE_ANIME_STYLE, strength: 'balanced' }).applied_items.length, 4);
-  assert.equal(compileStyleDna({ basePrompt: '1girl', modelId: 'anima:turbo', style: SAMPLE_ANIME_STYLE, strength: 'strong' }).applied_items.length, 7);
+  // 3. Existing tag strength caps 2 / 4 / 7 (prose has its own bounded allowance)
+  assert.equal(compileStyleDna({ basePrompt: '1girl', modelId: 'anima:turbo', style: SAMPLE_ANIME_STYLE, strength: 'weak' }).applied_items.filter((item) => item.format !== 'prose').length, 2);
+  assert.equal(compileStyleDna({ basePrompt: '1girl', modelId: 'anima:turbo', style: SAMPLE_ANIME_STYLE, strength: 'balanced' }).applied_items.filter((item) => item.format !== 'prose').length, 4);
+  assert.equal(compileStyleDna({ basePrompt: '1girl', modelId: 'anima:turbo', style: SAMPLE_ANIME_STYLE, strength: 'strong' }).applied_items.filter((item) => item.format !== 'prose').length, 7);
 
   // 4. MOSS SFT clear tail, no tail, Layout JSON, SnapRef, and MossYume v0.2
   const clearTail = compileStyleDna({
@@ -146,7 +146,7 @@ test('GemmaStudio Style DNA compiler covers Anima/MOSS/Yume, strict leak block, 
 });
 
 test('Ticket 3.1 Blocker-1 (clean/fine linework), Blocker-2 (all 9 color conflict cases), and MOSS SFT parity', () => {
-  assert.equal(COMPILER_VERSION, 'style-dna-compiler-v1.1.0');
+  assert.equal(COMPILER_VERSION, 'style-dna-compiler-v1.2.0');
 
   const pastelCleanStyle = {
     schema_version: '1.0',
@@ -173,7 +173,8 @@ test('Ticket 3.1 Blocker-1 (clean/fine linework), Blocker-2 (all 9 color conflic
     assert.ok(cleanRes.final_prompt.includes('cel rendering'));
     assert.ok(cleanRes.final_prompt.includes('pastel colors'));
     assert.ok(cleanRes.final_prompt.includes('cool colors'));
-    assert.ok(cleanRes.skipped.some((x) => x.field === 'linework' && x.reason === 'UNSUPPORTED_ENUM_IN_ADAPTER'));
+    assert.ok(cleanRes.applied_items.some((x) => x.field === 'linework' && x.format === 'prose'));
+    assert.ok(cleanRes.final_prompt.includes('cleanly drawn outlines'));
   }
 
   const fineStyle = JSON.parse(JSON.stringify(pastelCleanStyle));
@@ -281,4 +282,107 @@ test('Ticket 3.1 Blocker-1 (clean/fine linework), Blocker-2 (all 9 color conflic
     mossOpen.final_prompt,
     'A sunlit wooden bookstore counter with a hanging sign reading "OPEN", warm morning interior. Painterly illustration, sketch-like linework, painterly shading, limited color palette.'
   );
+});
+
+const ANIMA_PROSE_STYLE = {
+  schema_version: '1.0',
+  measurements: null,
+  overview: null,
+  palette: null,
+  lighting: { quality: 'soft', direction: null, atmosphere: null, film_grain: null },
+  composition: null,
+  materials_geometry: { linework: 'fine', shading: 'gradient', surface: 'smooth', stylization: null },
+  typography: null,
+  reproduction: null,
+};
+
+test('Turbo B retains previously discarded fine outline, gradient and soft-light cues without rewriting user colors', () => {
+  const basePrompt = 'A porcelain cup with a red ribbon on a blue table.';
+  const args = { modelId: 'anima:turbo_b', style: ANIMA_PROSE_STYLE, strength: 'balanced', basePrompt };
+  const off = compileStyleDna({ ...args, styleEnabled: false });
+  const on = compileStyleDna(args);
+  assert.equal(off.final_prompt, basePrompt);
+  assert.ok(on.final_prompt.startsWith(basePrompt));
+  assert.match(on.final_prompt, /fine colored outlines/);
+  assert.match(on.final_prompt, /smooth gradient shadows/);
+  assert.match(on.final_prompt, /soft and diffuse/);
+  assert.doesNotMatch(on.final_prompt, /\blineart\b|monochrome/);
+  assert.equal(on.applied_items.filter((item) => item.format === 'prose').length, 3);
+  assert.notEqual(on.final_hash, off.final_hash);
+  const repeat = compileStyleDna({ ...args, basePrompt: on.final_prompt });
+  assert.equal(repeat.final_prompt, on.final_prompt);
+  assert.equal(repeat.applied, false);
+});
+
+test('Anima prose honors layer toggles, negative and explicit input, and drops whole units under the limit', () => {
+  const basePrompt = 'A porcelain cup with a red ribbon.';
+  const args = { modelId: 'anima:turbo_b', style: ANIMA_PROSE_STYLE, strength: 'strong', basePrompt };
+  assert.equal(compileStyleDna({ ...args, enabledLayers: ['overview', 'palette'] }).final_prompt, basePrompt);
+  assert.equal(compileStyleDna({
+    ...args,
+    sourcePrompt: 'Use thick outlines and hard directional lighting.',
+    negativePrompt: 'gradient shading',
+  }).final_prompt, basePrompt);
+  const lightingOnly = compileStyleDna({ ...args, enabledLayers: ['lighting'] });
+  assert.match(lightingOnly.final_prompt, /soft and diffuse/);
+  assert.doesNotMatch(lightingOnly.final_prompt, /fine|gradient/);
+  assert.equal(compileStyleDna({ ...args, maxPromptChars: basePrompt.length + 2 }).final_prompt, basePrompt);
+  assert.equal(compileStyleDna({ ...args, strength: 'weak' }).applied_items.length, 1);
+  const natural = compileStyleDna({ ...args, basePrompt: 'A red ribbon, cinematic lighting, detailed shading' });
+  assert.equal(natural.applied_items.filter((x) => x.format === 'prose').length, 3);
+  const mono = compileStyleDna({ ...args, basePrompt: 'A monochrome porcelain cup.' });
+  assert.match(mono.final_prompt, /fine outlines/);
+  assert.doesNotMatch(mono.final_prompt, /colored outlines/);
+});
+
+test('Anima old snapshot version stays deterministic, MOSS metadata is unchanged and prose is forbidden on SnapRef', () => {
+  const basePrompt = 'A porcelain cup.';
+  const args = { modelId: 'anima:turbo_b', style: ANIMA_PROSE_STYLE, strength: 'strong', basePrompt };
+  const legacy = compileStyleDna({ ...args, compilerVersion: 'style-dna-compiler-v1.1.0' });
+  const updated = compileStyleDna(args);
+  assert.equal(legacy.compiler_version, 'style-dna-compiler-v1.1.0');
+  assert.equal(legacy.final_prompt, basePrompt);
+  assert.notEqual(updated.compiler_version, legacy.compiler_version);
+  assert.equal(compileStyleDna({ ...args, modelId: 'moss:sft_int8' }).compiler_version, legacy.compiler_version);
+  assert.equal(compileStyleDna({ ...args, useSnapRef: true }).final_prompt, basePrompt);
+});
+
+test('Turbo B style description reaches the real sampler positive encoder and changes no other graph input', () => {
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main.js'), 'utf8');
+  const fn = (name) => {
+    const start = source.indexOf('\nfunction ' + name + '(');
+    assert.ok(start >= 0, name);
+    const tail = source.slice(start + 1);
+    return tail.slice(0, tail.indexOf('\n}') + 2);
+  };
+  const ctx = vm.createContext({ resolveCreatorModel: (_kind, name) => name });
+  vm.runInContext([
+    'clampInt', 'clampNumber', 'creatorNode', 'creatorRef', 'parseCreatorSize',
+    'alignCreatorSize', 'creatorSeed', 'creatorRsParts', 'creatorRsScheduler',
+    'creatorFlowScheduler', 'creatorSnapRefMode', 'buildCreatorImageGraph',
+  ].map(fn).join('\n\n'), ctx, { filename: 'main.js' });
+  const options = {
+    kind: 'anima', mode: 'text', modelName: 'anima-turbo-v1.2b.safetensors',
+    size: '512x512', seed: 37, steps: 8, cfg: 1, sampler: 'euler', scheduler: 'simple',
+    negativePrompt: 'blurry, watermark', useLoras: false,
+    prompt: 'A porcelain cup with a red ribbon on a blue table.',
+  };
+  const candidate = compileStyleDna({
+    modelId: 'anima:turbo_b', basePrompt: options.prompt, negativePrompt: options.negativePrompt,
+    style: ANIMA_PROSE_STYLE, strength: 'balanced',
+  });
+  const build = (prompt) => JSON.parse(JSON.stringify(ctx.buildCreatorImageGraph({ ...options, prompt }, 'test')));
+  const before = build(options.prompt);
+  const after = build(candidate.final_prompt);
+  const sampler = after.graph['8'];
+  assert.equal(sampler.class_type, 'KSampler');
+  const [positive] = sampler.inputs.positive;
+  const [negative] = sampler.inputs.negative;
+  assert.equal(after.graph[positive].class_type, 'CLIPTextEncode');
+  assert.equal(after.graph[positive].inputs.text, options.prompt + '\nUse fine colored outlines and smooth gradient shadows. Keep the lighting soft and diffuse.');
+  assert.equal(after.graph[negative].inputs.text, options.negativePrompt);
+  assert.notEqual(before.graph[positive].inputs.text, after.graph[positive].inputs.text);
+  after.graph[positive].inputs.text = before.graph[positive].inputs.text;
+  assert.deepEqual(after, before);
 });
