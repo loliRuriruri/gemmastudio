@@ -21,7 +21,7 @@ const shots = { kind:'anima', useSnapRef:true, mode:'text', modelName:'anima-bas
 function context() {
   const ctx = {
     CREATOR_ANIMA_NEGATIVE:'',
-    resolveCreatorModel: (_,m)=>m,
+    resolveCreatorModel: (_,m)=>m === 'anima-turbo-v1.1.safetensors' ? 'anima-turbo-v1.2.safetensors' : m,
     creatorSnapRefCountTag: ()=>'',
     creatorAppendSnapRefCount: p=>p,
     creatorAppendCameraText: p=>p,
@@ -38,7 +38,7 @@ function context() {
     creatorSnapRefAdapter: legacy
   };
   vm.createContext(ctx);
-  vm.runInContext(['clampNumber','clampInt','creatorSnapRefMode','isCreatorSnapRefV3Adapter','assertCreatorSnapRefV3Duo','creatorSnapRefV3MixPlan','buildCreatorSnapRefV3Mix','buildCreatorImageGraph'].map(n=>fn(main,n)).join('\n'),ctx);
+  vm.runInContext(['clampNumber','clampInt','creatorSnapRefMode','isCreatorSnapRefV3Adapter','isCreatorSnapRefV3Model','assertCreatorSnapRefV3Duo','creatorSnapRefV3MixPlan','buildCreatorSnapRefV3Mix','buildCreatorImageGraph'].map(n=>fn(main,n)).join('\n'),ctx);
   return ctx;
 }
 test('Anima v3 uses distinct dedicated refs in official Advanced node order, no third source', () => {
@@ -64,8 +64,16 @@ test('Anima v3 duo fails closed on unavailable adapter, invalid mode, missing or
   for (const variation of [
     {snapRefAdapter:legacy}, {snapRefMode:'style'},
     {uploadedSnapImage2:''}, {uploadedSnapImage2:'first.png'}, {snapRefVersion:'legacy'},
-    {modelName:'anima-turbo-v1.2.safetensors'}, {modelName:'anima-aesthetic-v1.1.safetensors'}
+    {modelName:'anima-turbo-v1.1.safetensors'}, {modelName:'anima-turbo-v1.3.safetensors'}, {modelName:'anima-aesthetic-v1.1.safetensors'}
   ]) assert.throws(() => ctx.buildCreatorImageGraph({...shots,snapRefMode:'cs',snapRefVersion:'v3',snapRefTwoCharacters:true,snapRefAdapter:adapter,...variation}, 'CreatorHub/x'));
+});
+test('v3 Advanced duo explicitly accepts the two verified Anima Turbo checkpoints', () => {
+  const ctx = context();
+  for (const modelName of ['anima-turbo-v1.2.safetensors','anima-turbo-v1.2b.safetensors']) {
+    const {graph} = ctx.buildCreatorImageGraph({...shots,modelName,steps:8,cfg:1,snapRefMode:'cs',snapRefVersion:'v3',snapRefTwoCharacters:true,snapRefAdapter:adapter}, 'CreatorHub/x');
+    assert.equal(graph['1'].inputs.unet_name,modelName);
+    assert.equal(graph['33'].inputs.two_characters,true);
+  }
 });
 test('legacy and v3 single mode leave the optional duo field out without changing their graph route', () => {
   const ctx = context();
@@ -103,15 +111,20 @@ test('renderer dual reference options never read old image slot 2 or 3 and are a
 test('SnapRef v3 accepts blank built-in model only when catalog default is present Base v1.0', () => {
   const file = 'anima-base-v1.0.safetensors';
   const turbo = 'anima-turbo-v1.2.safetensors';
-  const catalog = {defaultModel:file, models:[{name:file,isDefault:true},{name:turbo}]};
+  const turboB = 'anima-turbo-v1.2b.safetensors';
+  const unsupported = ['anima-aesthetic-v1.1.safetensors','anima-turbo-v1.1.safetensors','anima-turbo-v1.3.safetensors'];
+  const catalog = {defaultModel:file, models:[{name:file,isDefault:true},...([turbo,turboB,...unsupported].map(name=>({name})))]};
   const ctx = vm.createContext({});
-  vm.runInContext(fn(renderer, 'creatorSnapRefV3BaseChoice'), ctx);
-  assert.equal(ctx.creatorSnapRefV3BaseChoice('',catalog),true);
-  assert.equal(ctx.creatorSnapRefV3BaseChoice(file,catalog),true);
-  assert.equal(ctx.creatorSnapRefV3BaseChoice(turbo,catalog),false);
-  assert.equal(ctx.creatorSnapRefV3BaseChoice('',{...catalog,defaultModel:turbo}),false);
-  assert.equal(ctx.creatorSnapRefV3BaseChoice('',{...catalog,models:[{name:turbo}]}),false);
-  assert.equal(ctx.creatorSnapRefV3BaseChoice('',null),false);
+  vm.runInContext(fn(renderer, 'creatorSnapRefV3ModelChoice'), ctx);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice('',catalog),true);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice(file,catalog),true);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice(turbo,catalog),true);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice(turboB,catalog),true);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice(turboB,{...catalog,models:[{name:file}]}),false);
+  for (const name of unsupported) assert.equal(ctx.creatorSnapRefV3ModelChoice(name,catalog),false);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice('',{...catalog,defaultModel:turbo}),false);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice('',{...catalog,models:[{name:turbo}]}),false);
+  assert.equal(ctx.creatorSnapRefV3ModelChoice('',null),false);
   assert.match(main, /options\.modelName = resolveCreatorModel\(kind, options\.modelName, options\.mode\)/);
 });
 

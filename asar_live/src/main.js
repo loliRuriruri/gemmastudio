@@ -1367,6 +1367,10 @@ function creatorModelChoices(tab) {
   return { defaultModel: own[0] || '', models };
 }
 
+function isCreatorSnapRefV3Model(modelName) {
+  return /^(?:anima-base-v1\.0|anima-turbo-v1\.2b?)\.safetensors$/i.test(String(modelName || '').trim());
+}
+
 function resolveCreatorModel(tab, requested, mode = '') {
   const list = CREATOR_TAB_DEFAULT_MODELS[tab] || [];
   const fallback = tab === 'ming' && mode === 'layer' && list[1] ? list[1] : list[0];
@@ -2570,7 +2574,9 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     if (twoCharacters) assertCreatorSnapRefV3Duo(options, true);
     if (options.snapRefVersion === 'v3') {
       if (!isCreatorSnapRefV3Adapter(adapter)) throw new Error('SnapRef v3는 전용 가중치가 필요합니다.');
-      if (graph['1'].inputs.unet_name !== 'anima-base-v1.0.safetensors') throw new Error('SnapRef v3는 현재 Anima Base v1.0에서만 사용할 수 있습니다.');
+      if ((String(options.modelName || '').trim() && !isCreatorSnapRefV3Model(options.modelName)) || !isCreatorSnapRefV3Model(graph['1'].inputs.unet_name)) {
+        throw new Error('SnapRef v3는 Anima Base v1.0, Turbo v1.2, Turbo v1.2b에서만 사용할 수 있습니다.');
+      }
     }
     if (snapMode === 'mix' && options.snapRefVersion === 'v3') {
       if (useRsSampler || useCamera) throw new Error('SnapRef Mix는 다인 샘플러(RS)·카메라 테스트와 함께 사용할 수 없습니다.');
@@ -3710,6 +3716,7 @@ async function generateCreator(options = {}) {
   if (!promptOptional && !String(options.prompt || '').trim()) throw new Error('프롬프트를 입력해 주세요.');
   if (kind === 'video' && (['v2v', 'controlnet'].includes(options.mode)) && (!options.sourceImage || !options.sourceVideo)) throw new Error('기준 이미지와 참조 영상을 모두 선택해 주세요.');
   if (['anima', 'real', 'video', 'qwen', 'moss', 'ming'].includes(kind) && options.useLoras) options.loras = normalizeCreatorLoras(options.loras);
+  const requestedModelName = String(options.modelName || '').trim();
   if (['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind)) options.modelName = resolveCreatorModel(kind, options.modelName, options.mode);
   const useSnapRef = kind === 'anima' && !['image', 'nude'].includes(options.mode) && options.useSnapRef === true;
   const useMossSnapRef = kind === 'moss' && (options.mode || 'text') === 'text' && options.useSnapRef === true;
@@ -3729,8 +3736,8 @@ async function generateCreator(options = {}) {
     }
     let selectedV3 = null;
     if (selectV3) {
-      if (options.modelName !== 'anima-base-v1.0.safetensors' || !creatorModelChoices('anima').models.some(entry => entry.name === options.modelName)) {
-        throw new Error('SnapRef v3는 설치된 Anima Base v1.0에서만 사용할 수 있습니다.');
+      if ((requestedModelName && !isCreatorSnapRefV3Model(requestedModelName)) || !isCreatorSnapRefV3Model(options.modelName) || !creatorModelChoices('anima').models.some(entry => entry.name === options.modelName)) {
+        throw new Error('SnapRef v3는 설치된 Anima Base v1.0, Turbo v1.2, Turbo v1.2b에서만 사용할 수 있습니다.');
       }
       selectedV3 = findCreatorSnapRefV3Adapter(String(options.snapRefAdapter || '').trim());
       if (!selectedV3 || !creatorSnapRefNodeInfo().twoCharacters) throw new Error('SnapRef v3 노드와 전용 가중치가 필요합니다.');

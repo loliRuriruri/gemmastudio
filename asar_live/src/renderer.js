@@ -6745,10 +6745,13 @@ function syncCreatorAnimaQuality(capsOverride = null) {
   }
 }
 
-function creatorSnapRefV3BaseChoice(requested, choices) {
-  const expected = 'anima-base-v1.0.safetensors';
-  const resolved = String(requested || choices?.defaultModel || '').trim().toLowerCase();
-  return resolved === expected && Boolean(choices?.models?.some(entry => String(entry?.name || '').toLowerCase() === expected));
+function creatorSnapRefV3ModelChoice(requested, choices) {
+  const explicit = String(requested || '').trim().toLowerCase();
+  const resolved = explicit || String(choices?.defaultModel || '').trim().toLowerCase();
+  const allowed = explicit
+    ? /^(?:anima-base-v1\.0|anima-turbo-v1\.2b?)\.safetensors$/.test(resolved)
+    : resolved === 'anima-base-v1.0.safetensors';
+  return allowed && Boolean(choices?.models?.some(entry => String(entry?.name || '').toLowerCase() === resolved));
 }
 
 function creatorAnimaSnapRefV3Form() {
@@ -6950,9 +6953,9 @@ function renderCreatorFeatureTests(forceRefresh = false) {
     }
     if (snapOn) {
       const modeNow = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
-      const baseModel = creatorSnapRefV3BaseChoice(creatorModelSelection.anima, creatorModelChoicesCache?.anima);
+      const compatibleModel = creatorSnapRefV3ModelChoice(creatorModelSelection.anima, creatorModelChoicesCache?.anima);
       const validMode = !['mix', 'style'].includes(modeNow) || feature?.snapRefV3Style;
-      if (!baseModel) snapStatus.textContent = '현재 모델의 SnapRef v3 호환이 확인되지 않았습니다. 검증된 Anima 모델을 선택해 주세요.';
+      if (!compatibleModel) snapStatus.textContent = 'SnapRef v3는 설치된 Anima Base v1.0, Turbo v1.2, Turbo v1.2b에서 사용할 수 있습니다.';
       else if (!feature?.snapRefV3Duo) snapStatus.textContent = 'SnapRef v3 노드와 전용 가중치가 필요합니다. 기존 버전으로 자동 전환하지 않습니다.';
       else if (modeNow === 'mix' && !feature?.snapRefV3Mix) snapStatus.textContent = 'SnapRef v3 Mix 노드가 없습니다. 기존 버전으로 자동 전환하지 않습니다.';
       else if (!validMode) snapStatus.textContent = '화풍 분기가 있는 SnapRef v3 가중치가 필요합니다.';
@@ -9576,7 +9579,7 @@ async function startCreatorGeneration(control = {}) {
     if (options.kind === 'ming' && options.mode === 'layer' && !options.sourceImage) return showToast('레이어 분해할 원본 이미지를 선택해 주세요.');
     if (options.kind === 'moss' && options.useSnapRef && !options.snapRefImage) return showToast('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
     if (options.kind === 'anima' && options.useSnapRef && options.snapRefVersion === 'v3') {
-      if (!creatorSnapRefV3BaseChoice(options.modelName, creatorModelChoicesCache?.anima)) return showToast('SnapRef v3는 설치된 Anima Base v1.0에서만 사용할 수 있습니다.');
+      if (!creatorSnapRefV3ModelChoice(options.modelName, creatorModelChoicesCache?.anima)) return showToast('SnapRef v3는 설치된 Anima Base v1.0, Turbo v1.2, Turbo v1.2b에서만 사용할 수 있습니다.');
       if (options.snapRefMode === 'mix' && (!options.snapRefImage || (!options.snapRefTwoCharacters && (!options.snapRefMixStyleImage || !(options.snapRefMixStyleStrength > 0))))) return showToast('한 캐릭터 Mix에는 캐릭터와 화풍 이미지를 각각 선택해 주세요.');
       if (options.snapRefTwoCharacters) {
         if (!options.snapRefImage || !options.snapRefImage2) return showToast('캐릭터 1과 캐릭터 2의 참조 이미지를 각각 한 장 선택해 주세요.');
