@@ -40,16 +40,44 @@
     const latent = firstOf(nodes, 'EmptyLatentImage') || firstOf(nodes, 'EmptySD3LatentImage') || firstOf(nodes, 'EmptyFlux2LatentImage') || firstOf(nodes, 'EmptyQwenImageLayeredLatentImage');
     const rsPrompts = allOf(nodes, 'PrimitiveStringMultiline');
     const snapSimple = firstOf(nodes, 'SnapRefSimple');
+    const snapSockets = firstOf(nodes, 'SnapRefMixSockets');
     const snapAnima = firstOf(nodes, 'SnapRef');
     const snapMoss = firstOf(nodes, 'SnapRefMossAdvanced');
-    const snapNode = snapSimple || snapAnima || snapMoss;
+    const snapNode = snapSimple || snapSockets || snapAnima || snapMoss;
     let snapRef = null;
     if (snapNode) {
       const snapInputs = snapNode.inputs || {};
       const weights = [];
       let strengthScale = snapMoss ? 'linear' : 'log';
       let mixRoles = [];
-      if (snapSimple) {
+      if (snapSockets && snapNode === snapSockets) {
+        const characterRole = snapInputs.character_mode === 'Character & Style' ? 'cs' : 'char';
+        const socketRefs = [
+          ['character', characterRole], ['character_2', characterRole],
+          ['style', 'style'], ['style_2', 'style']
+        ];
+        for (const [socket, role] of socketRefs) {
+          const connection = snapInputs[socket];
+          const weight = Number((role === 'style' ? snapInputs.style_strength : snapInputs.character_strength) ?? 1);
+          if (!Array.isArray(connection) || !Number.isFinite(weight) || weight <= 0) continue;
+          const loadImage = nodes.find(node => node.id === String(connection[0]) && node.classType === 'LoadImage');
+          const reference = textOf(loadImage?.inputs.image);
+          weights.push({ slot: weights.length + 1, role, weight, ...(reference ? { reference } : {}) });
+        }
+        snapRef = {
+          nodeClass: snapNode.classType,
+          adapter: textOf(snapInputs.adapter),
+          mode: 'mix',
+          refCount: weights.length,
+          weights,
+          mixRoles: weights.map(ref => ref.role),
+          strengthScale: 'linear',
+          strength: null,
+          twoCharacters: snapInputs.two_characters === true,
+          fidelity: snapInputs.fidelity != null ? Number(snapInputs.fidelity) : null,
+          background: ''
+        };
+      } else if (snapSimple) {
         strengthScale = 'linear';
         const rawMode = textOf(snapInputs.mode || 'Mix').toLowerCase();
         const modeKey = rawMode === 'mix' ? 'mix' : rawMode === 'character' ? 'char' : rawMode === 'style' ? 'style' : 'cs';
@@ -60,6 +88,7 @@
           const refVal = textOf(snapInputs[refKey]);
           if (refVal && refVal !== 'none') {
             const w = snapInputs[strKey] != null ? Number(snapInputs[strKey]) : 1;
+            if (!Number.isFinite(w) || w <= 0) continue;
             const role = modeKey === 'mix'
               ? (['cs', 'char', 'style'].includes(roleParts[slot - 1]) ? roleParts[slot - 1] : (slot === 1 ? 'char' : 'style'))
               : modeKey;
@@ -76,6 +105,7 @@
           mixRoles,
           strengthScale,
           strength: null,
+          ...(snapInputs.two_characters === true ? { twoCharacters: true } : {}),
           fidelity: snapInputs.fidelity != null ? Number(snapInputs.fidelity) : null,
           background: ''
         };
@@ -96,6 +126,7 @@
           refCount: weights.length,
           weights,
           strength: snapInputs.strength != null ? Number(snapInputs.strength) : null,
+          ...(snapAnima && snapInputs.two_characters === true ? { twoCharacters: true } : {}),
           fidelity: snapInputs.fidelity != null ? Number(snapInputs.fidelity) : null,
           background: snapMoss ? textOf(snapInputs.background || 'auto') : ''
         };

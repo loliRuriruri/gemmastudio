@@ -802,6 +802,25 @@
     return true;
   }
 
+  function snapRefV3PromptConfig(input = {}) {
+    const target = input.target || input.kind;
+    const mode = input.snapRefMode;
+    if (target !== 'anima' || input.snapRefRolePolicy !== 'v3' || !['cs', 'char', 'style', 'mix'].includes(mode)) return null;
+    const roles = String(input.snapRefRoles || '').split(',').map(role => role.trim()).filter(role => ['cs', 'char', 'style'].includes(role));
+    const characterCount = roles.filter(role => role === 'char' || role === 'cs').length;
+    const snapRefTwoCharacters = input.snapRefTwoCharacters === true && mode !== 'style' && characterCount > 0;
+    const snapRefCount = String(input.snapRefCount || '').trim();
+    return {
+      snapRefRolePolicy: 'v3',
+      snapRefRoles: roles.join(','),
+      snapRefHasChar: characterCount > 0,
+      snapRefHasStyle: roles.some(role => role === 'style' || role === 'cs'),
+      snapRefTwoCharacters,
+      snapRefTextCompanion: snapRefTwoCharacters && characterCount === 1,
+      snapRefCount: snapRefTwoCharacters && ['2girls', '2boys', '1boy, 1girl'].includes(snapRefCount) ? snapRefCount : ''
+    };
+  }
+
   function makeConversionKey(input) {
     const source = input || {};
     const material = {
@@ -818,6 +837,7 @@
       ...(source.snapRefHasStyle === true ? { snapRefHasStyle: true } : {}),
       ...(source.snapRefImageDigest ? { snapRefImageDigest: String(source.snapRefImageDigest) } : {}),
       ...(source.snapRefNodeRevision ? { snapRefNodeRevision: String(source.snapRefNodeRevision) } : {}),
+      ...snapRefV3PromptConfig(source),
       writerIdentity: String(source.writerIdentity || ''),
       schemaVersion: source.schemaVersion || SCHEMA_VERSION,
       policy: CACHE_POLICY_VERSION,
@@ -1216,6 +1236,7 @@
       snapRefHasStyle: s.snapRefHasStyle === true,
       snapRefImageDigest: String(s.snapRefImageDigest || ''),
       snapRefNodeRevision: String(s.snapRefNodeRevision || ''),
+      ...snapRefV3PromptConfig(s),
       safety: String(s.safety || 'sfw'),
       fidelity: String(s.fidelity || 'balanced'),
       translateEnabled: s.translateEnabled !== false,
@@ -1266,6 +1287,10 @@
     }
     if (prev.snapRefImageDigest !== next.snapRefImageDigest) {
       add('snapRefImages', 'SnapRef 참조 이미지/활성 구성 변경');
+    }
+    if (prev.snapRefRolePolicy !== next.snapRefRolePolicy || prev.snapRefTwoCharacters !== next.snapRefTwoCharacters
+      || prev.snapRefTextCompanion !== next.snapRefTextCompanion || prev.snapRefCount !== next.snapRefCount) {
+      add('snapRefDuo', 'SnapRef 역할 정책/두 인물 구성 변경');
     }
     if (prev.mingFormat !== next.mingFormat) add('mingFormat', `출력 형식 (${prev.mingFormat || 'natural'} → ${next.mingFormat || 'natural'})`);
     if (prev.transparentBg !== next.transparentBg) add('transparentBg', `투명 배경 (${prev.transparentBg ? '켜짐' : '꺼짐'} → ${next.transparentBg ? '켜짐' : '꺼짐'})`);
@@ -1658,7 +1683,7 @@
     isWeightOnlyChange,
     extractWeights,
     reapplyWeights,
-    normalizeConversionConfig,
+    normalizeConversionConfig, snapRefV3PromptConfig,
     diffConversionConfigs,
     splitPromptSegments,
     analyzeManualEdits,

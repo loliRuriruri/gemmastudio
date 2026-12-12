@@ -513,6 +513,96 @@
     return ' 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. "이름 with 특징, 특징"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다.';
   }
 
+  function snapRefV3Instruction(policy, companion = {}) {
+    const rules = [
+      'SnapRef v3: 한국어 요청의 의미를 유지하면서 Danbooru 태그와 짧은 자연어 장면 설명을 함께 쓰세요.',
+      '사용자가 명시한 외형·의상·소품·화풍 조건을 해당 인물과 연결하여 유지하세요. 행동, 관계, 위치, 장소, 구도와 조명에 집중하세요.'
+    ];
+    if (policy.snapRefHasChar) {
+      rules.push('이미지 참조 인물의 이름과 기본 머리·눈·의상·소품을 추정하거나 자동 태그로 나열하지 마세요.');
+    }
+    if (policy.snapRefHasStyle) {
+      rules.push('화풍·채색·질감은 참조가 제공하므로 사용자가 지정한 화풍과 작가만 쓰세요.');
+    } else if (policy.snapRefHasChar) {
+      rules.push('그림체와 작가는 사용자가 지정했을 때만 포함하세요.');
+    }
+    if (policy.snapRefTwoCharacters) {
+      rules.push('장면에 두 인물이 있습니다. 성별과 인원 태그가 분명하면 일치하는 태그를 앞에 쓰고, 불명확하면 두 인물이라고 자연어로 쓰세요. solo 또는 단독 인원 태그를 쓰지 마세요.');
+    }
+    if (policy.snapRefTextCompanion) {
+      rules.push('이미지 인물과 텍스트 상대를 구별하세요. 텍스트 상대의 이름은 요청 그대로 장면 문장에서 쓰고, 사용자가 적은 외형은 상대에게만 연결하세요. 캐릭터 태그는 앱에서 검증 후 추가하므로 모델이 직접 만들어 넣지 마세요.');
+      if (companion.status === 'verified') {
+        rules.push('별도 사용자 메시지에 검증된 상대 캐릭터가 주어집니다. 이미지 인물과 혼동하지 마세요.');
+      }
+    }
+    return ' ' + rules.join(' ');
+  }
+
+  const SNAPREF_STYLE_TAG = /^(?:anime(?:_(?:style|coloring))?|illustration|manga(?:_style)?|monochrome|grayscale|flat_colou?r|cel_shading|lineart|sketch|painting|painterly|watercolou?r(?:_medium)?|oil_painting|digital_painting|traditional_media|ink_(?:drawing|wash)|pixel_art|photorealistic|realistic|3d|chibi)$/;
+  const SNAPREF_COUNT_TAG = /^(?:solo(?:_focus)?|(?:\d+|multiple)_(?:girls?|boys?|others?)|\d+(?:girls?|boys?|others?))$/;
+  const SNAPREF_DUO_COUNT = /^(?:2girls|2boys|2others|1girl|1boy|1other)$/;
+
+  function splitSnapRefPrompt(prompt) {
+    const parts = [];
+    let start = 0;
+    let depth = 0;
+    let quote = '';
+    const text = String(prompt || '');
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quote) {
+        if (ch === '\\') i++;
+        else if (ch === quote) quote = '';
+      } else if (ch === '"' || ch === '“') quote = ch === '“' ? '”' : ch;
+      else if (ch === '(') depth++;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      else if (ch === ',' && depth === 0) {
+        parts.push(text.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(text.slice(start).trim());
+    return parts.filter(Boolean);
+  }
+
+  function snapRefV3WriterPrompt(prompt, source, policy, characterTags = []) {
+    const user = String(source || '').toLowerCase().replace(/_/g, ' ');
+    const userTags = new Set(splitSnapRefPrompt(user).map(toDanbooruTag));
+    const identityTags = new Set(characterTags.map(toDanbooruTag));
+    const counts = new Set();
+    const kept = splitSnapRefPrompt(prompt).filter(part => {
+      const weighted = part.match(/^\((.*):-?\d+(?:\.\d+)?\)$/);
+      const name = toDanbooruTag(weighted ? weighted[1] : part);
+      if (policy.snapRefTwoCharacters && SNAPREF_COUNT_TAG.test(name)) {
+        if (SNAPREF_DUO_COUNT.test(name)) counts.add(name);
+        return false;
+      }
+      if (policy.snapRefHasChar && identityTags.has(name)) return false;
+      if (userTags.has(name) || user.includes(name.replace(/_/g, ' ')) || /["“”]/.test(part)) return true;
+      if (policy.snapRefHasStyle || policy.snapRefHasChar) {
+        if (/^@[^,]+$/.test(name)) return user.includes(name.slice(1).replace(/_/g, ' '));
+        if (SNAPREF_STYLE_TAG.test(name)) return /(?:화풍|그림체|작화|화법|수채화|유화|채색|선화|스케치|흑백|스타일|픽셀\s*아트|애니메이션풍|실사풍)/.test(user);
+      }
+      if (policy.snapRefHasChar && /^[a-z0-9_]+$/.test(name) && (appearanceIsLook(name) || appearanceIsClothing(name))) {
+        if (appearanceIsClothing(name)) return /(?:옷|의상|복장|입[은고는]|드레스|치마|셔츠|정장|코트|재킷|모자|교복|바지|원피스|스웨터|장갑|신발|부츠)/.test(user);
+        if (/(?:_hair$|tail|braid|^bangs)/.test(name)) return /(?:머리|모발|헤어|금발|흑발|백발|은발|적발|청발|포니테일|트윈테일|땋)/.test(user);
+        if (/_eyes$/.test(name)) return /(?:눈|홍채)/.test(user);
+        return /(?:귀|뿔|꼬리|날개|안경|헤드폰|모자|리본|장식|핀|문신|장신구|액세서리)/.test(user);
+      }
+      return true;
+    });
+    if (!policy.snapRefTwoCharacters) return kept.join(', ');
+    const validCounts = [...counts];
+    const exactDuo = validCounts.filter(tag => /^2/.test(tag));
+    const singleCounts = validCounts.filter(tag => /^1/.test(tag));
+    const inferred = exactDuo.length === 1 && !singleCounts.length ? exactDuo[0]
+      : (!exactDuo.length && singleCounts.length === 2 ? singleCounts.join(', ') : '');
+    const count = policy.snapRefCount || inferred;
+    if (count) kept.unshift(count);
+    else if (!/(?:\btwo (?:characters|people|figures)\b|두\s*(?:인물|사람|명))/.test(kept.join(', '))) kept.unshift('two characters');
+    return kept.join(', ');
+  }
+
   function parseCharacterList(raw) {
     const trimmed = String(raw || '').trim();
     const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -1316,7 +1406,7 @@
     animaProfiles, animaProfile, animaInstruction, shapeAnimaPrompt, animaNegative,
     MOSS_YUME_POLICY_REVISION, mossProfile, mossInstruction,
     appearanceExtractPrompt: APPEARANCE_EXTRACT_PROMPT,
-    appearanceRule, parseCharacterList, traitsFromRelated, appearanceBlock,
+    appearanceRule, snapRefV3Instruction, snapRefV3WriterPrompt, parseCharacterList, traitsFromRelated, appearanceBlock,
     requestsNoClothing, appearanceIsClothing, omitClothingTraits,
     buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, matchCharacterOccurrences, confirmExtractedCharacters, mergeCharacterNames, stripGeneratedRsBackground, stabilizeAppearance, toDanbooruTag, displayName,
     adjustEmphasis, emphasisWeight, emphasisPhrase, promptWords, tokenBounds, artistSpan, emphasisBounds, artistQuery, artistInsert, artistWeight, artistSuggestions, appendArtists,

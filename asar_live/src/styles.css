@@ -1491,6 +1491,8 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 .creator-snapref-mix-badge.role-style { border-color: color-mix(in srgb, #f472b6 55%, var(--border)); color: #f9a8d4; }
 .creator-snapref-mix-badge.role-cs { border-color: color-mix(in srgb, #a78bfa 55%, var(--border)); color: #c4b5fd; }
 .creator-snapref-mix-thumb { width: 100%; height: 96px; object-fit: contain; border-radius: 6px; background: rgba(0, 0, 0, .18); cursor: zoom-in; }
+.creator-snapref-thumbnail-button { display: block; width: 100%; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: zoom-in; }
+.creator-snapref-mix-actions button:disabled { opacity: .4; cursor: not-allowed; }
 .creator-snapref-mix-name { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .creator-snapref-mix-controls { display: grid; gap: 5px; }
 .creator-snapref-mix-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; }

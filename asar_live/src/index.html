@@ -2933,8 +2933,10 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                     <small class="creator-fold-summary" id="creatorAnimaSnapRefSummary" hidden></small>
                     <div class="creator-lora-settings" id="creatorAnimaSnapRefSettings" hidden>
+                      <label class="creator-field"><span>참조 범위</span><select id="creatorAnimaSnapRefMode"><option value="cs">캐릭터와 화풍</option><option value="char">캐릭터만 · 화풍은 프롬프트</option><option value="style">화풍만 · 인물은 프롬프트</option><option value="mix">캐릭터·화풍 혼합 (Mix · 실험)</option></select></label>
+                      <label class="creator-lora-master"><input id="creatorAnimaSnapRefLegacy" type="checkbox"><span>이전 SnapRef v3 입력 방식</span></label>
                       <div id="creatorAnimaSnapRefDuoControl" hidden>
-                        <label class="creator-lora-master"><input id="creatorAnimaSnapRefTwoCharacters" type="checkbox" aria-controls="creatorAnimaSnapRefDuoSlots"><span><strong>두 캐릭터</strong><small>다른 캐릭터의 참조 이미지를 각각 한 장씩 선택하세요. 프롬프트에는 인원과 장면을 적어 주세요(예: 2girls). 화면의 좌우 위치나 완전한 분리는 보장하지 않습니다.</small></span></label>
+                        <label class="creator-lora-master"><input id="creatorAnimaSnapRefTwoCharacters" type="checkbox"><span><strong>두 캐릭터</strong><small>다른 인물의 이미지 2장 또는 이미지 1장과 두 번째 인물의 프롬프트를 사용하세요. 프롬프트에는 인원과 장면을 적어 주세요.</small></span></label>
                       </div>
                       <div id="creatorAnimaSnapRefDuoSlots" hidden>
                         <div class="creator-source-row" id="creatorAnimaSnapRefDuoRow1"><div><strong>캐릭터 1</strong><small id="creatorAnimaSnapRefDuoName1">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRefDuo1" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRefDuo1" type="button">제거</button></div>
@@ -2973,8 +2975,8 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                       <div class="creator-snapref-mix-panel" id="creatorAnimaSnapRefMixPanel" hidden>
                         <div class="creator-snapref-mix-head">
                           <div>
-                            <strong>Mix 참조 슬롯 (최대 8장 · v2s 전용)</strong>
-                            <small id="creatorAnimaSnapRefMixCount">0 / 8장 선택됨 (드래그 앤 드롭 지원)</small>
+                            <strong>참조 이미지</strong>
+                            <small id="creatorAnimaSnapRefMixCount">0/8장 · 생성에 사용 0장</small>
                           </div>
                           <div class="creator-snapref-mix-actions">
                             <button id="creatorAnimaSnapRefMixAdd" type="button">이미지 추가</button>
@@ -2982,9 +2984,9 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                           </div>
                         </div>
                         <div class="creator-snapref-mix-list" id="creatorAnimaSnapRefMixList"></div>
-                        <small id="creatorAnimaSnapRefMixGuide">첫 번째 추가 이미지는 기본 캐릭터(Char), 이후 추가 이미지는 화풍(Style)으로 배치되며 역할은 자유롭게 전환할 수 있습니다. 각 슬롯 강도는 0~2 선형 배율이며 0이면 생성에서 제외됩니다.</small>
+                        <small id="creatorAnimaSnapRefMixGuide"></small>
+                        <small id="creatorAnimaSnapRefWarning" class="creator-model-note" role="status" hidden></small>
                       </div>
-                      <label class="creator-field"><span>참조 범위</span><select id="creatorAnimaSnapRefMode"><option value="cs">캐릭터와 화풍</option><option value="char">캐릭터만 · 화풍은 프롬프트</option><option value="style">화풍만 · 인물은 프롬프트</option><option value="mix">캐릭터·화풍 혼합 (Mix · 실험)</option></select></label>
                       <label class="creator-field" id="creatorAnimaSnapRefStrengthField"><span>참조 강도 (−3~3 · 0이 학습값)</span><input id="creatorAnimaSnapRefStrength" type="number" min="-3" max="3" step="0.1" value="0"><small id="creatorAnimaSnapRefStrengthHint">0보다 크면 참조 전체를 더 따르고, 0보다 작으면 프롬프트를 더 따릅니다. 장마다 비중과는 다른 조절입니다.</small></label>
                       <label class="creator-field"><span>원본 유지도 · Fidelity (0~1 · 기본 1)</span><input id="creatorAnimaSnapRefFidelity" type="number" min="0" max="1" step="0.05" value="1"><small id="creatorAnimaSnapRefFidelityHint">1.0이면 참조 특징을 충실히 반영하고, 값을 낮추면 프롬프트 변화 여지를 더 줍니다.</small></label>
                       <button class="creator-lora-add" id="creatorAnimaSnapRefRecommended" type="button">SnapRef 권장값 적용</button>
