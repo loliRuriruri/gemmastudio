@@ -827,7 +827,11 @@ function clampNumber(value, min, max) {
 
 function modelFileReady(item) {
   try {
-    return fs.statSync(item.destination).size === item.size;
+    // QA uses installed ComfyUI weights for read-only readiness checks.
+    const file = QA_MODE && QaIsolation.isWithin(path.join(creatorComfyDataRoot, 'models'), item.destination)
+      ? path.join(creatorComfyRoot, path.relative(creatorComfyDataRoot, item.destination))
+      : item.destination;
+    return fs.statSync(file).size === item.size;
   } catch {
     return false;
   }

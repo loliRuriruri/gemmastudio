@@ -384,7 +384,12 @@ function importStyleJson(rawText) {
 
 function computeMeasurementsFromFile(imagePath, pythonExe = process.env.STYLE_DNA_PYTHON || 'python') {
   try {
-    const out = execFileSync(pythonExe, [MEASURE_PY, imagePath], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
+    // Python cannot open Electron's virtual app.asar path. Send the bundled script via stdin.
+    const packed = __dirname.split(path.sep).includes('app.asar');
+    const out = execFileSync(pythonExe, [packed ? '-' : MEASURE_PY, imagePath], {
+      input: packed ? fs.readFileSync(MEASURE_PY) : undefined,
+      encoding: 'utf8', maxBuffer: 2 * 1024 * 1024,
+    });
     return JSON.parse(out);
   } catch (err) {
     const msg = (err.stderr || err.message || '').toString();

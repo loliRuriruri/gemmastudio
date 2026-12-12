@@ -487,6 +487,7 @@ module.exports = {
   RevisionConflictError,
   STORE_RECORD_VERSION,
   StorageUnavailableError,
+  assertNoSymlinkInHierarchy,
   atomicWriteJson,
   computeCacheKey,
   normalizeProvenance,

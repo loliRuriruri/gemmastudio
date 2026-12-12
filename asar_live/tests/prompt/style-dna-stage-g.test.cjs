@@ -152,6 +152,29 @@ test('Model eligibility covers installed 5090 models, blocks uninstalled BF16 an
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+test('Style DNA store readiness accepts a regular path and fails closed on a newly linked parent', () => {
+  const tmp = fs.realpathSync(tempRoot('sdna-g-ready-'));
+  const parent = path.join(tmp, 'storage');
+  const target = path.join(tmp, 'alternate');
+  const svc = new StyleDnaService({ styleDnaRoot: path.join(parent, 'style-dna'), env: {} });
+  try {
+    const initial = svc.getStatus();
+    assert.equal(initial.storeReady, true, initial.storeError);
+    assert.equal(initial.storeError, undefined);
+    fs.mkdirSync(target);
+    fs.symlinkSync(target, parent, process.platform === 'win32' ? 'junction' : 'dir');
+    const linked = svc.getStatus();
+    assert.equal(linked.storeReady, false);
+    assert.match(linked.storeError, /symlink forbidden/i);
+    assert.throws(() => svc.listPresets(), { code: 'PATH_TRAVERSAL' });
+    assert.deepEqual(fs.readdirSync(target), []);
+  } finally {
+    if (fs.lstatSync(parent, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(parent);
+    if (fs.existsSync(target)) fs.rmdirSync(target);
+    fs.rmdirSync(tmp);
+  }
+});
+
 test('Security: storage isolation, :46454 shim block, secret redaction, no secret in status', () => {
   const tmp = tempRoot('sdna-g-sec-');
   const outRoot = path.join(tmp, 'Creator', 'ComfyUI', 'output');

@@ -12,6 +12,9 @@ function walk(node,prefix,want){for(const [name,entry] of Object.entries(node.fi
   const srcSha=crypto.createHash('sha256').update(fs.readFileSync(path.join(src,rel))).digest('hex');
   return {data,size:entry.size,sha,srcSha,unpacked:!!entry.unpacked};}}return null;}
 const targets=['src/main.js','src/renderer.js','src/index.html','src/prompt-extractor.js','src/finev4-workflow.js','src/styles.css'];
+targets.push('src/preload.js', 'src/qa-isolation.js', 'src/style-dna-service.js',
+  'src/style-dna-core.js', 'src/style-dna-store.js', 'src/style-dna-compiler.js',
+  'src/style-dna-ui.js', 'src/style-dna-schema.json', 'src/style_dna_measure.py');
 const probes={
  'src/main.js':['REMOTE_INFERENCE','probeRemote','scheduleRemoteReconnect','DGX Spark 연결됨','remoteModel'],
  'src/renderer.js':['DGX 오프라인','연결됨','원격 모델 ID를 복사','remoteModel'],
