@@ -22,6 +22,9 @@
     maxStealthPixels: 2 * 1024 * 1024,
     maxStealthInflate: 32 * 1024 * 1024,
     maxTags: 400,
+    maxExifIfds: 24,
+    maxExifValueBytes: 64 * 1024,
+    maxExifTotalBytes: 2 * 1024 * 1024,
     maxChunks: 4000,
     deadlineMs: 8000,
     displayText: 64 * 1024
@@ -791,11 +794,13 @@
     const warnings = [];
     const texts = [];
     const exifTags = [];
+    const exifBudget = newExifBudget();
     let width = 0;
     let height = 0;
     let bitDepth = 0;
     let colorType = 0;
     let interlace = 0;
+    let haveExif = false;
     const idat = [];
     let offset = 8;
     let chunks = 0;
@@ -851,8 +856,10 @@
         } catch (error) {
           warnings.push(type + ' 처리 중 오류: ' + String(error && error.message || error));
         }
-      } else if (type === 'eXIf' && data.length <= LIMITS.maxTextBytes && !exifTags.length) {
-        exifTags.push(...readTiff(data, warnings));
+      } else if (type === 'eXIf' && !haveExif) {
+        haveExif = true;
+        if (data.length <= LIMITS.maxTextBytes) appendExifTags(exifTags, data, warnings, deadline, exifBudget);
+        else warnings.push('PNG EXIF가 2MB를 넘어 건너뛰었습니다.');
       } else if (type === 'iCCP') {
         warnings.push('ICC 프로필 청크가 있습니다. 색변환은 하지 않습니다.');
       } else if (type === 'IDAT') idat.push(data);
@@ -883,7 +890,7 @@
     return { format: 'png', width, height, texts, warnings, stealth, exifTags, icc: warnings.some(item => item.indexOf('ICC') === 0) };
   }
 
-  function tiffValue(bytes, order, type, count, valueOffset, tiffStart) {
+  function tiffValue(bytes, order, type, count, valueOffset, tiffStart, budget) {
     const le = order === 'II';
     const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
     const size = sizes[type];
@@ -901,8 +908,14 @@
       if (dataOffset < 0 || dataOffset + total > bytes.length) return null;
       data = bytes;
     }
-    if (type === 2) return decodeUtf8(bytes.subarray(dataOffset, dataOffset + Math.max(0, count - 1)));
-    if (type === 7 && count > 4) return bytes.subarray(dataOffset, dataOffset + count);
+    if (type === 2 || (type === 7 && count > 4)) {
+      const requested = type === 2 ? Math.max(0, count - 1) : count;
+      const length = Math.min(LIMITS.maxExifValueBytes, budget.textRemaining, requested);
+      budget.textRemaining -= length;
+      if (length < requested) budget.clipped = true;
+      const slice = bytes.subarray(dataOffset, dataOffset + length);
+      return type === 2 ? decodeUtf8(slice) : slice;
+    }
     const read = (index) => {
       const at = dataOffset + index * size;
       if (at + size > bytes.length) return null;
@@ -956,36 +969,40 @@
     return decodeUtf8(rest);
   }
 
-  function readIfd(bytes, order, offset, tiffStart, tags, warnings, depth, gps) {
-    if (depth > 6 || offset < tiffStart || offset + 2 > bytes.length) return;
+  function readIfd(bytes, order, offset, tiffStart, tags, warnings, depth, gps, traversal) {
+    if (depth > 6 || offset < tiffStart || offset + 2 > bytes.length || traversal.seen.has(offset)) return;
+    if (!traversal.budget.remaining || traversal.seen.size >= LIMITS.maxExifIfds) return;
+    checkDeadline(traversal.deadline);
+    traversal.seen.add(offset);
     const le = order === 'II';
     const count = le ? u16le(bytes, offset) : u16be(bytes, offset);
     if (count > LIMITS.maxTags) { warnings.push('EXIF 태그 수가 제한을 넘었습니다.'); return; }
     let cursor = offset + 2;
     const nested = [];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && traversal.budget.remaining; i++) {
+      traversal.budget.remaining -= 1;
       if (cursor + 12 > bytes.length) { warnings.push('EXIF IFD가 잘렸습니다.'); return; }
       const tag = le ? u16le(bytes, cursor) : u16be(bytes, cursor);
       const type = le ? u16le(bytes, cursor + 2) : u16be(bytes, cursor + 2);
       const n = le ? u32le(bytes, cursor + 4) : u32be(bytes, cursor + 4);
       const names = gps ? GPS_TAGS : TIFF_TAGS;
       const name = names[tag] || ('Tag_0x' + tag.toString(16));
-      if (tag === 0x8769 || tag === 0x8825) {
+      if (type === 4 && n === 1 && (tag === 0x8769 || tag === 0x8825)) {
         const pointer = le ? u32le(bytes, cursor + 8) : u32be(bytes, cursor + 8);
         nested.push({ tag, pointer });
       } else {
-        const value = tiffValue(bytes, order, type, n, cursor + 8, tiffStart);
-        const shown = tag === 0x9286 ? userComment(value) : value;
+        const value = tiffValue(bytes, order, type, n, cursor + 8, tiffStart, traversal.budget);
+        const shown = tag === 0x9286 ? userComment(value) : value instanceof Uint8Array ? '[바이너리 ' + value.length + ' B]' : value;
         tags.push({ ifd: gps ? 'GPS' : (depth ? 'Exif' : '0'), name, value: shown });
       }
       cursor += 12;
     }
     for (const item of nested) {
-      readIfd(bytes, order, tiffStart + item.pointer, tiffStart, tags, warnings, depth + 1, item.tag === 0x8825);
+      readIfd(bytes, order, tiffStart + item.pointer, tiffStart, tags, warnings, depth + 1, item.tag === 0x8825, traversal);
     }
   }
 
-  function readTiff(bytes, warnings) {
+  function readTiff(bytes, warnings, deadline, budget) {
     let start = 0;
     if (ascii(bytes, 0, 6) === 'Exif\0\0') start = 6;
     if (start + 8 > bytes.length) return [];
@@ -995,9 +1012,21 @@
     if (magic !== 42) { warnings.push('EXIF TIFF 헤더가 아닙니다.'); return []; }
     const offset = order === 'II' ? u32le(bytes, start + 4) : u32be(bytes, start + 4);
     const tags = [];
-    try { readIfd(bytes, order, start + offset, start, tags, warnings, 0, false); }
+    const traversal = { seen: new Set(), budget, deadline };
+    try { readIfd(bytes, order, start + offset, start, tags, warnings, 0, false, traversal); }
     catch (error) { warnings.push('EXIF를 읽지 못했습니다: ' + String(error && error.message || error)); }
     return tags;
+  }
+
+  function newExifBudget() {
+    return { remaining: LIMITS.maxTags, textRemaining: LIMITS.maxExifTotalBytes, clipped: false };
+  }
+
+  function appendExifTags(target, bytes, warnings, deadline, budget) {
+    if (!budget.remaining) return;
+    const wasClipped = budget.clipped;
+    for (const tag of readTiff(bytes, warnings, deadline, budget)) target.push(tag);
+    if (!wasClipped && budget.clipped) warnings.push('EXIF 텍스트가 표시 한도를 넘어 일부만 읽었습니다.');
   }
 
   function rationalNumber(value) {
@@ -1062,6 +1091,7 @@
     if (!(bytes[0] === 0xff && bytes[1] === 0xd8)) return null;
     const texts = [];
     const tags = [];
+    const exifBudget = newExifBudget();
     const iptc = [];
     const comments = [];
     let xmp = '';
@@ -1082,7 +1112,7 @@
         height = u16be(data, 1);
         width = u16be(data, 3);
       } else if (marker === 0xe1 && ascii(data, 0, 6) === 'Exif\0\0') {
-        tags.push(...readTiff(data, warnings));
+        appendExifTags(tags, data, warnings, deadline, exifBudget);
         const comment = tags.find(tag => tag.name === 'UserComment');
         if (comment && comment.value) texts.push({ key: 'UserComment', text: String(comment.value) });
       } else if (marker === 0xe1 && ascii(data, 0, 29) === 'http://ns.adobe.com/xap/1.0/\0') {
@@ -1111,6 +1141,7 @@
     const frames = [];
     const texts = [];
     const tags = [];
+    const exifBudget = newExifBudget();
     let xmp = '';
     let offset = 12;
     let guard = 0;
@@ -1131,7 +1162,7 @@
         width = u16le(data, 6) & 0x3fff;
         height = u16le(data, 8) & 0x3fff;
       } else if (fourcc === 'EXIF') {
-        tags.push(...readTiff(data, warnings));
+        appendExifTags(tags, data, warnings, deadline, exifBudget);
       } else if (fourcc === 'XMP ') {
         xmp = decodeUtf8(data);
         texts.push({ key: 'XMP', text: xmp.length > LIMITS.maxTextBytes ? xmp.slice(0, LIMITS.maxTextBytes) : xmp });

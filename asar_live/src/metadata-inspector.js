@@ -152,11 +152,15 @@
       const name = leaf(resource.name);
       if (name && resource.used !== false) row('모델·LoRA', name);
     }
-    const exifAllow = new Set(['Make', 'Model', 'Orientation', 'ExposureTime', 'FNumber', 'ISO', 'PhotographicSensitivity', 'FocalLength', 'ColorSpace']);
+    const exifAllow = new Set(['Make', 'Model', 'Orientation', 'ExposureTime', 'FNumber', 'ISOSpeedRatings', 'PhotographicSensitivity', 'FocalLength', 'ColorSpace']);
+    const rationalExif = new Set(['ExposureTime', 'FNumber', 'FocalLength']);
     let safeExif = 0;
     for (const tag of (report.exif?.tags || []).slice(0, 100)) {
-      if (exifAllow.has(tag.name) && clean(tag.value) && safeExif < 12) {
-        row(tag.name, tag.value);
+      if (!exifAllow.has(tag.name) || safeExif >= 12) continue;
+      const val = String(tag.value ?? '');
+      const safeValue = rationalExif.has(tag.name) && /^\d{1,10}\/[1-9]\d{0,9}$/.test(val) ? val : clean(tag.value);
+      if (safeValue) {
+        lines.push(tag.name + ': ' + safeValue);
         safeExif += 1;
       }
     }

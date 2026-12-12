@@ -11603,6 +11603,10 @@ elements.creatorResultContextMenu.addEventListener('click', async event => {
   const action = actionButton.dataset.creatorResultAction;
   if (action === 'metadata-view' || action === 'metadata-copy') {
     if (!canReadCreatorResultMetadata(item)) return;
+    if (action === 'metadata-view' && (creatorActiveRequestId || state.creatorGenerating)) {
+      showToast('생성 요청이 처리 중입니다. 잠시 후 이미지 정보를 열어 주세요.');
+      return;
+    }
     const inspector = window.GemmaMetaInspector;
     const handler = action === 'metadata-view' ? inspector?.openCreatorImage : inspector?.copyCreatorImage;
     if (!handler) { showToast('이미지 정보 기능을 찾지 못했습니다.'); return; }

@@ -3195,10 +3195,11 @@ function creatorOutputDirectory(kind, requested = '') {
 }
 
 const creatorImageMetadataRoots = new Map();
+const creatorImageMetadataResults = new Map();
 const CREATOR_IMAGE_METADATA_MAX_BYTES = 64 * 1024 * 1024;
 
-// Only main-process destinations made by Creator or explicitly chosen by the user
-// can extend the default output scope. The metadata IPC accepts no roots from the renderer.
+// Only native folder selection extends the default output roots. Renderer-requested
+// output directories authorize only the exact emitted file once it exists.
 function registerCreatorImageMetadataRoot(directory) {
   try {
     const root = path.resolve(directory);
@@ -3208,6 +3209,19 @@ function registerCreatorImageMetadataRoot(directory) {
       creatorImageMetadataRoots.delete(creatorImageMetadataRoots.keys().next().value);
     }
     creatorImageMetadataRoots.set(root, real);
+  } catch {}
+}
+
+function registerCreatorImageMetadataResult(filePath) {
+  try {
+    const target = path.resolve(filePath);
+    const real = fs.realpathSync.native(target);
+    const info = fs.statSync(real);
+    if (!info.isFile() || info.nlink !== 1) return;
+    if (creatorImageMetadataResults.size >= 512 && !creatorImageMetadataResults.has(target)) {
+      creatorImageMetadataResults.delete(creatorImageMetadataResults.keys().next().value);
+    }
+    creatorImageMetadataResults.set(target, { real, dev: info.dev, ino: info.ino });
   } catch {}
 }
 
@@ -3226,11 +3240,14 @@ async function readCreatorImageMetadata(input) {
     const root = path.resolve(creatorOutputRoot);
     if (!creatorImageMetadataRoots.has(root)) registerCreatorImageMetadataRoot(root);
     const allowed = [...creatorImageMetadataRoots].filter(([outer]) => creatorImageMetadataWithin(outer, target));
-    if (!allowed.length) return invalid;
+    const result = creatorImageMetadataResults.get(target);
+    if (!allowed.length && !result) return invalid;
     const real = await fs.promises.realpath(target);
-    if (!allowed.some(([, inner]) => creatorImageMetadataWithin(inner, real))) return invalid;
+    const allowedByRoot = allowed.some(([, inner]) => creatorImageMetadataWithin(inner, real));
+    if (!allowedByRoot && (!result || path.relative(result.real, real))) return invalid;
     const initial = await fs.promises.stat(real);
     if (!initial.isFile() || initial.nlink !== 1) return invalid;
+    if (!allowedByRoot && (initial.dev !== result.dev || initial.ino !== result.ino)) return invalid;
     if (initial.size > CREATOR_IMAGE_METADATA_MAX_BYTES) return { ok: false, error: '64MB를 넘는 이미지는 분석하지 않습니다.' };
     handle = await fs.promises.open(real, 'r');
     const opened = await handle.stat();
@@ -3278,7 +3295,7 @@ async function copyCreatorResult(result, kind, requestedDirectory = '') {
   }
   const destination = uniqueCreatorPath(targetDir, path.basename(source));
   moveCreatorFile(source, destination);
-  if (creatorImageExtensions.has(path.extname(destination).toLowerCase())) registerCreatorImageMetadataRoot(targetDir);
+  if (creatorImageExtensions.has(path.extname(destination).toLowerCase())) registerCreatorImageMetadataResult(destination);
   return creatorMediaItem(destination, kind);
 }
 

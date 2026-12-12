@@ -53,7 +53,7 @@ test('copy summary applies an explicit allowlist and preserves 0 and exact seeds
     generation: { kind: 'comfyui', seed: '90071992547409931', cfg: 0, steps: 24, sampler: 'euler',
       positive: 'private prompt', resources: [{ kind: 'model', name: 'C:\\private\\model.safetensors', used: true }] },
     exif: { gps: { latitude: '12.345', longitude: '67.890' }, xmp: 'private XMP',
-      tags: [{ name: 'Orientation', value: 1 }, { name: 'BodySerialNumber', value: 'private serial' }] },
+      tags: [{ name: 'Orientation', value: 1 }, { name: 'BodySerialNumber', value: 'private serial' }, {name:'ExposureTime', value:'1/125'}, {name:'ISOSpeedRatings', value:400}] },
     workflowJson: { localPath: 'C:/private/workflow.json' }
   });
   assert.match(summary, /fixture\.png/);
@@ -62,6 +62,8 @@ test('copy summary applies an explicit allowlist and preserves 0 and exact seeds
   assert.match(summary, /CFG: 0/);
   assert.match(summary, /model\.safetensors/);
   assert.match(summary, /Orientation: 1/);
+  assert.match(summary, /ExposureTime: 1\/125/);
+  assert.match(summary, /ISOSpeedRatings: 400/);
   assert.doesNotMatch(summary, /12\.345|67\.890|private|workflow\.json|serial/);
   assert.match(ctx.GemmaMetaInspector.creatorSummary({ ok: true, format: 'jpeg', generation: { missing: true }, exif: {tags: []} }), /없음/);
 });
@@ -87,8 +89,17 @@ test('metadata read rejects arbitrary/private paths, video, traversal, links, an
   for (const file of [outside, 'relative.png', root + path.sep + '..' + path.sep + 'private.png', path.join(root, 'escape', 'private.png'), video, large, extra]) {
     assert.equal((await sandbox.readCreatorImageMetadata(file)).ok, false, file);
   }
+  const sibling = path.join(custom, 'personal.png');
+  fs.copyFileSync(inside, sibling);
+  sandbox.registerCreatorImageMetadataResult(extra);
+  assert.equal((await sandbox.readCreatorImageMetadata(extra)).ok, true);
+  assert.equal((await sandbox.readCreatorImageMetadata(sibling)).ok, false);
+  fs.renameSync(extra, path.join(custom, 'moved.png'));
+  fs.copyFileSync(inside, extra);
+  assert.equal((await sandbox.readCreatorImageMetadata(extra)).ok, false, 'replaced file did not inherit authorization');
   sandbox.registerCreatorImageMetadataRoot(custom);
   assert.equal((await sandbox.readCreatorImageMetadata(extra)).ok, true);
+  assert.equal((await sandbox.readCreatorImageMetadata(sibling)).ok, true);
 });
 
 
@@ -104,7 +115,7 @@ test('shared preview and gallery menu read the clicked still and leave video/act
   const controls = [{hidden: true}, {hidden: true}];
   function eventTarget() { return { addEventListener(type, handler) { this[type] = handler; } }; }
   const ctx = {
-    state: {}, innerWidth: 1200, innerHeight: 700, showToast() {},
+    state: {}, creatorActiveRequestId: '', innerWidth: 1200, innerHeight: 700, showToast() {},
     window: {
       gemma: { copyCreatorOutputToDesktop: async () => ({name:'saved'}) },
       GemmaMetaInspector: { openCreatorImage: item => called.push(['view', item.path]), copyCreatorImage: item => called.push(['copy', item.path]) }
@@ -131,10 +142,17 @@ test('shared preview and gallery menu read the clicked still and leave video/act
   elements.creatorGallery.contextmenu({target:{closest:()=>({dataset:{creatorGalleryIndex:'1'}})}, preventDefault(){}, clientX:2, clientY:2});
   await click('metadata-copy');
   assert.deepEqual(called.at(-1), ['copy','clicked.jpg']);
+  ctx.creatorActiveRequestId = 'starting';
+  preview('anima', {path:'preview.png', kind:'anima'});
+  await click('metadata-view');
+  assert.deepEqual(called.at(-1), ['copy','clicked.jpg'], 'view did not switch tabs while generation was pending');
+  await click('metadata-copy');
+  assert.deepEqual(called.at(-1), ['copy','preview.png'], 'copy stays available without switching tabs');
+  ctx.creatorActiveRequestId = '';
   preview('video', {path:'movie.mp4', kind:'video',isVideo:true});
   assert.ok(controls.every(x=>x.hidden));
   await click('metadata-copy');
-  assert.deepEqual(called.at(-1), ['copy','clicked.jpg']);
+  assert.deepEqual(called.at(-1), ['copy','preview.png']);
   await click('delete');
   assert.deepEqual(called.at(-1), ['delete','movie.mp4']);
 });
@@ -180,4 +198,26 @@ test('direct copy reads once through scoped IPC, copies only summary, and does n
   assert.doesNotMatch(calls[1][1], /C:\/outputs|private prompt|C:\\\\private/i);
   await ctx.GemmaMetaInspector.copyCreatorImage({path:'C:/outputs/blocked.png'});
   assert.equal(calls.length, 3);
+});
+
+
+test('JPEG stills preserve normal camera EXIF, including ISO and exposure rational', async () => {
+  function segment(marker, bytes) {
+    const head = Buffer.from([0xff, marker, 0, 0]);
+    head.writeUInt16BE(bytes.length + 2, 2);
+    return Buffer.concat([head, bytes]);
+  }
+  const tiff = Buffer.alloc(54);
+  tiff.write('II'); tiff.writeUInt16LE(42, 2); tiff.writeUInt32LE(8, 4);
+  tiff.writeUInt16LE(3, 8);
+  tiff.writeUInt16LE(0x0112, 10); tiff.writeUInt16LE(3, 12); tiff.writeUInt32LE(1, 14); tiff.writeUInt16LE(1, 18);
+  tiff.writeUInt16LE(0x8827, 22); tiff.writeUInt16LE(3, 24); tiff.writeUInt32LE(1, 26); tiff.writeUInt16LE(400, 30);
+  tiff.writeUInt16LE(0x829a, 34); tiff.writeUInt16LE(5, 36); tiff.writeUInt32LE(1, 38); tiff.writeUInt32LE(46, 42);
+  tiff.writeUInt32LE(1, 46); tiff.writeUInt32LE(125, 50);
+  const data = Buffer.concat([Buffer.from([0xff, 0xd8]), segment(0xe1, Buffer.concat([Buffer.from('Exif\0\0'), tiff])),
+    segment(0xc0, Buffer.from([8, 0, 240, 1, 64, 1])), Buffer.from([0xff, 0xd9])]);
+  const report = await parser.parse(data);
+  assert.equal(report.width, 320); assert.equal(report.height, 240);
+  const tags = Object.fromEntries(report.exif.tags.map(({name,value}) => [name,value]));
+  assert.deepEqual(tags, {Orientation:1, ISOSpeedRatings:400, ExposureTime:'1/125'});
 });
