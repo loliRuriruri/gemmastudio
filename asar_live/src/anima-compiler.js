@@ -151,7 +151,28 @@
       })
       : kept;
     const ordered = head.concat(visible);
-    const text = ordered.map(item => (item.kind === 'tag' ? renderTag(item, policy) : item.text)).filter(Boolean).join(', ');
+    let text = '';
+    for (let i = 0; i < ordered.length; i += 1) {
+      const item = ordered[i];
+      const rendered = item.kind === 'tag' ? renderTag(item, policy) : String(item.text || '').trim();
+      if (!rendered) continue;
+      if (!text) {
+        text = rendered;
+        continue;
+      }
+      const isProse = item.kind === 'opaque' && item.sourceRef === 'hybrid-prose';
+      const prevItem = ordered[i - 1];
+      const prevProse = prevItem && prevItem.kind === 'opaque' && prevItem.sourceRef === 'hybrid-prose';
+      if (isProse && !prevProse) {
+        const cleanHead = text.replace(/[,.\s]+$/, '');
+        const sep = /^[A-Z]/.test(rendered) ? '. ' : ', ';
+        text = cleanHead + sep + rendered;
+      } else if (prevProse && isProse && /[.!?]$/.test(text)) {
+        text += ' ' + rendered;
+      } else {
+        text += ', ' + rendered;
+      }
+    }
     const notices = [];
     if (profile.dropAutoScore) {
       const manualScore = ordered.find(item => item.kind === 'tag' && isScore(item) && MANUAL.has(item.origin));
@@ -311,6 +332,85 @@
     return found;
   }
 
+  const ANIMA_SINGLE_COUNT = /^(?:1girl|1boy|1other)$/i;
+  const ANIMA_MULTI_COUNT = /^(?:[2-9]|6\+|multiple)[ _]?(?:girls?|boys?|others?)$|^two[ _]characters$/i;
+  const ANIMA_ANY_COUNT = /^(?:solo|1girl|1boy|1other|(?:[2-9]|6\+|multiple)[ _]?(?:girls?|boys?|others?)|two[ _]characters)$/i;
+  const USER_PHOTO_REQUEST = /(?:실사|사진풍|포토|보케|아웃포커싱|피사계\s*심도|심도\s*얕|렌즈\s*플레어|색보정|컬러\s*그레이딩|필름\s*그레인|색수차|\b(?:photorealistic|hyperrealistic|dslr|bokeh|shallow depth of field|depth of field|lens flare|colou?r grading|film grain|chromatic aberration|raw photo)\b)/i;
+  const LLM_PHOTO_NOISE = /^(?:(?:warm|cool|golden|cinematic|soft|subtle|natural|rich|vibrant|muted|dramatic)\s+)*(?:colou?r grading|shallow depth of field|depth of field|lens flare(?:\s+from\s+(?:the\s+)?sun)?|bokeh|film grain|chromatic aberration|photorealistic|hyperrealistic|dslr|raw photo)$/i;
+  const USER_MULTI_PEOPLE = /(?:둘이|둘이서|두\s*(?:사람|명|인물|소녀|소년)|세\s*(?:사람|명)|네\s*(?:사람|명)|다섯\s*(?:사람|명)|여러\s*(?:사람|명)|함께|같이|커플|\b(?:2girls|2boys|3girls|3boys|multiple[ _]girls|multiple[ _]boys|two\s+(?:characters|girls|boys|people))\b)/i;
+
+  function normTagText(value) {
+    return String(value || '')
+      .toLowerCase()
+      .replace(/\\([()])/g, '$1')
+      .replace(/_/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function splitHybridLlmPieces(text) {
+    const out = [];
+    for (const rawPiece of splitCommaOutsideQuotes(text)) {
+      const piece = rawPiece.trim();
+      if (!piece) continue;
+      if (/^["'“].*["'”]$/.test(piece) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(piece)) {
+        out.push(piece);
+        continue;
+      }
+      const splitBoundary = piece.match(/^([^.!?]+?)\.\s+([A-Z][\s\S]+)$/);
+      if (splitBoundary) {
+        const head = splitBoundary[1].trim();
+        const tail = splitBoundary[2].trim();
+        const headWords = head.split(/\s+/).filter(Boolean);
+        if (head && tail && headWords.length <= 5 && !/\b(?:is|are|was|were|she|he|they)\b/i.test(head)) {
+          out.push(head);
+          out.push(tail);
+          continue;
+        }
+      }
+      out.push(piece);
+    }
+    return out;
+  }
+
+  function isProseSentencePiece(piece) {
+    const trimmed = String(piece || '').trim();
+    if (!trimmed || trimmed.startsWith('@') || trimmed.includes('_')) return false;
+    if (/^["'“].*["'”]$/.test(trimmed) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)) return false;
+    if (/[.!?]$/.test(trimmed) || /\.\s+[A-Za-z]/.test(trimmed)) return true;
+    const words = trimmed.split(/\s+/).filter(Boolean);
+    if (words.length >= 6) return true;
+    const hasProseGrammar = /\b(?:is|are|was|were|feels|seems|looks|casts|casting|lapping|circling|enjoying|draped|wearing|relaxing|resting|she|he|her|his|their|they|while|in the distance)\b/i.test(trimmed);
+    return words.length >= 4 && hasProseGrammar;
+  }
+
+  function collectAppearanceDedupKeys(appearance) {
+    const exactKeys = new Set();
+    const bareCharKeys = new Set();
+    for (const look of Array.isArray(appearance) ? appearance : []) {
+      for (const trait of (look && Array.isArray(look.traits) ? look.traits : [])) {
+        const raw = typeof trait === 'string' ? trait : (trait && (trait.canonicalTag || trait.text));
+        const key = normTagText(raw);
+        if (!key) continue;
+        exactKeys.add(key);
+        if (trait && trait.category === 4) {
+          const parenAt = key.indexOf(' (');
+          if (parenAt > 0) bareCharKeys.add(key.slice(0, parenAt).trim());
+        }
+      }
+    }
+    return { exactKeys, bareCharKeys };
+  }
+
+  function isAppearanceProseDebris(piece, hasAppearance) {
+    if (!hasAppearance) return false;
+    const norm = normTagText(piece).replace(/[.!?]+$/, '').trim();
+    if (/^(?:(?:horse|animal|cat|fox|wolf|rabbit|dog)\s+ears(?:\s+and\s+(?:horse\s+)?tail)?|ears\s+and\s+tail)(?:\s+(?:are\s+)?visible)?$/i.test(norm)) {
+      return true;
+    }
+    return /^(?:brown|black|blonde|white|silver|blue|red|pink|green|purple)\s+hair\s+and\s+(?:[a-z]+\s+)*eyes$/i.test(norm);
+  }
+
   function assembleConvertedAnima(input) {
     const source = input || {};
     const profile = profileOf(source);
@@ -319,17 +419,17 @@
     const explicitQuality = profile.dropAutoQuality ? explicitUserQualityTokens(source.sourceText || '') : [];
     const userTokenNorms = new Set(
       splitCommaOutsideQuotes(source.userText || '')
-        .map(part => part.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase())
+        .map(part => normTagText(part))
         .filter(Boolean)
     );
     const missingExplicitQuality = explicitQuality.filter(item => !userTokenNorms.has(item));
     const peeled = peelAutomaticPrefix(source.llmText || '');
     const withoutScores = dropExcludedScoreTokens(peeled.rest, excludedScores);
-    const withoutProfileAutoScores = splitCommaOutsideQuotes(withoutScores).map(part => part.trim()).filter(part => {
+    const filteredPieces = splitHybridLlmPieces(withoutScores).filter(part => {
       if (!part) return false;
       if (safetyToken(part)) return false;
-      const norm = part.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (profile.dropAutoScore && /^score_\d+(?:_(?:up|down))?$/i.test(part.replace(/ /g, '_'))) return false;
+      const norm = normTagText(part);
+      if (profile.dropAutoScore && /^score_\d+(?:_(?:up|down))?$/i.test(norm.replace(/ /g, '_'))) return false;
       if (profile.dropAutoQuality && AUTO_QUALITY_TOKEN.test(norm)) return false;
       return true;
     }).join(', ');
@@ -341,18 +441,124 @@
       }
     }
     const mergedUserText = mergedUserParts.filter(Boolean).join(', ');
-    const rest = dropPreservedFragments(withoutProfileAutoScores, mergedUserText);
-    const llmParts = rest ? [{ kind: 'opaque', scope: 'scene', text: rest }] : [];
-    const parts = partsApi.collectPromptParts({
+    const rest = dropPreservedFragments(filteredPieces, mergedUserText);
+
+    const allowPhotoTerms = USER_PHOTO_REQUEST.test(source.sourceText || '');
+    const appearanceList = Array.isArray(source.appearance) ? source.appearance : [];
+    const { exactKeys: appExact, bareCharKeys: appBare } = collectAppearanceDedupKeys(appearanceList);
+    const hasAppearance = appExact.size > 0;
+
+    const llmCountTags = [];
+    const llmSceneParts = [];
+    const llmProseParts = [];
+    const userHasToken = norm => userTokenNorms.has(norm);
+
+    for (const piece of splitHybridLlmPieces(rest)) {
+      const trimmed = piece.trim();
+      if (!trimmed) continue;
+      if (/^["'“].*["'”]$/.test(trimmed) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)) {
+        llmSceneParts.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: trimmed }));
+        continue;
+      }
+      if (!/^score_\d+(?:_(?:up|down))?$/i.test(trimmed) && /^[a-z0-9-]+_\d+[a-z0-9_-]*$/i.test(trimmed) && !ANIMA_ANY_COUNT.test(normTagText(trimmed))) {
+        llmSceneParts.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: trimmed }));
+        continue;
+      }
+      const normNoPunct = normTagText(trimmed).replace(/[.!?]+$/, '').trim();
+      if (!allowPhotoTerms && LLM_PHOTO_NOISE.test(normNoPunct)) continue;
+      if (isAppearanceProseDebris(trimmed, hasAppearance)) continue;
+      if (isProseSentencePiece(trimmed)) {
+        llmProseParts.push(partsApi.part({
+          kind: 'opaque',
+          scope: 'scene',
+          origin: 'llm',
+          text: trimmed,
+          sourceRef: 'hybrid-prose'
+        }));
+        continue;
+      }
+      const norm = normTagText(trimmed);
+      if (!norm) continue;
+      if (ANIMA_ANY_COUNT.test(norm)) {
+        const canonicalCount = norm.replace(/ /g, '_');
+        llmCountTags.push(partsApi.part({
+          kind: 'tag',
+          scope: 'scene',
+          origin: 'llm',
+          text: norm,
+          canonicalTag: canonicalCount
+        }));
+        continue;
+      }
+      if (appExact.has(norm) || appBare.has(norm) || userHasToken(norm)) continue;
+      const canonical = /^score_\d+$/i.test(norm.replace(/ /g, '_'))
+        ? norm.replace(/ /g, '_')
+        : norm.replace(/ /g, '_');
+      llmSceneParts.push(partsApi.part({
+        kind: 'tag',
+        scope: 'scene',
+        origin: 'llm',
+        text: norm,
+        canonicalTag: canonical
+      }));
+    }
+
+    const singleCounts = new Set();
+    let hasMultiCount = source.snapRefTwoCharacters === true || USER_MULTI_PEOPLE.test(source.sourceText || '');
+    const snapCountNorm = normTagText(source.snaprefCount);
+    if (snapCountNorm) {
+      if (ANIMA_MULTI_COUNT.test(snapCountNorm)) hasMultiCount = true;
+      else if (ANIMA_SINGLE_COUNT.test(snapCountNorm)) singleCounts.add(snapCountNorm);
+    }
+    for (const item of llmCountTags) {
+      const n = normTagText(item.text);
+      if (ANIMA_MULTI_COUNT.test(n)) hasMultiCount = true;
+      else if (ANIMA_SINGLE_COUNT.test(n)) singleCounts.add(n);
+    }
+    if (singleCounts.size > 1) hasMultiCount = true;
+
+    const keptCountTags = llmCountTags.filter(item => !(hasMultiCount && normTagText(item.text) === 'solo'));
+    if (!hasMultiCount && appearanceList.length === 1 && singleCounts.size === 1) {
+      const hasSolo = keptCountTags.some(item => normTagText(item.text) === 'solo') || userHasToken('solo');
+      if (!hasSolo) {
+        const firstSingleIdx = keptCountTags.findIndex(item => ANIMA_SINGLE_COUNT.test(normTagText(item.text)));
+        const soloPart = partsApi.part({
+          kind: 'tag',
+          scope: 'scene',
+          origin: 'llm',
+          text: 'solo',
+          canonicalTag: 'solo',
+          sourceRef: 'count-guard'
+        });
+        if (firstSingleIdx >= 0) keptCountTags.splice(firstSingleIdx + 1, 0, soloPart);
+        else keptCountTags.push(soloPart);
+      }
+    }
+
+    const baseParts = partsApi.collectPromptParts({
       profile,
-      llmParts,
+      llmParts: [],
       appearance: source.appearance,
       chips: source.chips,
       snaprefCount: source.snaprefCount,
       knownTags: source.knownTags,
       userText: mergedUserText
     });
-    return Object.assign(compileAnimaParts(parts, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores });
+    const frontParts = [];
+    const snapParts = [];
+    const appParts = [];
+    for (const p of baseParts) {
+      if (p.origin === 'appearance') appParts.push(p);
+      else if (p.origin === 'snapref') snapParts.push(p);
+      else frontParts.push(p);
+    }
+    const orderedInput = frontParts
+      .concat(snapParts)
+      .concat(keptCountTags)
+      .concat(appParts)
+      .concat(llmSceneParts)
+      .concat(llmProseParts);
+    return Object.assign(compileAnimaParts(orderedInput, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores });
   }
 
   function routeAssembly(kind, animaText, originalText) {
