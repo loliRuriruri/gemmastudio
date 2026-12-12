@@ -6,6 +6,18 @@
   const MAX_VARIANTS = 4;
   const VALID_MODES = new Set(['cs', 'char', 'style', 'mix']);
 
+  const MODE_LABELS_KO = {
+    cs: '캐릭터+화풍',
+    char: '캐릭터만',
+    style: '화풍만',
+    mix: '혼합'
+  };
+  const ROLE_LABELS_KO = {
+    cs: '캐릭터+화풍',
+    char: '캐릭터',
+    style: '화풍'
+  };
+
   function cloneRefs(refs) {
     return (Array.isArray(refs) ? refs : []).map(ref => ({ ...ref }));
   }
@@ -22,8 +34,11 @@
     return Math.floor(rng() * 4294967295);
   }
 
-  function formatStrengths(refs) {
-    return (refs || []).map((r, i) => `${i + 1}:${r.role || 'cs'}=${r.strength}`).join(', ');
+  function formatStrengths(refs, snapRefMode = 'cs') {
+    return (refs || []).map((r, i) => {
+      const roleTag = snapRefMode === 'mix' ? `(${ROLE_LABELS_KO[r.role] || r.role || '참조'})` : '';
+      return `${i + 1}번${roleTag} ${r.strength}`;
+    }).join(', ');
   }
 
   function buildComparePlan(baseOptions = {}, variants = [], config = {}) {
@@ -66,9 +81,9 @@
       }
 
       const label = String(v.label || `비교 ${index + 1}`).trim();
-      const diffParts = [`모드 ${snapRefMode}`, `F ${snapRefFidelity}`];
+      const diffParts = [MODE_LABELS_KO[snapRefMode] || snapRefMode, `유지도 ${snapRefFidelity}`];
       if (snapRefTwoCharacters) diffParts.push('두 캐릭터');
-      if (refs.length) diffParts.push(formatStrengths(refs));
+      if (refs.length) diffParts.push(formatStrengths(refs, snapRefMode));
 
       const clonedOptions = {
         ...baseOptions,

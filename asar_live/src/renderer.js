@@ -7073,8 +7073,8 @@ function renderCreatorFeatureTests(forceRefresh = false) {
     const effectiveCfg = rec && Number.isFinite(Number(rec.cfg)) ? Number(rec.cfg) : rawCfg;
     fidelityHint.textContent = Number.isFinite(effectiveCfg) && effectiveCfg <= 1
       ? (!v3.legacy || isMix
-        ? '현재 CFG 1(Turbo)에서는 네거티브 분기가 없어 Fidelity 차이가 반영되지 않으므로, 슬롯 강도(0~2)로 반영도를 조절하세요.'
-        : '현재 CFG 1(Turbo)에서는 네거티브 분기가 없어 Fidelity 차이가 반영되지 않으므로, 참조 강도(-3~3) 또는 장 비중으로 반영도를 조절하세요.')
+        ? 'Turbo 모델(CFG 1)에서는 원본 유지도가 적용되지 않습니다. 위 사진 카드의 강도 슬라이더로 조절하세요.'
+        : 'Turbo 모델(CFG 1)에서는 원본 유지도가 적용되지 않습니다. 참조 강도 또는 장 비중으로 조절하세요.')
       : '1.0이면 참조 특징을 충실히 반영하고, 값을 낮추면 프롬프트 변화 여지를 더 줍니다.';
   }
   const extrasOpen = state.creatorAnimaSnapRefExtrasFolded === false;
@@ -7096,7 +7096,7 @@ function renderCreatorFeatureTests(forceRefresh = false) {
     ? mixSlots.length
     : [snapPath, state.creatorAnimaSnapRefImage2, state.creatorAnimaSnapRefImage3].filter(Boolean).length;
   const foldSummaryText = !v3.legacy
-    ? `${{ cs: '캐릭터와 화풍', char: '캐릭터', style: '화풍', mix: 'Mix' }[rawSnapMode]} · 유효 ${v3.references.filter(slot => slot.strength > 0).length}/${v3.references.length}장${v3.twoCharacters ? ' · 두 캐릭터' : ''} · F ${snapFidelity || '1'}`
+    ? `${{ cs: '캐릭터와 화풍', char: '캐릭터', style: '화풍', mix: '혼합' }[rawSnapMode]} · 사용 ${v3.references.filter(slot => slot.strength > 0).length}/${v3.references.length}장${v3.twoCharacters ? ' · 두 캐릭터' : ''} · 유지도 ${snapFidelity || '1'}`
     : isMix
     ? `Mix · 유효 ${mixActive}/${mixSlots.length}장 · F ${snapFidelity === '' ? '1' : snapFidelity}${snapCount ? ` · ${snapCount}` : ''}`
     : `${v3.twoCharacters ? 'v3 · 두 캐릭터' : creatorFileLabel(snapPath) + ' · ' + snapSubject} ${snapPhotos}장 · 강도 ${creatorInputValue('creatorAnimaSnapRefStrength') || '0'} · F ${snapFidelity === '' ? '1' : snapFidelity}${snapCount ? ` · ${snapCount}` : ''}`;
@@ -11756,18 +11756,14 @@ function renderAnimaSnapRefCompare() {
     labelIn.value = v.label || `비교 ${idx + 1}`;
     labelIn.setAttribute('aria-label', `${idx + 1}번 비교 이름`);
     labelIn.addEventListener('input', () => { v.label = labelIn.value; updateAnimaCompareSummary(); });
-    const rightControls = document.createElement('div');
-    rightControls.style.display = 'flex';
-    rightControls.style.gap = '4px';
-    rightControls.style.alignItems = 'center';
     const fidIn = document.createElement('input');
     fidIn.type = 'number';
     fidIn.min = '0';
     fidIn.max = '1';
     fidIn.step = '0.05';
     fidIn.value = String(v.snapRefFidelity ?? 1);
-    fidIn.style.width = '58px';
-    fidIn.title = 'Fidelity (0~1)';
+    fidIn.title = '원본 유지도 (0~1)';
+    fidIn.setAttribute('aria-label', `${idx + 1}번 원본 유지도`);
     fidIn.addEventListener('input', () => {
       const n = Number(fidIn.value);
       if (Number.isFinite(n)) { v.snapRefFidelity = Math.max(0, Math.min(1, n)); updateAnimaCompareSummary(); }
@@ -11775,9 +11771,9 @@ function renderAnimaSnapRefCompare() {
     const strIn = document.createElement('input');
     strIn.type = 'text';
     strIn.value = Array.isArray(v.strengths) ? v.strengths.join(', ') : '';
-    strIn.placeholder = '강도 예: 1, 0.4';
-    strIn.style.width = '88px';
-    strIn.title = '슬롯별 강도 (쉼표 구분)';
+    strIn.placeholder = '예: 1, 0.4';
+    strIn.title = '사진별 강도 (쉼표로 구분)';
+    strIn.setAttribute('aria-label', `${idx + 1}번 사진별 강도`);
     strIn.addEventListener('input', () => {
       v.strengths = strIn.value.split(',').map(x => Number(x.trim())).filter(n => Number.isFinite(n) && n >= 0 && n <= 2);
       updateAnimaCompareSummary();
@@ -11785,14 +11781,14 @@ function renderAnimaSnapRefCompare() {
     const rmBtn = document.createElement('button');
     rmBtn.type = 'button';
     rmBtn.textContent = '×';
+    rmBtn.setAttribute('aria-label', `${idx + 1}번 비교 삭제`);
     rmBtn.disabled = variants.length <= 2;
     rmBtn.addEventListener('click', () => {
       if (variants.length <= 2) return;
       variants.splice(idx, 1);
       renderAnimaSnapRefCompare();
     });
-    rightControls.append(fidIn, strIn, rmBtn);
-    row.append(labelIn, rightControls);
+    row.append(labelIn, fidIn, strIn, rmBtn);
     listEl.appendChild(row);
   });
   updateAnimaCompareSummary();
@@ -11814,19 +11810,25 @@ function updateAnimaCompareSummary() {
 }
 document.getElementById('creatorAnimaSnapRefCompareMode')?.addEventListener('change', updateAnimaCompareSummary);
 document.getElementById('creatorAnimaSnapRefComparePresetHf08')?.addEventListener('click', () => {
+  const mode = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
+  const twoChars = mode !== 'style' && creatorChecked('creatorAnimaSnapRefTwoCharacters');
+  const slots = state.creatorAnimaSnapRefReferences || [];
+  const baseStrengths = slots.length ? slots.map(s => Number(s.strength ?? 1)) : [1.0, 1.0];
+  const altStrengths = baseStrengths.map((s, idx) => (idx === 1 ? 0.4 : (idx === 0 ? 1.0 : s)));
+  if (altStrengths.length === 1) altStrengths[0] = 0.5;
   state.creatorAnimaSnapRefCompareVariants = [
-    { label: 'HF08 기준 (1.0 / 1.0)', snapRefMode: 'cs', snapRefTwoCharacters: false, snapRefFidelity: 1.0, strengths: [1.0, 1.0] },
-    { label: 'HF08 혼합 (1.0 / 0.4)', snapRefMode: 'cs', snapRefTwoCharacters: false, snapRefFidelity: 1.0, strengths: [1.0, 0.4] }
+    { label: '기본 강도 (1.0 / 1.0)', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 1.0, strengths: baseStrengths.map((s, idx) => (idx < 2 ? 1.0 : s)) },
+    { label: altStrengths.length > 1 ? '약한 2번 (1.0 / 0.4)' : '절반 강도 (0.5)', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 1.0, strengths: altStrengths }
   ];
   renderAnimaSnapRefCompare();
 });
 document.getElementById('creatorAnimaSnapRefComparePresetFidelity')?.addEventListener('click', () => {
   const mode = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
-  const twoChars = creatorChecked('creatorAnimaSnapRefTwoCharacters');
+  const twoChars = mode !== 'style' && creatorChecked('creatorAnimaSnapRefTwoCharacters');
   const strengths = (state.creatorAnimaSnapRefReferences || []).map(s => Number(s.strength ?? 1));
   state.creatorAnimaSnapRefCompareVariants = [
-    { label: 'Fidelity 1.0', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 1.0, strengths },
-    { label: 'Fidelity 0.5', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 0.5, strengths }
+    { label: '원본 유지도 1.0', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 1.0, strengths },
+    { label: '원본 유지도 0.5', snapRefMode: mode, snapRefTwoCharacters: twoChars, snapRefFidelity: 0.5, strengths }
   ];
   renderAnimaSnapRefCompare();
 });
@@ -19909,6 +19911,154 @@ function syncCreatorGenerateButtonVisual({ label = '생성하기', glyph = '✦'
     presetSave: createController('creatorPresetSaveWrap', { pullRadius: 150, pullStrength: 0.15, defaultOkText: '저장했어요' })
   };
 
+function initGsHelpPopovers() {
+  const popover = document.getElementById('gsHelpPopover');
+  if (!popover || popover.dataset.bound === '1') return;
+  popover.dataset.bound = '1';
+  let activeBtn = null;
+  let pinned = false;
+  let closeTimer = 0;
+
+  const clearTimer = () => {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = 0;
+    }
+  };
+
+  const renderPopoverBody = (title, rawText) => {
+    popover.replaceChildren();
+    if (title) {
+      const titleEl = document.createElement('div');
+      titleEl.className = 'gs-help-popover-title';
+      titleEl.textContent = title;
+      popover.appendChild(titleEl);
+    }
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'gs-help-popover-body';
+    const lines = String(rawText || '').split(/\\n|\r?\n/).map(l => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      const p = document.createElement('p');
+      if (line.startsWith('• ')) {
+        p.className = 'gs-help-bullet';
+        p.textContent = line.slice(2).trim();
+      } else {
+        p.textContent = line;
+      }
+      bodyEl.appendChild(p);
+    }
+    popover.appendChild(bodyEl);
+  };
+
+  const positionPopover = btn => {
+    const rect = btn.getBoundingClientRect();
+    const margin = 12;
+    popover.style.left = '0px';
+    popover.style.top = '0px';
+    const popRect = popover.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    let left = Math.min(Math.max(margin, rect.left), vw - popRect.width - margin);
+    let top = rect.bottom + 8;
+    if (top + popRect.height > vh - margin && rect.top - popRect.height - 8 >= margin) {
+      top = rect.top - popRect.height - 8;
+    } else if (top + popRect.height > vh - margin) {
+      top = Math.max(margin, vh - popRect.height - margin);
+    }
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${Math.round(top)}px`;
+  };
+
+  const hidePopover = (force = false) => {
+    clearTimer();
+    if (!force && pinned) return;
+    if (activeBtn) {
+      activeBtn.setAttribute('aria-expanded', 'false');
+      activeBtn = null;
+    }
+    pinned = false;
+    popover.hidden = true;
+  };
+
+  const showPopover = (btn, pin = false) => {
+    clearTimer();
+    const help = btn.getAttribute('data-help') || btn.getAttribute('title');
+    if (!help) return;
+    if (activeBtn && activeBtn !== btn) activeBtn.setAttribute('aria-expanded', 'false');
+    activeBtn = btn;
+    if (pin) pinned = true;
+    btn.setAttribute('aria-expanded', 'true');
+    renderPopoverBody(btn.getAttribute('data-help-title') || '', help);
+    popover.hidden = false;
+    positionPopover(btn);
+  };
+
+  const scheduleHoverClose = () => {
+    clearTimer();
+    if (pinned) return;
+    closeTimer = setTimeout(() => hidePopover(false), 160);
+  };
+
+  document.addEventListener('click', event => {
+    const btn = event.target?.closest?.('.gs-help-btn');
+    if (btn) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (activeBtn === btn && pinned) {
+        hidePopover(true);
+      } else {
+        showPopover(btn, true);
+      }
+      return;
+    }
+    if (activeBtn && !popover.contains(event.target)) {
+      hidePopover(true);
+    }
+  });
+
+  document.addEventListener('pointerover', event => {
+    const btn = event.target?.closest?.('.gs-help-btn');
+    if (btn) {
+      if (!pinned || activeBtn === btn) showPopover(btn, pinned);
+      return;
+    }
+    if (popover.contains(event.target)) clearTimer();
+  });
+
+  document.addEventListener('pointerout', event => {
+    const btn = event.target?.closest?.('.gs-help-btn');
+    const enteringPopover = event.relatedTarget && popover.contains(event.relatedTarget);
+    const enteringHelp = event.relatedTarget?.closest?.('.gs-help-btn');
+    if (btn && !enteringPopover && !enteringHelp) scheduleHoverClose();
+  });
+
+  popover.addEventListener('pointerenter', clearTimer);
+  popover.addEventListener('pointerleave', () => {
+    if (!pinned) scheduleHoverClose();
+  });
+
+  document.addEventListener('focusin', event => {
+    const btn = event.target?.closest?.('.gs-help-btn');
+    if (btn && !pinned) showPopover(btn, false);
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !popover.hidden) {
+      const returnFocus = activeBtn;
+      hidePopover(true);
+      if (returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus();
+    }
+  });
+
+  window.addEventListener('scroll', () => {
+    if (activeBtn && !popover.hidden) {
+      if (pinned) positionPopover(activeBtn);
+      else hidePopover(false);
+    }
+  }, true);
+}
+
   if (elements?.send?.disabled) window.GemmaU001.chatSend?.resetPull();
+  initGsHelpPopovers();
 })();
 /* ===== Lucian UX/UI Prompt #001 끝 ===== */
