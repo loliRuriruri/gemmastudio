@@ -101,7 +101,7 @@ test('Task 2: Anima SnapRef prioritizes v2s, falls back to v2a, isolates from MO
     creatorComfyRoot: '/virtual/comfy'
   });
   install(ctx, 'main.js', [
-    'creatorSnapRefFiles', 'readSnapRefSummary', 'isSnapRefV2sAdapter',
+    'creatorSnapRefFiles', 'readSnapRefSummary', 'isSnapRefV2sAdapter', 'isCreatorSnapRefV3Adapter',
     'findCreatorSnapRefAdapter', 'findCreatorSnapRefStyleAdapter',
     'creatorSnapRefMossFiles', 'findCreatorSnapRefMossAdapter',
     'clampInt', 'clampNumber', 'creatorNode', 'creatorRef', 'parseCreatorSize',
@@ -117,8 +117,13 @@ test('Task 2: Anima SnapRef prioritizes v2s, falls back to v2a, isolates from MO
   assert.equal(ctx.findCreatorSnapRefAdapter(), 'snapref_v2s_pre1_fp8.safetensors');
   assert.equal(ctx.findCreatorSnapRefStyleAdapter(), 'snapref_v2s_pre1_fp8.safetensors');
 
-  // v2a fallback when v2s is absent
-  loras = ['snapref_v2a_fp8.safetensors'];
+  // A newly installed v3 adapter never changes the established v2s selection.
+  loras.push('snapref_v3.safetensors');
+  assert.equal(ctx.findCreatorSnapRefAdapter(), 'snapref_v2s_pre1_fp8.safetensors');
+  assert.equal(ctx.findCreatorSnapRefStyleAdapter(), 'snapref_v2s_pre1_fp8.safetensors');
+
+  // v2a fallback when v2s is absent, even with v3 present
+  loras = ['snapref_v2a_fp8.safetensors', 'snapref_v3.safetensors'];
   assert.equal(ctx.findCreatorSnapRefAdapter(), 'snapref_v2a_fp8.safetensors');
   assert.equal(ctx.findCreatorSnapRefStyleAdapter(), '');
 

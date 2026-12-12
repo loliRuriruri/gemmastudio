@@ -2933,6 +2933,16 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                     <small class="creator-fold-summary" id="creatorAnimaSnapRefSummary" hidden></small>
                     <div class="creator-lora-settings" id="creatorAnimaSnapRefSettings" hidden>
+                      <label class="creator-field"><span>SnapRef 버전</span><select id="creatorAnimaSnapRefVersion"><option value="legacy" selected>기존 v2s / v2a</option><option value="v3">v3 · Anima Base v1.0</option></select><small>기존 설정은 바뀌지 않습니다. v3는 현재 Anima Base v1.0에서만 선택하세요. 기존 Mix는 기존 버전에 있습니다.</small></label>
+                      <div id="creatorAnimaSnapRefDuoControl" hidden>
+                        <label class="creator-lora-master"><input id="creatorAnimaSnapRefTwoCharacters" type="checkbox" aria-controls="creatorAnimaSnapRefDuoSlots"><span><strong>두 캐릭터</strong><small>다른 캐릭터의 참조 이미지를 각각 한 장씩 선택하세요. 프롬프트에는 인원과 장면을 적어 주세요(예: 2girls). 화면의 좌우 위치나 완전한 분리는 보장하지 않습니다.</small></span></label>
+                      </div>
+                      <div id="creatorAnimaSnapRefDuoSlots" hidden>
+                        <div class="creator-source-row"><div><strong>캐릭터 1</strong><small id="creatorAnimaSnapRefDuoName1">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRefDuo1" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRefDuo1" type="button">제거</button></div>
+                        <img id="creatorAnimaSnapRefDuoPreview1" class="creator-anima-reference-preview" alt="SnapRef 캐릭터 1 참조 이미지 미리보기" hidden>
+                        <div class="creator-source-row"><div><strong>캐릭터 2</strong><small id="creatorAnimaSnapRefDuoName2">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRefDuo2" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRefDuo2" type="button">제거</button></div>
+                        <img id="creatorAnimaSnapRefDuoPreview2" class="creator-anima-reference-preview" alt="SnapRef 캐릭터 2 참조 이미지 미리보기" hidden>
+                      </div>
                       <div id="creatorAnimaSnapRefLegacySlots">
                         <div class="creator-source-row" id="creatorAnimaSnapRefSourceRow"><div><strong id="creatorAnimaSnapRefSlotTitle">1번 · 같은 인물</strong><small id="creatorAnimaSnapRefName">이미지를 선택하지 않았습니다.</small></div><button id="creatorPickAnimaSnapRef" type="button">이미지 선택</button><button id="creatorClearAnimaSnapRef" type="button">제거</button></div>
                         <img id="creatorAnimaSnapRefPreview" class="creator-anima-reference-preview" alt="SnapRef 1번 참조 이미지 미리보기" hidden>

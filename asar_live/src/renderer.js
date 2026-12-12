@@ -295,6 +295,8 @@ let state = {
   creatorAnimaSnapRefImage: '',
   creatorAnimaSnapRefImage2: '',
   creatorAnimaSnapRefImage3: '',
+  creatorAnimaSnapRefDuoImage1: '',
+  creatorAnimaSnapRefDuoImage2: '',
   creatorAnimaSnapRefMixSlots: [],
   creatorAnimaSnapRefMixMeta: {},
   creatorAnimaSnapRefFolded: false,
@@ -2722,6 +2724,8 @@ function normalizeAnimaSnapRefMixSlots(slots) {
 function computeAnimaSnapRefDigest(kind, options = null, mixSlots = [], activeSnapMode = '') {
   if (kind !== 'anima' || !activeSnapMode) return '';
   const metaMap = state.creatorAnimaSnapRefMixMeta || {};
+  const form = !options && typeof creatorAnimaSnapRefV3Form === 'function' ? creatorAnimaSnapRefV3Form() : null;
+  const duo = options?.snapRefTwoCharacters === true || form?.twoCharacters === true;
   const parts = activeSnapMode === 'mix'
     ? (Array.isArray(mixSlots) ? mixSlots : [])
         .filter(slot => slot && slot.path && Number(slot.strength) > 0)
@@ -2736,9 +2740,9 @@ function computeAnimaSnapRefDigest(kind, options = null, mixSlots = [], activeSn
           };
         })
     : [
-        { p: options?.snapRefImage ?? state.creatorAnimaSnapRefImage ?? '', w: options?.snapRefWeight1 ?? Number(creatorInputValue('creatorAnimaSnapRefWeight1') || 1) },
-        { p: options?.snapRefImage2 ?? state.creatorAnimaSnapRefImage2 ?? '', w: options?.snapRefWeight2 ?? Number(creatorInputValue('creatorAnimaSnapRefWeight2') || 1) },
-        { p: options?.snapRefImage3 ?? state.creatorAnimaSnapRefImage3 ?? '', w: options?.snapRefWeight3 ?? Number(creatorInputValue('creatorAnimaSnapRefWeight3') || 1) }
+        { p: options?.snapRefImage ?? (duo ? form?.image1 : state.creatorAnimaSnapRefImage) ?? '', w: duo ? 1 : (options?.snapRefWeight1 ?? Number(creatorInputValue('creatorAnimaSnapRefWeight1') || 1)) },
+        { p: options?.snapRefImage2 ?? (duo ? form?.image2 : state.creatorAnimaSnapRefImage2) ?? '', w: duo ? 1 : (options?.snapRefWeight2 ?? Number(creatorInputValue('creatorAnimaSnapRefWeight2') || 1)) },
+        { p: duo ? '' : (options?.snapRefImage3 ?? state.creatorAnimaSnapRefImage3 ?? ''), w: options?.snapRefWeight3 ?? Number(creatorInputValue('creatorAnimaSnapRefWeight3') || 1) }
       ]
         .filter(item => item.p && (!Number.isFinite(Number(item.w)) || Number(item.w) > 0))
         .map(item => {
@@ -2752,7 +2756,7 @@ function computeAnimaSnapRefDigest(kind, options = null, mixSlots = [], activeSn
           };
         });
   if (!parts.length) return '';
-  const raw = JSON.stringify({ mode: activeSnapMode, parts });
+  const raw = JSON.stringify({ mode: activeSnapMode, ...(duo ? { twoCharacters: true } : {}), parts });
   return window.PromptContract?.browserHash ? window.PromptContract.browserHash(raw) : raw;
 }
 
@@ -2847,12 +2851,16 @@ function creatorActiveSnapInfo(kind, options = null) {
     ? (kind === 'moss' ? 'moss' : (['char', 'style', 'mix'].includes(rawSnapMode) ? rawSnapMode : 'cs'))
     : '';
   const featureCache = typeof creatorLastFeatureStatus !== 'undefined' ? creatorLastFeatureStatus : null;
+  const v3Selected = kind === 'anima' && (options
+    ? options.snapRefVersion === 'v3'
+    : document.getElementById('creatorAnimaSnapRefVersion')?.value === 'v3');
   const activeSnapAdapter = activeSnapMode
-    ? String(options?.snapRefAdapter || (activeSnapMode === 'moss'
-      ? featureCache?.snapRefMossAdapter
-      : (activeSnapMode === 'style' || activeSnapMode === 'mix')
-        ? featureCache?.snapRefStyleAdapter
-        : featureCache?.snapRefAdapter) || '')
+    ? String(v3Selected ? (featureCache?.snapRefV3Adapter || options?.snapRefAdapter || '')
+      : (options?.snapRefAdapter || (activeSnapMode === 'moss'
+        ? featureCache?.snapRefMossAdapter
+        : (activeSnapMode === 'style' || activeSnapMode === 'mix')
+          ? featureCache?.snapRefStyleAdapter
+          : featureCache?.snapRefAdapter) || ''))
     : '';
   const mixRaw = options?.snapRefMixSlots ?? state?.creatorAnimaSnapRefMixSlots;
   const mixSlots = kind === 'anima'
@@ -6732,6 +6740,18 @@ function syncCreatorAnimaQuality(capsOverride = null) {
   }
 }
 
+function creatorAnimaSnapRefV3Form() {
+  const version = creatorInputValue('creatorAnimaSnapRefVersion') === 'v3' ? 'v3' : 'legacy';
+  const mode = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
+  const twoCharacters = version === 'v3' && ['cs', 'char'].includes(mode) && creatorChecked('creatorAnimaSnapRefTwoCharacters');
+  return {
+    version,
+    twoCharacters,
+    image1: twoCharacters ? (state.creatorAnimaSnapRefDuoImage1 || '') : '',
+    image2: twoCharacters ? (state.creatorAnimaSnapRefDuoImage2 || '') : ''
+  };
+}
+
 function renderCreatorFeatureTests(forceRefresh = false) {
   const textMode = elements.creatorAnimaMode.value === 'text';
   const promptMode = elements.creatorAnimaMode.value !== 'image' && elements.creatorAnimaMode.value !== 'nude';
@@ -6760,7 +6780,23 @@ function renderCreatorFeatureTests(forceRefresh = false) {
   const legacyWrap = document.getElementById('creatorAnimaSnapRefLegacySlots');
   const mixPanel = document.getElementById('creatorAnimaSnapRefMixPanel');
   const strengthField = document.getElementById('creatorAnimaSnapRefStrengthField');
-  if (legacyWrap) legacyWrap.hidden = isMix;
+  const v3 = creatorAnimaSnapRefV3Form();
+  const duoControl = document.getElementById('creatorAnimaSnapRefDuoControl');
+  const duoCheck = document.getElementById('creatorAnimaSnapRefTwoCharacters');
+  const duoSlots = document.getElementById('creatorAnimaSnapRefDuoSlots');
+  const duoAllowed = v3.version === 'v3' && ['cs', 'char'].includes(rawSnapMode);
+  if (duoControl) duoControl.hidden = v3.version !== 'v3';
+  if (duoCheck) {
+    duoCheck.disabled = !duoAllowed;
+    if (!duoAllowed) duoCheck.checked = false;
+  }
+  if (duoSlots) duoSlots.hidden = !v3.twoCharacters;
+  for (const slot of [1, 2]) {
+    if (document.getElementById(`creatorAnimaSnapRefDuoPreview${slot}`)) {
+      bindCreatorLocalPreview(`creatorAnimaSnapRefDuoPreview${slot}`, `creatorAnimaSnapRefDuoName${slot}`, `creatorClearAnimaSnapRefDuo${slot}`, state[`creatorAnimaSnapRefDuoImage${slot}`] || '');
+    }
+  }
+  if (legacyWrap) legacyWrap.hidden = isMix || v3.twoCharacters;
   if (mixPanel) mixPanel.hidden = !isMix;
   if (strengthField) strengthField.hidden = isMix;
   const snapPath = state.creatorAnimaSnapRefImage || '';
@@ -6772,10 +6808,12 @@ function renderCreatorFeatureTests(forceRefresh = false) {
   document.getElementById('creatorAnimaSnapRefSlotTitle').textContent = `1번 · ${snapSubject}`;
   document.getElementById('creatorAnimaSnapRefSlotTitle2').textContent = `2번 · ${snapSubject}`;
   document.getElementById('creatorAnimaSnapRefSlotTitle3').textContent = `3번 · ${snapSubject}`;
-  document.getElementById('creatorAnimaSnapRefIntro').textContent = isMix
+  document.getElementById('creatorAnimaSnapRefIntro').textContent = v3.twoCharacters
+    ? 'SnapRef v3 · 서로 다른 캐릭터의 이미지 두 장을 각 슬롯에 넣고 두 인물을 프롬프트에도 적어 주세요.'
+    : isMix
     ? '캐릭터와 화풍 참조를 슬롯별로 섞습니다(최대 8장 · v2s 전용 · 2026-12-02 Mix 노드). RS·카메라와는 함께 쓸 수 없습니다.'
     : (snapStyle
-      ? '그림의 화풍만 가져옵니다. 인물과 장면은 프롬프트에 적고, 2·3번은 같은 작가의 다른 그림입니다. v2s 가중치가 필요합니다.'
+      ? '그림의 화풍만 가져옵니다. 인물과 장면은 프롬프트에 적고, 2·3번은 같은 작가의 다른 그림입니다. 화풍 분기가 있는 가중치가 필요합니다.'
       : '끄면 기존 생성 그대로입니다. 같은 인물은 세 장까지 넣을 수 있습니다. 다른 두 명은 가로로 이어 붙인 한 장과 인원 태그로 넣습니다.');
   document.getElementById('creatorAnimaSnapRefWeightHint').textContent = snapStyle
     ? '1이 학습된 화풍 강도입니다. 0이면 그 그림을 읽지 않습니다. 여러 장은 같은 작가의 그림일 때 화풍이 더 안정됩니다.'
@@ -6817,12 +6855,12 @@ function renderCreatorFeatureTests(forceRefresh = false) {
   const snapFidelity = creatorInputValue('creatorAnimaSnapRefFidelity');
   const mixSlots = normalizeAnimaSnapRefMixSlots(state.creatorAnimaSnapRefMixSlots);
   const mixActive = mixSlots.filter(s => Number(s.strength) > 0).length;
-  const snapPhotos = isMix
+  const snapPhotos = v3.twoCharacters ? [v3.image1, v3.image2].filter(Boolean).length : isMix
     ? mixSlots.length
     : [snapPath, state.creatorAnimaSnapRefImage2, state.creatorAnimaSnapRefImage3].filter(Boolean).length;
   const foldSummaryText = isMix
     ? `Mix · 유효 ${mixActive}/${mixSlots.length}장 · F ${snapFidelity === '' ? '1' : snapFidelity}${snapCount ? ` · ${snapCount}` : ''}`
-    : `${creatorFileLabel(snapPath)} · ${snapSubject} ${snapPhotos}장 · 강도 ${creatorInputValue('creatorAnimaSnapRefStrength') || '0'} · F ${snapFidelity === '' ? '1' : snapFidelity}${snapCount ? ` · ${snapCount}` : ''}`;
+    : `${v3.twoCharacters ? 'v3 · 두 캐릭터' : creatorFileLabel(snapPath) + ' · ' + snapSubject} ${snapPhotos}장 · 강도 ${creatorInputValue('creatorAnimaSnapRefStrength') || '0'} · F ${snapFidelity === '' ? '1' : snapFidelity}${snapCount ? ` · ${snapCount}` : ''}`;
   applyCreatorFold('creatorAnimaUseSnapRef', 'creatorAnimaSnapRefSettings', 'creatorAnimaSnapRefFold', 'creatorAnimaSnapRefSummary', state.creatorAnimaSnapRefFolded === true, foldSummaryText);
   if (isMix) renderCreatorAnimaSnapRefMix();
   applyCreatorFold('creatorAnimaUseRsSampler', 'creatorAnimaRsSettings', 'creatorAnimaRsFold', 'creatorAnimaRsSummary', state.creatorAnimaRsFolded === true, creatorRsSummary('anima'));
@@ -6866,17 +6904,26 @@ function renderCreatorFeatureTests(forceRefresh = false) {
     if (feature) creatorLastFeatureStatus = feature;
     syncCreatorAnimaQuality(feature?.animaQualityCaps || null);
     const modeSelect = document.getElementById('creatorAnimaSnapRefMode');
-    const styleMissing = Boolean(feature && !feature.snapRefStyleAdapter);
+    const versionNow = creatorInputValue('creatorAnimaSnapRefVersion') === 'v3' ? 'v3' : 'legacy';
+    const styleMissing = Boolean(feature && (versionNow === 'v3' ? !feature.snapRefV3Style : !feature.snapRefStyleAdapter));
     if (modeSelect) {
       const styleOpt = modeSelect.querySelector('option[value="style"]');
       const mixOpt = modeSelect.querySelector('option[value="mix"]');
       if (styleOpt) styleOpt.disabled = styleMissing;
-      if (mixOpt) mixOpt.disabled = styleMissing;
+      if (mixOpt) mixOpt.disabled = versionNow === 'v3' || styleMissing;
     }
     if (snapOn) {
       const adapter = feature?.snapRefAdapter || '';
       const modeNow = creatorInputValue('creatorAnimaSnapRefMode') || 'cs';
-      if (!feature?.snapRefNode) {
+      if (versionNow === 'v3') {
+        const baseModel = creatorModelSelection.anima === 'anima-base-v1.0.safetensors';
+        const validMode = modeNow !== 'mix' && (modeNow !== 'style' || feature?.snapRefV3Style);
+        if (!baseModel) snapStatus.textContent = 'SnapRef v3를 쓰려면 Anima Base v1.0을 선택해 주세요.';
+        else if (!feature?.snapRefV3Duo) snapStatus.textContent = 'SnapRef v3 노드와 전용 가중치가 필요합니다.';
+        else if (!validMode) snapStatus.textContent = 'Mix를 쓰려면 기존 버전으로 돌아가 주세요.';
+        else snapStatus.textContent = `SnapRef v3 준비됨 · ${feature.snapRefV3Adapter}`;
+        weightsButton.hidden = Boolean(feature?.snapRefV3Adapter);
+      } else if (!feature?.snapRefNode) {
         snapStatus.textContent = 'SnapRef 노드 폴더가 없습니다. Creator 엔진을 다시 시작해 주세요.';
         weightsButton.hidden = true;
       } else if (modeNow === 'mix') {
@@ -8109,6 +8156,7 @@ function creatorGenerationOptions() {
       : (rawCfgValue === 0 ? 0 : 1);
     return { mode:elements.creatorRealMode.value === 'random' ? 'text' : creatorInputValue('creatorRealMode'),sourceImage:state.creatorRealSourceImage,referenceStrength:Number(creatorInputValue('fineReferenceStrength')),referenceMethod:creatorInputValue('fineReferenceMethod'),referenceCrop:FineV4Crop.crop(),...FineV4Inpaint.options(),editFidelity:Number(creatorInputValue('fineEditFidelity')),editGrounding:Number(creatorInputValue('fineEditGrounding')),editTask:creatorInputValue('fineEditTask') === 'general' ? 'general' : 'identity',editPlacement:creatorInputValue('fineEditPlacement'),kind:'real',size:`${creatorInputValue('creatorRealWidth')}x${creatorInputValue('creatorRealHeight')}`,steps:Number(creatorInputValue('creatorRealSteps')),cfg:realCfg,promptStrength:isRealRaw,...creatorSeedChoice('creatorRealSeed', 'creatorRealRandomSeed'),sampler:creatorInputValue('creatorRealSampler'),scheduler:creatorInputValue('creatorRealScheduler'),prompt:elements.creatorRealMode.value === 'random' ? currentCreatorRandomPrompt('real') : creatorInputValue('creatorRealPrompt'),negativePrompt:creatorInputValue(elements.creatorRealMode.value === 'random' ? 'creatorRealRandomNegative' : 'fineNegativePrompt'),useTextFusionLora:creatorChecked('creatorRealUseTextFusionLora'),textFusionStrength:Number(creatorInputValue('creatorRealTextFusionStrength')),...creatorTabLoraOptions('real'),modelName:creatorModelSelection.real,outputDir:creatorInputValue('creatorRealOutput')};
   }
+  const v3 = creatorAnimaSnapRefV3Form();
   return {
     kind: 'anima', size: `${creatorInputValue('creatorAnimaWidth')}x${creatorInputValue('creatorAnimaHeight')}`, steps: Number(creatorInputValue('creatorAnimaSteps')),
     cfg: Number(creatorInputValue('creatorAnimaCfg')), ...creatorSeedChoice('creatorAnimaSeed', 'creatorAnimaRandomSeed'),
@@ -8147,11 +8195,13 @@ function creatorGenerationOptions() {
     cameraStrength: Number(creatorInputValue('creatorAnimaCameraStrength')),
     cameraLoraStrength: Number(creatorInputValue('creatorAnimaCameraLora')),
     cameraAllowDownload: true,
-    snapRefImage: state.creatorAnimaSnapRefImage || '',
-    snapRefImage2: state.creatorAnimaSnapRefImage2 || '',
-    snapRefImage3: state.creatorAnimaSnapRefImage3 || '',
-    snapRefWeight1: Number(creatorInputValue('creatorAnimaSnapRefWeight1')),
-    snapRefWeight2: Number(creatorInputValue('creatorAnimaSnapRefWeight2')),
+    ...(v3.version === 'v3' ? { snapRefVersion: 'v3', snapRefAdapter: creatorLastFeatureStatus?.snapRefV3Adapter || '' } : {}),
+    ...(v3.twoCharacters ? { snapRefTwoCharacters: true } : {}),
+    snapRefImage: v3.twoCharacters ? v3.image1 : (state.creatorAnimaSnapRefImage || ''),
+    snapRefImage2: v3.twoCharacters ? v3.image2 : (state.creatorAnimaSnapRefImage2 || ''),
+    snapRefImage3: v3.twoCharacters ? '' : (state.creatorAnimaSnapRefImage3 || ''),
+    snapRefWeight1: v3.twoCharacters ? 1 : Number(creatorInputValue('creatorAnimaSnapRefWeight1')),
+    snapRefWeight2: v3.twoCharacters ? 1 : Number(creatorInputValue('creatorAnimaSnapRefWeight2')),
     snapRefWeight3: Number(creatorInputValue('creatorAnimaSnapRefWeight3')),
     snapRefMixSlots: normalizeAnimaSnapRefMixSlots(state.creatorAnimaSnapRefMixSlots),
     loras: creatorAnimaLoraSlots.filter(slot => slot.enabled && slot.name).map(slot => ({ name: slot.name, strength: slot.strength })),
@@ -8166,12 +8216,12 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
   'creatorVideoStandardSteps', 'creatorVideoTurboSteps', 'creatorVideoReferenceSteps', 'creatorVideoControlStandardSteps', 'creatorVideoControlTurboSteps', 'creatorControlStrength',
   'creatorVideoMode', 'creatorVideoQuality', 'creatorVideoAspect', 'creatorVideoMegapixels', 'creatorVideoDuration', 'creatorVideoSeed', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAudioPrompt', 'creatorQwenCfg', 'creatorQwenNegative',
   'creatorDialogue', 'creatorVideoOutput', 'creatorRealMode', 'fineEditFidelity', 'fineEditGrounding', 'fineEditTask', 'fineEditPlacement', 'fineInpaintDenoise', 'fineInpaintInner', 'fineInpaintPromptMode', 'fineReferenceStrength', 'fineReferenceMethod', 'fineCropX', 'fineCropY', 'fineCropW', 'fineCropH', 'creatorRealSize', 'creatorRealWidth', 'creatorRealHeight', 'creatorRealSteps', 'creatorRealCfg', 'creatorRealSampler', 'creatorRealScheduler', 'creatorRealSeed', 'creatorRealPrompt', 'creatorRealMemo', 'creatorRealTextFusionStrength', 'creatorRealHiresUpscaler', 'creatorRealHiresDenoise', 'creatorRealHiresScale', 'creatorRealOutput',
-  'creatorAnimaMode', 'creatorAnimaDenoise', 'creatorAnimaImageSizeBasis', 'creatorAnimaImageFitMode', 'creatorAnimaSize', 'creatorAnimaWidth', 'creatorAnimaHeight', 'creatorAnimaSteps', 'creatorAnimaCfg', 'creatorAnimaSampler', 'creatorAnimaScheduler', 'creatorAnimaSeed', 'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNudePrompt', 'creatorAnimaNegative', 'creatorAnimaMemo', 'creatorAnimaOutput', 'creatorAnimaSnapRefMode', 'creatorAnimaSnapRefStrength', 'creatorAnimaSnapRefFidelity', 'creatorAnimaSnapRefCount', 'creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3', 'creatorAnimaRsCommon', 'creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorMossSnapRefStrength', 'creatorMossSnapRefFidelity', 'creatorMossSnapRefBackground', 'creatorMossSnapRefWeight1', 'creatorMossSnapRefWeight2', 'creatorMossSnapRefWeight3', 'creatorMossSnapRefWeight4', 'creatorMossRsCommon', 'creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora',
+  'creatorAnimaMode', 'creatorAnimaDenoise', 'creatorAnimaImageSizeBasis', 'creatorAnimaImageFitMode', 'creatorAnimaSize', 'creatorAnimaWidth', 'creatorAnimaHeight', 'creatorAnimaSteps', 'creatorAnimaCfg', 'creatorAnimaSampler', 'creatorAnimaScheduler', 'creatorAnimaSeed', 'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNudePrompt', 'creatorAnimaNegative', 'creatorAnimaMemo', 'creatorAnimaOutput', 'creatorAnimaSnapRefMode', 'creatorAnimaSnapRefVersion', 'creatorAnimaSnapRefStrength', 'creatorAnimaSnapRefFidelity', 'creatorAnimaSnapRefCount', 'creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3', 'creatorAnimaRsCommon', 'creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorMossSnapRefStrength', 'creatorMossSnapRefFidelity', 'creatorMossSnapRefBackground', 'creatorMossSnapRefWeight1', 'creatorMossSnapRefWeight2', 'creatorMossSnapRefWeight3', 'creatorMossSnapRefWeight4', 'creatorMossRsCommon', 'creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora',
   'creatorGenerateCount', 'creatorAnimaPostprocess',
   'creatorAnimaQualityMode', 'creatorAnimaQualityMethod', 'creatorAnimaQualityScale', 'creatorAnimaQualityFacePolicy', 'creatorAnimaQualityScopeProfile', 'creatorAnimaQualityFaceSize', 'creatorAnimaHiresDenoise'
 ];
 
-const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorMingRandomSeed','creatorMingTransparent','creatorMingKeepAspect','creatorAnimaKeepAspect','creatorMingUseLoras','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras',
+const creatorPersistedChecks = ['creatorMossRandomSeed','creatorMossSlg','creatorMossUseSnapRef','creatorMossUseRsSampler','creatorMossRsAutoLines','creatorMossUseCamera','creatorMingRandomSeed','creatorMingTransparent','creatorMingKeepAspect','creatorAnimaKeepAspect','creatorMingUseLoras','creatorVideoRandomAudioEnabled', 'creatorQwenRandomSeed','creatorVideoUseReference', 'creatorAnimaUseSnapRef', 'creatorAnimaSnapRefTwoCharacters', 'creatorAnimaUseRsSampler', 'creatorAnimaRsAutoLines', 'creatorAnimaUseCamera', 'creatorReferenceIdentityCrop','creatorVideoUseMotionBooster', 'creatorEnableVideoAudio', 'creatorV2VIncludeAudio', 'creatorUseSpeech', 'creatorSaveWebp', 'creatorVideoRandomSeed', 'creatorRealRandomSeed', 'creatorRealUseTextFusionLora', 'creatorAnimaRandomSeed', 'creatorAnimaUseLoras', 'creatorRealUseLoras', 'creatorVideoUseLoras',
   'creatorAnimaQualityFace', 'creatorAnimaQualityEyes', 'creatorAnimaQualityUpscale', 'creatorAnimaQualityHires', 'creatorAnimaQualityMultiFace', 'creatorAnimaSpectrum'
 ];
 let creatorSaveTimer = 0;
@@ -8198,6 +8248,8 @@ function saveCreatorForm(options = {}) {
   values.creatorAnimaSnapRefImage = state.creatorAnimaSnapRefImage || '';
   values.creatorAnimaSnapRefImage2 = state.creatorAnimaSnapRefImage2 || '';
   values.creatorAnimaSnapRefImage3 = state.creatorAnimaSnapRefImage3 || '';
+  values.creatorAnimaSnapRefDuoImage1 = state.creatorAnimaSnapRefDuoImage1 || '';
+  values.creatorAnimaSnapRefDuoImage2 = state.creatorAnimaSnapRefDuoImage2 || '';
   values.creatorAnimaSnapRefMixSlots = typeof normalizeAnimaSnapRefMixSlots === 'function'
     ? normalizeAnimaSnapRefMixSlots(state.creatorAnimaSnapRefMixSlots)
     : (Array.isArray(state.creatorAnimaSnapRefMixSlots) ? state.creatorAnimaSnapRefMixSlots : []);
@@ -8337,6 +8389,10 @@ function restoreCreatorForm() {
     if (typeof values.creatorAnimaSourceImage === 'string') state.creatorAnimaSourceImage = values.creatorAnimaSourceImage;
     if (typeof values.creatorAnimaSnapRefImage === 'string') state.creatorAnimaSnapRefImage = values.creatorAnimaSnapRefImage;
     if (typeof values.creatorAnimaSnapRefImage2 === 'string') state.creatorAnimaSnapRefImage2 = values.creatorAnimaSnapRefImage2;
+    for (const slot of [1, 2]) {
+      const id = `creatorAnimaSnapRefDuoImage${slot}`;
+      if (typeof values[id] === 'string') state[id] = values[id];
+    }
     if (typeof values.creatorAnimaSnapRefImage3 === 'string') state.creatorAnimaSnapRefImage3 = values.creatorAnimaSnapRefImage3;
     else if (values.creatorAnimaSnapRefImageSplit !== 1 && typeof values.creatorAnimaReferenceImage === 'string' && values.creatorAnimaReferenceImage) {
       state.creatorAnimaSnapRefImage = values.creatorAnimaReferenceImage;
@@ -9507,6 +9563,14 @@ async function startCreatorGeneration(control = {}) {
     if (options.kind !== 'video' && options.mode === 'image' && !options.sourceImage) return showToast('원본 이미지를 선택해 주세요.');
     if (options.kind === 'ming' && options.mode === 'layer' && !options.sourceImage) return showToast('레이어 분해할 원본 이미지를 선택해 주세요.');
     if (options.kind === 'moss' && options.useSnapRef && !options.snapRefImage) return showToast('MOSS SnapRef에는 1번 참조 이미지를 선택해 주세요.');
+    if (options.kind === 'anima' && options.useSnapRef && options.snapRefVersion === 'v3') {
+      if (options.modelName !== 'anima-base-v1.0.safetensors') return showToast('SnapRef v3는 Anima Base v1.0에서만 사용할 수 있습니다.');
+      if (options.snapRefMode === 'mix') return showToast('Mix는 기존 버전에서 사용할 수 있습니다.');
+      if (options.snapRefTwoCharacters) {
+        if (!options.snapRefImage || !options.snapRefImage2) return showToast('캐릭터 1과 캐릭터 2의 참조 이미지를 각각 한 장 선택해 주세요.');
+        if (options.snapRefImage.toLowerCase() === options.snapRefImage2.toLowerCase()) return showToast('두 캐릭터에는 서로 다른 참조 이미지가 필요합니다.');
+      }
+    }
     if (options.kind === 'anima' && options.useSnapRef && options.snapRefMode === 'mix') {
       const rawMix = Array.isArray(options.snapRefMixSlots) ? options.snapRefMixSlots : [];
       const mixActive = (typeof normalizeAnimaSnapRefMixSlots === 'function' ? normalizeAnimaSnapRefMixSlots(rawMix) : rawMix).filter(slot => slot && slot.path && Number(slot.strength) > 0);
@@ -9598,6 +9662,7 @@ async function startCreatorGeneration(control = {}) {
       mode: activeSnapMode,
       adapter: activeSnapAdapter,
       refCount: imgs.filter(Boolean).length,
+      ...(options.snapRefVersion === 'v3' ? { version: 'v3', twoCharacters: options.snapRefTwoCharacters === true } : {}),
       weights,
       strength: options.snapRefStrength ?? (activeSnapMode === 'moss' ? 1 : 0),
       fidelity: options.snapRefFidelity ?? 1,
@@ -11167,6 +11232,35 @@ document.getElementById('creatorAnimaSnapRefMode').addEventListener('change', ()
   creatorConversionEpoch += 1;
   syncPromptConversionStatus();
 });
+for (const id of ['creatorAnimaSnapRefVersion', 'creatorAnimaSnapRefTwoCharacters']) {
+  document.getElementById(id)?.addEventListener('change', () => {
+    if (id === 'creatorAnimaSnapRefVersion' && creatorInputValue(id) === 'v3' && creatorInputValue('creatorAnimaSnapRefMode') === 'mix') {
+      document.getElementById('creatorAnimaSnapRefMode').value = 'cs';
+      showToast('v3는 기존 Mix와 별개입니다. 참조 범위를 캐릭터와 화풍으로 설정했습니다.');
+    }
+    renderCreatorFeatureTests();
+    syncCreatorSamplerRecommend();
+    saveCreatorForm();
+    creatorConversionEpoch += 1;
+    syncPromptConversionStatus();
+  });
+}
+for (const slot of [1, 2]) {
+  const update = path => {
+    state[`creatorAnimaSnapRefDuoImage${slot}`] = path;
+    renderCreatorFeatureTests();
+    saveCreatorForm();
+    creatorConversionEpoch += 1;
+    syncPromptConversionStatus();
+  };
+  document.getElementById(`creatorPickAnimaSnapRefDuo${slot}`)?.addEventListener('click', async () => {
+    try {
+      const selected = await window.gemma.pickCreatorImage();
+      if (selected) update(selected);
+    } catch (error) { showToast(error.message); }
+  });
+  document.getElementById(`creatorClearAnimaSnapRefDuo${slot}`)?.addEventListener('click', () => update(''));
+}
 document.getElementById('creatorAnimaSnapRefStrength').addEventListener('input', scheduleCreatorFormSave);
 document.getElementById('creatorAnimaSnapRefFidelity').addEventListener('input', () => { renderCreatorFeatureTests(); scheduleCreatorFormSave(); });
 document.getElementById('creatorAnimaSnapRefMixAdd')?.addEventListener('click', async () => {
@@ -11257,7 +11351,7 @@ bindCreatorSnapRefSlot(2);
 bindCreatorSnapRefSlot(3);
 document.getElementById('creatorAnimaSnapRefCount').addEventListener('change', () => { renderCreatorFeatureTests(); saveCreatorForm(); });
 document.getElementById('creatorAnimaRsCommon').addEventListener('input', scheduleCreatorFormSave);
-document.getElementById('creatorOpenSnapRefWeights').addEventListener('click', () => window.gemma.openExternal(['style', 'mix'].includes(creatorInputValue('creatorAnimaSnapRefMode')) ? 'https://huggingface.co/0ppxnhximxr/snapref-v2s' : 'https://civitai.com/models/3028191?modelVersionId=3457619'));
+document.getElementById('creatorOpenSnapRefWeights').addEventListener('click', () => window.gemma.openExternal(creatorInputValue('creatorAnimaSnapRefVersion') === 'v3' ? 'https://huggingface.co/0ppxnhximxr/snapref-v3' : ['style', 'mix'].includes(creatorInputValue('creatorAnimaSnapRefMode')) ? 'https://huggingface.co/0ppxnhximxr/snapref-v2s' : 'https://civitai.com/models/3028191?modelVersionId=3457619'));
 document.getElementById('creatorPickAnimaSnapRef').addEventListener('click', async () => {
   try {
     const selected = await window.gemma.pickCreatorImage();
