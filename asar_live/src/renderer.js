@@ -3944,14 +3944,14 @@ function renderPromptInspector() {
       : '';
     const snapNodeText = snapRuntime?.engine
       ? `${snapRuntime.engine}${snapRuntime.revision ? ` (${String(snapRuntime.revision).slice(0, 8)})` : ''}`
-      : ((snapInfo?.nodeClass || snapInfo?.nodeType) ? `${snapInfo.nodeClass || snapInfo.nodeType}${snapInfo.mode === 'mix' ? ` (${SNAPREF_UPSTREAM_NODE_REVISION.slice(0, 8)})` : ''}` : '');
+      : (snapInfo?.nodeClass || snapInfo?.nodeType || '');
     const snapAdapterName = snapInfo?.adapter || conversion.snapRefAdapter || snapRuntime?.adapterName || '';
     const snapAdapterShaShort = snapRuntime?.adapterSha256 ? String(snapRuntime.adapterSha256).slice(0, 8) : '';
     const snapAdapterText = snapAdapterName
       ? `${snapAdapterName}${snapAdapterShaShort ? ` (SHA256:${snapAdapterShaShort})` : ''}`
       : '';
     const snapModeText = snapInfo?.mode
-      ? `${snapModeLabels[snapInfo.mode] || snapInfo.mode}${snapInfo.mode === 'mix' ? ' · v2s 전용' : ''}`
+      ? (snapModeLabels[snapInfo.mode] || snapInfo.mode)
       : '';
     const snapMixStyleBlockText = snapInfo?.mode === 'mix'
       ? (snapRuntime?.styleAppliedFromBlock
@@ -17270,7 +17270,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
 
     const notices = [];
     if (target.tab === 'anima' && target.modeKey === 'snapref_mix') {
-      notices.push('Anima SnapRef Mix는 0~2 선형 슬롯 강도(1=기본 · 0=제외)를 사용하며 v2s 어댑터가 필수입니다 (CFG 1에서는 Fidelity 변화가 반영되지 않음).');
+      notices.push('Anima SnapRef Mix는 v3 전용 가중치를 사용합니다. 캐릭터와 화풍 강도는 별도로 조절하며 기본값은 1입니다. CFG 1에서는 Fidelity 효과가 제한됩니다.');
     } else if (target.tab === 'anima' && target.modeKey.startsWith('snapref_')) {
       notices.push('Anima SnapRef 강도는 −3~3 로그 스케일이며 0이 학습 기본값입니다 (MOSS SnapRef 0~2 선형/기본 1과 별도 관리).');
     } else if (target.tab === 'moss' && target.modeKey === 'snapref') {

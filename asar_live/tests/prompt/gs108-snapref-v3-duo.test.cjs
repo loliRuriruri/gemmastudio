@@ -175,6 +175,14 @@ test('frozen fixed-seed v2s Advanced and Mix retain baseline graph hashes', () =
 });
 
 
+test('Mix inspector trusts observed node revisions and current preset notice describes v3', () => {
+  const inspector = renderer.slice(renderer.indexOf('const snapNodeText ='), renderer.indexOf('const snapMixStyleBlockText ='));
+  assert.match(inspector,/snapRuntime\.revision/);
+  assert.doesNotMatch(inspector,/SNAPREF_UPSTREAM_NODE_REVISION|v2s 전용/);
+  const notice = renderer.match(/notices\.push\('Anima SnapRef Mix[^\r\n]+/u)?.[0] || '';
+  assert.match(notice,/SnapRef Mix는 v3/u);
+  assert.doesNotMatch(notice,/v2s/u);
+});
 test('unified v3 Mix digest uses explicit role images, ignores legacy arrays, changes when roles change', () => {
   const ctx = vm.createContext({state:{creatorAnimaSnapRefMixMeta:{}},window:{PromptContract:{browserHash:value=>value}},creatorInputValue:()=>''});
   vm.runInContext(['creatorAnimaSnapRefV3MixSlots','computeAnimaSnapRefDigest'].map(n=>fn(renderer,n)).join('\n'),ctx);
