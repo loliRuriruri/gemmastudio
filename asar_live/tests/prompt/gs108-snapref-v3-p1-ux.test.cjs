@@ -264,3 +264,16 @@ test('SR18 & HF01-05 UI UX: markup, blend ratio, mode guides, gallery still re-r
   assert.equal(seedCtx.parseUsedSeedText('사용 시드: 442743729'), 442743729);
   assert.equal(seedCtx.parseUsedSeedText('사용 시드: —'), null);
 });
+
+test('main.js has zero duplicate ipcMain.handle channels and one creator:paste-image handler', () => {
+  const mainSrc = fs.readFileSync(path.join(srcDir, 'main.js'), 'utf8');
+  const handleCounts = new Map();
+  for (const m of mainSrc.matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)) {
+    handleCounts.set(m[1], (handleCounts.get(m[1]) || 0) + 1);
+  }
+  const duplicates = [...handleCounts.entries()].filter(([, count]) => count > 1);
+  assert.deepEqual(duplicates, []);
+  assert.equal(handleCounts.get('creator:paste-image'), 1);
+  const helperMatches = mainSrc.match(/async function savePastedCreatorImageBuffer\(/g) || [];
+  assert.equal(helperMatches.length, 1);
+});

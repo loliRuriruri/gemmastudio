@@ -9430,32 +9430,6 @@ ipcMain.handle('creator:pick-video', async () => {
   });
   return result.canceled ? '' : result.filePaths[0];
 });
-async function savePastedCreatorImageBuffer(pngBuffer, inputRoot = creatorInputRoot) {
-  if (!Buffer.isBuffer(pngBuffer) || !pngBuffer.length) throw new Error('클립보드 이미지 데이터가 비어 있습니다.');
-  const baseRoot = path.resolve(String(inputRoot || ''));
-  if (!baseRoot) throw new Error('Creator 입력 경로를 확인할 수 없습니다.');
-  const digest = crypto.createHash('sha256').update(pngBuffer).digest('hex');
-  const pastedDir = path.join(baseRoot, 'GemmaStudio', 'pasted');
-  const destination = path.join(pastedDir, `${digest.slice(0, 24)}.png`);
-  await fs.promises.mkdir(pastedDir, { recursive: true });
-  if (!fs.existsSync(destination)) {
-    const tmp = `${destination}.${crypto.randomUUID()}.partial`;
-    try {
-      await fs.promises.writeFile(tmp, pngBuffer, { flag: 'wx' });
-      await fs.promises.rename(tmp, destination);
-    } finally {
-      await fs.promises.rm(tmp, { force: true });
-    }
-  }
-  return destination;
-}
-ipcMain.handle('creator:paste-image', async () => {
-  const image = clipboard.readImage();
-  if (!image || image.isEmpty()) return null;
-  const pngBuffer = image.toPNG();
-  if (!pngBuffer || !pngBuffer.length) return null;
-  return savePastedCreatorImageBuffer(pngBuffer, creatorInputRoot);
-});
 ipcMain.handle('creator:pick-output', async (_, kind, current) => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: '생성 결과 저장 폴더',
@@ -9613,32 +9587,6 @@ ipcMain.handle('dialog:select-model', async () => {
     filters: [{ name: 'GGUF 모델', extensions: ['gguf'] }]
   });
   return result.canceled ? '' : result.filePaths[0];
-});
-async function savePastedCreatorImageBuffer(pngBuffer, inputRoot = creatorInputRoot) {
-  if (!Buffer.isBuffer(pngBuffer) || !pngBuffer.length) throw new Error('클립보드 이미지 데이터가 비어 있습니다.');
-  const baseRoot = path.resolve(String(inputRoot || ''));
-  if (!baseRoot) throw new Error('Creator 입력 경로를 확인할 수 없습니다.');
-  const digest = crypto.createHash('sha256').update(pngBuffer).digest('hex');
-  const pastedDir = path.join(baseRoot, 'GemmaStudio', 'pasted');
-  const destination = path.join(pastedDir, `${digest.slice(0, 24)}.png`);
-  await fs.promises.mkdir(pastedDir, { recursive: true });
-  if (!fs.existsSync(destination)) {
-    const tmp = `${destination}.${crypto.randomUUID()}.partial`;
-    try {
-      await fs.promises.writeFile(tmp, pngBuffer, { flag: 'wx' });
-      await fs.promises.rename(tmp, destination);
-    } finally {
-      await fs.promises.rm(tmp, { force: true });
-    }
-  }
-  return destination;
-}
-ipcMain.handle('creator:paste-image', async () => {
-  const image = clipboard.readImage();
-  if (!image || image.isEmpty()) return null;
-  const pngBuffer = image.toPNG();
-  if (!pngBuffer || !pngBuffer.length) return null;
-  return savePastedCreatorImageBuffer(pngBuffer, creatorInputRoot);
 });
 ipcMain.handle('dialog:export', async (_, { title, content }) => {
   const safeTitle = String(title || 'Gemma 대화').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80);
