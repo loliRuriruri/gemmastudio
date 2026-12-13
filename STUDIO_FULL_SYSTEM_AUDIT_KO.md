@@ -46,6 +46,10 @@
 ### GS-09 (P3, 정보) 테스트가 운영 데이터 경로를 읽음
 - `evidence`, `gs108-entry`, `gs108-r-regression`, `pilot-data` 테스트가 `I:\GemmaStudio_Deployment\GemmaStudio_Data\prompt-v2\noob-wiki\active`를 **읽고** 임시 폴더로 복사한다. 쓰기는 `os.tmpdir()` 아래만 확인(정적). 운영 데이터가 바뀌면 테스트 결과가 바뀐다.
 
+### GS-10 (P3, 계획) 테스트가 추적 중인 증거 파일을 덮어씀
+- `gs108-entry.test.cjs:901`이 `docs/prompt-v2/evidence/gs108-r-queue-graphs.json`, `gs108-r-regression.test.cjs:779`가 `gs108-r-observations.json`을 다시 쓴다. 이번 실행에서 두 파일이 바뀌었고(6+/121−, 기준·수정 작업 트리 모두), 커밋하지 않고 되돌렸다.
+- 계획: 테스트 출력은 임시 폴더로, 증거 갱신은 명시적 스크립트로 분리.
+
 ## 2. 영역별 감사
 
 | 영역 | 확인 | 결과 | 등급 |
