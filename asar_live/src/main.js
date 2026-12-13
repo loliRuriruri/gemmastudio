@@ -97,7 +97,7 @@ if (DEPLOYMENT_MODE) {
 const REALISTIC_MODEL = FineV4.MODEL;
 const bundleDir = QA_MODE ? QA_CONFIG.root : path.join(rootDir, 'GemmaStudio_Data');
 const dataDir = path.join(bundleDir, 'data');
-const creatorEstimates = require('./creator-estimate-store').createEstimateStore(path.join(dataDir, 'creator-timings-v1.json'), `http://${SERVER_HOST}:${CREATOR_PORT}/system_stats`, REALISTIC_MODEL);
+const creatorEstimates = require('./creator-estimate-store').createEstimateStore(path.join(dataDir, 'creator-timings-v1.json'), () => `http://${SERVER_HOST}:${CREATOR_PORT}/system_stats`, REALISTIC_MODEL);
 const modelDir = path.join(bundleDir, 'models');
 const runtimeDir = path.join(bundleDir, 'runtime', 'llama');
 const imageSearchCacheDir = path.join(dataDir, 'image-search-cache');
@@ -1648,6 +1648,40 @@ async function terminateProcessTree(processInstance, timeoutMs = 15000) {
   return waitForProcessExit(processInstance, timeoutMs);
 }
 
+function probeLocalTcpPort(port) {
+  return new Promise(resolve => {
+    const server = net.createServer();
+    server.unref();
+    let settled = false;
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    server.once('error', () => finish(null));
+    server.once('listening', () => {
+      const addr = server.address();
+      const boundPort = addr && typeof addr === 'object' ? addr.port : port;
+      server.close(() => finish(boundPort));
+    });
+    try {
+      server.listen({ host: SERVER_HOST, port, exclusive: true });
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+async function resolveBindableCreatorPort(preferredPort) {
+  const candidates = [preferredPort, 18313, 18314, 18315, 28313, 28314, 38313, 48313, 0];
+  for (const port of candidates) {
+    if (port == null || !Number.isInteger(port) || port < 0) continue;
+    const ok = await probeLocalTcpPort(port);
+    if (ok && ok > 0) return ok;
+  }
+  return null;
+}
+
 async function startCreatorHub(runtimeOptions = {}) {
   const requestedLifecycle = creatorLifecycle;
   if (creatorMemoryRelease) await creatorMemoryRelease;
@@ -1703,6 +1737,16 @@ async function startCreatorHub(runtimeOptions = {}) {
     fs.writeFileSync(path.join(referenceExtension, 'custom_recipes', 'finev4-appearance.json'), fs.readFileSync(path.join(__dirname, 'finev4-reference-recipes.json')));
     const extensionConfig = path.join(creatorRoot, 'finev4-extensions.yaml');
     fs.writeFileSync(extensionConfig, JSON.stringify({finev4:{custom_nodes:extensionRoot.replace(/\\/g, '/')}}));
+    const preferredPort = DEPLOYMENT_MODE ? 8313 : 8213;
+    const resolvedPort = await resolveBindableCreatorPort(preferredPort);
+    if (!resolvedPort) {
+      throw new Error('Creator 엔진이 바인딩할 수 있는 로컬 포트를 찾지 못했습니다.');
+    }
+    if (resolvedPort !== CREATOR_PORT) {
+      const prevPort = CREATOR_PORT;
+      CREATOR_PORT = resolvedPort;
+      appendCreatorLog(`[GemmaStudio] 기본 포트 ${prevPort}가 Windows 예약/사용 중이라 대체 포트 ${CREATOR_PORT}로 시작합니다.\n`);
+    }
     updateCreatorStartProgress(42, 'ComfyUI Python 프로세스를 시작하는 중');
     const child = spawn(creatorPython, [
       creatorMain,

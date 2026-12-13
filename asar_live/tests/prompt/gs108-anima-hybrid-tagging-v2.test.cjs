@@ -17,8 +17,8 @@ const mainSrc = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8');
 function sliceFunction(source, name) {
   const sig = `function ${name}(`;
   const asyncSig = `async function ${name}(`;
-  let start = source.indexOf(sig);
-  if (start < 0) start = source.indexOf(asyncSig);
+  let start = source.indexOf(asyncSig);
+  if (start < 0) start = source.indexOf(sig);
   if (start < 0) throw new Error(`Function ${name} not found in main.js`);
   const braceStart = source.indexOf('{', start);
   let depth = 0;
@@ -177,7 +177,8 @@ test('PromptExtractor Anima fidelity instructions differentiate strict/balanced/
   assert.doesNotMatch(balBase, /Keep the Turbo prompt compact/);
   assert.match(balTurbo, /Keep the Turbo prompt compact/);
   assert.match(creBase, /1 to 2 concise vivid English sentences/);
-  assert.match(creTurbo, /1 short, tight English sentence/);
+  assert.match(creTurbo, /CREATIVE \(ANIMA TURBO COMPACT TAGS\)/);
+  assert.match(creTurbo, /NO long English prose sentences/);
   assert.match(creTurbo, /shallow depth of field, lens flare/);
 
   // Cache key isolates Anima v2 policy cleanly from older revisions
@@ -198,4 +199,48 @@ test('PromptExtractor Anima fidelity instructions differentiate strict/balanced/
   // appearanceRule preserves non-Anima string verbatim while specializing Anima
   assert.equal(PromptExtractor.appearanceRule('moss').includes('Anima 변환에서는'), false);
   assert.equal(PromptExtractor.appearanceRule('anima').includes('Anima 변환에서는'), true);
+});
+
+test('High-safety ratings map nsfw->questionable and do not force sexual content onto ordinary scenes', () => {
+  assert.equal(PromptExtractor.safetyLevels.nsfw.animaTag, 'questionable');
+  assert.match(PromptExtractor.safetyLevels.nsfw.guidance, /ONLY if the user explicitly requests/i);
+  assert.match(PromptExtractor.safetyLevels.explicit.guidance, /Do NOT inject unrequested sexual acts/i);
+
+  const compiled = AnimaCompiler.assembleConvertedAnima({
+    profile: 'turbo_b',
+    safety: PromptExtractor.safetyLevels.nsfw.animaTag,
+    appearance: [{ subjectId: 's1', traits: [{ canonicalTag: 'gentildonna_(umamusume)', category: 4 }] }],
+    sourceText: '해변의 젠틸돈나',
+    llmText: 'questionable, nsfw, 1girl, swimsuit, beach'
+  });
+  assert.match(compiled.text, /^questionable, 1girl, solo, gentildonna \\\(umamusume\\\), swimsuit, beach$/);
+  assert.equal(AnimaCompiler.compileAnimaParts([], { profile: 'turbo', safety: 'questionable' }).text, 'questionable');
+});
+
+test('resolveBindableCreatorPort avoids Windows blocked port 8313 and renderer initialize syncs safety/fidelity UI', async () => {
+  const net = require('node:net');
+  const ctx = vm.createContext({ net, SERVER_HOST: '127.0.0.1' });
+  vm.runInContext([
+    sliceFunction(mainSrc, 'probeLocalTcpPort'),
+    sliceFunction(mainSrc, 'resolveBindableCreatorPort')
+  ].join('\n\n'), ctx);
+
+  // Even when preferred port 8313 is occupied or Windows-excluded, fallback resolves a usable port
+  const blocker = net.createServer();
+  let blockedPort = 18313;
+  await new Promise(resolve => {
+    blocker.once('error', () => { blockedPort = 8313; resolve(); });
+    blocker.listen({ host: '127.0.0.1', port: 18313, exclusive: true }, resolve);
+  });
+  const resolved = await ctx.resolveBindableCreatorPort(8313);
+  if (blocker.listening) await new Promise(resolve => blocker.close(resolve));
+  assert.equal(Number.isInteger(resolved) && resolved > 0, true);
+  assert.notEqual(resolved, blockedPort);
+
+  const rendererSrc = fs.readFileSync(path.join(SRC, 'renderer.js'), 'utf8');
+  const initFn = sliceFunction(rendererSrc, 'initialize');
+  assert.match(initFn, /creatorPromptTranslateToggle/);
+  assert.match(initFn, /creatorSafetyLevelSelect/);
+  assert.match(initFn, /creatorFidelityLevelSelect/);
+  assert.match(initFn, /syncPromptConversionStatus/);
 });

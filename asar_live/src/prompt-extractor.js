@@ -6,7 +6,7 @@
 //   Anima    : model card "Prompting" section (circlestone-labs/Anima)
 (function (root) {
   const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3.2-20261204';
-  const ANIMA_PROMPT_POLICY_REVISION = 'gs108-anima-hybrid-v2.0-20261213';
+  const ANIMA_PROMPT_POLICY_REVISION = 'gs108-anima-hybrid-v2.1-20261213';
   const MOSS_YUME_POLICY_REVISION = 'gs108-mossyume-v1.10-20261206';
 
   function mossProfile(modelName) {
@@ -239,15 +239,15 @@
     nsfw: {
       label: '성인 (NSFW)',
       hint: '성인 대상 노출·성적 표현 허용',
-      animaTag: 'nsfw',
-      guidance: 'The image is for adults only. Nudity and sexualized depiction are allowed when the user asks for them, described in a natural, non-clinical tone.',
+      animaTag: 'questionable',
+      guidance: 'Adult rating enabled: nudity or sensual themes are permitted ONLY if the user explicitly requests them. For ordinary, clothed, or swimwear scenes, keep the scene faithful and natural without injecting unrequested nudity, sexualized posing, or anatomical focus.',
       negative: 'bad anatomy, extra limbs'
     },
     explicit: {
       label: '노골적 (Explicit)',
       hint: '노골적 성적 묘사 허용',
       animaTag: 'explicit',
-      guidance: 'The image is explicit adult content for adults only. Describe bodies, acts and anatomy directly and specifically when the user asks.',
+      guidance: 'Explicit adult rating enabled: describe explicit bodies or sexual acts directly ONLY when the user request explicitly asks for explicit content. Do NOT inject unrequested sexual acts, nudity, or coarse anatomical focus into everyday or non-sexual scenes; preserve full scene detail, lighting, and background quality.',
       negative: ''
     }
   };
@@ -314,14 +314,10 @@
       return ' FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic).'
         + (isTurbo ? ' Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose).' : '');
     }
-    const sentenceSpec = isTurbo
-      ? '1 short, tight English sentence'
-      : '1 to 2 concise vivid English sentences';
-    return ' FIDELITY: CREATIVE (ANIMA TAG-FIRST HYBRID). Start with all core user facts as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and directly natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, mood tags]. After the comma-separated tags, append '
-      + sentenceSpec
-      + ' describing spatial composition, lighting, and atmosphere'
-      + (isTurbo ? ' (keep Turbo compact to preserve crisp 8-step CFG=1 detail).' : '.')
-      + ' Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random distracting clutter or animals (e.g. circling seagulls, extra unrequested people/animals), and NO repeating character hair/eye/ear/tail traits in prose when a Danbooru appearance block is supplied.';
+    if (isTurbo) {
+      return ' FIDELITY: CREATIVE (ANIMA TURBO COMPACT TAGS). Use crisp, high-density canonical lowercase Danbooru tags ONLY (NO long English prose sentences, because Turbo 8-step CFG=1 loses sharpness with long prose). Put tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, expression, composition tags], ~18 to 26 focused anime tags total. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random clutter or animals, and NO repeating verified character hair/eye/ear/tail traits.';
+    }
+    return ' FIDELITY: CREATIVE (ANIMA TAG-FIRST HYBRID). Start with all core user facts as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and directly natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, mood tags]. After the comma-separated tags, append 1 to 2 concise vivid English sentences describing spatial composition, lighting, and atmosphere. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random distracting clutter or animals (e.g. circling seagulls, extra unrequested people/animals), and NO repeating character hair/eye/ear/tail traits in prose when a Danbooru appearance block is supplied.';
   }
 
   // Merge the rating's negative terms into a model's negative prompt.
@@ -442,7 +438,7 @@
   // Put the checkpoint quality tags first, keep one safety tag, and keep the scene.
   function shapeAnimaPrompt(prompt, profileId) {
     const profile = animaProfile(profileId);
-    const safety = /^(safe|sensitive|nsfw|explicit)$/i;
+    const safety = /^(safe|sensitive|questionable|nsfw|explicit)$/i;
     let parts = String(prompt || '').split(',').map(item => item.trim()).filter(Boolean);
     if (profile.dropScore) parts = parts.filter(part => !/^score_\d+(?:_(?:up|down))?$/i.test(part));
     const safetyTags = [];

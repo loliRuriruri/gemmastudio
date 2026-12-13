@@ -13342,6 +13342,17 @@ async function initialize() {
   renderAll();
   state.appInfo = await window.gemma.getAppInfo();
   state.settings = await window.gemma.getSettings();
+  const initSafety = ['sfw', 'mild', 'nsfw', 'explicit'].includes(state.settings?.creatorSafetyLevel) ? state.settings.creatorSafetyLevel : 'sfw';
+  const initFidelity = ['strict', 'balanced', 'creative'].includes(state.settings?.creatorFidelityLevel) ? state.settings.creatorFidelityLevel : 'balanced';
+  const initTranslate = state.settings?.creatorPromptTranslate !== false;
+  if ($('#creatorPromptTranslateToggle')) $('#creatorPromptTranslateToggle').checked = initTranslate;
+  if ($('#creatorPromptTranslateInput')) $('#creatorPromptTranslateInput').checked = initTranslate;
+  if ($('#creatorSafetyLevelSelect')) $('#creatorSafetyLevelSelect').value = initSafety;
+  if ($('#creatorSafetyLevelInput')) $('#creatorSafetyLevelInput').value = initSafety;
+  if ($('#chatSafetyLevel')) $('#chatSafetyLevel').value = initSafety;
+  if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = initFidelity;
+  if ($('#creatorFidelityLevelInput')) $('#creatorFidelityLevelInput').value = initFidelity;
+  if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = initFidelity;
   if ($('#creatorConvertedNegativeToggle')) $('#creatorConvertedNegativeToggle').checked = creatorUsesConvertedNegative();
   syncCreatorSamplerRecommend();
   renderCreatorFeatureTests();
@@ -13353,6 +13364,7 @@ async function initialize() {
   applyCreatorStatus(await window.gemma.getCreatorStatus());
   applyBackendStatus(await window.gemma.getBackendStatus());
   renderPromptInspector();
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
   syncComposerOffset();
   renderAttachmentStrip();
   elements.prompt.focus();

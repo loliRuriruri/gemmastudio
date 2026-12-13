@@ -10,8 +10,8 @@
   };
   const AUTO = new Set(['llm', 'profile', 'appearance']);
   const MANUAL = new Set(['user', 'user-chip']);
-  const SAFETY_TOKEN = /^(?:safe|sensitive|nsfw|explicit)$/i;
-  const WEIGHTED_SAFETY = /^\((safe|sensitive|nsfw|explicit):-?\d+(?:\.\d+)?\)$/i;
+  const SAFETY_TOKEN = /^(?:safe|sensitive|questionable|nsfw|explicit)$/i;
+  const WEIGHTED_SAFETY = /^\((safe|sensitive|questionable|nsfw|explicit):-?\d+(?:\.\d+)?\)$/i;
   const AUTO_QUALITY_TOKEN = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr)$/i;
 
   function safetyToken(text) {
@@ -212,7 +212,7 @@
     return Object.assign({}, compiled, { rawBlockUsedAsPrompt: false });
   }
 
-  const AUTOMATIC_PREFIX = /^(?:masterpiece|best quality|high quality|highres|absurdres|newest|recent|year \d{4}|score_\d+|safe|sensitive|nsfw|explicit)$/i;
+  const AUTOMATIC_PREFIX = /^(?:masterpiece|best quality|high quality|highres|absurdres|newest|recent|year \d{4}|score_\d+|safe|sensitive|questionable|nsfw|explicit)$/i;
 
   function peelAutomaticPrefix(text) {
     let rest = String(text || '').trim();

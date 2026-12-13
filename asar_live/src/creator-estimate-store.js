@@ -15,7 +15,8 @@ function createEstimateStore(file, statsUrl, model) {
     if (Date.now() - checked < 30000) return;
     pending = (async () => {
       try {
-        const response = await fetch(statsUrl, { signal: AbortSignal.timeout(1200) });
+        const resolvedUrl = typeof statsUrl === 'function' ? statsUrl() : statsUrl;
+        const response = await fetch(resolvedUrl, { signal: AbortSignal.timeout(1200) });
         const stats = await response.json();
         const device = stats.devices?.[0];
         if (!device?.name) throw new Error('No active device');

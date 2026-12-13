@@ -1378,7 +1378,7 @@
     return { body: raw, jsonSuffix: '' };
   }
 
-  const GENERIC_BOILERPLATE_TOKEN = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr|newest|recent|year \d{4}|score_\d+(?:_(?:up|down))?|safe|sensitive|nsfw|explicit|\d+(?:girl|girls|boy|boys|other|others)|solo|duo|trio|group|multiple girls|multiple boys|1girl 1boy|girl|boy)$/i;
+  const GENERIC_BOILERPLATE_TOKEN = /^(?:masterpiece|best quality|good quality|normal quality|high quality|amazing quality|great quality|top quality|highest quality|aesthetic|very aesthetic|best aesthetic|highres|absurdres|incredibly absurdres|ultra detailed|ultra-detailed|highly detailed|extremely detailed|super detailed|hyperdetailed|hyper detailed|intricately detailed|8k|4k|uhd|hdr|newest|recent|year \d{4}|score_\d+(?:_(?:up|down))?|safe|sensitive|questionable|nsfw|explicit|\d+(?:girl|girls|boy|boys|other|others)|solo|duo|trio|group|multiple girls|multiple boys|1girl 1boy|girl|boy)$/i;
 
   function analyzeManualEdits(baseAutoText, currentFieldText) {
     if (isMingStructuredJsonString(baseAutoText) || isMingStructuredJsonString(currentFieldText)) {
@@ -1462,7 +1462,7 @@
     const { body, jsonSuffix } = splitMossJsonSuffix(rawNew);
     if (!body) return { text: rawNew, applied: false, added: [], removed: [], weighted: [] };
     const protectedSet = new Set([
-      'safe', 'sensitive', 'nsfw', 'explicit', 'masterpiece', 'best quality',
+      'safe', 'sensitive', 'questionable', 'nsfw', 'explicit', 'masterpiece', 'best quality',
       ...(Array.isArray(options.protectedTokens) ? options.protectedTokens.map(t => String(t).toLowerCase()) : [])
     ]);
     const removedSet = new Set(Array.isArray(edits.removedTags) ? edits.removedTags : []);
