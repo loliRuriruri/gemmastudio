@@ -62,10 +62,10 @@
 
   const FACE_TAGS = new Set([
     'blush', 'closed eyes', 'closed mouth', 'expressionless', 'fang', 'fangs',
-    'frown', 'grin', 'hair between eyes', 'looking at viewer', 'looking back',
-    'looking over shoulder', 'looking over the shoulder', 'one eye closed',
+    'frown', 'grin', 'hair between eyes', 'looking at viewer', 'one eye closed',
     'open mouth', 'parted lips', 'pout', 'smile', 'smirk', 'tongue out', 'wink'
   ]);
+  const REAR_GLANCE_RE = /\b(looking[\s_]+back|looking[\s_]+over[\s_]+(?:the[\s_]+)?shoulder|head[\s_]+turn)\b/i;
   const EYE_COLOR_RE = /^(?:(?:light|dark) )?(?:amber|aqua|black|blue|brown|cyan|gold|golden|gray|grey|green|hazel|orange|pink|purple|red|silver|teal|violet|white|yellow|heterochromatic) eyes$/;
   const EYE_DETAIL_RE = /^(?:[a-z]+(?:[ -][a-z]+)* )?(?:pupils?|eyebrows?)$/;
 
@@ -166,6 +166,11 @@
   }
 
   function filterRearFaceTags(prompt) {
+    // Keep rear-view glance poses and their expressions intact; only remove conflicting
+    // front-facing tags when the user did not ask for a looking-back / over-shoulder pose.
+    if (REAR_GLANCE_RE.test(String(prompt || ''))) {
+      return { prompt: String(prompt || '').trim(), removed: [] };
+    }
     return filterPromptByPredicate(prompt, isRearFaceTag);
   }
 
