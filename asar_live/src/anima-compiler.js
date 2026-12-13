@@ -375,12 +375,14 @@
 
   function isProseSentencePiece(piece) {
     const trimmed = String(piece || '').trim();
-    if (!trimmed || trimmed.startsWith('@') || trimmed.includes('_')) return false;
+    const outsideQuotes = trimmed.replace(/"[^"\n]*"|“[^”\n]*”/g, '""');
+    if (!trimmed || outsideQuotes.startsWith('@') || outsideQuotes.includes('_')) return false;
     if (/^["'“].*["'”]$/.test(trimmed) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)) return false;
+    if (/["“][^"”\n]+["”]/.test(trimmed)) return true;
     if (/[.!?]$/.test(trimmed) || /\.\s+[A-Za-z]/.test(trimmed)) return true;
-    const words = trimmed.split(/\s+/).filter(Boolean);
+    const words = outsideQuotes.split(/\s+/).filter(Boolean);
     if (words.length >= 6) return true;
-    const hasProseGrammar = /\b(?:is|are|was|were|feels|seems|looks|casts|casting|lapping|circling|enjoying|draped|wearing|relaxing|resting|she|he|her|his|their|they|while|in the distance)\b/i.test(trimmed);
+    const hasProseGrammar = /\b(?:is|are|was|were|feels|seems|looks|casts|casting|lapping|circling|enjoying|draped|wearing|relaxing|resting|she|he|her|his|their|they|while|in the distance)\b/i.test(outsideQuotes);
     return words.length >= 4 && hasProseGrammar;
   }
 
@@ -456,7 +458,7 @@
     for (const piece of splitHybridLlmPieces(rest)) {
       const trimmed = piece.trim();
       if (!trimmed) continue;
-      if (/^["'“].*["'”]$/.test(trimmed) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)) {
+      if (/^["'“].*["'”]$/.test(trimmed) || /["“][^"”\n]+["”]/.test(trimmed) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)) {
         llmSceneParts.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: trimmed }));
         continue;
       }

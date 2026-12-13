@@ -13,7 +13,7 @@ const search = require('../../src/prompt-search');
 const trace = require('../../src/prompt-trace');
 const extractor = require('../../src/prompt-extractor');
 
-const livePilot = 'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\prompt-v2\\noob-wiki\\active';
+const livePilot = process.env.GS_PILOT_DIR || path.join(__dirname, 'fixtures', 'noob-wiki-active');
 const mainSource = fs.readFileSync(path.join(__dirname, '../../src/main.js'), 'utf8');
 const rendererSource = fs.readFileSync(path.join(__dirname, '../../src/renderer.js'), 'utf8');
 
@@ -177,7 +177,7 @@ test('GS-10 pairs CFG 1 and CFG above 1 on the graph text', () => {
   const submitted = trace.captureSubmission(rsGraph, { requestId: 'rs-cfg' });
   assert.equal(submitted.negativeGuidance, 'rs-unconfirmed');
   assert.equal(Object.prototype.hasOwnProperty.call(rsGraph[80].inputs, 'use_image_settings'), false);
-  const nodePath = 'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\Creator\\ComfyUI\\custom_nodes\\ComfyUI_RS_MultiCharacter_Sampler\\nodes.py';
+  const nodePath = process.env.GS_RS_NODES_PY || path.join(__dirname, 'fixtures', 'ComfyUI_RS_MultiCharacter_Sampler_nodes.py');
   let nodeText = '';
   try { nodeText = fs.readFileSync(nodePath, 'utf8'); } catch { nodeText = ''; }
   if (nodeText) {

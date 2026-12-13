@@ -27,7 +27,7 @@ global.PromptExtractor = extractor;
 
 const graphs = [];
 const rendererSource = read('renderer.js');
-const pilotSource = 'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\prompt-v2\\noob-wiki\\active';
+const pilotSource = process.env.GS_PILOT_DIR || path.join(__dirname, 'fixtures', 'noob-wiki-active');
 
 function fn(file, name) {
   const source = read(file);
@@ -110,6 +110,8 @@ function mockMain(initial = {}) {
     creatorHistoryResult: () => ({ name: 'mock media' }),
     copyCreatorResult: async () => ({ path: '/virtual-test-output/media' }),
     resolveCreatorModel: (_kind, model) => model || 'test-model.safetensors',
+    creatorSnapRefFiles: () => [],
+    findCreatorSnapRefStyleAdapter: () => '',
     findCreatorSnapRefAdapter: () => 'mock-adapter.safetensors',
     uploadCreatorFile: async name => name,
     releaseCreatorMemory: async () => {},
@@ -119,6 +121,7 @@ function mockMain(initial = {}) {
   install(ctx, 'main.js', [
     'clampInt', 'clampNumber', 'creatorNode', 'creatorRef', 'parseCreatorSize', 'alignCreatorSize', 'creatorSeed',
     'creatorRsParts', 'creatorRsScheduler', 'creatorFlowScheduler', 'creatorSnapRefMode', 'creatorSnapWeight',
+    'isCreatorSnapRefV3Adapter',
     'buildCreatorImageGraph', 'creatorH3Length', 'creatorH3Timecode', 'creatorH3StructuredPrompt', 'creatorVideoConditioningSpec',
     'buildCreatorVideoConditioningGraph', 'buildCreatorVideoGraph', 'creatorStagePlan', 'conditioningConsumed', 'claimCreatorStage',
     'noteLostQueueResponse', 'queueCreatorGraph', 'generateCreator', 'cancelCreatorGeneration', 'invalidateCreatorRequest', 'creatorConversionRoute',
@@ -898,7 +901,10 @@ test('pin checkbox save and sampler recommendation leave the other fields alone'
 });
 
 after(() => {
-  const out = path.join(path.resolve(__dirname, '../../../docs/prompt-v2/evidence'), 'gs108-r-queue-graphs.json');
+  const targetDir = process.env.GS_UPDATE_EVIDENCE === '1'
+    ? path.resolve(__dirname, '../../../docs/prompt-v2/evidence')
+    : os.tmpdir();
+  const out = path.join(targetDir, 'gs108-r-queue-graphs.json');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify({ observedWith: 'Node VM fake HTTP queue. Electron was not launched.', graphs }, null, 2));
 });

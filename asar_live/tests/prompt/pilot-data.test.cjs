@@ -6,7 +6,7 @@ const path = require('path');
 const test = require('node:test');
 const profiles = require('../../src/character-profiles');
 
-const active = 'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\prompt-v2\\noob-wiki\\active';
+const active = process.env.GS_PILOT_DIR || path.join(__dirname, 'fixtures', 'noob-wiki-active');
 
 test('DATA-01 pilot files are the pinned noob-wiki extract and the adapter keeps quoted tags', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(active, 'manifest.json'), 'utf8'));

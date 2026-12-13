@@ -1,28 +1,31 @@
-﻿# GemmaStudio → DGX Spark Qwen 원격 추론 런처
+﻿# GemmaStudio -> DGX Spark 원격 추론 런처 (Qwen/GLM/범용 활성 LLM 통합)
 # 사용법:  .\Start-GemmaStudio-DGX.ps1
 #          .\Start-GemmaStudio-DGX.ps1 -Stop
+#          .\Start-GemmaStudio-DGX.ps1 -Status
 #
 # 동작 순서
-#   1) DGX Spark vLLM(8000) 도달 확인 (SSH 터널 18000 경유)
-#   2) SSH 터널이 없으면 자동 생성 (127.0.0.1:18000 → DGX 127.0.0.1:8000)
-#   3) 46454 포트에 호환 프록시(shim) 기동 — 로컬 llama-server 대체
+#   1) Control Center descriptor(있는 경우) 및 로컬/LAN 활성 LLM 후보 확인
+#   2) 직접 LAN(GLM TP1 :8888 등)이 미응답이고 Qwen 터널 필요 시 앱 전용 SSH 터널(18040->8000) 생성
+#   3) 46454 포트에 통합 프록시(shim) 기동 (명시적 -Upstream 미지정 시 자동 탐지 모드)
 #   4) GemmaStudio.exe 실행 (로컬 GGUF 미로드)
 #
-# 종료 시 shim 을 정리하고, 터널은 남겨 재실행을 빠르게 한다.
+# 자신이 기동해 runtime-pids.json에 기록한 shim만 정리하며 외부 프로세스를 임의 종료하지 않는다.
 
 [CmdletBinding()]
 param(
     [switch]$Stop,
     [switch]$Status,
-    [string]$Upstream = 'http://127.0.0.1:18000',
+    [string]$Upstream = '',
     [int]$LocalPort = 46454,
-    [int]$TunnelPort = 18000,
+    [int]$TunnelPort = 18040,
     [int]$RemotePort = 8000,
     [string]$DgxHost = '192.168.0.70',
     [string]$DgxUser = 'a2katsu2',
     [string]$SshKey = "$env:USERPROFILE\.ssh\id_ed25519_dgx1",
     [string]$DeploymentRoot = 'I:\GemmaStudio_Deployment'
 )
+
+$ExplicitUpstream = $PSBoundParameters.ContainsKey('Upstream') -and -not [string]::IsNullOrWhiteSpace($Upstream)
 
 $ErrorActionPreference = 'Stop'
 $WorkRoot = Join-Path $DeploymentRoot '_dgx_work'
@@ -37,10 +40,38 @@ function Write-Ok($msg)   { Write-Host "[ OK] $msg" -ForegroundColor Green }
 function Write-Warn2($msg){ Write-Host "[WARN] $msg" -ForegroundColor Yellow }
 function Write-Err2($msg) { Write-Host "[FAIL] $msg" -ForegroundColor Red }
 
+function Get-ActiveDescriptor {
+    $candidates = @()
+    if ($env:GEMMASTUDIO_DGX_ACTIVE_LLM_FILE) { $candidates += $env:GEMMASTUDIO_DGX_ACTIVE_LLM_FILE }
+    $candidates += (Join-Path $env:USERPROFILE 'config\control-center\active-llm.json')
+    $candidates += (Join-Path $env:USERPROFILE '.config\dgx-control-center\active-llm.json')
+    foreach ($p in $candidates) {
+        if ($p -and (Test-Path $p)) {
+            try { return (Get-Content $p -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { }
+        }
+    }
+    return $null
+}
+
 function Test-Upstream([int]$TimeoutSec = 4) {
-    $candidates = @('http://127.0.0.1:18020', 'http://127.0.0.1:18000')
-    if ($Upstream -and -not ($candidates -contains $Upstream)) {
-        $candidates = @($Upstream) + $candidates
+    $desc = Get-ActiveDescriptor
+    if ($desc) {
+        $st = ([string]$desc.state).ToLowerInvariant()
+        if ($st -in @('switching', 'stopped', 'error')) {
+            throw "DGX Spark LLM 상태가 '$st' 입니다: $($desc.detail)"
+        }
+    }
+    $candidates = @("http://127.0.0.1:$TunnelPort", 'http://127.0.0.1:18000', 'http://127.0.0.1:18020', "http://${DgxHost}:8888")
+    if ($desc) {
+        foreach ($u in @($desc.api_base_url, $desc.tunnel_base_url)) {
+            if ($u) {
+                $clean = ([string]$u).TrimEnd('/') -replace '/v1$',''
+                if ($clean -and -not ($candidates -contains $clean)) { $candidates = @($clean) + $candidates }
+            }
+        }
+    }
+    if ($ExplicitUpstream -and -not ($candidates -contains $Upstream)) {
+        $candidates = @($Upstream)
     }
     foreach ($cand in $candidates) {
         try {
@@ -48,7 +79,7 @@ function Test-Upstream([int]$TimeoutSec = 4) {
             if ($r.StatusCode -eq 200) {
                 $j = $r.Content | ConvertFrom-Json
                 if ($j.data -and $j.data.Count -gt 0) {
-                    $script:Upstream = $cand
+                    $script:DiscoveredUpstream = $cand
                     return $j.data[0].id
                 }
             }
@@ -58,7 +89,7 @@ function Test-Upstream([int]$TimeoutSec = 4) {
 }
 
 function Test-TunnelProcess {
-    foreach ($p in (18020, 18000)) {
+    foreach ($p in @($TunnelPort, 18000, 18020) | Select-Object -Unique) {
         $conn = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
         if ($conn) {
             $proc = Get-Process -Id $conn[0].OwningProcess -ErrorAction SilentlyContinue
@@ -69,7 +100,7 @@ function Test-TunnelProcess {
 }
 
 function Start-Tunnel {
-    Write-Step "SSH 터널 생성: 18020->8020 (GLM) 및 18000->8000 (Qwen/vLLM) on $DgxHost"
+    Write-Step "SSH 터널 생성: ${TunnelPort}->${RemotePort} on $DgxHost (기존 Windows 18000/18020과 비충돌)"
     if (-not (Test-Path $SshKey)) { throw "SSH 키를 찾을 수 없습니다: $SshKey" }
     $args = @(
         '-N',
@@ -79,8 +110,7 @@ function Start-Tunnel {
         '-o', 'ServerAliveCountMax=3',
         '-o', 'StrictHostKeyChecking=accept-new',
         '-i', $SshKey,
-        '-L', "127.0.0.1:18020:127.0.0.1:8020",
-        '-L', "127.0.0.1:18000:127.0.0.1:8000",
+        '-L', "127.0.0.1:${TunnelPort}:127.0.0.1:${RemotePort}",
         "${DgxUser}@${DgxHost}"
     )
     $p = Start-Process -FilePath 'ssh' -ArgumentList $args -PassThru -WindowStyle Hidden `
@@ -99,28 +129,41 @@ function Get-PortOwner([int]$Port) {
     return Get-Process -Id $c[0].OwningProcess -ErrorAction SilentlyContinue
 }
 
+function Stop-OwnedShim {
+    if (-not (Test-Path $PidFile)) { return }
+    try {
+        $recorded = Get-Content $PidFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $pidVal = [int]$recorded.shim
+        if ($pidVal -gt 0) {
+            $proc = Get-Process -Id $pidVal -ErrorAction SilentlyContinue
+            if ($proc -and $proc.ProcessName -eq 'llama-server-shim') {
+                Write-Step "기존 런처 소유 shim 종료 (pid $pidVal)"
+                Stop-Process -Id $pidVal -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 600
+            }
+        }
+    } catch { }
+}
+
 function Stop-Shim {
-    $owner = Get-PortOwner $LocalPort
-    if ($owner -and $owner.ProcessName -eq 'llama-server-shim') {
-        Write-Step "shim 종료 (pid $($owner.Id))"
-        Stop-Process -Id $owner.Id -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 600
-    }
+    Stop-OwnedShim
 }
 
 function Start-Shim {
     if (-not (Test-Path $ShimExe)) { throw "shim 실행 파일이 없습니다: $ShimExe" }
     $existing = Get-PortOwner $LocalPort
     if ($existing) {
-        if ($existing.ProcessName -eq 'llama-server-shim') { Write-Ok "shim 이미 실행 중 (pid $($existing.Id))"; return $existing }
-        throw "포트 $LocalPort 을 다른 프로세스가 사용 중입니다: $($existing.ProcessName) (pid $($existing.Id)). GemmaStudio 를 종료한 뒤 다시 실행하세요."
+        if ($existing.ProcessName -eq 'llama-server-shim') { Write-Ok "기존 shim 재사용 (pid $($existing.Id), 비소유 프로세스 보존)"; return $existing }
+        throw "포트 $LocalPort 을 다른 프로세스가 사용 중입니다: $($existing.ProcessName) (pid $($existing.Id)). 종료하지 않습니다."
     }
-    Write-Step "shim 기동: 127.0.0.1:$LocalPort  (upstream $Upstream)"
+    $pinLabel = if ($ExplicitUpstream) { "pinned $Upstream" } else { "auto (discovered: $($script:DiscoveredUpstream))" }
+    Write-Step "shim 기동: 127.0.0.1:$LocalPort ($pinLabel)"
     # Windows PowerShell 5.1 has no Start-Process -Environment; child processes inherit
     # this process's environment, so set it here and restore it afterwards.
     $prevUpstream = $env:GEMMASTUDIO_DGX_UPSTREAM
     $prevBodies = $env:GEMMASTUDIO_DGX_LOG_BODIES
-    $env:GEMMASTUDIO_DGX_UPSTREAM = $Upstream
+    if ($ExplicitUpstream) { $env:GEMMASTUDIO_DGX_UPSTREAM = $Upstream }
+    else { Remove-Item Env:\GEMMASTUDIO_DGX_UPSTREAM -ErrorAction SilentlyContinue }
     if ($env:GEMMASTUDIO_DGX_LOG_BODIES -ne '1') { $env:GEMMASTUDIO_DGX_LOG_BODIES = '0' }
     try {
         $p = Start-Process -FilePath $ShimExe `
@@ -148,7 +191,7 @@ function Show-Status {
     $tunnel = Test-TunnelProcess
     if ($tunnel) { Write-Ok "SSH 터널: pid $($tunnel.Id) (포트 $TunnelPort)" } else { Write-Warn2 "SSH 터널 없음" }
     $model = Test-Upstream
-    if ($model) { Write-Ok "DGX 모델: $model" } else { Write-Err2 "DGX 응답 없음 ($Upstream)" }
+    if ($model) { Write-Ok "DGX 모델: $model ($($script:DiscoveredUpstream))" } else { Write-Err2 "DGX 응답 없음" }
     $owner = Get-PortOwner $LocalPort
     if ($owner) { Write-Ok "포트 $LocalPort : $($owner.ProcessName) (pid $($owner.Id))" } else { Write-Warn2 "포트 $LocalPort 비어 있음" }
     $local = Get-CimInstance Win32_Process -Filter "name='llama-server.exe'" -ErrorAction SilentlyContinue |
@@ -191,25 +234,25 @@ if ($env:ELECTRON_RUN_AS_NODE) {
     Remove-Item Env:\ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
 }
 
-# 1) 터널
+# 1) LAN 직접 연결 또는 기존 터널 확인 후 필요 시에만 앱 전용 SSH 터널 생성
+$model = Test-Upstream -TimeoutSec 4
 $tunnel = Test-TunnelProcess
-if (-not $tunnel) {
+if (-not $model -and -not $tunnel) {
     $tunnel = Start-Tunnel
-} else {
-    Write-Ok "기존 SSH 터널 사용 (pid $($tunnel.Id))"
+    $model = Test-Upstream -TimeoutSec 8
+} elseif ($tunnel) {
+    Write-Ok "기존 SSH 터널 확인됨 (pid $($tunnel.Id))"
+    if (-not $model) { $model = Test-Upstream -TimeoutSec 8 }
 }
-
-# 2) DGX 모델 확인
-$model = Test-Upstream -TimeoutSec 8
 if (-not $model) {
-    Write-Warn2 "DGX 응답 없음. 서버 상태를 확인합니다..."
-    & ssh -o BatchMode=yes -o ConnectTimeout=8 -i $SshKey "${DgxUser}@${DgxHost}" 'systemctl is-active qwen-dgx.service 2>/dev/null || docker ps --filter name=flash-next --format "{{.Status}}"' 2>&1 |
+    Write-Warn2 "DGX 활성 LLM 응답 없음 (LAN GLM :8888 / Qwen :8000). 서버 상태를 확인합니다..."
+    & ssh -o BatchMode=yes -o ConnectTimeout=8 -i $SshKey "${DgxUser}@${DgxHost}" 'ss -tln | grep -E ":(8000|8888) "' 2>&1 |
         ForEach-Object { Write-Host "  $_" -ForegroundColor DarkGray }
-    throw "DGX Qwen 서버가 응답하지 않습니다. DGX 에서 qwen-dgx.service 를 확인하세요."
+    throw "DGX 활성 LLM이 응답하지 않습니다. Control Center 상태를 확인하세요."
 }
-Write-Ok "DGX 모델: $model"
+Write-Ok "DGX 활성 LLM: $model ($($script:DiscoveredUpstream))"
 
-# 3) shim
+# 2) shim (기존 소유 shim만 정리, 외부 프로세스는 보존)
 Stop-Shim | Out-Null
 $shim = Start-Shim
 
@@ -239,7 +282,9 @@ if ($already) {
 }
 
 # 5) PID 기록
-@{ shim = $shim.Id; tunnel = (Test-TunnelProcess).Id; startedAt = (Get-Date).ToString('o') } |
+$tProc = Test-TunnelProcess
+$tPid = if ($tProc) { $tProc.Id } else { $null }
+@{ shim = $shim.Id; tunnel = $tPid; upstream = $script:DiscoveredUpstream; startedAt = (Get-Date).ToString('o') } |
     ConvertTo-Json | Set-Content $PidFile -Encoding UTF8
 
 Start-Sleep -Seconds 3

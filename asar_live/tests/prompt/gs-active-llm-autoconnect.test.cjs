@@ -30,11 +30,19 @@ function sliceConst(name) {
 
 function context(extra = {}) {
   const ctx = vm.createContext({
-    fetch, AbortSignal, URL, setTimeout, clearTimeout, console, Date, JSON, String, Number, Array, Boolean, Promise,
+    fetch, AbortSignal, URL, setTimeout, clearTimeout, console, Date, JSON, String, Number, Array, Boolean, Promise, Set,
+    remoteGeneration: 0,
+    gs20ModelCache: { id: '', at: 0 },
+    fs: { existsSync: () => false, readFileSync: () => { throw new Error('none'); } },
+    process: { env: {} },
     path, os: { homedir: () => 'C:/Users/test' }, ...extra
   });
   vm.runInContext(sliceConst('GS24_CANDIDATES'), ctx);
-  for (const name of ['remoteTunnelSpec', 'activeUpstreamCandidates', 'resolveActiveUpstream', 'upstreamLabel', 'pinnedUpstream']) {
+  for (const name of [
+    'normalizeShimUpstreamBase', 'readActiveLlmDescriptor', 'bumpRemoteGeneration', 'isDirectUpstreamUrl',
+    'upstreamEndpointLabel', 'remoteTunnelSpec', 'activeUpstreamCandidates', 'resolveActiveUpstream', 'upstreamLabel',
+    'pinnedUpstream'
+  ]) {
     vm.runInContext(sliceFunction(name), ctx);
   }
   return ctx;
@@ -175,5 +183,105 @@ test('the conversion writer identity is asked again when the last probe is stale
     assert.equal(await ctx.gs20ActiveModel(), 'GLM-5.3-Flash');
   } finally {
     glm.close();
+  }
+});
+
+test('GS-07 candidates do not collide with Windows 18000/18020 tunnels or dead DGX2:8888', () => {
+  const ctx = context();
+  const ports = ctx.GS24_CANDIDATES.map(c => Number(c.tunnelPort) || 0).filter(p => p > 0);
+  assert.equal(ports.includes(18000), false);
+  assert.equal(ports.includes(18020), false);
+  assert.equal(ctx.GS24_CANDIDATES.some(c => c.dgxHost === '192.168.0.72'), false);
+});
+
+test('GS-REV-1 bumps generation, clears gs20ModelCache, and drops stale fetch replies', async () => {
+  const slow = await fakeLLM('Qwen-Old');
+  try {
+    const ctx = context({
+      REMOTE_INFERENCE: true,
+      remoteGeneration: 0,
+      gs20ModelCache: { id: 'Qwen-Old', at: Date.now() },
+      remoteInfo: { reachable: false, model: 'Qwen-Old', checkedAt: 0 },
+      remoteEndpoint: () => slow.url,
+      persistRemoteModel: () => {},
+      modelPath: () => 'local.gguf'
+    });
+    vm.runInContext(sliceFunction('gs20ActiveModel'), ctx);
+    ctx.bumpRemoteGeneration();
+    assert.equal(ctx.gs20ModelCache.id, '');
+    assert.equal(ctx.remoteGeneration, 1);
+
+    // Simulate generation bump mid-flight before gs20ActiveModel finishes resolving
+    let origFetch = ctx.fetch;
+    ctx.fetch = async (url, opts) => {
+      const r = await origFetch(url, opts);
+      ctx.bumpRemoteGeneration();
+      return r;
+    };
+    const model = await ctx.gs20ActiveModel();
+    assert.equal(model, '');
+  } finally {
+    slow.close();
+  }
+});
+
+test('GS-REV-3 shows direct LAN error text instead of fake SSH tunnel error', () => {
+  const ctx = context({
+    REMOTE_INFERENCE: true,
+    serverState: 'offline',
+    serverLogs: [],
+    SERVER_PORT: 46454,
+    remoteInfo: { reachable: false, shim: true, switching: false, model: '', upstream: 'http://192.168.0.70:8888' },
+    readRemoteConfig: () => ({ autoSelect: false, directUrl: 'http://192.168.0.70:8888', tunnelPort: 0 }),
+    remoteEndpoint: () => 'http://127.0.0.1:46454',
+    remoteTunnelPort: () => 18000,
+    serverBinary: () => 'x',
+    modelPath: () => 'y',
+    fs: { existsSync: () => false, readFileSync: () => '' }
+  });
+  vm.runInContext(sliceFunction('backendStatus'), ctx);
+  const st = ctx.backendStatus();
+  assert.match(st.detail, /직접 연결\(192\.168\.0\.70:8888\)/);
+  assert.doesNotMatch(st.detail, /SSH 터널/);
+});
+
+test('Phase 3 universal descriptor supports switching block and future model/port without code edits', async () => {
+  const future = await fakeLLM('FutureLab/Hyperion-140B');
+  try {
+    let desc = {
+      schema_version: 1,
+      state: 'switching',
+      model_id: 'FutureLab/Hyperion-140B',
+      display_name: 'Hyperion 140B',
+      api_base_url: future.url + '/v1'
+    };
+    const ctx = context();
+    ctx.readActiveLlmDescriptor = () => desc;
+    const blocked = await ctx.resolveActiveUpstream(['http://127.0.0.1:1'], 800);
+    assert.equal(blocked.blocked, true);
+    assert.equal(blocked.state, 'switching');
+
+    desc = { ...desc, state: 'ready' };
+    const ready = await ctx.resolveActiveUpstream(['http://127.0.0.1:1'], 800);
+    assert.equal(ready.source, 'descriptor');
+    assert.equal(ready.url, future.url);
+    assert.equal(ready.model, 'FutureLab/Hyperion-140B');
+  } finally {
+    future.close();
+  }
+});
+
+test('Phase 3 ambiguity guard refuses blind selection under strict mode when 2 different models answer', async () => {
+  const m1 = await fakeLLM('Model-One');
+  const m2 = await fakeLLM('Model-Two');
+  try {
+    const ctx = context();
+    const res = await ctx.resolveActiveUpstream([m1.url, m2.url], 800, { strict: true });
+    assert.equal(res.blocked, true);
+    assert.equal(res.state, 'ambiguous');
+    assert.equal(res.ambiguous, true);
+  } finally {
+    m1.close();
+    m2.close();
   }
 });

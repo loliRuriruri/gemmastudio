@@ -17443,7 +17443,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
     if (data.autoSelect) {
       btn.textContent = 'DGX 자동' + (activeName ? ' · ' + activeName : ' · 연결 확인 중') + ' ▾';
     } else if (data.current && data.current.selected) {
-      btn.textContent = data.current.selected.name + ' ▾';
+      btn.textContent = data.current.selected.name + (activeName ? ' · ' + activeName : '') + ' ▾';
     }
     btn.title = activeName
       ? ('사용 중인 LLM: ' + active.model + (active.label ? ' · ' + active.label : ''))

@@ -30,37 +30,124 @@ import (
 )
 
 const (
-	upstreamDefault = "http://127.0.0.1:18020"
+	upstreamDefault = "http://192.168.0.70:8888"
 	maxLogBody      = 32 * 1024
+	maxLogFileBytes = 5 * 1024 * 1024
 )
 
 var (
-	logMu          sync.Mutex
-	logFile        *os.File
-	port           = 46454
+	logMu           sync.Mutex
+	logFile         *os.File
+	logFilePath     string
+	logFileSize     int64
+	port            = 46454
 	// Bodies stay off unless an operator explicitly opts in. "0" and an unset
-	// variable are the same policy. Even an opted-in log drops image payloads.
-	logReqBodies   = os.Getenv("GEMMASTUDIO_DGX_LOG_BODIES") == "1"
-	modelPathArg   string
-	activeUpstream string
-	modelCache     string
-	modelCacheExp  time.Time
-	modelMu        sync.Mutex
+	// variable are the same policy. Even an opted-in log drops image/auth payloads.
+	logReqBodies    = os.Getenv("GEMMASTUDIO_DGX_LOG_BODIES") == "1"
+	modelPathArg    string
+	activeUpstream  string
+	activeSource    = "default"
+	lastAmbiguous   bool
+	modelCache      string
+	modelCacheExp   time.Time
+	modelMu         sync.Mutex
 )
 
-var candidateUpstreams = []string{
-	"http://127.0.0.1:18020", // DGX Spark TensorFold (GLM-5.3-Flash, etc.)
-	"http://127.0.0.1:18000", // DGX Spark vLLM (Qwen, DeepSeek, etc.)
+var defaultCandidateUpstreams = []string{
+	"http://127.0.0.1:18040",   // App-owned DGX1 Qwen SSH tunnel (:8000)
+	"http://127.0.0.1:18000",   // Windows dgx1-tunnel Qwen (:8000)
+	"http://127.0.0.1:18020",   // Legacy GLM tunnel (:8020)
+	"http://192.168.0.70:8888", // DGX1 GLM-5.3 TP1 direct LAN
+}
+
+func configuredCandidates() []string {
+	if raw := strings.TrimSpace(os.Getenv("GEMMASTUDIO_DGX_CANDIDATES")); raw != "" {
+		var out []string
+		seen := map[string]bool{}
+		for _, part := range strings.Split(raw, ",") {
+			u := normalizeBaseURL(part)
+			if u != "" && !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return defaultCandidateUpstreams
+}
+
+func normalizeBaseURL(raw string) string {
+	u := strings.TrimRight(strings.TrimSpace(raw), "/")
+	u = strings.TrimSuffix(u, "/v1")
+	return u
+}
+
+type activeLlmDescriptor struct {
+	State         string `json:"state"`
+	ApiBaseURL    string `json:"api_base_url"`
+	TunnelBaseURL string `json:"tunnel_base_url"`
+	ModelID       string `json:"model_id"`
+	DisplayName   string `json:"display_name"`
+	Detail        string `json:"detail"`
+}
+
+func readActiveDescriptor() *activeLlmDescriptor {
+	if os.Getenv("GEMMASTUDIO_DGX_IGNORE_DESCRIPTOR") == "1" {
+		return nil
+	}
+	var paths []string
+	if p := strings.TrimSpace(os.Getenv("GEMMASTUDIO_DGX_ACTIVE_LLM_FILE")); p != "" {
+		paths = []string{p}
+	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
+		paths = []string{
+			filepath.Join(home, "config", "control-center", "active-llm.json"),
+			filepath.Join(home, ".config", "dgx-control-center", "active-llm.json"),
+		}
+	}
+	for _, p := range paths {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var d activeLlmDescriptor
+		if json.Unmarshal(raw, &d) == nil {
+			return &d
+		}
+	}
+	return nil
+}
+
+func rotateLogLocked() {
+	if logFilePath == "" || logFileSize < maxLogFileBytes {
+		return
+	}
+	if logFile != nil {
+		logFile.Close()
+		logFile = nil
+	}
+	backup := logFilePath + ".1"
+	_ = os.Remove(backup)
+	_ = os.Rename(logFilePath, backup)
+	if f, err := os.OpenFile(logFilePath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644); err == nil {
+		logFile = f
+		logFileSize = 0
+	}
 }
 
 func logf(format string, args ...any) {
 	line := fmt.Sprintf("%s %s\n", time.Now().Format("2006-01-02T15:04:05.000-07:00"), fmt.Sprintf(format, args...))
 	os.Stdout.WriteString("[shim] " + line)
+	logMu.Lock()
+	defer logMu.Unlock()
 	if logFile != nil {
-		logMu.Lock()
-		logFile.WriteString(line)
-		logFile.Sync()
-		logMu.Unlock()
+		rotateLogLocked()
+		if logFile != nil {
+			n, _ := logFile.WriteString(line)
+			logFileSize += int64(n)
+			_ = logFile.Sync()
+		}
 	}
 }
 
@@ -117,8 +204,13 @@ func clip(b []byte) string {
 
 func redactLoggedBody(text string) string {
 	lower := strings.ToLower(text)
-	if strings.Contains(lower, "data:image") || strings.Contains(lower, "authorization") || strings.Contains(lower, "api_key") || strings.Contains(lower, "apikey") {
-		return fmt.Sprintf("<redacted %d bytes>", len(text))
+	for _, marker := range []string{
+		"data:image", "authorization", "bearer ", "api_key", "apikey",
+		"x-api-key", "cookie", "set-cookie", "\"password\"", "\"secret\"", "\"token\"",
+	} {
+		if strings.Contains(lower, marker) {
+			return fmt.Sprintf("<redacted %d bytes>", len(text))
+		}
 	}
 	return text
 }
@@ -141,36 +233,162 @@ var httpClient = &http.Client{
 	Timeout: 0, // let long generations complete
 }
 
+func invalidateUpstreamLocked() {
+	activeUpstream = ""
+	modelCache = ""
+	modelCacheExp = time.Time{}
+}
+
+func invalidateUpstream() {
+	modelMu.Lock()
+	invalidateUpstreamLocked()
+	modelMu.Unlock()
+}
+
+func isPreDeliveryDialError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection refused") || strings.Contains(msg, "actively refused")
+}
+
+func descriptorBlockedState() (bool, string, string) {
+	desc := readActiveDescriptor()
+	if desc == nil {
+		return false, "", ""
+	}
+	st := strings.ToLower(strings.TrimSpace(desc.State))
+	if st == "switching" || st == "stopped" || st == "error" {
+		detail := desc.Detail
+		if detail == "" {
+			if st == "switching" {
+				detail = "DGX Spark 모델 전환 중입니다."
+			} else {
+				detail = "DGX Spark 상태: " + st
+			}
+		}
+		return true, st, detail
+	}
+	return false, st, ""
+}
+
+func probeModelsAt(client *http.Client, base string) (string, bool) {
+	req, err := http.NewRequest(http.MethodGet, base+"/v1/models", nil)
+	if err != nil {
+		return "", false
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", false
+	}
+	var out struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if json.Unmarshal(raw, &out) == nil && len(out.Data) > 0 && out.Data[0].ID != "" {
+		return out.Data[0].ID, true
+	}
+	return "", false
+}
+
 func getUpstream() string {
+	if v := normalizeBaseURL(os.Getenv("GEMMASTUDIO_DGX_UPSTREAM")); v != "" {
+		modelMu.Lock()
+		if activeUpstream != v {
+			activeUpstream = v
+			activeSource = "pinned"
+			modelCache = ""
+			modelCacheExp = time.Time{}
+		}
+		modelMu.Unlock()
+		return v
+	}
+	if desc := readActiveDescriptor(); desc != nil {
+		st := strings.ToLower(strings.TrimSpace(desc.State))
+		if st == "" || st == "ready" {
+			probeClient := &http.Client{Timeout: 1200 * time.Millisecond}
+			for _, rawURL := range []string{desc.ApiBaseURL, desc.TunnelBaseURL} {
+				u := normalizeBaseURL(rawURL)
+				if u == "" || (!strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://")) {
+					continue
+				}
+				if id, ok := probeModelsAt(probeClient, u); ok {
+					modelMu.Lock()
+					if activeUpstream != u {
+						invalidateUpstreamLocked()
+						logf("Discovered descriptor upstream: %s (%s)", u, id)
+					}
+					activeUpstream = u
+					activeSource = "descriptor"
+					lastAmbiguous = false
+					modelCache = id
+					modelCacheExp = time.Now().Add(10 * time.Second)
+					modelMu.Unlock()
+					return u
+				}
+			}
+		}
+	}
+
 	modelMu.Lock()
 	act := activeUpstream
 	modelMu.Unlock()
 	if act != "" {
 		return act
 	}
-	if v := os.Getenv("GEMMASTUDIO_DGX_UPSTREAM"); v != "" {
-		return v
-	}
-	// Probe candidates to find active upstream
+
+	// Probe all configured candidates (no blind single-hit break when multiple different models serve)
 	probeClient := &http.Client{Timeout: 1 * time.Second}
-	for _, cand := range candidateUpstreams {
-		req, _ := http.NewRequest(http.MethodGet, cand+"/v1/models", nil)
-		resp, err := probeClient.Do(req)
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == 200 {
-				modelMu.Lock()
-				activeUpstream = cand
-				modelMu.Unlock()
-				logf("Discovered active upstream: %s", cand)
-				return cand
-			}
+	type hit struct {
+		url   string
+		model string
+	}
+	var hits []hit
+	seenModels := map[string]bool{}
+	for _, cand := range configuredCandidates() {
+		if id, ok := probeModelsAt(probeClient, cand); ok {
+			hits = append(hits, hit{url: cand, model: id})
+			seenModels[id] = true
 		}
+	}
+	if len(hits) > 0 {
+		ambig := len(seenModels) > 1
+		if ambig {
+			logf("WARN multiple distinct DGX upstreams active simultaneously without descriptor (%d models)", len(seenModels))
+		}
+		chosen := hits[0]
+		modelMu.Lock()
+		if activeUpstream != chosen.url {
+			invalidateUpstreamLocked()
+			logf("Discovered active upstream: %s (model=%s)", chosen.url, chosen.model)
+		}
+		activeUpstream = chosen.url
+		activeSource = "probe"
+		lastAmbiguous = ambig
+		modelCache = chosen.model
+		modelCacheExp = time.Now().Add(10 * time.Second)
+		modelMu.Unlock()
+		return chosen.url
 	}
 	return upstreamDefault
 }
 
 func modelID() string {
+	if blocked, _, _ := descriptorBlockedState(); blocked {
+		invalidateUpstream()
+		return ""
+	}
 	modelMu.Lock()
 	cached := modelCache
 	exp := modelCacheExp
@@ -181,35 +399,17 @@ func modelID() string {
 
 	u := getUpstream()
 	probeClient := &http.Client{Timeout: 2 * time.Second}
-	req, _ := http.NewRequest(http.MethodGet, u+"/v1/models", nil)
-	resp, err := probeClient.Do(req)
-	if err == nil {
-		defer resp.Body.Close()
-		var out struct {
-			Data []struct {
-				ID string `json:"id"`
-			} `json:"data"`
-		}
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		if json.Unmarshal(raw, &out) == nil && len(out.Data) > 0 {
-			modelMu.Lock()
-			modelCache = out.Data[0].ID
-			modelCacheExp = time.Now().Add(10 * time.Second)
-			activeUpstream = u
-			modelMu.Unlock()
-			logf("Active DGX model resolved: %s (upstream: %s)", modelCache, u)
-			return out.Data[0].ID
-		}
-	} else {
-		// Reset activeUpstream to re-probe candidates next time
+	if id, ok := probeModelsAt(probeClient, u); ok {
 		modelMu.Lock()
-		activeUpstream = ""
+		modelCache = id
+		modelCacheExp = time.Now().Add(10 * time.Second)
+		activeUpstream = u
 		modelMu.Unlock()
+		logf("Active DGX model resolved: %s (upstream: %s)", id, u)
+		return id
 	}
-
-	if cached != "" {
-		return cached
-	}
+	// Failed on cached upstream: invalidate so next attempt re-probes all candidates.
+	invalidateUpstream()
 	return "remote-model"
 }
 
@@ -227,7 +427,34 @@ func upstreamError(w http.ResponseWriter, err error) {
 // ---------------- llama.cpp stubs ----------------
 
 func handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"status": "ok"})
+	if blocked, st, detail := descriptorBlockedState(); blocked {
+		modelMu.Lock()
+		up := activeUpstream
+		modelMu.Unlock()
+		writeJSON(w, 200, map[string]any{
+			"status":   "ok",
+			"state":    st,
+			"detail":   detail,
+			"upstream": up,
+			"model":    "",
+			"source":   "descriptor",
+		})
+		return
+	}
+	modelMu.Lock()
+	up := activeUpstream
+	mod := modelCache
+	src := activeSource
+	amb := lastAmbiguous
+	modelMu.Unlock()
+	writeJSON(w, 200, map[string]any{
+		"status":    "ok",
+		"state":     "ready",
+		"upstream":  up,
+		"model":     mod,
+		"source":    src,
+		"ambiguous": amb,
+	})
 }
 
 func handleProps(w http.ResponseWriter, r *http.Request) {
@@ -559,16 +786,30 @@ func transientUpstreamError(err error) bool {
 }
 
 func sendUpstream(method, uri string, header http.Header, body []byte) (*http.Response, error) {
+	if blocked, st, detail := descriptorBlockedState(); blocked {
+		return nil, fmt.Errorf("descriptor state %s: %s", st, detail)
+	}
 	var lastErr error
+	retriedSwitch := false
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
 			time.Sleep(time.Duration(attempt) * 200 * time.Millisecond)
 		}
+		prevUpstream := getUpstream()
 		resp, err := doUpstream(method, uri, header, body)
 		if err == nil {
 			return resp, nil
 		}
 		lastErr = err
+		if !retriedSwitch && isPreDeliveryDialError(err) && os.Getenv("GEMMASTUDIO_DGX_UPSTREAM") == "" {
+			retriedSwitch = true
+			invalidateUpstream()
+			nextUpstream := getUpstream()
+			if nextUpstream != "" && nextUpstream != prevUpstream {
+				logf("WARN upstream switch recovery %s -> %s after dial error: %v", prevUpstream, nextUpstream, err)
+				continue
+			}
+		}
 		if !transientUpstreamError(err) {
 			return nil, err
 		}
@@ -651,15 +892,25 @@ func relay(w http.ResponseWriter, resp *http.Response) {
 	}
 }
 
-func main() {
-	parseArgs()
-	exeDir := filepath.Dir(os.Args[0])
-	if f, err := os.OpenFile(filepath.Join(exeDir, "_shim.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644); err == nil {
-		logFile = f
-		defer logFile.Close()
+func openLogFile(path string) {
+	logMu.Lock()
+	defer logMu.Unlock()
+	logFilePath = path
+	if info, err := os.Stat(path); err == nil {
+		logFileSize = info.Size()
+		if logFileSize >= maxLogFileBytes {
+			backup := path + ".1"
+			_ = os.Remove(backup)
+			_ = os.Rename(path, backup)
+			logFileSize = 0
+		}
 	}
-	logf("START argv=%q port=%d upstream=%s modelArg=%q", os.Args, port, getUpstream(), modelPathArg)
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644); err == nil {
+		logFile = f
+	}
+}
 
+func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/props", handleProps)
@@ -684,6 +935,23 @@ func main() {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		proxy(w, r)
 	})
+	return mux
+}
+
+func main() {
+	parseArgs()
+	exeDir := filepath.Dir(os.Args[0])
+	logTarget := strings.TrimSpace(os.Getenv("GEMMASTUDIO_DGX_LOG_FILE"))
+	if logTarget == "" {
+		logTarget = filepath.Join(exeDir, "_shim.log")
+	}
+	openLogFile(logTarget)
+	if logFile != nil {
+		defer logFile.Close()
+	}
+	logf("START argv=%q port=%d upstream=%s modelArg=%q", os.Args, port, getUpstream(), modelPathArg)
+
+	mux := newMux()
 
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	ln, err := net.Listen("tcp", addr)

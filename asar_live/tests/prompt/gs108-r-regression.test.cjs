@@ -325,7 +325,7 @@ test('R2 pin v1 keeps the person plan and skips the unpinned catalog', async () 
   const pilot = fs.mkdtempSync(path.join(os.tmpdir(), 'gs108-r-pilot-'));
   const active = path.join(pilot, 'prompt-v2', 'noob-wiki', 'active');
   fs.mkdirSync(active, { recursive: true });
-  const live = 'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\prompt-v2\\noob-wiki\\active';
+  const live = process.env.GS_PILOT_DIR || path.join(__dirname, 'fixtures', 'noob-wiki-active');
   for (const name of ['manifest.json', 'danbooru_character.pilot.csv', 'danbooru_artist.pilot.csv']) {
     fs.copyFileSync(path.join(live, name), path.join(active, name));
   }
@@ -618,7 +618,7 @@ test('R5 IPC submission-unknown reaches the inspector and video cache stays unve
 });
 
 test('R6 manifest rejection, previous recovery, and search status', async () => {
-  const live = 'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\prompt-v2\\noob-wiki\\active';
+  const live = process.env.GS_PILOT_DIR || path.join(__dirname, 'fixtures', 'noob-wiki-active');
   const manifest = JSON.parse(fs.readFileSync(path.join(live, 'manifest.json'), 'utf8'));
   const names = ['manifest.json', 'danbooru_character.pilot.csv', 'danbooru_artist.pilot.csv'];
   function copyPilot(dir) {
@@ -776,7 +776,8 @@ after(() => {
     const current = crypto.createHash('sha256').update(fs.readFileSync(preservedGraph)).digest('hex');
     assert.equal(current, preservedHash);
   }
-  const out = path.join(evidenceDir, 'gs108-r-observations.json');
-  fs.mkdirSync(evidenceDir, { recursive: true });
+  const targetDir = process.env.GS_UPDATE_EVIDENCE === '1' ? evidenceDir : os.tmpdir();
+  const out = path.join(targetDir, 'gs108-r-observations.json');
+  fs.mkdirSync(targetDir, { recursive: true });
   fs.writeFileSync(out, JSON.stringify({ node: process.version, preservedGraphHash: preservedHash, observations }, null, 2));
 });

@@ -204,9 +204,10 @@ let remoteInfo = {
 let remoteReconnectTimer = null;
 // 셰임과 SSH 터널은 앱이 직접 띄울 수 있습니다. 앱이 꺼져 있던 사이 하나만 죽어도
 // 다음 실행에서 스스로 복구하도록 하기 위함입니다.
-let remoteShimProcess = null;
 // The endpoint the app's shim was started against (GEMMASTUDIO_DGX_UPSTREAM). Empty: the shim finds one itself.
 let remoteShimUpstream = '';
+let remoteGeneration = 0;
+let remoteShimProcess = null;
 let remoteTunnelProcess = null;
 // 접속 정보는 배포 폴더의 설정 파일에서 읽습니다(없으면 자동 복구를 건너뜁니다).
 const remoteConfigFile = QA_MODE ? QA_CONFIG.remoteConfig : path.join(rootDir, '_dgx_work', 'dgx-remote.json');
@@ -266,18 +267,128 @@ function activeUpstreamCandidates(config, candidates) {
   return list;
 }
 
-// The first endpoint whose /v1/models lists a model: { url, model }, or null when none serves (switching, stopped).
-async function resolveActiveUpstream(urls, timeoutMs = 1500) {
-  for (const url of urls) {
+function normalizeShimUpstreamBase(url) {
+  return String(url || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+}
+
+function readActiveLlmDescriptor() {
+  const envFile = String(process.env.GEMMASTUDIO_DGX_ACTIVE_LLM_FILE || '').trim();
+  const candidates = envFile
+    ? [envFile]
+    : [
+        path.join(os.homedir(), 'config', 'control-center', 'active-llm.json'),
+        path.join(os.homedir(), '.config', 'dgx-control-center', 'active-llm.json')
+      ];
+  for (const file of candidates) {
     try {
-      const response = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
-      if (!response.ok) continue;
-      const data = await response.json();
-      const first = data && Array.isArray(data.data) ? data.data[0] : null;
-      if (first && first.id) return { url, model: String(first.id) };
+      if (!file || !fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (parsed && typeof parsed === 'object') return parsed;
     } catch {}
   }
   return null;
+}
+
+function bumpRemoteGeneration() {
+  remoteGeneration += 1;
+  gs20ModelCache = { id: '', at: 0 };
+  return remoteGeneration;
+}
+
+function isDirectUpstreamUrl(url) {
+  const match = /^https?:\/\/([^/:]+):(\d+)/i.exec(String(url || '').trim());
+  if (!match) return false;
+  return !['127.0.0.1', 'localhost', '::1'].includes(match[1].toLowerCase());
+}
+
+function upstreamEndpointLabel(url) {
+  const match = /^https?:\/\/([^/:]+):(\d+)/i.exec(String(url || '').trim());
+  if (!match) return '';
+  return isDirectUpstreamUrl(url) ? `${match[1]}:${match[2]}` : `127.0.0.1:${match[2]}`;
+}
+
+// Probe all candidates and resolve active upstream without guessing blindly when multiple distinct models answer.
+async function resolveActiveUpstream(urls, timeoutMs = 1500, opts = {}) {
+  const descriptor = opts && opts.ignoreDescriptor ? null : readActiveLlmDescriptor();
+  if (descriptor) {
+    const state = String(descriptor.state || 'ready').trim().toLowerCase();
+    const descModel = String(descriptor.model_id || '').trim();
+    const descLabel = String(descriptor.display_name || '').trim();
+    if (state === 'switching' || state === 'stopped' || state === 'error') {
+      return {
+        blocked: true,
+        state,
+        model: descModel,
+        label: descLabel,
+        source: 'descriptor',
+        detail: state === 'switching'
+          ? `DGX1 모델 전환 중입니다${descLabel || descModel ? ` (${descLabel || descModel})` : ''}`
+          : String(descriptor.detail || `DGX1 상태: ${state}`)
+      };
+    }
+    const descUrls = [
+      normalizeShimUpstreamBase(descriptor.api_base_url),
+      normalizeShimUpstreamBase(descriptor.tunnel_base_url)
+    ].filter((u, idx, arr) => u && arr.indexOf(u) === idx);
+    for (const url of descUrls) {
+      try {
+        const response = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
+        if (!response.ok) continue;
+        const data = await response.json();
+        const rows = data && Array.isArray(data.data) ? data.data : [];
+        const matchRow = rows.find(r => descModel && r && String(r.id) === descModel) || rows[0];
+        if (matchRow && matchRow.id) {
+          return {
+            url,
+            model: String(matchRow.id),
+            source: 'descriptor',
+            engine: String(descriptor.engine || matchRow.owned_by || ''),
+            revision: String(descriptor.revision || ''),
+            capabilities: descriptor.capabilities || matchRow.capabilities || {},
+            ambiguous: false
+          };
+        }
+      } catch {}
+    }
+    if (descUrls.length) return null;
+  }
+
+  const probeOne = async (url) => {
+    try {
+      const response = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!response.ok) return null;
+      const data = await response.json();
+      const first = data && Array.isArray(data.data) ? data.data[0] : null;
+      if (first && first.id) {
+        return { url, model: String(first.id), capabilities: first.capabilities || {} };
+      }
+    } catch {}
+    return null;
+  };
+  const settled = await Promise.all((urls || []).map(probeOne));
+  const live = settled.filter(Boolean);
+  if (!live.length) return null;
+  const distinctModels = Array.from(new Set(live.map(item => item.model)));
+  const ambiguous = distinctModels.length > 1;
+  if (ambiguous && opts && opts.strict) {
+    return {
+      blocked: true,
+      state: 'ambiguous',
+      ambiguous: true,
+      candidates: live,
+      source: 'probe',
+      detail: `복수 DGX 엔드포인트 동시 응답으로 활성 모델 단정 불가: ${distinctModels.join(', ')}`
+    };
+  }
+  const chosen = live[0];
+  return {
+    url: chosen.url,
+    model: chosen.model,
+    capabilities: chosen.capabilities,
+    source: 'probe',
+    ambiguous,
+    candidates: live
+  };
 }
 
 // "SSH 터널 :18000" or "직접 연결 192.168.0.70:8888", for the status line.
@@ -1116,6 +1227,14 @@ let gs20ModelCache = { id: '', at: 0 };
 async function gs20ActiveModel() {
   if (!REMOTE_INFERENCE) return path.basename(modelPath());
 
+  const descriptor = typeof readActiveLlmDescriptor === 'function' ? readActiveLlmDescriptor() : null;
+  if (descriptor && ['switching', 'stopped', 'error'].includes(String(descriptor.state || '').toLowerCase())) {
+    gs20ModelCache = { id: '', at: 0 };
+    return '';
+  }
+
+  const genAtStart = remoteGeneration;
+
   // 이미 확인된 모델 (최근 10초 안에 연결이 확인된 경우만: 모델 전환 뒤 이전 ID 로 캐시 키를 만들지 않는다)
   if (remoteInfo && remoteInfo.model && remoteInfo.reachable && Date.now() - (remoteInfo.checkedAt || 0) < 10000) {
     return String(remoteInfo.model);
@@ -1133,12 +1252,17 @@ async function gs20ActiveModel() {
     const response = await fetch(endpoint + '/v1/models', {
       signal: AbortSignal.timeout(2500)
     });
+    if (genAtStart !== remoteGeneration) return '';
     if (response.ok) {
       const data = await response.json();
+      if (genAtStart !== remoteGeneration) return '';
       const list = Array.isArray(data && data.data) ? data.data : [];
       const id = list.length && list[0] && list[0].id ? String(list[0].id) : '';
       if (id) {
-        gs20ModelCache = { id: id, at: now };
+        if (remoteInfo && remoteInfo.model && remoteInfo.model !== id) {
+          gs20ModelCache = { id: '', at: 0 };
+        }
+        gs20ModelCache = { id: id, at: Date.now() };
         if (remoteInfo) remoteInfo.model = id;
         try { persistRemoteModel(id); } catch (e) {}
         return id;
@@ -1146,7 +1270,9 @@ async function gs20ActiveModel() {
     }
   } catch (error) { /* 폴백 */ }
 
-  // 마지막 폴백: 캐시된 값 → 로컬 파일명
+  if (genAtStart !== remoteGeneration) return '';
+
+  // 마지막 폴백: 캐시된 값 → 로컬 파일명 (단 switching 상태 아닐 때만)
   if (gs20ModelCache.id) return gs20ModelCache.id;
   try {
     const cached = JSON.parse(fs.readFileSync(remoteModelFile, 'utf8'));
@@ -4865,32 +4991,96 @@ function setServerState(state, detail = '') {
 async function probeRemote(timeoutMs = 1600) {
   const endpoint = remoteEndpoint();
   if (remoteInfo.probing) return remoteInfo;
+  const genAtStart = remoteGeneration;
   remoteInfo = { ...remoteInfo, probing: true };
   let shimUp = false;
+  let observedUpstream = remoteShimUpstream;
+  let switching = false;
+  let switchDetail = '';
   try {
-    // 1단계: 셰임 자체가 살아 있는지. 셰임의 /health 는 정적 스텁이라 이것만으로는
-    // DGX 도달 여부를 알 수 없습니다.
+    const descriptor = readActiveLlmDescriptor();
+    if (descriptor && ['switching', 'stopped', 'error'].includes(String(descriptor.state || '').toLowerCase())) {
+      switching = String(descriptor.state).toLowerCase() === 'switching';
+      switchDetail = switching
+        ? `DGX1 모델 전환 중입니다${descriptor.display_name || descriptor.model_id ? ` (${descriptor.display_name || descriptor.model_id})` : ''}`
+        : String(descriptor.detail || `DGX1 상태: ${descriptor.state}`);
+    }
     const health = await fetch(`${endpoint}/health`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (genAtStart !== remoteGeneration) {
+      remoteInfo = { ...remoteInfo, probing: false };
+      return remoteInfo;
+    }
     if (!health.ok) throw new Error(`셰임 응답 없음 (HTTP ${health.status})`);
     shimUp = true;
-    // 2단계: 실제 추론이 가능한지. /v1/models 는 셰임이 DGX 로 그대로 전달하므로
-    // 이 호출이 성공해야만 "연결됨" 으로 판단합니다.
+    try {
+      const healthJson = await health.json();
+      if (healthJson && typeof healthJson.upstream === 'string' && healthJson.upstream) {
+        observedUpstream = healthJson.upstream;
+        if (!remoteShimProcess) remoteShimUpstream = observedUpstream;
+      }
+      if (healthJson && healthJson.state === 'switching') {
+        switching = true;
+        switchDetail = switchDetail || 'DGX1 모델 전환 중입니다';
+      }
+    } catch {}
+    if (switching || switchDetail) {
+      bumpRemoteGeneration();
+      remoteInfo = {
+        reachable: false,
+        switching,
+        shim: true,
+        model: '',
+        endpoint,
+        upstream: observedUpstream,
+        checkedAt: Date.now(),
+        error: switchDetail,
+        probing: false
+      };
+      return remoteInfo;
+    }
     const list = await fetch(`${endpoint}/v1/models`, { signal: AbortSignal.timeout(Math.max(timeoutMs, 2500)) });
+    if (genAtStart !== remoteGeneration) {
+      remoteInfo = { ...remoteInfo, probing: false };
+      return remoteInfo;
+    }
     if (!list.ok) throw new Error(`DGX 응답 오류 (HTTP ${list.status})`);
     const data = await list.json();
+    if (genAtStart !== remoteGeneration) {
+      remoteInfo = { ...remoteInfo, probing: false };
+      return remoteInfo;
+    }
     const id = data?.data?.[0]?.id;
+    const prevModel = remoteInfo.model;
     const model = id ? String(id) : remoteInfo.model;
-    remoteInfo = { reachable: true, shim: true, model, endpoint, upstream: remoteShimUpstream, checkedAt: Date.now(), error: '', probing: false };
+    if (prevModel && model && prevModel !== model) {
+      gs20ModelCache = { id: '', at: 0 };
+    }
+    remoteInfo = {
+      reachable: true,
+      switching: false,
+      shim: true,
+      model,
+      endpoint,
+      upstream: observedUpstream,
+      checkedAt: Date.now(),
+      error: '',
+      probing: false
+    };
     persistRemoteModel(model);
   } catch (error) {
-    // 마지막으로 확인된 모델 이름은 유지해 UI 가 대상 모델을 계속 표시할 수 있게 합니다.
+    if (genAtStart !== remoteGeneration) {
+      remoteInfo = { ...remoteInfo, probing: false };
+      return remoteInfo;
+    }
     remoteInfo = {
       ...remoteInfo,
       reachable: false,
+      switching,
       shim: shimUp,
       endpoint,
+      upstream: observedUpstream,
       checkedAt: Date.now(),
-      error: String(error?.message || error),
+      error: switchDetail || String(error?.message || error),
       probing: false
     };
   }
@@ -4900,23 +5090,37 @@ async function probeRemote(timeoutMs = 1600) {
 // 연결이 안 될 때 셰임 → 터널 순서로 직접 되살려 봅니다.
 async function recoverRemote() {
   if ((await probeRemote(2000)).reachable) return true;
-  // The model may have moved (Control Center switched Qwen :8000 <-> GLM :8888): point the app's shim at whichever
-  // endpoint serves now. Only done after the shim's own upstream stopped answering, so no live request is cut.
   const active = await resolveActiveUpstream(activeUpstreamCandidates(readRemoteConfig(), GS24_CANDIDATES));
+  if (active && active.blocked) {
+    bumpRemoteGeneration();
+    remoteInfo = {
+      ...remoteInfo,
+      reachable: false,
+      switching: active.state === 'switching',
+      model: '',
+      error: active.detail || `DGX1 상태: ${active.state}`,
+      checkedAt: Date.now()
+    };
+    return false;
+  }
+  const externalShimRunning = Boolean(remoteInfo.shim && (!remoteShimProcess || remoteShimProcess.exitCode !== null));
   if (active && active.url !== remoteShimUpstream) {
     appendServerLog(`[GS-LLM] active upstream: ${active.url} (${active.model})`);
-    if (remoteShimProcess && remoteShimProcess.exitCode === null) {
-      try { remoteShimProcess.kill(); } catch {}
-      remoteShimProcess = null;
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    remoteShimUpstream = active.url;
-    if (ensureRemoteShim(active.url)) {
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      if ((await probeRemote(2500)).reachable) return true;
+    bumpRemoteGeneration();
+    if (!externalShimRunning) {
+      if (remoteShimProcess && remoteShimProcess.exitCode === null) {
+        try { remoteShimProcess.kill(); } catch {}
+        remoteShimProcess = null;
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      remoteShimUpstream = active.url;
+      if (ensureRemoteShim(active.url)) {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        if ((await probeRemote(2500)).reachable) return true;
+      }
     }
   }
-  if (!remoteInfo.shim && ensureRemoteShim()) {
+  if (!remoteInfo.shim && !externalShimRunning && ensureRemoteShim()) {
     await new Promise(resolve => setTimeout(resolve, 1200));
     if ((await probeRemote(2500)).reachable) return true;
   }
@@ -4959,12 +5163,18 @@ function backendStatus(detail = '') {
     if (remote.reachable) state = serverState === 'loading' ? 'loading' : 'ready';
     else state = serverState === 'loading' ? 'loading' : 'offline';
     if (!resolvedDetail) {
+      const cfg = readRemoteConfig();
+      const configuredTarget = remote.upstream || cfg.directUrl || (cfg.dgxHost && cfg.remotePort && !Number(cfg.tunnelPort) ? `http://${cfg.dgxHost}:${cfg.remotePort}` : '');
+      const offlineReason = remote.switching
+        ? (remote.error || 'DGX1 모델 전환 중입니다')
+        : remote.shim
+          ? (isDirectUpstreamUrl(configuredTarget)
+            ? `DGX 응답 없음 · 직접 연결(${upstreamEndpointLabel(configuredTarget)})을 확인하세요`
+            : `DGX 응답 없음 · SSH 터널(127.0.0.1:${remoteTunnelPort()})을 확인하세요`)
+          : 'DGX Spark에 연결할 수 없습니다';
       resolvedDetail = remote.reachable
         ? `DGX Spark 연결됨${remote.model ? ` · ${remote.model}` : ''}${upstreamLabel(remote.upstream) ? ` · ${upstreamLabel(remote.upstream)}` : ''}`
-        : remote.shim
-          // 셰임은 살아 있으므로 남은 구간(DGX 또는 SSH 터널)이 문제입니다.
-          ? `DGX 응답 없음 · SSH 터널(127.0.0.1:${remoteTunnelPort()})을 확인하세요`
-          : 'DGX Spark에 연결할 수 없습니다';
+        : offlineReason;
     }
   }
   return {
@@ -4991,28 +5201,10 @@ function backendStatus(detail = '') {
 
 
 // ===== GS-24: DGX 호스트 자동 선택 (빠른 순) =====
+// Windows dgx1-tunnel.ps1 (18000, 18020)과 충돌하지 않도록 앱 관리 터널은 18040 전용 포트를 사용하고,
+// 미사용 DGX2 :8888 후보는 제거했다. 기존 18000/18020 터널은 읽기 전용 후보 조회에서만 활용한다.
 const GS24_CANDIDATES = [
   {
-    id: 'dgx1',
-    name: 'DGX1',
-    dgxUser: 'a2katsu2',
-    dgxHost: '192.168.0.70',
-    sshKey: path.join(os.homedir(), '.ssh', 'id_ed25519_dgx1'),
-    remotePort: 8020,
-    tunnelPort: 18000
-  },
-  {
-    id: 'dgx2',
-    name: 'DGX2',
-    dgxUser: 'dgx2',
-    dgxHost: '192.168.0.72',
-    sshKey: path.join(os.homedir(), '.ssh', 'id_ed25519_dgx2'),
-    remotePort: 8888,
-    tunnelPort: 18020
-  },
-  {
-    // Qwen3.8 (vLLM) or Qwen4 (llama.cpp) on DGX1 :8000, through the app's own tunnel.
-    // (This entry was named GLM5.3-Cluster while the GLM TP2 cluster served on :8000.)
     id: 'dgx1-qwen',
     name: 'DGX1 Qwen (:8000)',
     dgxUser: 'a2katsu2',
@@ -5301,7 +5493,8 @@ ipcMain.handle('dgxhost:select', async (_event, payload) => {
       remoteShimProcess = null;
     }
     remoteShimUpstream = '';
-    remoteInfo = { ...remoteInfo, reachable: false };
+    bumpRemoteGeneration();
+    remoteInfo = { ...remoteInfo, reachable: false, switching: false, model: '', upstream: '' };
   } catch (e) {}
   await recoverRemote();
   return { ok: true, host: cand.name, model: remoteInfo.model || '' };
@@ -5320,6 +5513,9 @@ ipcMain.handle('dgxhost:auto', async () => {
   }
   appendServerLog('[GS-34] 자동 선택 모드로 복귀');
   try {
+    bumpRemoteGeneration();
+    remoteShimUpstream = '';
+    remoteInfo = { ...remoteInfo, reachable: false, model: '', upstream: '' };
     await gs24SelectFastest();
     await recoverRemote();
   } catch (e) {}
@@ -8264,12 +8460,15 @@ function finishRsLayoutV2(parsed, looks, kind, request) {
   return { people: cleaned };
 }
 
-function rememberConversion(cacheKey, result) {
+function rememberConversion(cacheKey, result, expectedGeneration = null) {
+  const curGen = typeof remoteGeneration === 'number' ? remoteGeneration : 0;
+  if (expectedGeneration !== null && expectedGeneration !== curGen) return false;
   creatorConversionCache.set(cacheKey, {
     contractValidated: true,
     prompt: result.prompt,
     result
   });
+  return true;
 }
 
 function applyAnimaSafetyTag(prompt, safety) {
@@ -8559,7 +8758,11 @@ async function expandCreatorPrompt(payload = {}) {
       schemas.moss += ' MOSS SnapRef 모드: 참조 이미지가 피사체·요소를 제공합니다. 장황한 기본 외형 나열이나 실사 사진 미사여구 대신 사용자가 명시한 장면·행동·의상·색감 변화·배경·조명만 간결히 작성하세요.';
     }
   }
+  const conversionGeneration = typeof remoteGeneration === 'number' ? remoteGeneration : 0;
   try { writerIdentity = await gs20ActiveModel(); } catch { writerIdentity = ''; }
+  if (!writerIdentity && typeof REMOTE_INFERENCE !== 'undefined' && REMOTE_INFERENCE) {
+    return done({ ...rejected, contractCode: 'llm-unavailable' }, 'offline');
+  }
   const dataRevision = creatorPromptDataRevision();
   const mode = kind === 'ming' ? effMingMode : String(payload.mode || '');
   const bypassCache = payload.bypassCache === true;
@@ -8780,7 +8983,7 @@ async function expandCreatorPrompt(payload = {}) {
         contractCode: 'ok',
         dataRevision
       };
-      rememberConversion(cacheKey, result);
+      rememberConversion(cacheKey, result, conversionGeneration);
       return done(result, 'llm');
     }
     if (rsPeopleV2) {
@@ -8809,7 +9012,7 @@ async function expandCreatorPrompt(payload = {}) {
         contractCode: 'ok',
         dataRevision
       };
-      rememberConversion(cacheKey, result);
+      rememberConversion(cacheKey, result, conversionGeneration);
       return done(result, 'llm');
     }
     if (rsLayout) {
@@ -8841,7 +9044,7 @@ async function expandCreatorPrompt(payload = {}) {
         contractCode: 'ok',
         dataRevision
       };
-      rememberConversion(cacheKey, result);
+      rememberConversion(cacheKey, result, conversionGeneration);
       return done(result, 'llm');
     }
     const writerLlmText = (kind === 'anima' && snapRefV3Policy && typeof PromptExtractor.snapRefV3WriterPrompt === 'function')
@@ -8886,7 +9089,10 @@ async function expandCreatorPrompt(payload = {}) {
         ? { audioPrompt: Object.prototype.hasOwnProperty.call(parsed, 'audioPrompt') ? parsed.audioPrompt : fallback.audioPrompt }
         : {})
     };
-    rememberConversion(cacheKey, result);
+    if (conversionGeneration !== (typeof remoteGeneration === 'number' ? remoteGeneration : 0)) {
+      return done({ ...rejected, contractCode: 'llm-switched' }, 'stale');
+    }
+    rememberConversion(cacheKey, result, conversionGeneration);
     return done(result, 'llm');
   } catch {
     return done({ ...rejected, contractCode: 'exception' }, 'error');
