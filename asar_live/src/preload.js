@@ -65,6 +65,19 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
     checkUpdate: () => ipcRenderer.invoke('booru-db:check-update'),
     update: options => ipcRenderer.invoke('booru-db:update', options || {})
   },
+  wildcards: {
+    list: () => ipcRenderer.invoke('wildcards:list'),
+    read: name => ipcRenderer.invoke('wildcards:read', { name }),
+    save: payload => ipcRenderer.invoke('wildcards:save', payload || {}),
+    remove: name => ipcRenderer.invoke('wildcards:delete', { name }),
+    openFolder: () => ipcRenderer.invoke('wildcards:open-folder'),
+    expand: payload => ipcRenderer.invoke('wildcards:expand', payload || {})
+  },
+  promptFavorites: {
+    list: kind => ipcRenderer.invoke('prompt-favorites:list', kind ? { kind } : {}),
+    save: payload => ipcRenderer.invoke('prompt-favorites:save', payload || {}),
+    remove: id => ipcRenderer.invoke('prompt-favorites:delete', { id })
+  },
   extractPrompt: payload => ipcRenderer.invoke('prompt:extract', payload),
   cancelPromptExtraction: () => ipcRenderer.invoke('prompt:cancel'),
   generateCreator: options => ipcRenderer.invoke('creator:generate', options),

@@ -50,16 +50,18 @@
     const raw = text.slice(tokenStart, tokenEnd);
     const typedToCaret = text.slice(tokenStart, at).trim();
     if (!typedToCaret) return null;
-    const artistMode = typedToCaret.startsWith('@');
-    const cleanQuery = (artistMode ? typedToCaret.slice(1) : typedToCaret).trim();
-    if (artistMode ? cleanQuery.length < 1 : cleanQuery.length < 2) return null;
+    const wildcardMode = typedToCaret.startsWith('__') && !/^__[^_]+__$/.test(typedToCaret);
+    const artistMode = !wildcardMode && typedToCaret.startsWith('@');
+    const cleanQuery = (wildcardMode ? typedToCaret.slice(2) : (artistMode ? typedToCaret.slice(1) : typedToCaret)).trim();
+    if (!wildcardMode && (artistMode ? cleanQuery.length < 1 : cleanQuery.length < 2)) return null;
 
     return {
       start: tokenStart,
       end: tokenEnd,
       raw,
       query: typedToCaret,
-      artistMode
+      artistMode,
+      wildcardMode
     };
   }
 
@@ -72,6 +74,13 @@
     if (!item) return '';
     const kind = String(options.kind || 'anima');
     const rawTag = String(item.tag || item.display || '').trim();
+    if (item.isWildcard || options.wildcardMode) {
+      const cleanName = rawTag.replace(/^__+|__+$/g, '');
+      const body = `__${cleanName}__`;
+      const afterText = String(options.afterText || '');
+      const needsComma = !afterText.trim() || !/^\s*[,;)]/.test(afterText);
+      return needsComma ? `${body}, ` : body;
+    }
     const isScore = /^score_\d+/i.test(rawTag);
     let body = isScore
       ? rawTag.toLowerCase()
@@ -137,9 +146,41 @@
     if (typeof document === 'undefined') return null;
     const searchFn = options.search;
     if (typeof searchFn !== 'function') return null;
+    const listWildcardsFn = typeof options.listWildcards === 'function' ? options.listWildcards : null;
     const isEnabled = typeof options.isEnabled === 'function' ? options.isEnabled : () => true;
     const getKind = typeof options.getKind === 'function' ? options.getKind : () => 'anima';
     const fieldIds = Array.isArray(options.fieldIds) ? options.fieldIds : [];
+
+    let wildcardCache = null;
+    let wildcardCacheAt = 0;
+
+    async function getWildcardItems(query) {
+      if (!listWildcardsFn) return [];
+      const now = Date.now();
+      if (!wildcardCache || (now - wildcardCacheAt) > 10000) {
+        try {
+          const res = await listWildcardsFn();
+          wildcardCache = Array.isArray(res?.items) ? res.items : [];
+          wildcardCacheAt = now;
+        } catch {
+          return [];
+        }
+      }
+      const q = String(query || '').replace(/^__/, '').trim().toLowerCase();
+      return wildcardCache
+        .filter(item => !q || String(item.name || '').toLowerCase().includes(q))
+        .slice(0, 12)
+        .map(item => ({
+          isWildcard: true,
+          tag: item.name,
+          display: `__${item.name}__`,
+          category: 'wildcard',
+          categoryLabel: '와일드',
+          ko: Array.isArray(item.preview) && item.preview.length ? item.preview.slice(0, 3).join(', ') : '',
+          countText: `${Number(item.lines) || 0}줄`,
+          count: Number(item.lines) || 0
+        }));
+    }
 
     let pop = document.getElementById('gsBooruAutocomplete');
     if (!pop) {
@@ -215,7 +256,7 @@
 
         const count = document.createElement('span');
         count.className = 'gs-booru-ac-count';
-        count.textContent = formatPostCount(item.count);
+        count.textContent = item.countText || formatPostCount(item.count);
 
         row.append(badge, mainCol, count);
         listEl.appendChild(row);
@@ -223,7 +264,7 @@
 
       const foot = document.createElement('div');
       foot.className = 'gs-booru-ac-foot';
-      foot.textContent = '↑↓ 이동 · Tab/Enter 삽입 · Esc 닫기 · @작가 검색';
+      foot.textContent = '↑↓ 이동 · Tab/Enter 삽입 · Esc 닫기 · @작가 · __와일드카드__';
 
       pop.append(listEl, foot);
       pop.hidden = false;
@@ -246,6 +287,7 @@
       const inserted = formatInsertion(item, {
         kind: getKind(field),
         artistMode: token.artistMode,
+        wildcardMode: token.wildcardMode || item.isWildcard === true,
         afterText
       });
       const nextValue = value.slice(0, token.start) + inserted + afterText;
@@ -275,9 +317,14 @@
       activeField = field;
       activeToken = token;
       try {
-        const res = await searchFn(token.query, { limit: 12 });
+        let items = [];
+        if (token.wildcardMode && listWildcardsFn) {
+          items = await getWildcardItems(token.query);
+        } else if (!token.wildcardMode) {
+          const res = await searchFn(token.query, { limit: 12 });
+          items = Array.isArray(res?.items) ? res.items : [];
+        }
         if (seq !== querySeq || document.activeElement !== field) return;
-        const items = Array.isArray(res?.items) ? res.items : [];
         if (!items.length) {
           close();
           return;
@@ -343,7 +390,13 @@
       close();
     });
 
-    return { close };
+    return {
+      close,
+      refreshWildcards: () => {
+        wildcardCache = null;
+        wildcardCacheAt = 0;
+      }
+    };
   }
 
   const api = {

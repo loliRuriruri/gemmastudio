@@ -34,6 +34,7 @@ const Ming = require('./ming-workflow');
 const AnimaPipeline = require('./anima-pipeline');
 const SnapRefReference = require('./snapref-reference');
 const BooruTagDb = require('./booru-tag-db');
+const DynamicPrompts = require('./dynamic-prompts');
 const SERVER_HOST = '127.0.0.1';
 let SERVER_PORT = 45454;
 let CREATOR_PORT = 8213;
@@ -98,6 +99,8 @@ if (DEPLOYMENT_MODE) {
 const REALISTIC_MODEL = FineV4.MODEL;
 const bundleDir = QA_MODE ? QA_CONFIG.root : path.join(rootDir, 'GemmaStudio_Data');
 const dataDir = path.join(bundleDir, 'data');
+const wildcardsDir = path.join(bundleDir, 'wildcards');
+const promptFavoritesPath = path.join(dataDir, 'prompt-favorites.json');
 const creatorEstimates = require('./creator-estimate-store').createEstimateStore(path.join(dataDir, 'creator-timings-v1.json'), () => `http://${SERVER_HOST}:${CREATOR_PORT}/system_stats`, REALISTIC_MODEL);
 const modelDir = path.join(bundleDir, 'models');
 const runtimeDir = path.join(bundleDir, 'runtime', 'llama');
@@ -9204,6 +9207,230 @@ ipcMain.handle('booru-db:status', () => booruTagDb.status());
 ipcMain.handle('booru-db:search', (_, payload) => booruTagDb.search(payload?.query, payload || {}));
 ipcMain.handle('booru-db:check-update', () => booruTagDb.checkForUpdate());
 ipcMain.handle('booru-db:update', (_, opts) => booruTagDb.updateFromHuggingFace(opts || {}));
+
+const STARTER_WILDCARDS = {
+  pose: ['# 포즈 (Pose)', 'standing', 'sitting', 'lying on back', 'leaning forward', 'hand on hip', 'arms behind back', 'looking back', 'jumping', 'kneeling', 'crouching'],
+  expression: ['# 표정 (Expression)', 'smile', 'gentle smile', 'grin', 'blush', 'serious', 'surprised', 'wink', 'closed eyes', 'pout', 'confident'],
+  lighting: ['# 조명 (Lighting)', 'sunlight', 'golden hour', 'backlighting', 'soft lighting', 'rim lighting', 'dramatic lighting', 'neon lights', 'moonlight', 'dappled sunlight', 'warm lighting'],
+  outfit: ['# 의상 (Outfit)', 'school uniform', 'casual wear', 'summer dress', 'hoodie', 'blazer', 'kimono', 'maid', 'swimsuit', 'winter coat', 'sportswear'],
+  background: ['# 배경 (Background)', 'beach', 'cityscape', 'forest', 'classroom', 'cafe', 'cherry blossoms', 'starry sky', 'rainy street', 'sunset sky', 'library']
+};
+
+function writeTextFileAtomic(targetPath, content) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, String(content == null ? '' : content), 'utf8');
+  fs.renameSync(tmpPath, targetPath);
+}
+
+function collectWildcardFiles(dir, prefix = '', out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectWildcardFiles(full, prefix ? `${prefix}/${entry.name}` : entry.name, out);
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.txt')) {
+      const baseName = entry.name.slice(0, -4);
+      const relName = prefix ? `${prefix}/${baseName}` : baseName;
+      out.push({ name: relName, filePath: full });
+    }
+  }
+  return out;
+}
+
+function ensureStarterWildcards() {
+  const marker = path.join(wildcardsDir, '.seeded');
+  if (!fs.existsSync(wildcardsDir)) {
+    fs.mkdirSync(wildcardsDir, { recursive: true });
+  }
+  const existing = collectWildcardFiles(wildcardsDir);
+  if (!existing.length && !fs.existsSync(marker)) {
+    for (const [name, lines] of Object.entries(STARTER_WILDCARDS)) {
+      writeTextFileAtomic(path.join(wildcardsDir, `${name}.txt`), `${lines.join('\n')}\n`);
+    }
+    try { fs.writeFileSync(marker, `${new Date().toISOString()}\n`, 'utf8'); } catch {}
+  }
+}
+
+function resolveWildcardPath(rawName) {
+  const cleaned = String(rawName == null ? '' : rawName)
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\.txt$/i, '');
+  if (!cleaned || cleaned.includes('..') || /[<>:"|?*\x00-\x1f]/.test(cleaned)) {
+    throw new Error('올바르지 않은 와일드카드 파일 이름입니다.');
+  }
+  const segments = cleaned.split('/');
+  if (segments.some(seg => !seg || seg === '.' || seg === '..' || seg.startsWith('.'))) {
+    throw new Error('허용되지 않은 와일드카드 경로입니다.');
+  }
+  const base = path.resolve(wildcardsDir);
+  const target = path.resolve(base, `${cleaned}.txt`);
+  if (!target.toLowerCase().startsWith((base + path.sep).toLowerCase())) {
+    throw new Error('와일드카드 폴더 밖의 경로에는 접근할 수 없습니다.');
+  }
+  return { name: cleaned, filePath: target };
+}
+
+function listWildcardsData() {
+  ensureStarterWildcards();
+  const entries = collectWildcardFiles(wildcardsDir);
+  const items = entries.map(entry => {
+    let raw = '';
+    try { raw = fs.readFileSync(entry.filePath, 'utf8'); } catch {}
+    const validLines = DynamicPrompts.normalizeWildcardLines(raw.split(/\r?\n/));
+    return {
+      name: entry.name,
+      lines: validLines.length,
+      preview: validLines.slice(0, 4)
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  return { ok: true, dir: wildcardsDir, items };
+}
+
+function readWildcardData(rawName) {
+  ensureStarterWildcards();
+  const { name, filePath } = resolveWildcardPath(rawName);
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`와일드카드 '${name}' 파일을 찾을 수 없습니다.`);
+  }
+  const content = fs.readFileSync(filePath, 'utf8');
+  const lines = DynamicPrompts.normalizeWildcardLines(content.split(/\r?\n/)).length;
+  return { ok: true, name, content, lines };
+}
+
+function saveWildcardData(rawName, content) {
+  ensureStarterWildcards();
+  const { name, filePath } = resolveWildcardPath(rawName);
+  const text = String(content == null ? '' : content).slice(0, 200000);
+  writeTextFileAtomic(filePath, text.endsWith('\n') || !text ? text : `${text}\n`);
+  const lines = DynamicPrompts.normalizeWildcardLines(text.split(/\r?\n/)).length;
+  return { ok: true, name, lines };
+}
+
+function deleteWildcardData(rawName) {
+  ensureStarterWildcards();
+  const { name, filePath } = resolveWildcardPath(rawName);
+  if (fs.existsSync(filePath)) {
+    fs.unlinkSync(filePath);
+  }
+  return { ok: true, name };
+}
+
+function expandWildcardsData(payload = {}) {
+  ensureStarterWildcards();
+  const text = String(payload?.text == null ? '' : payload.text);
+  const fileCache = new Map();
+  const resolveWildcard = rawName => {
+    const key = String(rawName || '').trim().toLowerCase();
+    if (!key) return null;
+    if (fileCache.has(key)) return fileCache.get(key);
+    try {
+      const { filePath } = resolveWildcardPath(rawName);
+      if (!fs.existsSync(filePath)) {
+        fileCache.set(key, null);
+        return null;
+      }
+      const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+      fileCache.set(key, lines);
+      return lines;
+    } catch {
+      fileCache.set(key, null);
+      return null;
+    }
+  };
+  const result = DynamicPrompts.expandDynamicPrompt(text, {
+    seed: payload?.seed,
+    resolveWildcard
+  });
+  return { ok: true, ...result };
+}
+
+function readPromptFavoritesList() {
+  try {
+    if (!fs.existsSync(promptFavoritesPath)) return [];
+    const parsed = JSON.parse(fs.readFileSync(promptFavoritesPath, 'utf8'));
+    return Array.isArray(parsed) ? parsed.filter(item => item && typeof item === 'object' && item.id && item.name) : [];
+  } catch {
+    return [];
+  }
+}
+
+function listPromptFavoritesData(kind = '') {
+  const all = readPromptFavoritesList();
+  const normKind = String(kind || '').trim().toLowerCase();
+  const items = normKind ? all.filter(item => String(item.kind || '').toLowerCase() === normKind) : all;
+  return { ok: true, items, allCount: all.length };
+}
+
+function savePromptFavoriteData(payload = {}) {
+  const name = String(payload?.name || '').trim().slice(0, 80);
+  const prompt = String(payload?.prompt || '').trim().slice(0, 20000);
+  if (!name) throw new Error('즐겨찾기 이름을 입력해 주세요.');
+  if (!prompt) throw new Error('저장할 프롬프트가 비어 있습니다.');
+  const kind = String(payload?.kind || 'anima').trim().toLowerCase().slice(0, 24) || 'anima';
+  const source = String(payload?.source || '').trim().slice(0, 20000);
+  const negative = String(payload?.negative || '').trim().slice(0, 10000);
+  const now = new Date().toISOString();
+  const list = readPromptFavoritesList();
+  const matchIdx = list.findIndex(item =>
+    (payload?.id && item.id === payload.id)
+    || (String(item.name || '').trim().toLowerCase() === name.toLowerCase() && String(item.kind || 'anima').toLowerCase() === kind)
+  );
+  let savedItem;
+  if (matchIdx >= 0) {
+    savedItem = {
+      ...list[matchIdx],
+      name,
+      kind,
+      prompt,
+      source,
+      negative,
+      updatedAt: now
+    };
+    list.splice(matchIdx, 1);
+    list.unshift(savedItem);
+  } else {
+    savedItem = {
+      id: typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `fav-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      kind,
+      prompt,
+      source,
+      negative,
+      createdAt: now,
+      updatedAt: now
+    };
+    list.unshift(savedItem);
+  }
+  const capped = list.slice(0, 200);
+  writeTextFileAtomic(promptFavoritesPath, JSON.stringify(capped, null, 2));
+  return { ok: true, item: savedItem, items: capped };
+}
+
+function deletePromptFavoriteData(id) {
+  const targetId = String(id || '').trim();
+  const list = readPromptFavoritesList();
+  const next = targetId ? list.filter(item => item.id !== targetId) : list;
+  writeTextFileAtomic(promptFavoritesPath, JSON.stringify(next, null, 2));
+  return { ok: true, items: next };
+}
+
+ipcMain.handle('wildcards:list', () => listWildcardsData());
+ipcMain.handle('wildcards:read', (_, payload) => readWildcardData(payload?.name));
+ipcMain.handle('wildcards:save', (_, payload) => saveWildcardData(payload?.name, payload?.content));
+ipcMain.handle('wildcards:delete', (_, payload) => deleteWildcardData(payload?.name));
+ipcMain.handle('wildcards:open-folder', async () => {
+  ensureStarterWildcards();
+  await shell.openPath(wildcardsDir);
+  return { ok: true, dir: wildcardsDir };
+});
+ipcMain.handle('wildcards:expand', (_, payload) => expandWildcardsData(payload || {}));
+ipcMain.handle('prompt-favorites:list', (_, payload) => listPromptFavoritesData(payload?.kind));
+ipcMain.handle('prompt-favorites:save', (_, payload) => savePromptFavoriteData(payload || {}));
+ipcMain.handle('prompt-favorites:delete', (_, payload) => deletePromptFavoriteData(payload?.id));
 async function analyzeWdImage(file, signal, report) {
   const assets = downloadableModels.filter(item => item.group === 'tagger');
   if (assets.length !== 2 || !assets.every(modelFileReady)) throw new Error('모델 다운로드에서 빠른 이미지 분석(WD 태거)을 설치해 주세요.');

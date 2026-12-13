@@ -10128,6 +10128,12 @@ async function startCreatorGeneration(control = {}) {
           || candidateHasChanges
         );
         const request = shouldUseKeptSource ? keptSource : rawFieldPrompt;
+        const hasDynamicInRequest = Boolean(
+          options.kind !== 'ming'
+          && typeof window !== 'undefined'
+          && typeof window.DynamicPrompts?.hasDynamicSyntax === 'function'
+          && window.DynamicPrompts.hasDynamicSyntax(request)
+        );
         const preserveEditsForMerge = shouldUseKeptSource && preserveEnabled && candidateHasChanges ? candidateEdits : null;
         if (forceReconvert) activeConversionReasons.push('수동 재변환');
         if (sourceModified) activeConversionReasons.push('원문 수정');
@@ -10161,7 +10167,7 @@ async function startCreatorGeneration(control = {}) {
           && String(rawFieldPrompt || '').trim().replace(/^```(?:json)?\s*/i, '').startsWith('{')
         );
         // 변환 결과를 칸에 복사한 뒤 가중치만 바꾼 경우에는 다시 번역하지 않습니다.
-        const weightOnly = !forceReconvert && !sourceModified && !configDiff.stale && !datasetMismatch
+        const weightOnly = !forceReconvert && !hasDynamicInRequest && !sourceModified && !configDiff.stale && !datasetMismatch
           && (
             directJsonEdit
             || (
@@ -10181,17 +10187,27 @@ async function startCreatorGeneration(control = {}) {
           options.prompt = String(rawFieldPrompt || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
         }
         if (!weightOnly) {
-        const rsParts = creatorRsSegments(request);
+        let effectiveRequest = request;
+        if (hasDynamicInRequest && typeof window !== 'undefined' && window.gemma?.wildcards?.expand) {
+          const dpSeed = options.randomSeed === false && Number.isFinite(Number(options.seed)) ? Number(options.seed) : undefined;
+          const dpRes = await window.gemma.wildcards.expand({ text: request, seed: dpSeed });
+          if (abandonStale()) return;
+          if (dpRes && typeof dpRes.text === 'string' && dpRes.text.trim()) {
+            effectiveRequest = dpRes.text.trim();
+            if (dpRes.changed) activeConversionReasons.push('Dynamic Prompts');
+          }
+        }
+        const rsParts = creatorRsSegments(effectiveRequest);
         const rsOn = options.useRsSampler === true && (options.kind === 'anima' || options.kind === 'moss');
         const splitPeople = rsOn && rsParts.length >= 2 && rsParts.length <= 6;
         const naturalSplit = rsOn && !splitPeople;
         const people = splitPeople
           ? await expandCreatorRsPeople(options, rsParts)
-          : (naturalSplit ? await expandCreatorRsNatural(options, request) : null);
+          : (naturalSplit ? await expandCreatorRsNatural(options, effectiveRequest) : null);
         const expanded = people ? null : await window.gemma.expandCreatorPrompt({
           kind: options.kind,
           mode: options.mode || undefined,
-          request, fallback: request, context: rawCurrentContext,
+          request: effectiveRequest, fallback: effectiveRequest, context: rawCurrentContext,
           safety: state.settings.creatorSafetyLevel,
           fidelity: state.settings.creatorFidelityLevel,
           appearance: (!activeSnapMode || activeSnapMode === 'style' || (activeSnapMode === 'mix' && !snapRefHasChar) || snapMetaInfo.snapRefTextCompanion) ? creatorAppearanceOption(options.kind) : false,
@@ -10382,10 +10398,31 @@ async function startCreatorGeneration(control = {}) {
   } else if ((!translateEnabled || bypassOnce) && !creatorRandomMode(options.kind) && String(options.prompt || '').trim()) {
     // 자동 변환이 꺼져 있으면 입력 그대로 전송된다는 사실을 인스펙터에 남깁니다.
     // GS-50: 외형 자동이 켜져 있으면 변환 없이 외형 태그만 덧붙인다.
-    const manualSource = String(options.prompt || '').trim();
+    const rawManualSource = String(options.prompt || '').trim();
+    let manualSource = rawManualSource;
     let manualPrompt = manualSource;
+    let dpManualApplied = false;
     let manualLooks = [];
     let manualAppearance = '';
+    if (
+      options.kind !== 'ming'
+      && typeof window !== 'undefined'
+      && typeof window.DynamicPrompts?.hasDynamicSyntax === 'function'
+      && window.DynamicPrompts.hasDynamicSyntax(manualSource)
+      && window.gemma?.wildcards?.expand
+    ) {
+      try {
+        const dpSeed = options.randomSeed === false && Number.isFinite(Number(options.seed)) ? Number(options.seed) : undefined;
+        const dpRes = await window.gemma.wildcards.expand({ text: manualSource, seed: dpSeed });
+        if (abandonStale()) return;
+        if (dpRes && typeof dpRes.text === 'string' && dpRes.text.trim()) {
+          manualSource = dpRes.text.trim();
+          manualPrompt = manualSource;
+          options.prompt = manualPrompt;
+          dpManualApplied = Boolean(dpRes.changed);
+        }
+      } catch {}
+    }
     try {
       const skipAutoAppearance = activeSnapMode && activeSnapMode !== 'style' && !(activeSnapMode === 'mix' && !snapRefHasChar) && !snapMetaInfo.snapRefTextCompanion;
       const rsParts = creatorRsSegments(manualSource);
@@ -10410,11 +10447,11 @@ async function startCreatorGeneration(control = {}) {
       }
     } catch (e) { /* 무시하고 원문 사용 */ }
     if (abandonStale()) return;
-    if (manualPrompt !== manualSource) options.prompt = manualPrompt;
+    if (manualPrompt !== rawManualSource) options.prompt = manualPrompt;
     recordPromptConversion(options.kind, {
       fieldId: slotIdForConvert,
-      source: manualSource,
-      convertedSource: manualSource,
+      source: rawManualSource,
+      convertedSource: rawManualSource,
       prompt: manualPrompt,
       fieldPrompt: manualPrompt,
       negativePrompt: options.negativePrompt,
@@ -10423,10 +10460,10 @@ async function startCreatorGeneration(control = {}) {
       checkpoint: currentModelName,
       snapRef: activeSnapSummary,
       recommendation: recommendationMeta,
-      conversion: { ...currentConfig, via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : 'manual') },
-      via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : 'manual')
+      conversion: { ...currentConfig, via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : (dpManualApplied ? 'dynamic-prompts' : 'manual')) },
+      via: bypassOnce ? 'manual-bypass' : (manualPrompt !== manualSource ? 'manual+appearance' : (dpManualApplied ? 'dynamic-prompts' : 'manual'))
     });
-    options.promptSource = manualSource;
+    options.promptSource = rawManualSource;
   }
   if (abandonStale()) return;
   delete options.bypassCache;
@@ -13412,6 +13449,7 @@ async function initialize() {
   if (!creatorBooruAcCtrl && window.BooruAutoComplete && window.gemma?.booruDb?.search) {
     creatorBooruAcCtrl = window.BooruAutoComplete.init({
       search: (q, opts) => window.gemma.booruDb.search(q, opts),
+      listWildcards: () => window.gemma?.wildcards?.list?.(),
       isEnabled: () => state.settings?.creatorBooruAutocomplete !== false,
       getKind: field => (String(field?.id || '').includes('Moss') ? 'moss' : 'anima'),
       fieldIds: [
@@ -13419,6 +13457,34 @@ async function initialize() {
         'creatorAnimaFixedTags', 'creatorAnimaRandomNegative', 'creatorAnimaRsCommon',
         'creatorMossPrompt', 'creatorMossNegative', 'creatorMossRsCommon'
       ]
+    });
+  }
+  if (window.GemmaPromptToolbar && window.gemma?.promptFavorites && window.gemma?.wildcards) {
+    window.GemmaPromptToolbar.init({
+      api: window.gemma,
+      showToast,
+      onWildcardsChanged: () => creatorBooruAcCtrl?.refreshWildcards?.(),
+      getSourceForField: (fieldId, textarea) => {
+        const slotId = typeof creatorConversionSlotId === 'function'
+          ? creatorConversionSlotId(creatorPromptFieldKind(fieldId) || state.creatorTab)
+          : fieldId;
+        const rec = (slotId && state.promptConversionSlots?.[slotId]) || state.promptConversions?.[creatorPromptFieldKind(fieldId)] || null;
+        const anchor = textarea?.closest?.('label') || textarea?.parentElement;
+        const keepBox = anchor?.querySelector?.('textarea.creator-source-keep-text');
+        const keepText = String(keepBox?.value || '').trim();
+        return keepText || String(rec?.source || '').trim();
+      },
+      applyLoadedFavorite: (cfg, textarea, item) => {
+        if (!item?.source) return;
+        const slotId = typeof creatorConversionSlotId === 'function' ? creatorConversionSlotId(cfg.kind) : cfg.id;
+        if (slotId && state.promptConversionSlots?.[slotId]) {
+          state.promptConversionSlots[slotId].source = String(item.source || '');
+          if (typeof savePromptConversionSlots === 'function') savePromptConversionSlots();
+        }
+        const anchor = textarea?.closest?.('label') || textarea?.parentElement;
+        const keepBox = anchor?.querySelector?.('textarea.creator-source-keep-text');
+        if (keepBox) keepBox.value = String(item.source || '');
+      }
     });
   }
   if (window.gemma?.booruDb?.status) {
