@@ -3158,3 +3158,422 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   color: var(--muted, #9aa4b2);
   background: rgba(0, 0, 0, 0.12);
 }
+
+/* Phase 3: Pose/Composition Card Browser & SnapRef-Safe Camera Viewpoint */
+.gs-pose-modal {
+  width: min(980px, 100%);
+  max-height: 90vh;
+  background: var(--surface-elevated, var(--surface, #1d2129));
+  border: 1px solid var(--border-strong, var(--border, rgba(255, 255, 255, 0.16)));
+  border-radius: 12px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text, #e5e7eb);
+}
+.gs-pose-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 6px;
+}
+.gs-pose-topbar input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  border-radius: 8px;
+  background: var(--input-bg, var(--surface-2, #151820));
+  color: var(--text, #e5e7eb);
+  font-size: var(--fs-sm, 12.5px);
+}
+.gs-pose-nsfw-check {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm, 12px);
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.gs-pose-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 16px 6px;
+}
+.gs-pose-tab {
+  height: 32px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  color: var(--text-soft, #cbd5e1);
+  font-size: var(--fs-sm, 12.5px);
+  font-weight: 600;
+  cursor: pointer;
+}
+.gs-pose-tab.is-active {
+  background: var(--accent-soft, rgba(94, 161, 255, 0.16));
+  border-color: var(--accent, #5ea1ff);
+  color: var(--text, #e5e7eb);
+}
+.gs-pose-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 16px 8px;
+}
+.gs-pose-subbar select {
+  flex: 1 1 auto;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 7px;
+  background: var(--input-bg, var(--surface-2, #151820));
+  color: var(--text, #e5e7eb);
+  font-size: var(--fs-sm, 12px);
+}
+.gs-pose-count {
+  font-size: var(--fs-xs, 11.5px);
+  color: var(--muted, #9aa4b2);
+  white-space: nowrap;
+}
+.gs-pose-add-form {
+  margin: 0 16px 10px;
+  padding: 10px;
+  border: 1px dashed var(--border, rgba(255, 255, 255, 0.2));
+  border-radius: 8px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.gs-pose-add-form[hidden] { display: none; }
+.gs-pose-add-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.7fr 0.8fr 1.4fr;
+  gap: 6px;
+}
+.gs-pose-add-row2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 6px;
+  align-items: center;
+}
+.gs-pose-add-form input[type="text"],
+.gs-pose-add-form select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--input-bg, var(--surface-2));
+  color: var(--text);
+  font-size: 12px;
+}
+.gs-pose-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr);
+  gap: 12px;
+  padding: 0 16px 10px;
+}
+.gs-pose-grid {
+  overflow-y: auto;
+  max-height: 440px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-radius: 9px;
+  background: var(--bg, #151820);
+  align-content: start;
+}
+.gs-pose-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: var(--panel, var(--surface-2, #1d2129));
+  color: var(--text, #e5e7eb);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.gs-pose-card:hover {
+  border-color: var(--focus, #5ea1ff);
+}
+.gs-pose-card.is-selected {
+  border-color: var(--accent, #5ea1ff);
+  background: var(--accent-soft, rgba(94, 161, 255, 0.14));
+}
+.gs-pose-card.is-applied {
+  box-shadow: inset 0 0 0 1.5px #4ade80;
+}
+.gs-pose-card-thumb {
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  overflow: hidden;
+  color: var(--text, #e5e7eb);
+}
+.gs-pose-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gs-pose-svg {
+  width: 100%;
+  height: 100%;
+}
+.gs-pose-card-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  word-break: keep-all;
+}
+.gs-pose-card-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(74, 222, 128, 0.22);
+  color: #4ade80;
+}
+.gs-pose-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-radius: 9px;
+  background: var(--panel, var(--surface-2, #1d2129));
+  overflow-y: auto;
+  max-height: 440px;
+}
+.gs-pose-detail-preview {
+  height: 156px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft, rgba(255, 255, 255, 0.08));
+  background: var(--bg, #151820);
+  overflow: hidden;
+}
+.gs-pose-detail-preview img,
+.gs-pose-detail-preview svg {
+  max-width: 144px;
+  max-height: 144px;
+  object-fit: contain;
+}
+.gs-pose-detail h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.gs-pose-detail-meta {
+  font-size: 11.5px;
+  color: var(--muted, #9aa4b2);
+}
+.gs-pose-detail-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-soft, #cbd5e1);
+}
+.gs-pose-detail-tags-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gs-pose-detail-tags-wrap span {
+  font-size: 11px;
+  color: var(--muted, #9aa4b2);
+  font-weight: 600;
+}
+.gs-pose-detail-tags-wrap code {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg, #151820);
+  border: 1px solid var(--border-soft);
+  font-size: 11.5px;
+  word-break: break-word;
+}
+.gs-pose-detail-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+.gs-pose-foot,
+.gs-cam-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+.gs-pose-spacer,
+.gs-cam-spacer { flex: 1 1 auto; }
+.gs-pose-foot button,
+.gs-cam-foot button,
+.gs-pose-detail-actions button,
+.gs-pose-add-form button,
+.gs-cam-preset-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  color: var(--text, #e5e7eb);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gs-pose-foot button.is-primary,
+.gs-cam-foot button.is-primary,
+.gs-pose-add-form button.is-primary {
+  background: var(--accent, #5ea1ff);
+  border-color: var(--accent, #5ea1ff);
+  color: var(--accent-ink, #0b111c);
+}
+.gs-pose-foot button:disabled,
+.gs-pose-detail-actions button:disabled { opacity: 0.45; cursor: default; }
+.gs-pose-detail-actions button.danger { color: #f87171; }
+
+.gs-cam-modal {
+  width: min(760px, 100%);
+  max-height: 88vh;
+  background: var(--surface-elevated, var(--surface, #1d2129));
+  border: 1px solid var(--border-strong, var(--border, rgba(255, 255, 255, 0.16)));
+  border-radius: 12px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text, #e5e7eb);
+}
+.gs-cam-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gs-cam-compat-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.16);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+}
+.gs-cam-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+.gs-cam-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gs-cam-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.gs-cam-preset-btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.gs-cam-stage {
+  position: relative;
+  height: 210px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 10px;
+  background: var(--bg, #151820);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.gs-cam-stage:active { cursor: grabbing; }
+.gs-cam-stage svg {
+  width: 92%;
+  height: 92%;
+}
+.gs-cam-tick {
+  position: absolute;
+  font-size: 10.5px;
+  color: var(--muted, #9aa4b2);
+  pointer-events: none;
+}
+.gs-cam-tick.top { top: 6px; left: 50%; transform: translateX(-50%); }
+.gs-cam-tick.bottom { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.gs-cam-tick.left { left: 8px; top: 50%; transform: translateY(-50%); }
+.gs-cam-tick.right { right: 8px; top: 50%; transform: translateY(-50%); }
+.gs-cam-readout {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-soft);
+}
+.gs-cam-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gs-cam-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.gs-cam-slider > span {
+  display: flex;
+  justify-content: space-between;
+}
+.gs-cam-slider input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent, #5ea1ff);
+}
+.gs-cam-tags-box {
+  margin-top: auto;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg, #151820);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gs-cam-tags-box span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.gs-cam-tags-box code {
+  font-size: 12px;
+  color: var(--text);
+  word-break: break-word;
+}

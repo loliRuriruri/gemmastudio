@@ -35,6 +35,7 @@ const AnimaPipeline = require('./anima-pipeline');
 const SnapRefReference = require('./snapref-reference');
 const BooruTagDb = require('./booru-tag-db');
 const DynamicPrompts = require('./dynamic-prompts');
+const PoseCatalog = require('./pose-catalog');
 const SERVER_HOST = '127.0.0.1';
 let SERVER_PORT = 45454;
 let CREATOR_PORT = 8213;
@@ -101,6 +102,8 @@ const bundleDir = QA_MODE ? QA_CONFIG.root : path.join(rootDir, 'GemmaStudio_Dat
 const dataDir = path.join(bundleDir, 'data');
 const wildcardsDir = path.join(bundleDir, 'wildcards');
 const promptFavoritesPath = path.join(dataDir, 'prompt-favorites.json');
+const poseCardsCustomPath = path.join(dataDir, 'pose-cards-custom.json');
+const poseCardThumbsDir = path.join(bundleDir, 'pose-cards', 'thumbs');
 const creatorEstimates = require('./creator-estimate-store').createEstimateStore(path.join(dataDir, 'creator-timings-v1.json'), () => `http://${SERVER_HOST}:${CREATOR_PORT}/system_stats`, REALISTIC_MODEL);
 const modelDir = path.join(bundleDir, 'models');
 const runtimeDir = path.join(bundleDir, 'runtime', 'llama');
@@ -9431,6 +9434,98 @@ ipcMain.handle('wildcards:expand', (_, payload) => expandWildcardsData(payload |
 ipcMain.handle('prompt-favorites:list', (_, payload) => listPromptFavoritesData(payload?.kind));
 ipcMain.handle('prompt-favorites:save', (_, payload) => savePromptFavoriteData(payload || {}));
 ipcMain.handle('prompt-favorites:delete', (_, payload) => deletePromptFavoriteData(payload?.id));
+
+function readPoseCardsStore() {
+  try {
+    if (!fs.existsSync(poseCardsCustomPath)) return { customCards: [], overrides: {} };
+    const parsed = JSON.parse(fs.readFileSync(poseCardsCustomPath, 'utf8'));
+    const customCards = PoseCatalog.normalizeCustomPack(parsed?.customCards || []);
+    const overrides = parsed?.overrides && typeof parsed.overrides === 'object' && !Array.isArray(parsed.overrides)
+      ? parsed.overrides
+      : {};
+    return { customCards, overrides };
+  } catch {
+    return { customCards: [], overrides: {} };
+  }
+}
+
+function writePoseCardsStore(store) {
+  const clean = {
+    customCards: PoseCatalog.normalizeCustomPack(store?.customCards || []).slice(0, 200),
+    overrides: store?.overrides && typeof store.overrides === 'object' ? store.overrides : {}
+  };
+  writeTextFileAtomic(poseCardsCustomPath, JSON.stringify(clean, null, 2));
+  return clean;
+}
+
+ipcMain.handle('pose-cards:list', () => ({ ok: true, ...readPoseCardsStore() }));
+ipcMain.handle('pose-cards:save-custom', (_, payload) => {
+  const store = readPoseCardsStore();
+  const normalized = PoseCatalog.normalizeCustomPack([payload?.card]);
+  if (!normalized.length) throw new Error('올바른 카드 이름과 영문 태그가 필요합니다.');
+  const card = normalized[0];
+  const idx = store.customCards.findIndex(c => c.id === card.id);
+  if (idx >= 0) store.customCards[idx] = card;
+  else store.customCards.unshift(card);
+  const next = writePoseCardsStore(store);
+  return { ok: true, card, ...next };
+});
+ipcMain.handle('pose-cards:delete-custom', (_, payload) => {
+  const targetId = String(payload?.id || '').trim();
+  const store = readPoseCardsStore();
+  store.customCards = store.customCards.filter(c => c.id !== targetId);
+  if (targetId && store.overrides?.[targetId]) delete store.overrides[targetId];
+  const next = writePoseCardsStore(store);
+  return { ok: true, ...next };
+});
+ipcMain.handle('pose-cards:set-image', async (_, payload) => {
+  const cardId = String(payload?.cardId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (!cardId) throw new Error('카드 ID가 필요합니다.');
+  const picked = await dialog.showOpenDialog({
+    title: '카드 미리보기 이미지 선택',
+    properties: ['openFile'],
+    filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+  });
+  if (picked.canceled || !picked.filePaths?.length) return { ok: true, canceled: true };
+  const srcPath = picked.filePaths[0];
+  const ext = path.extname(srcPath).toLowerCase() || '.png';
+  fs.mkdirSync(poseCardThumbsDir, { recursive: true });
+  const destPath = path.join(poseCardThumbsDir, `${cardId}${ext}`);
+  fs.copyFileSync(srcPath, destPath);
+  const imageUrl = pathToFileURL(destPath).href;
+  const store = readPoseCardsStore();
+  store.overrides = { ...(store.overrides || {}), [cardId]: imageUrl };
+  const next = writePoseCardsStore(store);
+  return { ok: true, cardId, imageUrl, ...next };
+});
+ipcMain.handle('pose-cards:export-pack', async (_, payload) => {
+  const cards = Array.isArray(payload?.cards) ? payload.cards : [];
+  const saveRes = await dialog.showSaveDialog({
+    title: '포즈·구도 카드 묶음 내보내기',
+    defaultPath: 'gemmastudio-pose-cards.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }]
+  });
+  if (saveRes.canceled || !saveRes.filePath) return { ok: true, canceled: true };
+  writeTextFileAtomic(saveRes.filePath, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), cards }, null, 2));
+  return { ok: true, filePath: saveRes.filePath };
+});
+ipcMain.handle('pose-cards:import-pack', async () => {
+  const openRes = await dialog.showOpenDialog({
+    title: '포즈·구도 카드 묶음 가져오기',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON', extensions: ['json'] }]
+  });
+  if (openRes.canceled || !openRes.filePaths?.length) return { ok: true, canceled: true };
+  const raw = JSON.parse(fs.readFileSync(openRes.filePaths[0], 'utf8'));
+  const imported = PoseCatalog.normalizeCustomPack(raw);
+  if (!imported.length) throw new Error('가져올 유효한 카드 항목이 없습니다.');
+  const store = readPoseCardsStore();
+  const byId = new Map(store.customCards.map(c => [c.id, c]));
+  for (const card of imported) byId.set(card.id, card);
+  store.customCards = [...byId.values()];
+  const next = writePoseCardsStore(store);
+  return { ok: true, importedCount: imported.length, ...next };
+});
 async function analyzeWdImage(file, signal, report) {
   const assets = downloadableModels.filter(item => item.group === 'tagger');
   if (assets.length !== 2 || !assets.every(modelFileReady)) throw new Error('모델 다운로드에서 빠른 이미지 분석(WD 태거)을 설치해 주세요.');

@@ -3440,11 +3440,11 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <small id="creatorTagHint" title="변환 뒤에 붙습니다. 작가, 화풍, 캐릭터는 제외합니다.">태그</small>
               </div>
               <div class="creator-actionbar-controls">
-              <label class="creator-prompt-translate" title="켜면 한글 프롬프트를 이 모델의 공식 지침에 맞는 영문으로 변환합니다. 끄면 입력한 프롬프트를 그대로 사용합니다.">
+              <label class="creator-prompt-translate" data-hover-help-title="프롬프트 자동 변환" data-hover-help="• 켜면 한글 설명을 선택 모델의 공식 규칙에 맞는 영문/태그로 자동 변환합니다.\n• 끄면 입력한 프롬프트 그대로(또는 Dynamic Prompts만 치환해) 전달합니다.">
                 <input type="checkbox" id="creatorPromptTranslateToggle" checked>
                 <span>프롬프트 자동 변환</span>
               </label>
-              <label class="creator-safety" title="프롬프트 생성 시 적용할 콘텐츠 수위입니다. Anima는 안전 태그로도 반영됩니다.">
+              <label class="creator-safety" data-hover-help-title="수위 설정 (Safety Level)" data-hover-help="• 전체이용가(safe) / 약한 노출(sensitive) / 성인(questionable) / 노골적(explicit) 등급을 제어합니다.\n• Anima 모델에는 안전 태그로도 직접 반영됩니다.">
                 <span>수위</span>
                 <select id="creatorSafetyLevelSelect">
                   <option value="sfw">전체이용가</option>
@@ -3453,7 +3453,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <option value="explicit">노골적</option>
                 </select>
               </label>
-              <label class="creator-safety" title="자동 변환된 프롬프트가 원래 설명에 얼마나 충실할지 정합니다.">
+              <label class="creator-safety" data-hover-help-title="변환 충실도 (Fidelity)" data-hover-help="• 설명 충실: 사용자가 적은 장면·의상만 정확히 태그화합니다.\n• 균형: 자연스러운 보조 디테일을 약간 더합니다.\n• 창작 확장: 풍성한 분위기·배경 묘사를 추가합니다. (Turbo 모델은 밀도 높은 태그형 유지)">
                 <span>변환</span>
                 <select id="creatorFidelityLevelSelect">
                   <option value="strict">설명 충실</option>
@@ -3461,33 +3461,33 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <option value="creative">창작 확장</option>
                 </select>
               </label>
-              <label class="creator-prompt-translate" title="켜면 이번 이미지 생성에 자동 변환이 추천한 네거티브를 넣습니다. 끄면 각 탭의 네거티브 칸, 칸이 없으면 ComfyUI 워크플로 기본값을 사용합니다.">
+              <label class="creator-prompt-translate" data-hover-help-title="변환 네거티브 자동 적용" data-hover-help="켜면 자동 변환 시 모델·프로필에 맞는 추천 네거티브 프롬프트를 함께 생성해 적용합니다.">
                 <input type="checkbox" id="creatorConvertedNegativeToggle">
                 <span>변환 네거티브 적용</span>
               </label>
-              <label class="creator-prompt-translate" id="creatorSamplerRecommendField" title="켜면 입력칸은 그대로 두고, 이번 생성에 모델·모드별 권장 수치를 사용합니다.">
+              <label class="creator-prompt-translate" id="creatorSamplerRecommendField" data-hover-help-title="모델별 권장 수치 자동 사용" data-hover-help="입력칸의 수치를 덮어쓰지 않고, 이번 생성에만 모델·체크포인트·모드별 권장 스텝/CFG/샘플러를 적용합니다.">
                 <input type="checkbox" id="creatorSamplerRecommendToggle">
                 <span id="creatorSamplerRecommendText">추천 수치</span>
               </label>
-              <button type="button" class="creator-preset-open-btn" id="creatorOpenPresetManager" title="모델·체크포인트·생성 모드별 권장값을 수정·저장·복원합니다.">권장값 설정</button>
-              <label class="creator-prompt-translate" id="creatorCharacterAppearanceField" title="프롬프트에서 캐릭터 이름을 찾아 단부루 외형 태그(머리·눈·의상)를 자동으로 붙입니다. Krea 2, Qwen Image 2.1, MOSS, 영상에 적용되고 Anima는 항상 반영됩니다. 실사 인물이 캐릭터로 오인되는 게 싫으면 끄세요.">
+              <button type="button" class="creator-preset-open-btn" id="creatorOpenPresetManager" data-hover-help-title="권장값 프리셋 관리" data-hover-help="모델·체크포인트별 권장 스텝·CFG·샘플러·스케줄러 프리셋을 확인하거나 사용자 값으로 저장합니다.">권장값 설정</button>
+              <label class="creator-prompt-translate" id="creatorCharacterAppearanceField" data-hover-help-title="단부루 외형 태그 자동 보강" data-hover-help="• 캐릭터 이름을 감지하면 머리색·눈색·특징 태그를 자동으로 채웁니다.\n• SnapRef 캐릭터 참조를 켠 상태에서는 이미지 외형을 우선하므로 캐릭터 외형 자동 추가를 건너뜁니다.">
                 <input type="checkbox" id="creatorCharacterAppearanceToggle">
                 <span>단부루 외형 자동</span>
               </label>
 
-              <label class="creator-prompt-translate" id="creatorFcdbAppearanceField" title="단부루 외형 자동을 켠 상태에서, 외형 태그가 비어 있으면 로컬 fcdb-characters.csv 에서 머리색·체형·의상을 채웁니다. 인터넷이 없어도 동작합니다.">
+              <label class="creator-prompt-translate" id="creatorFcdbAppearanceField" data-hover-help-title="FCDB 오프라인 외형 보강" data-hover-help="단부루 외형 자동이 켜져 있을 때 부족한 캐릭터 외형(머리·체형·의상)을 로컬 FCDB 데이터베이스에서 보완합니다.">
                 <input type="checkbox" id="creatorFcdbAppearanceToggle">
                 <span>fcdb 외형 보강</span>
               </label>
-              <label class="creator-prompt-translate" id="creatorFindOtherNamesField" title="«태그»로 고정한 인물 밖의 이름도 찾습니다. 끄면 고정한 인물만 사용하고, 저장된 폼에 이 선택이 없으면 끄짐으로 유지합니다.">
+              <label class="creator-prompt-translate" id="creatorFindOtherNamesField" data-hover-help-title="고정 태그 외 인물 탐색" data-hover-help="켜면 자동완성으로 고정하지 않은 일반 텍스트 속 캐릭터 이름도 함께 탐색해 외형 태그를 찾습니다.">
                 <input type="checkbox" id="creatorFindOtherNamesToggle">
                 <span>고정 외 이름 찾기</span>
               </label>
-              <label class="creator-prompt-translate" id="creatorBooruAutocompleteField" title="프롬프트 입력 시 커서 위치에 오프라인 Danbooru 태그 자동완성 팝업을 띄웁니다. (@작가, 영문·한글 검색 지원)">
+              <label class="creator-prompt-translate" id="creatorBooruAutocompleteField" data-hover-help-title="오프라인 Danbooru 자동완성" data-hover-help="• 입력 중 커서 위치 아래에 154,958개 단부루 태그 추천 팝업을 띄웁니다.\n• 영문·한글 캐릭터명, @작가 검색, __와일드카드__ 자동완성을 모두 지원합니다.">
                 <input type="checkbox" id="creatorBooruAutocompleteToggle" checked>
                 <span>태그 자동완성</span>
               </label>
-              <button type="button" class="creator-preset-open-btn creator-booru-db-btn" id="creatorBooruDbUpdateBtn" title="공개 Danbooru 전체 태그 DB(HDiffusion · Apache-2.0) 상태를 확인하고 최신 일자 스냅샷으로 업데이트합니다.">태그 DB</button>
+              <button type="button" class="creator-preset-open-btn creator-booru-db-btn" id="creatorBooruDbUpdateBtn" data-hover-help-title="Danbooru 공개 태그 DB 상태 · 업데이트" data-hover-help="HDiffusion 공개 태그 DB(Apache-2.0)와 로컬 캐릭터 DB 병합 상태를 확인하고, 새 스냅샷이 있으면 원클릭으로 원자적 업데이트를 수행합니다.">태그 DB</button>
               </div>
             </footer>
 
@@ -3502,11 +3502,11 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <button type="button" class="gs-help-btn" data-help-title="프롬프트 변환 검사기" data-help="한글 요청이 각 모델 규칙에 맞게 어떻게 영문 프롬프트·설명으로 변환되어 ComfyUI로 전달되는지 확인하고, 필요 시 캐시 없이 다시 변환할 수 있습니다." aria-label="변환 결과 도움말" aria-expanded="false">?</button>
                 <div class="cpi-head-actions">
                   <span class="cpi-sync-badge" id="cpiSyncBadge" hidden></span>
-                  <label class="cpi-preserve-check" title="재변환 시 직접 추가·삭제·가중치 수정한 태그를 유지합니다">
+                  <label class="cpi-preserve-check" data-hover-help-title="수동 편집 태그 유지" data-hover-help="원문 기준 재변환 시 사용자가 입력칸에서 직접 추가·삭제·가중치 조절한 태그를 잃어버리지 않고 병합해 유지합니다.">
                     <input type="checkbox" id="cpiPreserveManualTags" checked>
                     <span>수동 태그 유지</span>
                   </label>
-                  <button type="button" id="cpiReconvertButton" title="현재 설정과 보존 원문을 기준으로 캐시를 우회하여 다시 변환합니다">원문 기준 재변환</button>
+                  <button type="button" id="cpiReconvertButton" data-hover-help-title="원문 기준 캐시 우회 재변환" data-hover-help="수위·변환 단계·모델 변경 등을 반영해 변환 전 원문을 기준으로 LLM 변환을 처음부터 새로 실행합니다.">원문 기준 재변환</button>
                   <span class="cpi-stamp" id="cpiStamp"></span>
                   <button type="button" id="cpiCopyButton" title="현재 탭의 영문 프롬프트를 복사합니다">복사</button>
                   <button type="button" id="cpiClearButton" title="저장된 변환 기록을 모두 지웁니다">기록 지우기</button>
@@ -4196,6 +4196,9 @@ spellcheck="false" autocomplete="off">
   <script src="snapref-compare.js"></script>
   <script src="booru-autocomplete.js"></script>
   <script src="dynamic-prompts.js"></script>
+  <script src="pose-catalog.js"></script>
+  <script src="camera-viewpoint.js"></script>
+  <script src="pose-browser.js"></script>
   <script src="prompt-toolbar.js"></script>
   <script src="renderer.js"></script>
   <script src="prompt-extractor.js"></script>

@@ -521,11 +521,60 @@
       bar.setAttribute('aria-label', `${cfg.label} 프롬프트 도구`);
       bar.addEventListener('mousedown', e => e.stopPropagation());
 
+      const setHoverHelp = (el, titleText, helpText) => {
+        el.setAttribute('data-hover-help-title', titleText);
+        el.setAttribute('data-hover-help', helpText);
+      };
+
+      const camBtn = document.createElement('button');
+      camBtn.type = 'button';
+      camBtn.className = 'gs-tb-btn';
+      camBtn.textContent = '카메라 시점';
+      setHoverHelp(
+        camBtn,
+        '카메라 시점 (SnapRef v3 호환)',
+        '• 3D 구도를 드래그해 좌우 각도·상하 고도·거리·더치 앵글 태그를 자동 생성합니다.\n• 카메라 LoRA 없이 프롬프트 태그만 넣으므로 SnapRef v3와 충돌 없이 함께 사용할 수 있습니다.'
+      );
+      camBtn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopover();
+        if (typeof window !== 'undefined' && window.GemmaCameraViewpoint?.openModal) {
+          window.GemmaCameraViewpoint.openModal({ field: textarea, showToast });
+        } else {
+          showToast('카메라 시점 모듈이 로드되지 않았습니다.');
+        }
+      });
+
+      const poseBtn = document.createElement('button');
+      poseBtn.type = 'button';
+      poseBtn.className = 'gs-tb-btn';
+      poseBtn.textContent = '자세·구도';
+      setHoverHelp(
+        poseBtn,
+        '자세 · 구도 · 시선 · 표정 카드',
+        '• 서기·앉기·눕기·프레임 구도·시선·표정 카드를 보면서 클릭 한 번으로 프롬프트에 넣습니다.\n• 같은 분류 카드를 고르면 기존 태그를 자동으로 교체하며 커스텀 카드와 JSON 묶음도 지원합니다.'
+      );
+      poseBtn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopover();
+        if (typeof window !== 'undefined' && window.GemmaPoseBrowser?.openModal) {
+          window.GemmaPoseBrowser.openModal({ field: textarea, showToast, api });
+        } else {
+          showToast('자세·구도 브라우저가 로드되지 않았습니다.');
+        }
+      });
+
       const saveBtn = document.createElement('button');
       saveBtn.type = 'button';
       saveBtn.className = 'gs-tb-btn';
       saveBtn.textContent = '★ 저장';
-      saveBtn.title = '현재 프롬프트와 네거티브를 즐겨찾기에 저장합니다.';
+      setHoverHelp(
+        saveBtn,
+        '프롬프트 즐겨찾기 저장',
+        '현재 프롬프트, 변환 전 원문, 네거티브 프롬프트를 이름을 붙여 저장해 두고 언제든 다시 불러옵니다.'
+      );
       saveBtn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -536,7 +585,11 @@
       loadBtn.type = 'button';
       loadBtn.className = 'gs-tb-btn';
       loadBtn.textContent = '★ 불러오기 ▾';
-      loadBtn.title = '저장된 프롬프트 즐겨찾기를 불러옵니다.';
+      setHoverHelp(
+        loadBtn,
+        '저장된 프롬프트 불러오기',
+        '저장한 프롬프트 즐겨찾기를 탭별 또는 전체로 검색·선택해 입력창에 즉시 복원합니다.'
+      );
       loadBtn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -547,7 +600,11 @@
       wcBtn.type = 'button';
       wcBtn.className = 'gs-tb-btn';
       wcBtn.textContent = '와일드카드';
-      wcBtn.title = 'Dynamic Prompts ({A|B|C}, {2$$A|B|C}, {3::A|1::B})와 __파일명__ 와일드카드를 편집·삽입합니다.';
+      setHoverHelp(
+        wcBtn,
+        '와일드카드 & Dynamic Prompts',
+        '• {A|B|C}, {2$$A|B|C}(중복 없이 N개), {3::A|1::B}(가중치), __파일명__ 치환을 지원합니다.\n• 입력창에 __ 를 입력하면 로컬 와일드카드 파일 목록이 자동완성됩니다.'
+      );
       wcBtn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
@@ -558,7 +615,11 @@
       copyBtn.type = 'button';
       copyBtn.className = 'gs-tb-btn';
       copyBtn.textContent = '📋 복사';
-      copyBtn.title = '현재 입력된 프롬프트를 클립보드에 복사합니다.';
+      setHoverHelp(
+        copyBtn,
+        '프롬프트 복사',
+        '현재 입력된 프롬프트 전체를 클립보드로 즉시 복사합니다.'
+      );
       copyBtn.addEventListener('click', async e => {
         e.preventDefault();
         e.stopPropagation();
@@ -573,7 +634,7 @@
         }
       });
 
-      bar.append(saveBtn, loadBtn, wcBtn, copyBtn);
+      bar.append(camBtn, poseBtn, saveBtn, loadBtn, wcBtn, copyBtn);
 
       const titleSpan = fieldLabel.querySelector(':scope > span:first-child');
       if (titleSpan && titleSpan.parentElement === fieldLabel) {

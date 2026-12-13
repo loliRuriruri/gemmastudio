@@ -20074,11 +20074,16 @@ function initGsHelpPopovers() {
   let activeBtn = null;
   let pinned = false;
   let closeTimer = 0;
+  let hoverOpenTimer = 0;
 
   const clearTimer = () => {
     if (closeTimer) {
       clearTimeout(closeTimer);
       closeTimer = 0;
+    }
+    if (hoverOpenTimer) {
+      clearTimeout(hoverOpenTimer);
+      hoverOpenTimer = 0;
     }
   };
 
@@ -20125,11 +20130,15 @@ function initGsHelpPopovers() {
     popover.style.top = `${Math.round(top)}px`;
   };
 
+  const isHelpButtonEl = el => Boolean(el && (el.getAttribute?.('data-help') || el.classList?.contains?.('gs-help-btn')));
+
   const hidePopover = (force = false) => {
     clearTimer();
     if (!force && pinned) return;
     if (activeBtn) {
-      activeBtn.setAttribute('aria-expanded', 'false');
+      if (isHelpButtonEl(activeBtn)) {
+        activeBtn.setAttribute('aria-expanded', 'false');
+      }
       activeBtn = null;
     }
     pinned = false;
@@ -20138,13 +20147,16 @@ function initGsHelpPopovers() {
 
   const showPopover = (btn, pin = false) => {
     clearTimer();
-    const help = btn.getAttribute('data-help') || btn.getAttribute('title');
+    const help = btn.getAttribute('data-help') || btn.getAttribute('data-hover-help') || btn.getAttribute('title');
     if (!help) return;
-    if (activeBtn && activeBtn !== btn) activeBtn.setAttribute('aria-expanded', 'false');
+    if (activeBtn && activeBtn !== btn && isHelpButtonEl(activeBtn)) {
+      activeBtn.setAttribute('aria-expanded', 'false');
+    }
     activeBtn = btn;
     if (pin) pinned = true;
-    btn.setAttribute('aria-expanded', 'true');
-    renderPopoverBody(btn.getAttribute('data-help-title') || '', help);
+    if (isHelpButtonEl(btn)) btn.setAttribute('aria-expanded', 'true');
+    const titleText = btn.getAttribute('data-help-title') || btn.getAttribute('data-hover-help-title') || '';
+    renderPopoverBody(titleText, help);
     popover.hidden = false;
     positionPopover(btn);
   };
@@ -20178,14 +20190,24 @@ function initGsHelpPopovers() {
       if (!pinned || activeBtn === btn) showPopover(btn, pinned);
       return;
     }
+    const hoverEl = event.target?.closest?.('[data-hover-help]');
+    if (hoverEl && !pinned) {
+      if (activeBtn === hoverEl && !popover.hidden) {
+        clearTimer();
+        return;
+      }
+      clearTimer();
+      hoverOpenTimer = setTimeout(() => showPopover(hoverEl, false), 180);
+      return;
+    }
     if (popover.contains(event.target)) clearTimer();
   });
 
   document.addEventListener('pointerout', event => {
-    const btn = event.target?.closest?.('.gs-help-btn');
+    const trigger = event.target?.closest?.('.gs-help-btn, [data-hover-help]');
     const enteringPopover = event.relatedTarget && popover.contains(event.relatedTarget);
-    const enteringHelp = event.relatedTarget?.closest?.('.gs-help-btn');
-    if (btn && !enteringPopover && !enteringHelp) scheduleHoverClose();
+    const enteringTrigger = event.relatedTarget?.closest?.('.gs-help-btn, [data-hover-help]');
+    if (trigger && trigger !== enteringTrigger && !enteringPopover) scheduleHoverClose();
   });
 
   popover.addEventListener('pointerenter', clearTimer);

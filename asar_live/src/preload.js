@@ -78,6 +78,14 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
     save: payload => ipcRenderer.invoke('prompt-favorites:save', payload || {}),
     remove: id => ipcRenderer.invoke('prompt-favorites:delete', { id })
   },
+  poseCards: {
+    list: () => ipcRenderer.invoke('pose-cards:list'),
+    saveCustom: payload => ipcRenderer.invoke('pose-cards:save-custom', payload || {}),
+    deleteCustom: payload => ipcRenderer.invoke('pose-cards:delete-custom', payload || {}),
+    setImage: payload => ipcRenderer.invoke('pose-cards:set-image', payload || {}),
+    exportPack: payload => ipcRenderer.invoke('pose-cards:export-pack', payload || {}),
+    importPack: () => ipcRenderer.invoke('pose-cards:import-pack')
+  },
   extractPrompt: payload => ipcRenderer.invoke('prompt:extract', payload),
   cancelPromptExtraction: () => ipcRenderer.invoke('prompt:cancel'),
   generateCreator: options => ipcRenderer.invoke('creator:generate', options),
