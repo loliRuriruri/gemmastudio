@@ -5778,7 +5778,28 @@ function refreshCreatorWeightPopover() {
   pop.querySelector('.creator-weight-value').textContent = weight.toFixed(1);
 }
 
+let creatorBooruAcCtrl = null;
+
+function renderBooruDbStatusButton(info = null, check = null) {
+  const btn = document.getElementById('creatorBooruDbUpdateBtn');
+  if (!btn) return;
+  const rows = Number(info?.rowCount) || 0;
+  const ver = info?.versionDate ? ` · ${info.versionDate}` : '';
+  const hasFull = info?.dbSource === 'hdiffusion-local';
+  const countLabel = rows >= 1000 ? `${Math.round(rows / 1000)}K` : `${rows}`;
+  btn.textContent = hasFull ? `태그 DB (${countLabel})` : '태그 DB 업데이트';
+  const avail = Boolean(check?.ok && check.updateAvailable);
+  btn.classList.toggle('has-update', avail);
+  const srcDesc = hasFull
+    ? `Danbooru 전체 태그 DB ${rows.toLocaleString('ko-KR')}개${ver} (Apache-2.0)`
+    : `기본 로컬 태그 ${rows.toLocaleString('ko-KR')}개 사용 중 (클릭해 Danbooru 127K 전체 DB 받기)`;
+  btn.title = avail && check?.latestDate
+    ? `${srcDesc} · 최신 스냅샷(${check.latestDate}) 업데이트 가능`
+    : srcDesc;
+}
+
 function openCreatorPromptWeight(field, event) {
+  if (creatorBooruAcCtrl) creatorBooruAcCtrl.close();
   if (!field || !window.PromptExtractor) return;
   const caret = field.selectionStart ?? 0;
   const token = PromptExtractor.emphasisBounds(field.value, caret);
@@ -13120,6 +13141,40 @@ $('#creatorFcdbAppearanceToggle')?.addEventListener('change', async event => {
   showToast(enabled ? 'fcdb 로컬 DB 로 외형을 보강합니다. 인터넷이 없어도 동작합니다.' : '단부루 API 결과만 사용합니다.');
 });
 
+$('#creatorBooruAutocompleteToggle')?.addEventListener('change', async event => {
+  const enabled = event.target.checked === true;
+  if (!enabled && creatorBooruAcCtrl) creatorBooruAcCtrl.close();
+  await queueCreatorSettingsSave({ creatorBooruAutocomplete: enabled }, { affectConversion: false });
+  showToast(enabled ? 'Danbooru 태그 자동완성을 켰습니다.' : 'Danbooru 태그 자동완성을 껐습니다.');
+});
+
+$('#creatorBooruDbUpdateBtn')?.addEventListener('click', async event => {
+  const btn = event.currentTarget;
+  if (!btn || btn.disabled || !window.gemma?.booruDb?.update) return;
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'DB 받는 중...';
+  try {
+    const res = await window.gemma.booruDb.update({ force: false });
+    if (!res || res.ok === false) {
+      showToast(`태그 DB 업데이트 실패: ${res?.error || '네트워크 오류'}`);
+      btn.textContent = prevText;
+      return;
+    }
+    renderBooruDbStatusButton(res, { ok: true, updateAvailable: false });
+    if (res.alreadyLatest) {
+      showToast(`이미 최신 Danbooru 태그 DB (${Number(res.rowCount || 0).toLocaleString('ko-KR')}개 · ${res.versionDate || '최신'})입니다.`);
+    } else {
+      showToast(`Danbooru 태그 DB 업데이트 완료 (${Number(res.rowCount || 0).toLocaleString('ko-KR')}개 · ${res.versionDate || ''})`);
+    }
+  } catch (error) {
+    btn.textContent = prevText;
+    showToast(`태그 DB 업데이트 실패: ${error?.message || error}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // Creator content-rating selector: applies immediately from the actionbar.
 $('#creatorSafetyLevelSelect').addEventListener('change', async event => {
   const level = event.target.value;
@@ -13353,6 +13408,27 @@ async function initialize() {
   if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = initFidelity;
   if ($('#creatorFidelityLevelInput')) $('#creatorFidelityLevelInput').value = initFidelity;
   if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = initFidelity;
+  if ($('#creatorBooruAutocompleteToggle')) $('#creatorBooruAutocompleteToggle').checked = state.settings?.creatorBooruAutocomplete !== false;
+  if (!creatorBooruAcCtrl && window.BooruAutoComplete && window.gemma?.booruDb?.search) {
+    creatorBooruAcCtrl = window.BooruAutoComplete.init({
+      search: (q, opts) => window.gemma.booruDb.search(q, opts),
+      isEnabled: () => state.settings?.creatorBooruAutocomplete !== false,
+      getKind: field => (String(field?.id || '').includes('Moss') ? 'moss' : 'anima'),
+      fieldIds: [
+        'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNegative',
+        'creatorAnimaFixedTags', 'creatorAnimaRandomNegative', 'creatorAnimaRsCommon',
+        'creatorMossPrompt', 'creatorMossNegative', 'creatorMossRsCommon'
+      ]
+    });
+  }
+  if (window.gemma?.booruDb?.status) {
+    window.gemma.booruDb.status().then(info => {
+      renderBooruDbStatusButton(info, null);
+      if (window.gemma?.booruDb?.checkUpdate) {
+        window.gemma.booruDb.checkUpdate().then(chk => renderBooruDbStatusButton(info, chk)).catch(() => {});
+      }
+    }).catch(() => {});
+  }
   if ($('#creatorConvertedNegativeToggle')) $('#creatorConvertedNegativeToggle').checked = creatorUsesConvertedNegative();
   syncCreatorSamplerRecommend();
   renderCreatorFeatureTests();

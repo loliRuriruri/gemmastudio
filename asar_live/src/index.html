@@ -3450,6 +3450,11 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <input type="checkbox" id="creatorFindOtherNamesToggle">
                 <span>고정 외 이름 찾기</span>
               </label>
+              <label class="creator-prompt-translate" id="creatorBooruAutocompleteField" title="프롬프트 입력 시 커서 위치에 오프라인 Danbooru 태그 자동완성 팝업을 띄웁니다. (@작가, 영문·한글 검색 지원)">
+                <input type="checkbox" id="creatorBooruAutocompleteToggle" checked>
+                <span>태그 자동완성</span>
+              </label>
+              <button type="button" class="creator-preset-open-btn creator-booru-db-btn" id="creatorBooruDbUpdateBtn" title="공개 Danbooru 전체 태그 DB(HDiffusion · Apache-2.0) 상태를 확인하고 최신 일자 스냅샷으로 업데이트합니다.">태그 DB</button>
               </div>
             </footer>
 
@@ -4156,6 +4161,7 @@ spellcheck="false" autocomplete="off">
   <script src="style-dna-ui.js"></script>
   <script src="snapref-sets.js"></script>
   <script src="snapref-compare.js"></script>
+  <script src="booru-autocomplete.js"></script>
   <script src="renderer.js"></script>
   <script src="prompt-extractor.js"></script>
   <script src="prompt-contract.js"></script>

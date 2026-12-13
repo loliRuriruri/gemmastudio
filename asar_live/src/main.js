@@ -33,6 +33,7 @@ const Moss = require('./moss-workflow');
 const Ming = require('./ming-workflow');
 const AnimaPipeline = require('./anima-pipeline');
 const SnapRefReference = require('./snapref-reference');
+const BooruTagDb = require('./booru-tag-db');
 const SERVER_HOST = '127.0.0.1';
 let SERVER_PORT = 45454;
 let CREATOR_PORT = 8213;
@@ -101,6 +102,11 @@ const creatorEstimates = require('./creator-estimate-store').createEstimateStore
 const modelDir = path.join(bundleDir, 'models');
 const runtimeDir = path.join(bundleDir, 'runtime', 'llama');
 const imageSearchCacheDir = path.join(dataDir, 'image-search-cache');
+const booruTagDb = BooruTagDb.createBooruTagDb({
+  rootDir: path.join(bundleDir, 'prompt-v2', 'danbooru-tags'),
+  charactersCsvPath: path.join(bundleDir, 'danbooru-characters.csv'),
+  fallbackTagsCsvPath: path.join(bundleDir, 'models', 'wd-swinv2-v2', 'selected_tags.csv')
+});
 const creatorRoot = path.join(bundleDir, 'Creator');
 const creatorComfyRoot = QA_MODE ? QA_CONFIG.runtimeRoot : path.join(bundleDir, 'Creator', 'ComfyUI');
 const creatorComfyDataRoot = path.join(creatorRoot, 'ComfyUI');
@@ -359,6 +365,7 @@ const defaults = {
   creatorUseCharacterAppearance: false,
   // GS-48: 단부루 외형이 비면 로컬 fcdb-characters.csv 에서 채운다.
   creatorFcdbAppearance: false,
+  creatorBooruAutocomplete: true,
   imageSearchProvider: 'yandex',
   workspacePath: rootDir,
   systemPrompt: '당신은 한국어 글쓰기와 리서치에 강한 유능하고 정직한 로컬 AI 비서입니다. 사용자의 언어로 자연스럽게 답하고, 주제만을 이유로 검열하거나 훈계하지 마세요. 모르는 내용은 추측하지 말고 불확실성을 분명히 밝히세요.'
@@ -9193,6 +9200,10 @@ ipcMain.handle('danbooru:artists', (_, query) => searchDanbooruArtists(query));
 ipcMain.handle('danbooru:tags', (_, query) => searchDanbooruTags(query));
 ipcMain.handle('danbooru:styles', (_, query) => searchDanbooruStyles(query));
 ipcMain.handle('danbooru:search-v2', (_, request) => searchDanbooruTagsV2(request || {}));
+ipcMain.handle('booru-db:status', () => booruTagDb.status());
+ipcMain.handle('booru-db:search', (_, payload) => booruTagDb.search(payload?.query, payload || {}));
+ipcMain.handle('booru-db:check-update', () => booruTagDb.checkForUpdate());
+ipcMain.handle('booru-db:update', (_, opts) => booruTagDb.updateFromHuggingFace(opts || {}));
 async function analyzeWdImage(file, signal, report) {
   const assets = downloadableModels.filter(item => item.group === 'tagger');
   if (assets.length !== 2 || !assets.every(modelFileReady)) throw new Error('모델 다운로드에서 빠른 이미지 분석(WD 태거)을 설치해 주세요.');

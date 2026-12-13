@@ -1,0 +1,357 @@
+'use strict';
+
+(function (root) {
+  function extractActiveToken(value, caret) {
+    const text = String(value == null ? '' : value);
+    const at = Math.max(0, Math.min(Number(caret) || 0, text.length));
+
+    let inQuotes = false;
+    let escape = false;
+    for (let i = 0; i < at; i += 1) {
+      const ch = text[i];
+      if (escape) { escape = false; continue; }
+      if (ch === '\\') { escape = true; continue; }
+      if (ch === '"') inQuotes = !inQuotes;
+    }
+    if (inQuotes) return null;
+
+    let start = at;
+    while (start > 0 && text[start - 1] !== ',' && text[start - 1] !== ';' && text[start - 1] !== '\n' && text[start - 1] !== '\r') {
+      start -= 1;
+    }
+    let end = at;
+    while (end < text.length && text[end] !== ',' && text[end] !== ';' && text[end] !== '\n' && text[end] !== '\r') {
+      end += 1;
+    }
+
+    const beforeCaret = text.slice(start, at);
+    if (/^\([^()]*:\s*-?\d*(?:\.\d*)?$/.test(beforeCaret.trim())) {
+      return null;
+    }
+
+    let leadingSpaces = 0;
+    while (start + leadingSpaces < at && /\s/.test(text[start + leadingSpaces])) {
+      leadingSpaces += 1;
+    }
+    let tokenStart = start + leadingSpaces;
+    if (text[tokenStart] === '(' && tokenStart < at) {
+      tokenStart += 1;
+      while (tokenStart < at && /\s/.test(text[tokenStart])) tokenStart += 1;
+    }
+    let tokenEnd = end;
+    while (tokenEnd > tokenStart && /\s/.test(text[tokenEnd - 1])) {
+      tokenEnd -= 1;
+    }
+    if (tokenEnd > at && text[tokenEnd - 1] === ')') {
+      const colonIdx = text.slice(tokenStart, tokenEnd).lastIndexOf(':');
+      if (colonIdx > 0) tokenEnd = tokenStart + colonIdx;
+    }
+
+    const raw = text.slice(tokenStart, tokenEnd);
+    const typedToCaret = text.slice(tokenStart, at).trim();
+    if (!typedToCaret) return null;
+    const artistMode = typedToCaret.startsWith('@');
+    const cleanQuery = (artistMode ? typedToCaret.slice(1) : typedToCaret).trim();
+    if (artistMode ? cleanQuery.length < 1 : cleanQuery.length < 2) return null;
+
+    return {
+      start: tokenStart,
+      end: tokenEnd,
+      raw,
+      query: typedToCaret,
+      artistMode
+    };
+  }
+
+  function escapeAnimaParens(text) {
+    const plain = String(text || '').replace(/\\([()])/g, '$1');
+    return plain.replace(/[()]/g, m => `\\${m}`);
+  }
+
+  function formatInsertion(item, options = {}) {
+    if (!item) return '';
+    const kind = String(options.kind || 'anima');
+    const rawTag = String(item.tag || item.display || '').trim();
+    const isScore = /^score_\d+/i.test(rawTag);
+    let body = isScore
+      ? rawTag.toLowerCase()
+      : String(item.display || rawTag.replace(/_/g, ' ')).replace(/\s+/g, ' ').trim();
+
+    const category = Number(item.category);
+    if (kind === 'anima') {
+      if (category === 1) {
+        body = `@${escapeAnimaParens(body)}`;
+      } else if (category === 4) {
+        body = escapeAnimaParens(body);
+      }
+    } else if (options.artistMode || item.insertPrefix === '@') {
+      body = `@${body}`;
+    }
+
+    const afterText = String(options.afterText || '');
+    const needsComma = !afterText.trim() || !/^\s*[,;)]/.test(afterText);
+    return needsComma ? `${body}, ` : body;
+  }
+
+  function formatPostCount(count) {
+    const n = Number(count) || 0;
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+    return String(n);
+  }
+
+  const FIELD_MIRROR_STYLE_PROPS = [
+    'direction', 'boxSizing', 'width', 'height', 'overflowX', 'overflowY',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize',
+    'fontSizeAdjust', 'lineHeight', 'fontFamily', 'textAlign', 'textTransform',
+    'textIndent', 'textDecoration', 'letterSpacing', 'wordSpacing', 'tabSize', 'MozTabSize'
+  ];
+
+  function measureCaretViewportCoords(textarea, position) {
+    if (typeof document === 'undefined' || !textarea) return { left: 16, top: 16, lineHeight: 20 };
+    const div = document.createElement('div');
+    const style = window.getComputedStyle(textarea);
+    div.style.position = 'absolute';
+    div.style.visibility = 'hidden';
+    div.style.whiteSpace = 'pre-wrap';
+    div.style.wordWrap = 'break-word';
+    for (const prop of FIELD_MIRROR_STYLE_PROPS) {
+      div.style[prop] = style[prop];
+    }
+    div.textContent = textarea.value.slice(0, position);
+    const span = document.createElement('span');
+    span.textContent = textarea.value.slice(position) || '.';
+    div.appendChild(span);
+    document.body.appendChild(div);
+    const taRect = textarea.getBoundingClientRect();
+    const lineH = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 14) * 1.4;
+    const left = taRect.left + span.offsetLeft - textarea.scrollLeft;
+    const top = taRect.top + span.offsetTop - textarea.scrollTop;
+    div.remove();
+    return { left, top, lineHeight: lineH };
+  }
+
+  function init(options = {}) {
+    if (typeof document === 'undefined') return null;
+    const searchFn = options.search;
+    if (typeof searchFn !== 'function') return null;
+    const isEnabled = typeof options.isEnabled === 'function' ? options.isEnabled : () => true;
+    const getKind = typeof options.getKind === 'function' ? options.getKind : () => 'anima';
+    const fieldIds = Array.isArray(options.fieldIds) ? options.fieldIds : [];
+
+    let pop = document.getElementById('gsBooruAutocomplete');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'gsBooruAutocomplete';
+      pop.className = 'gs-booru-ac';
+      pop.hidden = true;
+      pop.setAttribute('role', 'listbox');
+      pop.setAttribute('aria-label', 'Danbooru 태그 자동완성');
+      document.body.appendChild(pop);
+    }
+
+    let activeField = null;
+    let activeToken = null;
+    let activeItems = [];
+    let activeIndex = 0;
+    let debounceTimer = null;
+    let querySeq = 0;
+
+    function close() {
+      clearTimeout(debounceTimer);
+      activeItems = [];
+      activeIndex = 0;
+      activeToken = null;
+      pop.hidden = true;
+      pop.textContent = '';
+    }
+
+    function positionPopup(field, caretPos) {
+      const coords = measureCaretViewportCoords(field, caretPos);
+      const maxW = Math.min(390, window.innerWidth - 16);
+      const popH = Math.min(300, pop.offsetHeight || 240);
+      const left = Math.max(8, Math.min(coords.left, window.innerWidth - maxW - 8));
+      let top = coords.top + coords.lineHeight + 4;
+      if (top + popH > window.innerHeight - 10 && coords.top - popH - 6 >= 8) {
+        top = coords.top - popH - 6;
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(Math.max(8, top))}px`;
+    }
+
+    function renderList() {
+      pop.textContent = '';
+      if (!activeItems.length) {
+        pop.hidden = true;
+        return;
+      }
+      const listEl = document.createElement('div');
+      listEl.className = 'gs-booru-ac-list';
+      activeItems.forEach((item, idx) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'gs-booru-ac-item' + (idx === activeIndex ? ' is-active' : '');
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+        row.dataset.index = String(idx);
+
+        const badge = document.createElement('span');
+        badge.className = `gs-booru-ac-cat cat-${item.category}`;
+        badge.textContent = item.categoryLabel || '일반';
+
+        const mainCol = document.createElement('span');
+        mainCol.className = 'gs-booru-ac-main';
+        const title = document.createElement('strong');
+        title.textContent = (activeToken?.artistMode || item.insertPrefix === '@') ? `@${item.display}` : item.display;
+        mainCol.appendChild(title);
+
+        if (item.ko) {
+          const ko = document.createElement('small');
+          ko.textContent = item.ko;
+          mainCol.appendChild(ko);
+        }
+
+        const count = document.createElement('span');
+        count.className = 'gs-booru-ac-count';
+        count.textContent = formatPostCount(item.count);
+
+        row.append(badge, mainCol, count);
+        listEl.appendChild(row);
+      });
+
+      const foot = document.createElement('div');
+      foot.className = 'gs-booru-ac-foot';
+      foot.textContent = '↑↓ 이동 · Tab/Enter 삽입 · Esc 닫기 · @작가 검색';
+
+      pop.append(listEl, foot);
+      pop.hidden = false;
+      if (activeField && activeToken) {
+        positionPopup(activeField, activeToken.start);
+      }
+      const activeRow = listEl.querySelector('.is-active');
+      if (activeRow && activeRow.scrollIntoView) {
+        activeRow.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function acceptIndex(index) {
+      const item = activeItems[index];
+      const field = activeField;
+      const token = activeToken;
+      if (!item || !field || !token) return false;
+      const value = String(field.value || '');
+      const afterText = value.slice(token.end);
+      const inserted = formatInsertion(item, {
+        kind: getKind(field),
+        artistMode: token.artistMode,
+        afterText
+      });
+      const nextValue = value.slice(0, token.start) + inserted + afterText;
+      const nextCaret = token.start + inserted.length;
+      field.value = nextValue;
+      try {
+        field.focus({ preventScroll: true });
+        field.setSelectionRange(nextCaret, nextCaret);
+      } catch {}
+      close();
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+
+    async function runQuery(field) {
+      if (!isEnabled()) {
+        close();
+        return;
+      }
+      const caret = field.selectionStart ?? 0;
+      const token = extractActiveToken(field.value, caret);
+      if (!token) {
+        close();
+        return;
+      }
+      const seq = ++querySeq;
+      activeField = field;
+      activeToken = token;
+      try {
+        const res = await searchFn(token.query, { limit: 12 });
+        if (seq !== querySeq || document.activeElement !== field) return;
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (!items.length) {
+          close();
+          return;
+        }
+        activeItems = items;
+        activeIndex = 0;
+        renderList();
+      } catch {
+        if (seq === querySeq) close();
+      }
+    }
+
+    pop.addEventListener('mousedown', event => event.preventDefault());
+    pop.addEventListener('click', event => {
+      const row = event.target.closest('.gs-booru-ac-item');
+      if (!row) return;
+      acceptIndex(Number(row.dataset.index));
+    });
+
+    for (const id of fieldIds) {
+      const field = document.getElementById(id);
+      if (!field || field.dataset.booruAcBound === '1') continue;
+      field.dataset.booruAcBound = '1';
+      field.addEventListener('input', () => {
+        if (!isEnabled()) { close(); return; }
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => runQuery(field), 55);
+      });
+      field.addEventListener('keydown', event => {
+        if (pop.hidden || !activeItems.length || activeField !== field) return;
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          activeIndex = (activeIndex + 1) % activeItems.length;
+          renderList();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          activeIndex = (activeIndex - 1 + activeItems.length) % activeItems.length;
+          renderList();
+        } else if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey)) {
+          event.preventDefault();
+          event.stopPropagation();
+          acceptIndex(activeIndex);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          close();
+        }
+      });
+      field.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (document.activeElement !== field) close();
+        }, 120);
+      });
+      field.addEventListener('scroll', () => {
+        if (!pop.hidden && activeField === field && activeToken) {
+          positionPopup(field, activeToken.start);
+        }
+      });
+    }
+
+    document.addEventListener('mousedown', event => {
+      if (pop.hidden) return;
+      if (pop.contains(event.target) || (activeField && event.target === activeField)) return;
+      close();
+    });
+
+    return { close };
+  }
+
+  const api = {
+    extractActiveToken,
+    formatInsertion,
+    formatPostCount,
+    init
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.BooruAutoComplete = api;
+})(typeof window !== 'undefined' ? window : globalThis);

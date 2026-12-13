@@ -59,6 +59,12 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
   searchDanbooruTags: query => ipcRenderer.invoke('danbooru:tags', query),
   searchDanbooruStyles: query => ipcRenderer.invoke('danbooru:styles', query),
   searchDanbooruTagsV2: request => ipcRenderer.invoke('danbooru:search-v2', request),
+  booruDb: {
+    status: () => ipcRenderer.invoke('booru-db:status'),
+    search: (query, options) => ipcRenderer.invoke('booru-db:search', { query, ...(options || {}) }),
+    checkUpdate: () => ipcRenderer.invoke('booru-db:check-update'),
+    update: options => ipcRenderer.invoke('booru-db:update', options || {})
+  },
   extractPrompt: payload => ipcRenderer.invoke('prompt:extract', payload),
   cancelPromptExtraction: () => ipcRenderer.invoke('prompt:cancel'),
   generateCreator: options => ipcRenderer.invoke('creator:generate', options),

@@ -2673,3 +2673,105 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
     grid-template-columns: minmax(0, 1fr) 64px 96px 26px;
   }
 }
+
+/* Phase 1: Booru Tag AutoComplete Popover & DB Update Button */
+.creator-booru-db-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.creator-booru-db-btn.has-update::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent, #5ea1ff);
+  display: inline-block;
+}
+.gs-booru-ac {
+  position: fixed;
+  z-index: 4200;
+  width: min(390px, calc(100vw - 16px));
+  background: var(--surface-elevated, var(--surface, #1d2129));
+  border: 1px solid var(--border-strong, var(--border, rgba(255, 255, 255, 0.14)));
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+  overflow: hidden;
+  font-size: var(--fs-sm, 12px);
+}
+.gs-booru-ac[hidden] {
+  display: none !important;
+}
+.gs-booru-ac-list {
+  max-height: 264px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  gap: 2px;
+}
+.gs-booru-ac-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.gs-booru-ac-item:hover,
+.gs-booru-ac-item.is-active {
+  background: var(--accent-soft, rgba(94, 161, 255, 0.16));
+}
+.gs-booru-ac-cat {
+  font-size: var(--fs-xs, 11px);
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.gs-booru-ac-cat.cat-1 { color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
+.gs-booru-ac-cat.cat-3 { color: #c084fc; background: rgba(192, 132, 252, 0.16); }
+.gs-booru-ac-cat.cat-4 { color: #4ade80; background: rgba(74, 222, 128, 0.16); }
+.gs-booru-ac-cat.cat-5 { color: #fb923c; background: rgba(251, 146, 60, 0.16); }
+.gs-booru-ac-main {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.gs-booru-ac-main strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gs-booru-ac-main small {
+  font-size: var(--fs-xs, 11px);
+  color: var(--muted, #9aa4b2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gs-booru-ac-count {
+  font-size: var(--fs-xs, 11px);
+  color: var(--muted, #9aa4b2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gs-booru-ac-foot {
+  padding: 5px 10px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  font-size: var(--fs-xs, 11px);
+  color: var(--muted, #9aa4b2);
+  background: rgba(0, 0, 0, 0.12);
+}
