@@ -3280,7 +3280,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   </section>
                   <section class="creator-anima-lora creator-feature-test" id="creatorAnimaCameraPanel">
                     <div class="creator-lora-head">
-                      <label class="creator-lora-master"><input id="creatorAnimaUseCamera" type="checkbox" aria-controls="creatorAnimaCameraSettings" aria-expanded="false"><span><strong>카메라 각도<button type="button" class="gs-help-btn" data-help-title="카메라 각도 조절" data-help="좌우·상하·거리 회전 시점 문장과 전용 LoRA를 함께 적용해 카메라 구도를 직접 제어합니다. 다인 샘플러와 같이 사용할 수 있습니다." aria-label="카메라 도움말" aria-expanded="false">?</button></strong><small>3D 시점 회전과 카메라 LoRA로 구도를 조절합니다.</small></span></label>
+                      <label class="creator-lora-master"><input id="creatorAnimaUseCamera" type="checkbox" aria-controls="creatorAnimaCameraSettings" aria-expanded="false"><span><strong>카메라 각도<button type="button" class="gs-help-btn" data-help-title="카메라 각도 조절" data-help="좌우·상하·거리·기울기 값으로 구도·시점 토큰만 생성해 카메라 물체 렌더링 없이 구도를 제어합니다. 필요 시 선택적으로 LoRA(기본 0)를 더할 수 있으며, 다인 샘플러와 같이 사용할 수 있습니다." aria-label="카메라 도움말" aria-expanded="false">?</button></strong><small>구도·시점 토큰 중심으로 카메라 소품 없이 시점을 제어합니다.</small></span></label>
                       <button class="creator-fold" id="creatorAnimaCameraFold" type="button" hidden>접기</button>
                     </div>
                     <small class="creator-fold-summary" id="creatorAnimaCameraSummary" hidden></small>
@@ -3294,6 +3294,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                         <span class="creator-camera-tick tick-right">오른쪽</span>
                       </div>
                       <p class="creator-camera-readout" id="creatorAnimaCameraReadout">정면 · 눈높이 · 중간 거리</p>
+                      <small id="creatorAnimaCameraTokenPreview" class="creator-camera-token-preview"></small>
                       <small>화면을 드래그하면 카메라가 움직입니다. 가로로 끌면 인물 주위를 돌고, 세로로 끌면 높이가 바뀝니다. 얼굴은 가까운 아래쪽, 정면을 봅니다. 방향키로도 바꿀 수 있습니다.</small>
                       <div class="creator-field-grid four">
                         <label><span>좌우 (−180~180)</span><input id="creatorAnimaCameraAzimuth" type="number" min="-180" max="180" step="1" value="0"></label>
@@ -3303,7 +3304,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                       </div>
                       <div class="creator-field-grid camera-strength">
                         <label><span>문장 강도 (0~5 · 1.2 권장)</span><input id="creatorAnimaCameraStrength" type="number" min="0" max="5" step="0.05" value="1.2"><small>0.8~1.4부터 시작하세요. 0이면 시점 문장을 넣지 않습니다.</small></label>
-                        <label><span>카메라 LoRA 강도 (0~2)</span><input id="creatorAnimaCameraLora" type="number" min="0" max="2" step="0.05" value="1"><small>0이면 시점 문장만 붙이고 LoRA는 쓰지 않습니다.</small></label>
+                        <label><span>카메라 LoRA 강도 (0~2 · 기본 0)</span><input id="creatorAnimaCameraLora" type="number" min="0" max="2" step="0.05" value="0"><small>기본 0(권장): 구도·시점 토큰만 적용해 2D 화풍을 유지하고 카메라 물체 유도를 피합니다.</small></label>
                       </div>
                       <small id="creatorAnimaCameraStatus" role="status">카메라 가중치 확인 중</small>
                       <button class="creator-lora-add" id="creatorOpenCameraWeights" type="button" hidden>카메라 가중치 페이지 열기</button>
@@ -4227,6 +4228,7 @@ spellcheck="false" autocomplete="off">
   <script src="dynamic-prompts.js"></script>
   <script src="pose-catalog.js"></script>
   <script src="camera-viewpoint.js"></script>
+  <script src="anima-camera-angle.js"></script>
   <script src="pose-browser.js"></script>
   <script src="prompt-toolbar.js"></script>
   <script src="renderer.js"></script>

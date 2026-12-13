@@ -38,6 +38,52 @@
     const ksampler = firstOf(nodes, 'KSampler') || firstOf(nodes, 'KSamplerAdvanced');
     const rs = firstOf(nodes, 'RSMultiCharacterSampler');
     const latent = firstOf(nodes, 'EmptyLatentImage') || firstOf(nodes, 'EmptySD3LatentImage') || firstOf(nodes, 'EmptyFlux2LatentImage') || firstOf(nodes, 'EmptyQwenImageLayeredLatentImage');
+    const camNode = firstOf(nodes, 'RSCameraControl') || firstOf(nodes, 'RSAtelierSphereCameraControl');
+    let camera = null;
+    if (source.cameraDebug && typeof source.cameraDebug === 'object') {
+      const d = source.cameraDebug;
+      camera = {
+        enabled: d.enabled !== false,
+        conditioningSource: d.conditioningSource || 'prompt-only',
+        viewpointPrompt: String(d.viewpointPrompt || ''),
+        originalPositive: String(d.originalPositive || ''),
+        finalPositive: String(d.finalPositive || ''),
+        negativeGuardApplied: d.negativeGuardApplied === true,
+        negativeGuardTags: Array.isArray(d.negativeGuardTags) ? d.negativeGuardTags.slice() : [],
+        rearFaceFiltered: d.rearFaceFiltered === true,
+        removedFaceTags: Array.isArray(d.removedFaceTags) ? d.removedFaceTags.slice() : [],
+        loraName: String(d.loraName || ''),
+        loraStrength: d.angles && d.angles.loraStrength != null ? Number(d.angles.loraStrength) : 0,
+        nodeClass: String(d.nodeClass || ''),
+        controlImage: null,
+        angles: d.angles ? { ...d.angles } : null
+      };
+    } else if (camNode) {
+      const ci = camNode.inputs || {};
+      camera = {
+        enabled: ci.enabled !== false,
+        conditioningSource: Number(ci.lora_strength || 0) > 0 ? 'node+lora' : 'node-only',
+        viewpointPrompt: '',
+        originalPositive: '',
+        finalPositive: '',
+        negativeGuardApplied: false,
+        negativeGuardTags: [],
+        rearFaceFiltered: false,
+        removedFaceTags: [],
+        loraName: '',
+        loraStrength: Number(ci.lora_strength || 0),
+        nodeClass: camNode.classType,
+        controlImage: null,
+        angles: {
+          azimuth: ci.azimuth,
+          elevation: ci.elevation,
+          distance: ci.distance,
+          roll: ci.roll,
+          strength: ci.strength,
+          loraStrength: Number(ci.lora_strength || 0)
+        }
+      };
+    }
     const rsPrompts = allOf(nodes, 'PrimitiveStringMultiline');
     const snapSimple = firstOf(nodes, 'SnapRefSimple');
     const snapSockets = firstOf(nodes, 'SnapRefMixSockets');
@@ -240,6 +286,7 @@
       vae: vae ? textOf(vae.inputs.vae_name) : '',
       loras,
       snapRef,
+      camera,
       width,
       height,
       steps,

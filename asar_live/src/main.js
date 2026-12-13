@@ -32,6 +32,7 @@ const Qwen = require('./qwen-workflow');
 const Moss = require('./moss-workflow');
 const Ming = require('./ming-workflow');
 const AnimaPipeline = require('./anima-pipeline');
+const AnimaCameraAngle = require('./anima-camera-angle');
 const SnapRefReference = require('./snapref-reference');
 const BooruTagDb = require('./booru-tag-db');
 const DynamicPrompts = require('./dynamic-prompts');
@@ -2226,10 +2227,12 @@ function creatorSnapWeight(value) {
   return number;
 }
 
-function findCreatorCameraLora() {
-  const names = ['anima/RS-CAMERA-CONTROL-v2.safetensors', 'RS-CAMERA-CONTROL-v2.safetensors'];
+function findCreatorCameraLora(forComfyList = false) {
+  const relNames = [path.join('anima', 'RS-CAMERA-CONTROL-v2.safetensors'), 'RS-CAMERA-CONTROL-v2.safetensors'];
   const root = path.join(creatorComfyRoot, 'models', 'loras');
-  return names.find(name => fs.existsSync(path.join(root, name))) || '';
+  const found = relNames.find(name => fs.existsSync(path.join(root, name))) || '';
+  if (!found) return '';
+  return forComfyList ? found : found.replace(/\\/g, '/');
 }
 
 function findCreatorMossCameraFile(name) {
@@ -2807,6 +2810,7 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
   const useSnapRef = !real && options.useSnapRef === true && options.mode !== 'image';
   const useRsSampler = !real && options.useRsSampler === true && options.mode !== 'image';
   const useCamera = !real && options.useCamera === true && options.mode !== 'image';
+  let animaCameraDebug = null;
   function saveImage(image, mode, outputDenoise) {
     const pipeline = options.kind === 'anima' ? options.animaPipeline : null;
     const output = { width, height };
@@ -2894,7 +2898,9 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       };
     }
     graph['10'] = creatorNode('SaveImage', { filename_prefix: prefix, images: image });
-    return { graph, seed, ...output, mode, denoise: outputDenoise };
+    const out = { graph, seed, ...output, mode, denoise: outputDenoise };
+    if (animaCameraDebug) out.cameraDebug = animaCameraDebug;
+    return out;
   }
   if (real) {
     const realisticModel = realisticModelName() || REALISTIC_MODEL;
@@ -3028,10 +3034,40 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     }
   }
   if (useCamera && !useRsSampler) {
-    graph['60'] = creatorNode('PrimitiveStringMultiline', { value: String(options.prompt || '').trim() });
-    graph['61'] = creatorNode('RSAtelierSphereCameraControl', creatorCameraInputs(options, animaModelRef, creatorRef(60), null, internalWidth / internalHeight));
-    graph['4'].inputs.text = creatorRef(61, 1);
-    animaModelRef = creatorRef(61, 3);
+    const rawPositive = String(options.prompt || '').trim();
+    const rawNegative = String(options.negativePrompt || '').trim();
+    const cameraPlan = AnimaCameraAngle.buildAnimaCameraPlan({
+      cameraAzimuth: options.cameraAzimuth,
+      cameraElevation: options.cameraElevation,
+      cameraDistance: options.cameraDistance,
+      cameraRoll: options.cameraRoll,
+      cameraStrength: options.cameraStrength,
+      cameraLoraStrength: options.cameraLoraStrength,
+      prompt: rawPositive,
+      negativePrompt: rawNegative,
+      syntax: 'ComfyUI',
+      weighting: 'weighted'
+    });
+    graph['4'].inputs.text = cameraPlan.finalPositive;
+    graph['5'].inputs.text = cameraPlan.finalNegative;
+    let appliedLoraName = '';
+    if (cameraPlan.angles.loraStrength > 0) {
+      appliedLoraName = options.cameraLoraName || findCreatorCameraLora(true);
+      if (!appliedLoraName) {
+        throw new Error('카메라 LoRA 가중치가 없습니다. models/loras/anima/RS-CAMERA-CONTROL-v2.safetensors를 확인하거나 LoRA 강도를 0으로 두세요.');
+      }
+      graph['61'] = creatorNode('LoraLoaderModelOnly', {
+        model: animaModelRef,
+        lora_name: appliedLoraName,
+        strength_model: cameraPlan.angles.loraStrength
+      });
+      animaModelRef = creatorRef(61, 0);
+    }
+    animaCameraDebug = {
+      ...cameraPlan,
+      loraName: appliedLoraName.replace(/\\/g, '/'),
+      nodeClass: appliedLoraName ? 'LoraLoaderModelOnly' : 'none'
+    };
   }
   const shiftValue = Number(options.shift);
   if (!real && Number.isFinite(shiftValue) && shiftValue > 0 && Math.abs(shiftValue - 3) > 0.001) {
@@ -3071,13 +3107,48 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     graph['51'] = creatorNode('RSMultiCharacterLoRA', lora);
     graph['52'] = creatorNode('RSMultiCharacterPrompt', promptNode);
     const scene = String(options.rsCommonPrompt || '').trim() || 'single image, one scene, no collage, no panels, no border';
+    const rawNegative = String(options.negativePrompt || '').trim();
     let pipeRef = creatorRef(52);
     let samplerModel = animaModelRef;
+    let rsNegative = rawNegative;
     if (useCamera) {
+      const cameraPlan = AnimaCameraAngle.buildAnimaCameraPlan({
+        cameraAzimuth: options.cameraAzimuth,
+        cameraElevation: options.cameraElevation,
+        cameraDistance: options.cameraDistance,
+        cameraRoll: options.cameraRoll,
+        cameraStrength: options.cameraStrength,
+        cameraLoraStrength: options.cameraLoraStrength,
+        prompt: `${scene}, ${String(options.prompt || '').trim()}`,
+        negativePrompt: rawNegative,
+        syntax: 'ComfyUI',
+        weighting: 'weighted'
+      });
+      const rsCamInputs = creatorCameraInputs(options, animaModelRef, creatorRef(60), creatorRef(52), internalWidth / internalHeight);
+      delete rsCamInputs.model;
+      delete rsCamInputs.lora_strength;
       graph['60'] = creatorNode('PrimitiveStringMultiline', { value: scene });
-      graph['61'] = creatorNode('RSAtelierSphereCameraControl', creatorCameraInputs(options, animaModelRef, creatorRef(60), creatorRef(52), internalWidth / internalHeight));
-      pipeRef = creatorRef(61);
-      samplerModel = creatorRef(61, 3);
+      graph['61'] = creatorNode('RSCameraControl', rsCamInputs);
+      pipeRef = creatorRef(61, 0);
+      let appliedLoraName = '';
+      if (cameraPlan.angles.loraStrength > 0) {
+        appliedLoraName = options.cameraLoraName || findCreatorCameraLora(true);
+        if (!appliedLoraName) {
+          throw new Error('카메라 LoRA 가중치가 없습니다. models/loras/anima/RS-CAMERA-CONTROL-v2.safetensors를 확인하거나 LoRA 강도를 0으로 두세요.');
+        }
+        graph['62'] = creatorNode('LoraLoaderModelOnly', {
+          model: samplerModel,
+          lora_name: appliedLoraName,
+          strength_model: cameraPlan.angles.loraStrength
+        });
+        samplerModel = creatorRef(62, 0);
+      }
+      rsNegative = cameraPlan.finalNegative;
+      animaCameraDebug = {
+        ...cameraPlan,
+        loraName: appliedLoraName.replace(/\\/g, '/'),
+        nodeClass: appliedLoraName ? 'RSCameraControl+LoraLoaderModelOnly' : 'RSCameraControl'
+      };
     }
     graph['53'] = creatorNode('RSMultiCharacterFinalize', { building_pipe: pipeRef });
     const samplerName = ['er_sde', 'euler', 'euler_ancestral', 'dpmpp_2m_sde_gpu'].includes(options.sampler) ? String(options.sampler) : 'er_sde';
@@ -3087,7 +3158,7 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       vae: creatorRef(3),
       character_pipe: creatorRef(53),
       prompt: String(options.rsCommonPrompt || '').trim() || 'single image, one scene, no collage, no panels, no border',
-      negative_prompt: String(options.negativePrompt || '').trim(),
+      negative_prompt: rsNegative,
       width: internalWidth,
       height: internalHeight,
       seed,
@@ -4263,7 +4334,7 @@ async function generateCreator(options = {}) {
     options.cameraDistance = readCamera(options.cameraDistance, 0, 1, 0.5, '거리');
     options.cameraRoll = readCamera(options.cameraRoll, -45, 45, 0, '기울기');
     options.cameraStrength = readCamera(options.cameraStrength, 0, 5, 1.2, '문장 강도');
-    options.cameraLoraStrength = readCamera(options.cameraLoraStrength, 0, 2, 1, 'LoRA 강도');
+    options.cameraLoraStrength = readCamera(options.cameraLoraStrength, 0, 2, kind === 'moss' ? 1 : 0, 'LoRA 강도');
     options.cameraAllowDownload = true;
     if (kind === 'moss' && options.cameraLoraStrength > 0) {
       const mossLora = findCreatorMossCameraFile('moss/RS-CAMERA-CONTROL-MOSS.safetensors');
@@ -4444,8 +4515,16 @@ async function generateCreator(options = {}) {
         if (!info.RSMultiCharacterSampler) throw new Error('다인 샘플러 노드가 없습니다. Creator 엔진을 다시 시작해 주세요.');
       }
       if (useCamera) {
-        const info = await (await creatorFetch('object_info/RSAtelierSphereCameraControl', { signal: controller.signal })).json();
-        if (!info.RSAtelierSphereCameraControl) throw new Error('카메라 노드가 없습니다. Creator 엔진을 다시 시작해 주세요.');
+        if (kind === 'moss') {
+          const info = await (await creatorFetch('object_info/RSAtelierSphereCameraControl', { signal: controller.signal })).json();
+          if (!info.RSAtelierSphereCameraControl) throw new Error('카메라 노드가 없습니다. Creator 엔진을 다시 시작해 주세요.');
+        } else if (useRsSampler) {
+          const info = await (await creatorFetch('object_info/RSCameraControl', { signal: controller.signal })).json();
+          if (!info.RSCameraControl) throw new Error('카메라 노드가 없습니다. Creator 엔진을 다시 시작해 주세요.');
+        }
+        if (kind === 'anima' && options.cameraLoraStrength > 0 && !findCreatorCameraLora(true)) {
+          throw new Error('카메라 LoRA 가중치가 없습니다. models/loras/anima/RS-CAMERA-CONTROL-v2.safetensors를 확인하거나 LoRA 강도를 0으로 두세요.');
+        }
       }
       if (useSnapRef) {
         emit('creator:generation', { state: 'preparing', kind, message: 'SnapRef 참조 이미지를 준비하는 중', percent: 4 });
@@ -4495,9 +4574,22 @@ async function generateCreator(options = {}) {
     }
     let submission = null;
     try {
-      submission = PromptTrace.captureSubmission(built.graph, options.trace || {});
+      submission = PromptTrace.captureSubmission(built.graph, {
+        ...(options.trace || {}),
+        cameraDebug: built.cameraDebug || null
+      });
       if (submission && styleDnaVerification.active) {
         submission.styleDna = styleDnaVerification.metadata;
+      }
+      if (useCamera && built.cameraDebug) {
+        const cam = built.cameraDebug;
+        appendCreatorLog(
+          `[Anima Camera Debug] az=${cam.angles?.azimuth} el=${cam.angles?.elevation} dist=${cam.angles?.distance} roll=${cam.angles?.roll} ` +
+          `src=${cam.conditioningSource} lora=${cam.loraName || 'none'}(${cam.angles?.loraStrength ?? 0}) ` +
+          `negGuard=${cam.negativeGuardApplied ? cam.negativeGuardTags.join('/') : 'bypass'} ` +
+          `rearFilter=${cam.rearFaceFiltered ? cam.removedFaceTags.length : 0} controlImage=none ` +
+          `viewpoint="${cam.viewpointPrompt}"\n`
+        );
       }
     } catch (traceError) {
       submission = { error: String(traceError && traceError.message || traceError), runtimeSeed: null, runtimeSeedStatus: 'unconfirmed' };

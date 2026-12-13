@@ -4108,6 +4108,13 @@ function renderPromptInspector() {
         : ''],
       ['접수 상태', record.submission && (record.submission.status || record.submission.submissionStatus)],
       ['Style DNA', record.submission?.styleDna ? `${record.submission.styleDna.model_id} · ${record.submission.styleDna.strength} · ${record.submission.styleDna.applied_items?.length || 0}항목 · ${String(record.submission.styleDna.style_hash || '').slice(0, 10)}` : ''],
+      ['카메라 각도', record.submission?.camera?.enabled ? [
+        record.submission.camera.viewpointPrompt ? `시점: ${record.submission.camera.viewpointPrompt}` : '',
+        `LoRA: ${record.submission.camera.loraName ? `${record.submission.camera.loraName} (${record.submission.camera.loraStrength})` : '미사용(0)'}`,
+        record.submission.camera.negativeGuardApplied ? `네거티브 보호: ${record.submission.camera.negativeGuardTags.join(', ')}` : '네거티브 보호: 사용자 요청 보존',
+        record.submission.camera.rearFaceFiltered ? `후면 얼굴태그 제외 ${record.submission.camera.removedFaceTags.length}개` : '',
+        '컨트롤 이미지: 없음'
+      ].filter(Boolean).join(' · ') : ''],
       ['최근 오류', record.lastError?.message || '']
     ].filter(([, value]) => value);
     meta.replaceChildren(...rows.map(([term, value]) => {
@@ -6405,6 +6412,27 @@ function syncCreatorCameraOrbit(prefix = 'creatorAnimaCamera') {
   readout.textContent = creatorCameraAngleLabel(prefix);
   orbit.setAttribute('aria-valuenow', String(Math.round(azimuth)));
   orbit.setAttribute('aria-valuetext', readout.textContent);
+  const preview = document.getElementById(`${prefix}TokenPreview`);
+  if (preview && prefix === 'creatorAnimaCamera' && window.AnimaCameraAngle?.buildAnimaCameraPlan) {
+    const strength = creatorCameraNumber(`${prefix}Strength`, 0, 5, 1.2);
+    const loraStrength = creatorCameraNumber(`${prefix}Lora`, 0, 2, 0);
+    const plan = window.AnimaCameraAngle.buildAnimaCameraPlan({
+      cameraAzimuth: azimuth,
+      cameraElevation: elevation,
+      cameraDistance: distance,
+      cameraRoll: roll,
+      cameraStrength: strength,
+      cameraLoraStrength: loraStrength,
+      prompt: elements?.creatorAnimaPrompt?.value || '',
+      negativePrompt: elements?.creatorAnimaNegative?.value || ''
+    });
+    if (!plan.enabled) {
+      preview.textContent = '시점 강도 0 · 시점 토큰을 추가하지 않습니다.';
+    } else {
+      const guardText = plan.negativeGuardApplied ? `네거티브 자동 보호(${plan.negativeGuardTags.join(', ')})` : '사용자 카메라 소품 요청 보존';
+      preview.textContent = `적용 토큰: ${plan.viewpointPrompt || '(없음)'} · ${guardText}`;
+    }
+  }
 }
 
 function setCreatorCameraAngle(azimuth, elevation, prefix = 'creatorAnimaCamera') {
@@ -7149,18 +7177,18 @@ function renderCreatorFeatureTests(forceRefresh = false) {
   }
   const applyCamera = feature => {
     const loraStrength = Number(creatorInputValue('creatorAnimaCameraLora'));
-    const file = feature?.cameraLora || '';
-    if (Number.isFinite(loraStrength) && loraStrength === 0) {
-      cameraStatus.textContent = 'LoRA 강도 0 · 시점 문장만 사용합니다. 가중치는 필요 없습니다.';
+    const file = String(feature?.cameraLora || '').replace(/\\/g, '/');
+    if (!Number.isFinite(loraStrength) || loraStrength === 0) {
+      cameraStatus.textContent = 'LoRA 강도 0 · 구도·시점 토큰과 네거티브 보호만 적용합니다 (카메라 물체 생성 방지).';
       cameraButton.hidden = true;
     } else if (file === 'anima/RS-CAMERA-CONTROL-v2.safetensors') {
-      cameraStatus.textContent = '가중치 준비됨 · anima/RS-CAMERA-CONTROL-v2.safetensors';
+      cameraStatus.textContent = '선택 LoRA 활성 · anima/RS-CAMERA-CONTROL-v2.safetensors';
       cameraButton.hidden = true;
     } else if (file) {
-      cameraStatus.textContent = '가중치가 models/loras 바로 아래에 있습니다. 생성할 때 anima 폴더로 약 33MB를 받습니다.';
+      cameraStatus.textContent = '가중치가 models/loras 바로 아래에 있습니다. anima 폴더 배치가 필요합니다.';
       cameraButton.hidden = false;
     } else {
-      cameraStatus.textContent = '가중치 없음. 카메라를 켠 생성에서 약 33MB를 받습니다.';
+      cameraStatus.textContent = '선택 LoRA 없음 · 강도 0으로 두면 가중치 없이 시점 토큰만 사용합니다.';
       cameraButton.hidden = true;
     }
   };
