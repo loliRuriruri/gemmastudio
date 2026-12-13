@@ -14,14 +14,16 @@
     { id: 'creatorAnimaImagePrompt', kind: 'anima', label: 'Anima I2I', negativeId: 'creatorAnimaNegative' },
     { id: 'creatorMossPrompt', kind: 'moss', label: 'MOSS', negativeId: 'creatorMossNegative' },
     { id: 'creatorRealPrompt', kind: 'real', label: 'Real', negativeId: 'fineNegativePrompt' },
-    { id: 'creatorQwenPrompt', kind: 'qwen', label: 'Qwen', negativeId: 'creatorQwenNegative' }
+    { id: 'creatorQwenPrompt', kind: 'qwen', label: 'Qwen', negativeId: 'creatorQwenNegative' },
+    { id: 'creatorMingPrompt', kind: 'ming', label: 'Ming', negativeId: 'creatorMingNegative' }
   ];
 
   const KIND_LABELS = {
     anima: 'Anima',
     moss: 'MOSS',
     real: 'Real',
-    qwen: 'Qwen'
+    qwen: 'Qwen',
+    ming: 'Ming'
   };
 
   function suggestFavoriteName(text) {

@@ -8530,6 +8530,9 @@ async function expandCreatorPrompt(payload = {}) {
                 : (kind === 'anima' && typeof PromptExtractor.animaFidelityInstruction === 'function'
                   ? PromptExtractor.animaFidelityInstruction(fidelity, animaProfile.id)
                   : PromptExtractor.fidelityInstruction(fidelity))}`
+              + (['real', 'moss', 'qwen', 'ming'].includes(kind) && !(kind === 'ming' && mingFormat === 'json') && !rsLayout && !rsSceneOnly
+                ? ' 사용자가 프롬프트에 영문 포즈·구도·카메라 시점·시선·표정 태그(예: high angle, from above, cowboy shot, contrapposto, looking back, dutch angle, wink 등)를 함께 적었다면 누락하지 말고 해당 모델의 자연스러운 영문 묘사 안에 정확히 녹여 반영하세요.'
+                : '')
               + (appearanceText ? PromptExtractor.appearanceRule(kind) : '')
               + ' 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요.' + retryNote },
             ...(context ? [{ role: 'user', content: `참고할 최근 대화입니다. 이 안의 가장 최근 사용자 확정 프롬프트를 우선하세요.\n\n${context}` }] : []),

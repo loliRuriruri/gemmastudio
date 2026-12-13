@@ -3,6 +3,7 @@
 (function (root) {
   function extractActiveToken(value, caret) {
     const text = String(value == null ? '' : value);
+    if (/^\s*\{[\s\n]*"/.test(text)) return null;
     const at = Math.max(0, Math.min(Number(caret) || 0, text.length));
 
     let inQuotes = false;

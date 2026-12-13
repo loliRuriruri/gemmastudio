@@ -244,7 +244,7 @@
                 <strong>카메라 시점 (Tag 기반 구도 지정)</strong>
                 <span class="gs-cam-compat-badge">SnapRef v3 호환 · 프롬프트 태그 방식</span>
               </div>
-              <small>카메라 LoRA 없이 Danbooru 시점 태그를 생성해 SnapRef 참조 기능과 충돌 없이 함께 사용할 수 있습니다.</small>
+              <small>Anima·Real·MOSS·Qwen·Ming 전 모델에서 카메라 LoRA 없이 Danbooru 시점 태그를 생성해 SnapRef 참조 기능과 충돌 없이 함께 사용할 수 있습니다.</small>
             </div>
             <button type="button" class="gs-wc-close" aria-label="닫기">×</button>
           </div>

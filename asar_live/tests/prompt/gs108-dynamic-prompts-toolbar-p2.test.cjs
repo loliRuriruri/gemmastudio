@@ -215,7 +215,8 @@ test('BooruAutoComplete supports __wildcard token extraction and formatting', ()
     BooruAutoComplete.formatInsertion({ isWildcard: true, tag: 'pose' }, { wildcardMode: true, afterText: '' }),
     '__pose__, '
   );
-  assert.equal(PromptToolbar.TARGET_FIELDS.length, 5);
+  assert.equal(PromptToolbar.TARGET_FIELDS.length, 6);
+  assert.ok(PromptToolbar.TARGET_FIELDS.some(f => f.id === 'creatorMingPrompt' && f.kind === 'ming'));
   assert.equal(PromptToolbar.suggestFavoriteName('1girl, solo, beach\nsunlight'), '1girl');
 });
 

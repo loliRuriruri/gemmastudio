@@ -1440,33 +1440,32 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 4px 6px;
   min-width: 0;
   overflow: visible;
 }
 .creator-actionbar-controls::-webkit-scrollbar { display: none; }
 .creator-actionbar-controls .creator-prompt-translate,
 .creator-actionbar-controls .creator-safety {
-  font-size: 11.5px;
-  gap: 4px;
+  font-size: 11px;
+  gap: 3px;
 }
 .creator-actionbar-controls .creator-prompt-translate input {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 .creator-actionbar-controls .creator-safety select {
-  height: 27px;
-  padding: 0 7px;
-  font-size: 11.5px;
+  height: 25px;
+  padding: 0 5px;
+  font-size: 11px;
 }
 .creator-actionbar-controls .creator-preset-open-btn {
-  height: 27px;
-  padding: 0 10px;
-  font-size: 11.5px;
+  height: 25px;
+  padding: 0 8px;
+  font-size: 11px;
   white-space: nowrap;
   flex: 0 0 auto;
 }
-.creator-tabs,
 .creator-settings-bar,
 .creator-recommend-row,
 .creator-anima-lora .creator-denoise-presets,
@@ -1475,7 +1474,38 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   flex-wrap: wrap;
   overflow: visible;
 }
-.creator-tabs { gap: 5px; }
+.creator-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 6px 8px;
+  min-height: 46px;
+  overflow: hidden;
+}
+.creator-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 6px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 6px;
+}
+.creator-tabs button > span { width: 28px; height: 28px; font-size: 13.5px; }
+.creator-tabs strong {
+  font-size: 11.5px !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.creator-tabs small {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .creator-tabs { flex-wrap: wrap; overflow: visible; }
+  .creator-tabs button { flex: 1 1 110px; }
+}
 .creator-settings-bar,
 .creator-recommend-row,
 .gs2-keep,
@@ -1491,8 +1521,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
 .creator-recommend-row > *,
 .gs2-keep > *,
 .gs2-actions > *,
-.cpi-head-actions > *,
-.creator-tabs button {
+.cpi-head-actions > * {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -3442,7 +3471,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
               <div class="creator-actionbar-controls">
               <label class="creator-prompt-translate" data-hover-help-title="프롬프트 자동 변환" data-hover-help="• 켜면 한글 설명을 선택 모델의 공식 규칙에 맞는 영문/태그로 자동 변환합니다.\n• 끄면 입력한 프롬프트 그대로(또는 Dynamic Prompts만 치환해) 전달합니다.">
                 <input type="checkbox" id="creatorPromptTranslateToggle" checked>
-                <span>프롬프트 자동 변환</span>
+                <span>자동 변환</span>
               </label>
               <label class="creator-safety" data-hover-help-title="수위 설정 (Safety Level)" data-hover-help="• 전체이용가(safe) / 약한 노출(sensitive) / 성인(questionable) / 노골적(explicit) 등급을 제어합니다.\n• Anima 모델에는 안전 태그로도 직접 반영됩니다.">
                 <span>수위</span>
@@ -3463,31 +3492,31 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
               </label>
               <label class="creator-prompt-translate" data-hover-help-title="변환 네거티브 자동 적용" data-hover-help="켜면 자동 변환 시 모델·프로필에 맞는 추천 네거티브 프롬프트를 함께 생성해 적용합니다.">
                 <input type="checkbox" id="creatorConvertedNegativeToggle">
-                <span>변환 네거티브 적용</span>
+                <span>변환 네거티브</span>
               </label>
               <label class="creator-prompt-translate" id="creatorSamplerRecommendField" data-hover-help-title="모델별 권장 수치 자동 사용" data-hover-help="입력칸의 수치를 덮어쓰지 않고, 이번 생성에만 모델·체크포인트·모드별 권장 스텝/CFG/샘플러를 적용합니다.">
                 <input type="checkbox" id="creatorSamplerRecommendToggle">
                 <span id="creatorSamplerRecommendText">추천 수치</span>
               </label>
-              <button type="button" class="creator-preset-open-btn" id="creatorOpenPresetManager" data-hover-help-title="권장값 프리셋 관리" data-hover-help="모델·체크포인트별 권장 스텝·CFG·샘플러·스케줄러 프리셋을 확인하거나 사용자 값으로 저장합니다.">권장값 설정</button>
+              <button type="button" class="creator-preset-open-btn" id="creatorOpenPresetManager" data-hover-help-title="권장값 프리셋 관리" data-hover-help="모델·체크포인트별 권장 스텝·CFG·샘플러·스케줄러 프리셋을 확인하거나 사용자 값으로 저장합니다.">권장값</button>
               <label class="creator-prompt-translate" id="creatorCharacterAppearanceField" data-hover-help-title="단부루 외형 태그 자동 보강" data-hover-help="• 캐릭터 이름을 감지하면 머리색·눈색·특징 태그를 자동으로 채웁니다.\n• SnapRef 캐릭터 참조를 켠 상태에서는 이미지 외형을 우선하므로 캐릭터 외형 자동 추가를 건너뜁니다.">
                 <input type="checkbox" id="creatorCharacterAppearanceToggle">
-                <span>단부루 외형 자동</span>
+                <span>외형 자동</span>
               </label>
 
               <label class="creator-prompt-translate" id="creatorFcdbAppearanceField" data-hover-help-title="FCDB 오프라인 외형 보강" data-hover-help="단부루 외형 자동이 켜져 있을 때 부족한 캐릭터 외형(머리·체형·의상)을 로컬 FCDB 데이터베이스에서 보완합니다.">
                 <input type="checkbox" id="creatorFcdbAppearanceToggle">
-                <span>fcdb 외형 보강</span>
+                <span>FCDB 보강</span>
               </label>
               <label class="creator-prompt-translate" id="creatorFindOtherNamesField" data-hover-help-title="고정 태그 외 인물 탐색" data-hover-help="켜면 자동완성으로 고정하지 않은 일반 텍스트 속 캐릭터 이름도 함께 탐색해 외형 태그를 찾습니다.">
                 <input type="checkbox" id="creatorFindOtherNamesToggle">
-                <span>고정 외 이름 찾기</span>
+                <span>이름 탐색</span>
               </label>
               <label class="creator-prompt-translate" id="creatorBooruAutocompleteField" data-hover-help-title="오프라인 Danbooru 자동완성" data-hover-help="• 입력 중 커서 위치 아래에 154,958개 단부루 태그 추천 팝업을 띄웁니다.\n• 영문·한글 캐릭터명, @작가 검색, __와일드카드__ 자동완성을 모두 지원합니다.">
                 <input type="checkbox" id="creatorBooruAutocompleteToggle" checked>
-                <span>태그 자동완성</span>
+                <span>자동완성</span>
               </label>
-              <button type="button" class="creator-preset-open-btn creator-booru-db-btn" id="creatorBooruDbUpdateBtn" data-hover-help-title="Danbooru 공개 태그 DB 상태 · 업데이트" data-hover-help="HDiffusion 공개 태그 DB(Apache-2.0)와 로컬 캐릭터 DB 병합 상태를 확인하고, 새 스냅샷이 있으면 원클릭으로 원자적 업데이트를 수행합니다.">태그 DB</button>
+              <button type="button" class="creator-preset-open-btn creator-booru-db-btn" id="creatorBooruDbUpdateBtn" data-hover-help-title="Danbooru 공개 태그 DB 상태 · 업데이트" data-hover-help="HDiffusion 공개 태그 DB(Apache-2.0)와 로컬 캐릭터 DB 병합 상태를 확인하고, 새 스냅샷이 있으면 원클릭으로 원자적 업데이트를 수행합니다.">DB</button>
               </div>
             </footer>
 

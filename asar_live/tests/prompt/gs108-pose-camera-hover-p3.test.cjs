@@ -110,3 +110,31 @@ test('Phase 3 UI, IPC, toolbar, and hover-help wiring present across files', () 
     assert.ok(css.includes(cls), `styles.css missing ${cls}`);
   }
 });
+
+test('Half-4K single-row layout and full cross-model prompting parity across all 5 image models', () => {
+  const html = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(SRC, 'styles.css'), 'utf8');
+  const main = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8');
+  const renderer = fs.readFileSync(path.join(SRC, 'renderer.js'), 'utf8');
+  const BooruAutoComplete = require(path.join(SRC, 'booru-autocomplete.js'));
+
+  // 1. Single-row tabs & compact actionbar
+  assert.match(html, /\.creator-tabs\s*\{[^}]*flex-wrap:\s*nowrap;/);
+  assert.match(html, /\.creator-tabs button\s*\{[^}]*flex:\s*1 1 0;/);
+  assert.match(css, /\.creator-tabs button\s*\{[^}]*flex:\s*1 1 0;/);
+
+  // 2. All 5 image models wired into BooruAutoComplete
+  for (const id of ['creatorAnimaPrompt', 'creatorMossPrompt', 'creatorRealPrompt', 'creatorQwenPrompt', 'creatorMingPrompt', 'fineNegativePrompt']) {
+    assert.ok(renderer.includes(`'${id}'`), `BooruAutoComplete missing field ${id}`);
+  }
+
+  // 3. Figma JSON suppresses autocomplete cleanly
+  assert.equal(BooruAutoComplete.extractActiveToken('{\n  "canvas_settings": {"aspect": "1:1"}', 25), null);
+  assert.ok(BooruAutoComplete.extractActiveToken('1girl, standing', 15) !== null);
+
+  // 4. Ming natural mode allows Dynamic Prompts while JSON guard remains
+  assert.ok(renderer.includes("options.kind === 'ming' && (options.mingFormat === 'json'"), 'Missing Ming JSON-only Dynamic Prompts guard');
+
+  // 5. Non-Anima LLM conversion preserves pose/camera tags
+  assert.ok(main.includes("['real', 'moss', 'qwen', 'ming'].includes(kind)"), 'Missing cross-model pose/camera preservation instruction in main.js');
+});

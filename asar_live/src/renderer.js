@@ -1419,14 +1419,14 @@ function syncCreatorSamplerRecommend() {
   if (field) {
     field.hidden = !recommended;
     if (recommended) {
-      field.title = `${recommended.detail || ''}${recommended.basis ? ` — ${recommended.basis}` : ''}`;
+      const fullTip = `${recommended.detail || ''}${recommended.basis ? ` — ${recommended.basis}` : ''}`;
+      field.setAttribute('data-hover-help-title', '모델별 권장 수치');
+      field.setAttribute('data-hover-help', `${recommended.text || ''}${fullMode ? ' · 전체' : ''} (${enabled ? '적용 중' : '꺼짐'})\n${fullTip}`);
+      field.removeAttribute('title');
     }
   }
   if (text && recommended) {
-    const prefix = recommended.source === 'user' ? '사용자 추천' : '추천';
-    text.textContent = enabled
-      ? `${prefix} ${recommended.text}${fullMode ? ' · 전체' : ''} 적용 중`
-      : `${prefix} ${recommended.text}`;
+    text.textContent = enabled ? '추천 적용' : '추천 수치';
   }
   const notes = { real: 'creatorRealSamplerNote', anima: 'creatorAnimaSamplerNote', qwen: 'creatorQwenSamplerNote', moss: 'creatorMossSamplerNote', ming: 'creatorMingSamplerNote' };
   for (const [tab, id] of Object.entries(notes)) {
@@ -5789,15 +5789,18 @@ function renderBooruDbStatusButton(info = null, check = null) {
   const ver = info?.versionDate ? ` · ${info.versionDate}` : '';
   const hasFull = info?.dbSource === 'hdiffusion-local';
   const countLabel = rows >= 1000 ? `${Math.round(rows / 1000)}K` : `${rows}`;
-  btn.textContent = hasFull ? `태그 DB (${countLabel})` : '태그 DB 업데이트';
+  btn.textContent = hasFull ? `DB ${countLabel}` : 'DB 받기';
   const avail = Boolean(check?.ok && check.updateAvailable);
   btn.classList.toggle('has-update', avail);
   const srcDesc = hasFull
     ? `Danbooru 전체 태그 DB ${rows.toLocaleString('ko-KR')}개${ver} (Apache-2.0)`
-    : `기본 로컬 태그 ${rows.toLocaleString('ko-KR')}개 사용 중 (클릭해 Danbooru 127K 전체 DB 받기)`;
-  btn.title = avail && check?.latestDate
-    ? `${srcDesc} · 최신 스냅샷(${check.latestDate}) 업데이트 가능`
+    : `기본 로컬 태그 ${rows.toLocaleString('ko-KR')}개 사용 중 (클릭해 Danbooru 155K 전체 DB 받기)`;
+  const fullHelp = avail && check?.latestDate
+    ? `${srcDesc}\n최신 스냅샷(${check.latestDate}) 업데이트 가능 — 클릭해 갱신하세요.`
     : srcDesc;
+  btn.setAttribute('data-hover-help-title', 'Danbooru 공개 태그 DB');
+  btn.setAttribute('data-hover-help', fullHelp);
+  btn.removeAttribute('title');
 }
 
 function openCreatorPromptWeight(field, event) {
@@ -10131,7 +10134,7 @@ async function startCreatorGeneration(control = {}) {
         );
         const request = shouldUseKeptSource ? keptSource : rawFieldPrompt;
         const hasDynamicInRequest = Boolean(
-          options.kind !== 'ming'
+          !(options.kind === 'ming' && (options.mingFormat === 'json' || /^\s*\{[\s\n]*"/.test(request)))
           && typeof window !== 'undefined'
           && typeof window.DynamicPrompts?.hasDynamicSyntax === 'function'
           && window.DynamicPrompts.hasDynamicSyntax(request)
@@ -10407,7 +10410,7 @@ async function startCreatorGeneration(control = {}) {
     let manualLooks = [];
     let manualAppearance = '';
     if (
-      options.kind !== 'ming'
+      !(options.kind === 'ming' && (options.mingFormat === 'json' || /^\s*\{[\s\n]*"/.test(manualSource)))
       && typeof window !== 'undefined'
       && typeof window.DynamicPrompts?.hasDynamicSyntax === 'function'
       && window.DynamicPrompts.hasDynamicSyntax(manualSource)
@@ -13453,11 +13456,22 @@ async function initialize() {
       search: (q, opts) => window.gemma.booruDb.search(q, opts),
       listWildcards: () => window.gemma?.wildcards?.list?.(),
       isEnabled: () => state.settings?.creatorBooruAutocomplete !== false,
-      getKind: field => (String(field?.id || '').includes('Moss') ? 'moss' : 'anima'),
+      getKind: field => {
+        const id = String(field?.id || '');
+        if (id.includes('Anima')) return 'anima';
+        if (id.includes('Moss')) return 'moss';
+        if (id.includes('Qwen')) return 'qwen';
+        if (id.includes('Ming')) return 'ming';
+        if (id.includes('Real') || id.includes('fine')) return 'real';
+        return 'anima';
+      },
       fieldIds: [
         'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNegative',
         'creatorAnimaFixedTags', 'creatorAnimaRandomNegative', 'creatorAnimaRsCommon',
-        'creatorMossPrompt', 'creatorMossNegative', 'creatorMossRsCommon'
+        'creatorMossPrompt', 'creatorMossNegative', 'creatorMossRsCommon',
+        'creatorRealPrompt', 'fineNegativePrompt',
+        'creatorQwenPrompt', 'creatorQwenNegative',
+        'creatorMingPrompt', 'creatorMingNegative'
       ]
     });
   }
