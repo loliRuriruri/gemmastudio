@@ -205,6 +205,8 @@ let remoteReconnectTimer = null;
 // 셰임과 SSH 터널은 앱이 직접 띄울 수 있습니다. 앱이 꺼져 있던 사이 하나만 죽어도
 // 다음 실행에서 스스로 복구하도록 하기 위함입니다.
 let remoteShimProcess = null;
+// The endpoint the app's shim was started against (GEMMASTUDIO_DGX_UPSTREAM). Empty: the shim finds one itself.
+let remoteShimUpstream = '';
 let remoteTunnelProcess = null;
 // 접속 정보는 배포 폴더의 설정 파일에서 읽습니다(없으면 자동 복구를 건너뜁니다).
 const remoteConfigFile = QA_MODE ? QA_CONFIG.remoteConfig : path.join(rootDir, '_dgx_work', 'dgx-remote.json');
@@ -229,7 +231,60 @@ function readRemoteConfig() {
 }
 
 function remoteTunnelPort() {
-  return Number(readRemoteConfig().tunnelPort) || 18000;
+  return Number((remoteTunnelSpec(readRemoteConfig()) || {}).tunnelPort) || 18000;
+}
+
+// Spark 1 serves one LLM at a time, switched in the DGX Control Center: Qwen3.8 or Qwen4 on :8000 (reached through an
+// SSH tunnel to its loopback), or GLM-5.3 Flash TP1 on :8888, which listens on the Spark's LAN address only, so the app
+// reaches it directly (directUrl) and a tunnel to loopback cannot. A direct target needs no tunnel; in auto mode the
+// Qwen tunnel is still the one kept ready, for the switch back.
+function remoteTunnelSpec(config) {
+  if (!config || !config.directUrl) return config || {};
+  if (config.autoSelect === false) return null;
+  const qwen = GS24_CANDIDATES.find(c => c.id === 'dgx1-qwen');
+  return qwen ? { ...config, ...qwen, directUrl: undefined } : null;
+}
+
+// The OpenAI-compatible endpoints to ask, in order, for the model Spark 1 serves now: the configured target first,
+// then (auto mode only) the known tunnels and the LAN endpoints. A manual pin (autoSelect=false) is used alone.
+function activeUpstreamCandidates(config, candidates) {
+  const list = [];
+  const add = url => {
+    const text = String(url || '').replace(/\/+$/, '');
+    if (text && !list.includes(text)) list.push(text);
+  };
+  const cfg = config || {};
+  if (cfg.directUrl) add(cfg.directUrl);
+  else if (Number(cfg.tunnelPort)) add(`http://127.0.0.1:${Number(cfg.tunnelPort)}`);
+  if (cfg.autoSelect === false) return list;
+  add('http://127.0.0.1:18000');
+  add('http://127.0.0.1:18020');
+  for (const c of candidates || []) {
+    if (c.directUrl) add(c.directUrl);
+    else if (c.dgxHost === '192.168.0.70' && Number(c.tunnelPort)) add(`http://127.0.0.1:${Number(c.tunnelPort)}`);
+  }
+  return list;
+}
+
+// The first endpoint whose /v1/models lists a model: { url, model }, or null when none serves (switching, stopped).
+async function resolveActiveUpstream(urls, timeoutMs = 1500) {
+  for (const url of urls) {
+    try {
+      const response = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!response.ok) continue;
+      const data = await response.json();
+      const first = data && Array.isArray(data.data) ? data.data[0] : null;
+      if (first && first.id) return { url, model: String(first.id) };
+    } catch {}
+  }
+  return null;
+}
+
+// "SSH 터널 :18000" or "직접 연결 192.168.0.70:8888", for the status line.
+function upstreamLabel(url) {
+  const match = /^https?:\/\/([^/:]+):(\d+)/.exec(String(url || ''));
+  if (!match) return '';
+  return match[1] === '127.0.0.1' || match[1] === 'localhost' ? `SSH 터널 :${match[2]}` : `직접 연결 ${match[1]}:${match[2]}`;
 }
 
 function remoteUpstreamUrl() {
@@ -242,24 +297,34 @@ function remoteShimBinary() {
 
 // 셰임이 떠 있지 않으면 앱이 직접 기동합니다. (예전에는 런처 스크립트에만 의존해서
 // 셰임이 죽으면 사용자가 스크립트를 다시 실행할 때까지 연결이 끊긴 채로 남았습니다.)
-function ensureRemoteShim() {
+// A manual pin (autoSelect=false) keeps the shim on the pinned endpoint even when another one serves.
+function pinnedUpstream(config) {
+  return config && config.autoSelect === false ? (activeUpstreamCandidates(config, [])[0] || '') : '';
+}
+
+function ensureRemoteShim(upstream = remoteShimUpstream || pinnedUpstream(readRemoteConfig())) {
   if (!REMOTE_INFERENCE) return false;
   if (remoteShimProcess && remoteShimProcess.exitCode === null) return true;
   const binary = remoteShimBinary();
   if (!fs.existsSync(binary)) return false;
   try {
-    remoteShimProcess = spawn(binary, ['--port', String(SERVER_PORT), '--host', SERVER_HOST, '--model', 'remote-qwen'], {
+    const env = {
+      ...process.env,
+      GEMMASTUDIO_DGX_LOG_BODIES: process.env.GEMMASTUDIO_DGX_LOG_BODIES === '1' ? '1' : '0'
+    };
+    if (upstream) env.GEMMASTUDIO_DGX_UPSTREAM = upstream;
+    const child = spawn(binary, ['--port', String(SERVER_PORT), '--host', SERVER_HOST, '--model', 'remote-qwen'], {
       cwd: path.dirname(binary),
       windowsHide: true,
       stdio: 'ignore',
-      env: {
-        ...process.env,
-        GEMMASTUDIO_DGX_LOG_BODIES: process.env.GEMMASTUDIO_DGX_LOG_BODIES === '1' ? '1' : '0'
-      }
+      env
     });
-    remoteShimProcess.on('error', () => { remoteShimProcess = null; });
-    remoteShimProcess.on('exit', () => { remoteShimProcess = null; });
-    appendServerLog(`Remote shim spawn: ${binary} (pid ${remoteShimProcess.pid})`);
+    remoteShimProcess = child;
+    remoteShimUpstream = upstream || '';
+    // A replaced shim exits after its successor started: only forget the process that exited.
+    child.on('error', () => { if (remoteShimProcess === child) remoteShimProcess = null; });
+    child.on('exit', () => { if (remoteShimProcess === child) remoteShimProcess = null; });
+    appendServerLog(`Remote shim spawn: ${binary} (pid ${child.pid})${upstream ? ` -> ${upstream}` : ''}`);
     return true;
   } catch (error) {
     appendServerLog(`Remote shim spawn failed: ${error.message}`);
@@ -272,7 +337,8 @@ function ensureRemoteShim() {
 function ensureRemoteTunnel() {
   if (!REMOTE_INFERENCE) return false;
   if (remoteTunnelProcess && remoteTunnelProcess.exitCode === null) return true;
-  const config = readRemoteConfig();
+  const config = remoteTunnelSpec(readRemoteConfig());
+  if (!config) return false;
   const sshKey = String(config.sshKey || '');
   const dgxHost = String(config.dgxHost || '');
   if (!sshKey || !dgxHost || !fs.existsSync(sshKey)) return false;
@@ -1050,8 +1116,10 @@ let gs20ModelCache = { id: '', at: 0 };
 async function gs20ActiveModel() {
   if (!REMOTE_INFERENCE) return path.basename(modelPath());
 
-  // 이미 확인된 모델
-  if (remoteInfo && remoteInfo.model) return String(remoteInfo.model);
+  // 이미 확인된 모델 (최근 10초 안에 연결이 확인된 경우만: 모델 전환 뒤 이전 ID 로 캐시 키를 만들지 않는다)
+  if (remoteInfo && remoteInfo.model && remoteInfo.reachable && Date.now() - (remoteInfo.checkedAt || 0) < 10000) {
+    return String(remoteInfo.model);
+  }
 
   // 캐시 (10초)
   const now = Date.now();
@@ -4812,7 +4880,7 @@ async function probeRemote(timeoutMs = 1600) {
     const data = await list.json();
     const id = data?.data?.[0]?.id;
     const model = id ? String(id) : remoteInfo.model;
-    remoteInfo = { reachable: true, shim: true, model, endpoint, checkedAt: Date.now(), error: '', probing: false };
+    remoteInfo = { reachable: true, shim: true, model, endpoint, upstream: remoteShimUpstream, checkedAt: Date.now(), error: '', probing: false };
     persistRemoteModel(model);
   } catch (error) {
     // 마지막으로 확인된 모델 이름은 유지해 UI 가 대상 모델을 계속 표시할 수 있게 합니다.
@@ -4832,6 +4900,22 @@ async function probeRemote(timeoutMs = 1600) {
 // 연결이 안 될 때 셰임 → 터널 순서로 직접 되살려 봅니다.
 async function recoverRemote() {
   if ((await probeRemote(2000)).reachable) return true;
+  // The model may have moved (Control Center switched Qwen :8000 <-> GLM :8888): point the app's shim at whichever
+  // endpoint serves now. Only done after the shim's own upstream stopped answering, so no live request is cut.
+  const active = await resolveActiveUpstream(activeUpstreamCandidates(readRemoteConfig(), GS24_CANDIDATES));
+  if (active && active.url !== remoteShimUpstream) {
+    appendServerLog(`[GS-LLM] active upstream: ${active.url} (${active.model})`);
+    if (remoteShimProcess && remoteShimProcess.exitCode === null) {
+      try { remoteShimProcess.kill(); } catch {}
+      remoteShimProcess = null;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    remoteShimUpstream = active.url;
+    if (ensureRemoteShim(active.url)) {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      if ((await probeRemote(2500)).reachable) return true;
+    }
+  }
   if (!remoteInfo.shim && ensureRemoteShim()) {
     await new Promise(resolve => setTimeout(resolve, 1200));
     if ((await probeRemote(2500)).reachable) return true;
@@ -4876,7 +4960,7 @@ function backendStatus(detail = '') {
     else state = serverState === 'loading' ? 'loading' : 'offline';
     if (!resolvedDetail) {
       resolvedDetail = remote.reachable
-        ? `DGX Spark 연결됨${remote.model ? ` · ${remote.model}` : ''}`
+        ? `DGX Spark 연결됨${remote.model ? ` · ${remote.model}` : ''}${upstreamLabel(remote.upstream) ? ` · ${upstreamLabel(remote.upstream)}` : ''}`
         : remote.shim
           // 셰임은 살아 있으므로 남은 구간(DGX 또는 SSH 터널)이 문제입니다.
           ? `DGX 응답 없음 · SSH 터널(127.0.0.1:${remoteTunnelPort()})을 확인하세요`
@@ -4890,6 +4974,8 @@ function backendStatus(detail = '') {
     endpoint: remoteEndpoint(),
     remote,
     remoteModel: remote.model || '',
+    remoteUpstream: remote.upstream || '',
+    remoteUpstreamLabel: upstreamLabel(remote.upstream),
     remoteReachable: Boolean(remote.reachable),
     binary,
     model,
@@ -4925,20 +5011,68 @@ const GS24_CANDIDATES = [
     tunnelPort: 18020
   },
   {
-    id: 'glm',
-    name: 'GLM5.3-Cluster',
+    // Qwen3.8 (vLLM) or Qwen4 (llama.cpp) on DGX1 :8000, through the app's own tunnel.
+    // (This entry was named GLM5.3-Cluster while the GLM TP2 cluster served on :8000.)
+    id: 'dgx1-qwen',
+    name: 'DGX1 Qwen (:8000)',
     dgxUser: 'a2katsu2',
     dgxHost: '192.168.0.70',
     sshKey: path.join(os.homedir(), '.ssh', 'id_ed25519_dgx1'),
     remotePort: 8000,
     tunnelPort: 18040
+  },
+  {
+    // GLM-5.3 Flash TP1 (TensorFold) listens on DGX1's LAN address only: reached directly, no SSH tunnel.
+    id: 'glm',
+    name: 'DGX1 GLM-5.3 TP1 (:8888)',
+    dgxUser: 'a2katsu2',
+    dgxHost: '192.168.0.70',
+    sshKey: path.join(os.homedir(), '.ssh', 'id_ed25519_dgx1'),
+    remotePort: 8888,
+    tunnelPort: 0,
+    directUrl: 'http://192.168.0.70:8888'
   }
 ];
 
 let gs24Picked = null;
 
+// A LAN endpoint (GLM TP1) is measured the same way, over HTTP from this PC instead of curl over ssh.
+async function gs24ProbeDirect(candidate) {
+  const started = Date.now();
+  let model = '';
+  try {
+    const list = await fetch(`${candidate.directUrl}/v1/models`, { signal: AbortSignal.timeout(4000) });
+    const data = list.ok ? await list.json() : null;
+    const first = data && Array.isArray(data.data) ? data.data[0] : null;
+    model = first && first.id ? String(first.id) : '';
+  } catch {}
+  if (!model) return { ok: false, reason: 'no models', elapsed: Date.now() - started };
+  const inferStart = Date.now();
+  let text = '';
+  try {
+    const response = await fetch(`${candidate.directUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: 'Reply with exactly: OK' }],
+        stream: false,
+        reasoning_effort: 'none',
+        temperature: 0,
+        max_tokens: 8
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const j = response.ok ? await response.json() : null;
+    text = String((j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '');
+  } catch {}
+  if (!text) return { ok: false, reason: 'inference failed', model, elapsed: Date.now() - started };
+  return { ok: true, model, elapsed: Date.now() - inferStart, listMs: inferStart - started };
+}
+
 /** ssh 너머 vLLM 응답 시간 측정 */
 function gs24Probe(candidate) {
+  if (candidate.directUrl) return gs24ProbeDirect(candidate);
   // GS-34: /v1/models 는 GPU 가 꽉 차 있어도 즉시 응답하므로 추론 속도를 반영하지 못한다.
   //   → 짧은 추론 1회를 실제로 돌려 왕복 시간을 잰다.
   return new Promise((resolve) => {
@@ -5065,6 +5199,7 @@ async function gs24SelectFastest() {
     sshKey: best.candidate.sshKey,
     tunnelPort: best.candidate.tunnelPort,
     remotePort: best.candidate.remotePort,
+    ...(best.candidate.directUrl ? { directUrl: best.candidate.directUrl } : {}),
     sshCommand: 'ssh',
     _comment: 'GS-34: auto-selected by real inference latency',
     autoSelect: true,
@@ -5104,14 +5239,21 @@ ipcMain.handle('dgxhost:list', async () => {
       host: String(cur.dgxHost || ''),
       port: Number(cur.remotePort) || 0,
       tunnelPort: Number(cur.tunnelPort) || 0,
+      directUrl: String(cur.directUrl || ''),
       selected: cur._selected || null
+    },
+    active: {
+      model: remoteInfo.reachable ? String(remoteInfo.model || '') : '',
+      upstream: remoteInfo.reachable ? String(remoteInfo.upstream || '') : '',
+      label: remoteInfo.reachable ? upstreamLabel(remoteInfo.upstream) : ''
     },
     candidates: GS24_CANDIDATES.map((c) => ({
       id: c.id,
       name: c.name,
       host: c.dgxHost,
       port: c.remotePort,
-      tunnelPort: c.tunnelPort
+      tunnelPort: c.tunnelPort,
+      direct: Boolean(c.directUrl)
     }))
   };
 });
@@ -5128,6 +5270,7 @@ ipcMain.handle('dgxhost:select', async (_event, payload) => {
     sshKey: cand.sshKey,
     tunnelPort: cand.tunnelPort,
     remotePort: cand.remotePort,
+    ...(cand.directUrl ? { directUrl: cand.directUrl } : {}),
     sshCommand: 'ssh',
     _comment: 'GS-34: manually pinned by user',
     autoSelect: false,
@@ -5157,6 +5300,8 @@ ipcMain.handle('dgxhost:select', async (_event, payload) => {
       try { remoteShimProcess.kill(); } catch (e) {}
       remoteShimProcess = null;
     }
+    remoteShimUpstream = '';
+    remoteInfo = { ...remoteInfo, reachable: false };
   } catch (e) {}
   await recoverRemote();
   return { ok: true, host: cand.name, model: remoteInfo.model || '' };

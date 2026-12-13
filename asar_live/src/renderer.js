@@ -17437,11 +17437,17 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       list.appendChild(row);
     });
 
+    // 자동 모드에서도 지금 응답하는 DGX1 모델과 연결 경로를 보여 준다 (Control Center 전환 후 자동 갱신).
+    var active = data.active || {};
+    var activeName = active.model ? String(active.model).split('/').pop() : '';
     if (data.autoSelect) {
-      btn.textContent = 'DGX 자동 ▾';
+      btn.textContent = 'DGX 자동' + (activeName ? ' · ' + activeName : ' · 연결 확인 중') + ' ▾';
     } else if (data.current && data.current.selected) {
       btn.textContent = data.current.selected.name + ' ▾';
     }
+    btn.title = activeName
+      ? ('사용 중인 LLM: ' + active.model + (active.label ? ' · ' + active.label : ''))
+      : '사용 가능한 DGX LLM 없음 (모델 전환 중이거나 연결이 끊김)';
   }
 
   function refresh() {
@@ -17477,6 +17483,8 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
 
   document.addEventListener('DOMContentLoaded', refresh);
   setTimeout(refresh, 1500);
+  // IPC only (reads the saved choice and the last probe result): no extra SSH or network polling.
+  setInterval(refresh, 15000);
 })();
 /* ===== GS-34 끝 ===== */
 
