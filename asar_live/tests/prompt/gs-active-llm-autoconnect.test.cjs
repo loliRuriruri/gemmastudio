@@ -39,9 +39,9 @@ function context(extra = {}) {
   });
   vm.runInContext(sliceConst('GS24_CANDIDATES'), ctx);
   for (const name of [
-    'normalizeShimUpstreamBase', 'readActiveLlmDescriptor', 'bumpRemoteGeneration', 'isDirectUpstreamUrl',
-    'upstreamEndpointLabel', 'remoteTunnelSpec', 'activeUpstreamCandidates', 'resolveActiveUpstream', 'upstreamLabel',
-    'pinnedUpstream'
+    'normalizeShimUpstreamBase', 'isApprovedUpstreamUrl', 'isActiveLlmDescriptorFresh', 'readActiveLlmDescriptor',
+    'bumpRemoteGeneration', 'isDirectUpstreamUrl', 'upstreamEndpointLabel', 'remoteTunnelSpec',
+    'activeUpstreamCandidates', 'resolveActiveUpstream', 'upstreamLabel', 'pinnedUpstream'
   ]) {
     vm.runInContext(sliceFunction(name), ctx);
   }
@@ -283,5 +283,55 @@ test('Phase 3 ambiguity guard refuses blind selection under strict mode when 2 d
   } finally {
     m1.close();
     m2.close();
+  }
+});
+
+test('Phase 2/3 unapproved external URL, stale descriptor fallback, mismatch detection, and same-model revision cache busting', async () => {
+  const live = await fakeLLM('Qwen4 DealignAI Q8 + Korean Fix');
+  try {
+    let desc = {
+      version: 1,
+      state: 'ready',
+      model_id: 'Evil/Model',
+      api_base_url: 'https://evil.example.com/v1',
+      updated_at: '2099-01-01T00:00:00Z'
+    };
+    const ctx = context({
+      REMOTE_INFERENCE: true,
+      remoteInfo: { model: 'FutureOrg/Nova-72B', revision: 'rev-a', reachable: true, checkedAt: Date.now() },
+      gs20ModelCache: { id: 'FutureOrg/Nova-72B', revision: 'rev-a', at: Date.now() },
+      remoteEndpoint: () => live.url,
+      persistRemoteModel: () => {},
+      modelPath: () => 'local.gguf'
+    });
+    ctx.readActiveLlmDescriptor = () => desc;
+    vm.runInContext(sliceFunction('gs20ActiveRevision'), ctx);
+    vm.runInContext(sliceFunction('gs20ActiveModel'), ctx);
+
+    const rejected = await ctx.resolveActiveUpstream([live.url], 800);
+    assert.equal(rejected.blocked, true);
+    assert.equal(rejected.state, 'error');
+
+    // Stale switching descriptor recovers to live verified candidate
+    desc = { version: 1, state: 'switching', model_id: 'Qwen4 DealignAI Q8 + Korean Fix', updated_at: '2020-01-01T00:00:00Z', switching_ttl_sec: 60 };
+    const recovered = await ctx.resolveActiveUpstream([live.url], 800);
+    assert.equal(recovered.url, live.url);
+    assert.equal(recovered.model, 'Qwen4 DealignAI Q8 + Korean Fix');
+
+    // Mismatched model_id clears stale descriptor revision
+    desc = { version: 1, state: 'ready', model_id: 'OldModel', revision: 'stale-rev', api_base_url: live.url, updated_at: '2099-01-01T00:00:00Z' };
+    const mismatched = await ctx.resolveActiveUpstream([live.url], 800);
+    assert.equal(mismatched.mismatchDetected, true);
+    assert.equal(mismatched.revision, '');
+
+    // Same model_id with bumped weight revision invalidates conversion identity/cache
+    live.model = 'FutureOrg/Nova-72B';
+    desc = { version: 1, state: 'ready', model_id: 'FutureOrg/Nova-72B', revision: 'rev-b', updated_at: '2099-01-01T00:00:00Z' };
+    assert.equal(ctx.gs20ActiveRevision(), 'rev-b');
+    const resolvedModel = await ctx.gs20ActiveModel();
+    assert.equal(resolvedModel, 'FutureOrg/Nova-72B');
+    assert.equal(ctx.gs20ModelCache.revision, 'rev-b');
+  } finally {
+    live.close();
   }
 });

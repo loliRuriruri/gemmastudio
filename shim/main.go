@@ -21,6 +21,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,9 +31,10 @@ import (
 )
 
 const (
-	upstreamDefault = "http://192.168.0.70:8888"
-	maxLogBody      = 32 * 1024
-	maxLogFileBytes = 5 * 1024 * 1024
+	upstreamDefault        = "http://192.168.0.70:8888"
+	maxLogBody             = 32 * 1024
+	maxLogFileBytes        = 5 * 1024 * 1024
+	legacyLogPreserveBytes = 10 * 1024 * 1024
 )
 
 var (
@@ -43,14 +45,17 @@ var (
 	port            = 46454
 	// Bodies stay off unless an operator explicitly opts in. "0" and an unset
 	// variable are the same policy. Even an opted-in log drops image/auth payloads.
-	logReqBodies    = os.Getenv("GEMMASTUDIO_DGX_LOG_BODIES") == "1"
-	modelPathArg    string
-	activeUpstream  string
-	activeSource    = "default"
-	lastAmbiguous   bool
-	modelCache      string
-	modelCacheExp   time.Time
-	modelMu         sync.Mutex
+	logReqBodies     = os.Getenv("GEMMASTUDIO_DGX_LOG_BODIES") == "1"
+	modelPathArg     string
+	activeUpstream   string
+	activeSource     = "default"
+	activeRevision   string
+	activeGeneration int
+	activeMismatch   bool
+	lastAmbiguous    bool
+	modelCache       string
+	modelCacheExp    time.Time
+	modelMu          sync.Mutex
 )
 
 var defaultCandidateUpstreams = []string{
@@ -84,13 +89,85 @@ func normalizeBaseURL(raw string) string {
 	return u
 }
 
+func isApprovedUpstreamURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if u.User != nil {
+		return false
+	}
+	host := strings.ToLower(strings.Trim(u.Hostname(), "[]"))
+	if host == "" {
+		return false
+	}
+	allowed := map[string]bool{
+		"127.0.0.1":    true,
+		"localhost":    true,
+		"::1":          true,
+		"192.168.0.70": true,
+	}
+	for _, cand := range configuredCandidates() {
+		if cu, cerr := url.Parse(cand); cerr == nil {
+			ch := strings.ToLower(strings.Trim(cu.Hostname(), "[]"))
+			if ch != "" {
+				allowed[ch] = true
+			}
+		}
+	}
+	if envUp := normalizeBaseURL(os.Getenv("GEMMASTUDIO_DGX_UPSTREAM")); envUp != "" {
+		if eu, eerr := url.Parse(envUp); eerr == nil {
+			eh := strings.ToLower(strings.Trim(eu.Hostname(), "[]"))
+			if eh != "" {
+				allowed[eh] = true
+			}
+		}
+	}
+	for _, part := range strings.Split(os.Getenv("GEMMASTUDIO_DGX_ALLOWED_HOSTS"), ",") {
+		ch := strings.ToLower(strings.Trim(strings.TrimSpace(part), "[]"))
+		if ch != "" {
+			allowed[ch] = true
+		}
+	}
+	return allowed[host]
+}
+
 type activeLlmDescriptor struct {
-	State         string `json:"state"`
-	ApiBaseURL    string `json:"api_base_url"`
-	TunnelBaseURL string `json:"tunnel_base_url"`
-	ModelID       string `json:"model_id"`
-	DisplayName   string `json:"display_name"`
-	Detail        string `json:"detail"`
+	State           string `json:"state"`
+	ApiBaseURL      string `json:"api_base_url"`
+	TunnelBaseURL   string `json:"tunnel_base_url"`
+	ModelID         string `json:"model_id"`
+	DisplayName     string `json:"display_name"`
+	Revision        string `json:"revision"`
+	Generation      int    `json:"generation"`
+	UpdatedAt       string `json:"updated_at"`
+	TTLSec          int    `json:"ttl_sec"`
+	SwitchingTTLSec int    `json:"switching_ttl_sec"`
+	Detail          string `json:"detail"`
+}
+
+func isDescriptorFresh(desc *activeLlmDescriptor, defaultTTL int) bool {
+	if desc == nil || strings.TrimSpace(desc.UpdatedAt) == "" {
+		return true
+	}
+	parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(desc.UpdatedAt))
+	if err != nil {
+		return true
+	}
+	ttl := defaultTTL
+	st := strings.ToLower(strings.TrimSpace(desc.State))
+	if st == "switching" && desc.SwitchingTTLSec > 0 {
+		ttl = desc.SwitchingTTLSec
+	} else if desc.TTLSec > 0 {
+		ttl = desc.TTLSec
+	}
+	if ttl < 5 {
+		ttl = 5
+	}
+	return time.Since(parsed) <= time.Duration(ttl)*time.Second
 }
 
 func readActiveDescriptor() *activeLlmDescriptor {
@@ -235,6 +312,8 @@ var httpClient = &http.Client{
 
 func invalidateUpstreamLocked() {
 	activeUpstream = ""
+	activeRevision = ""
+	activeMismatch = false
 	modelCache = ""
 	modelCacheExp = time.Time{}
 }
@@ -263,7 +342,14 @@ func descriptorBlockedState() (bool, string, string) {
 		return false, "", ""
 	}
 	st := strings.ToLower(strings.TrimSpace(desc.State))
-	if st == "switching" || st == "stopped" || st == "error" {
+	defaultTTL := 120
+	if st == "switching" {
+		defaultTTL = 600
+	}
+	if !isDescriptorFresh(desc, defaultTTL) {
+		return false, st, ""
+	}
+	if st == "switching" || st == "stopped" || st == "offline" || st == "error" {
 		detail := desc.Detail
 		if detail == "" {
 			if st == "switching" {
@@ -316,21 +402,36 @@ func getUpstream() string {
 	}
 	if desc := readActiveDescriptor(); desc != nil {
 		st := strings.ToLower(strings.TrimSpace(desc.State))
-		if st == "" || st == "ready" {
+		if st == "" || st == "ready" || !isDescriptorFresh(desc, 120) {
 			probeClient := &http.Client{Timeout: 1200 * time.Millisecond}
 			for _, rawURL := range []string{desc.ApiBaseURL, desc.TunnelBaseURL} {
 				u := normalizeBaseURL(rawURL)
-				if u == "" || (!strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://")) {
+				if u == "" {
+					continue
+				}
+				if !isApprovedUpstreamURL(u) {
+					logf("WARN rejected unapproved descriptor URL: %s", u)
 					continue
 				}
 				if id, ok := probeModelsAt(probeClient, u); ok {
+					mismatch := desc.ModelID != "" && id != desc.ModelID
+					effRev := desc.Revision
+					effSource := "descriptor"
+					if mismatch {
+						effRev = ""
+						effSource = "probe"
+						logf("WARN descriptor model mismatch at %s: expected=%s served=%s", u, desc.ModelID, id)
+					}
 					modelMu.Lock()
-					if activeUpstream != u {
+					if activeUpstream != u || activeRevision != effRev {
 						invalidateUpstreamLocked()
-						logf("Discovered descriptor upstream: %s (%s)", u, id)
+						logf("Discovered descriptor upstream: %s (%s rev=%s)", u, id, effRev)
 					}
 					activeUpstream = u
-					activeSource = "descriptor"
+					activeSource = effSource
+					activeRevision = effRev
+					activeGeneration = desc.Generation
+					activeMismatch = mismatch
 					lastAmbiguous = false
 					modelCache = id
 					modelCacheExp = time.Now().Add(10 * time.Second)
@@ -445,15 +546,21 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	up := activeUpstream
 	mod := modelCache
 	src := activeSource
+	rev := activeRevision
+	gen := activeGeneration
+	mis := activeMismatch
 	amb := lastAmbiguous
 	modelMu.Unlock()
 	writeJSON(w, 200, map[string]any{
-		"status":    "ok",
-		"state":     "ready",
-		"upstream":  up,
-		"model":     mod,
-		"source":    src,
-		"ambiguous": amb,
+		"status":            "ok",
+		"state":             "ready",
+		"upstream":          up,
+		"model":             mod,
+		"source":            src,
+		"revision":          rev,
+		"generation":        gen,
+		"mismatch_detected": mis,
+		"ambiguous":         amb,
 	})
 }
 
@@ -810,7 +917,8 @@ func sendUpstream(method, uri string, header http.Header, body []byte) (*http.Re
 				continue
 			}
 		}
-		if !transientUpstreamError(err) {
+		isIdempotent := method == http.MethodGet || method == http.MethodHead
+		if !isIdempotent || !transientUpstreamError(err) {
 			return nil, err
 		}
 		logf("WARN upstream transient error (attempt %d/3): %v", attempt+1, err)
@@ -898,7 +1006,12 @@ func openLogFile(path string) {
 	logFilePath = path
 	if info, err := os.Stat(path); err == nil {
 		logFileSize = info.Size()
-		if logFileSize >= maxLogFileBytes {
+		if logFileSize >= legacyLogPreserveBytes {
+			legacyBackup := fmt.Sprintf("%s.legacy-%s.bak", path, time.Now().Format("20060102-150405"))
+			if err := os.Rename(path, legacyBackup); err == nil {
+				logFileSize = 0
+			}
+		} else if logFileSize >= maxLogFileBytes {
 			backup := path + ".1"
 			_ = os.Remove(backup)
 			_ = os.Rename(path, backup)

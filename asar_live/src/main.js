@@ -271,6 +271,44 @@ function normalizeShimUpstreamBase(url) {
   return String(url || '').trim().replace(/\/+$/, '').replace(/\/v1$/, '');
 }
 
+function isApprovedUpstreamUrl(rawUrl) {
+  const norm = normalizeShimUpstreamBase(rawUrl);
+  if (!norm) return false;
+  let parsed;
+  try {
+    parsed = new URL(norm);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  if (parsed.username || parsed.password) return false;
+  const host = String(parsed.hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+  const allowed = new Set(['127.0.0.1', 'localhost', '::1', '192.168.0.70']);
+  for (const c of (typeof GS24_CANDIDATES !== 'undefined' && Array.isArray(GS24_CANDIDATES)) ? GS24_CANDIDATES : []) {
+    if (c && c.dgxHost) allowed.add(String(c.dgxHost).toLowerCase());
+    if (c && c.directUrl) {
+      try { allowed.add(new URL(c.directUrl).hostname.toLowerCase()); } catch {}
+    }
+  }
+  const extra = String(process?.env?.GEMMASTUDIO_DGX_ALLOWED_HOSTS || '');
+  for (const part of extra.split(',')) {
+    const clean = part.trim().replace(/^\[|\]$/g, '').toLowerCase();
+    if (clean) allowed.add(clean);
+  }
+  return allowed.has(host);
+}
+
+function isActiveLlmDescriptorFresh(descriptor, defaultTtlSec = 120) {
+  if (!descriptor || !descriptor.updated_at) return true;
+  const ts = Date.parse(String(descriptor.updated_at));
+  if (!Number.isFinite(ts)) return true;
+  const st = String(descriptor.state || 'ready').trim().toLowerCase();
+  const ttlSec = st === 'switching' && Number(descriptor.switching_ttl_sec) > 0
+    ? Number(descriptor.switching_ttl_sec)
+    : (Number(descriptor.ttl_sec) > 0 ? Number(descriptor.ttl_sec) : defaultTtlSec);
+  return (Date.now() - ts) <= Math.max(5, ttlSec) * 1000;
+}
+
 function readActiveLlmDescriptor() {
   const envFile = String(process.env.GEMMASTUDIO_DGX_ACTIVE_LLM_FILE || '').trim();
   const candidates = envFile
@@ -291,7 +329,7 @@ function readActiveLlmDescriptor() {
 
 function bumpRemoteGeneration() {
   remoteGeneration += 1;
-  gs20ModelCache = { id: '', at: 0 };
+  gs20ModelCache = { id: '', revision: '', at: 0 };
   return remoteGeneration;
 }
 
@@ -314,7 +352,9 @@ async function resolveActiveUpstream(urls, timeoutMs = 1500, opts = {}) {
     const state = String(descriptor.state || 'ready').trim().toLowerCase();
     const descModel = String(descriptor.model_id || '').trim();
     const descLabel = String(descriptor.display_name || '').trim();
-    if (state === 'switching' || state === 'stopped' || state === 'error') {
+    const descRev = String(descriptor.revision || '').trim();
+    const fresh = isActiveLlmDescriptorFresh(descriptor, state === 'switching' ? 600 : 120);
+    if ((state === 'switching' || state === 'stopped' || state === 'offline' || state === 'error') && fresh) {
       return {
         blocked: true,
         state,
@@ -326,31 +366,47 @@ async function resolveActiveUpstream(urls, timeoutMs = 1500, opts = {}) {
           : String(descriptor.detail || `DGX1 상태: ${state}`)
       };
     }
-    const descUrls = [
+    const rawDescUrls = [
       normalizeShimUpstreamBase(descriptor.api_base_url),
       normalizeShimUpstreamBase(descriptor.tunnel_base_url)
     ].filter((u, idx, arr) => u && arr.indexOf(u) === idx);
+    const descUrls = rawDescUrls.filter(u => isApprovedUpstreamUrl(u));
+    const rejectedUrls = rawDescUrls.filter(u => !isApprovedUpstreamUrl(u));
+    if (rejectedUrls.length && !descUrls.length && state === 'ready' && fresh) {
+      return {
+        blocked: true,
+        state: 'error',
+        model: descModel,
+        label: descLabel,
+        source: 'descriptor',
+        detail: `허용되지 않은 외부 호스트가 지정되었습니다: ${rejectedUrls.join(', ')}`
+      };
+    }
     for (const url of descUrls) {
       try {
         const response = await fetch(`${url}/v1/models`, { signal: AbortSignal.timeout(timeoutMs) });
         if (!response.ok) continue;
         const data = await response.json();
         const rows = data && Array.isArray(data.data) ? data.data : [];
-        const matchRow = rows.find(r => descModel && r && String(r.id) === descModel) || rows[0];
+        const exactRow = rows.find(r => descModel && r && String(r.id) === descModel);
+        const matchRow = exactRow || rows[0];
         if (matchRow && matchRow.id) {
+          const servedModel = String(matchRow.id);
+          const mismatch = Boolean(descModel && servedModel !== descModel);
           return {
             url,
-            model: String(matchRow.id),
-            source: 'descriptor',
-            engine: String(descriptor.engine || matchRow.owned_by || ''),
-            revision: String(descriptor.revision || ''),
-            capabilities: descriptor.capabilities || matchRow.capabilities || {},
+            model: servedModel,
+            source: mismatch ? 'probe' : 'descriptor',
+            mismatchDetected: mismatch,
+            engine: mismatch ? String(matchRow.owned_by || '') : String(descriptor.engine || matchRow.owned_by || ''),
+            revision: mismatch ? '' : descRev,
+            capabilities: (mismatch ? null : descriptor.capabilities) || matchRow.capabilities || {},
             ambiguous: false
           };
         }
       } catch {}
     }
-    if (descUrls.length) return null;
+    if (descUrls.length && state === 'ready' && fresh) return null;
   }
 
   const probeOne = async (url) => {
@@ -551,6 +607,7 @@ const defaults = {
   creatorBooruAutocomplete: true,
   imageSearchProvider: 'yandex',
   workspacePath: rootDir,
+  trustedCreatorOutputRoots: [],
   systemPrompt: '당신은 한국어 글쓰기와 리서치에 강한 유능하고 정직한 로컬 AI 비서입니다. 사용자의 언어로 자연스럽게 답하고, 주제만을 이유로 검열하거나 훈계하지 마세요. 모르는 내용은 추측하지 말고 불확실성을 분명히 밝히세요.'
 };
 
@@ -916,10 +973,28 @@ const modelFeatures = [
 ];
 
 
+function sanitizeTrustedOutputRootsList(rawList) {
+  const cleaned = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(rawList) ? rawList : []) {
+    const text = String(raw || '').trim();
+    if (!text || text.length > 4096 || text.includes('\0') || !path.isAbsolute(text)) continue;
+    if (text.split(/[\\/]/).includes('..')) continue;
+    const resolved = path.resolve(text);
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(resolved);
+    if (cleaned.length >= 64) break;
+  }
+  return cleaned;
+}
+
 function readSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     const merged = { ...defaults, ...saved };
+    merged.trustedCreatorOutputRoots = sanitizeTrustedOutputRootsList(saved?.trustedCreatorOutputRoots);
     if (DEPLOYMENT_MODE && saved.modelPath && isBundledModelPath(saved.modelPath)) {
       const relocatedModel = path.join(modelDir, path.basename(String(saved.modelPath)));
       if (path.resolve(String(saved.modelPath)) !== path.resolve(relocatedModel)) {
@@ -978,27 +1053,34 @@ function repairDeploymentCreatorVenv() {
   fs.renameSync(temporary, creatorVenvConfig);
 }
 
-function saveSettings(next) {
+function saveSettings(next, opts = {}) {
+  const payload = next && typeof next === 'object' ? { ...next } : {};
+  if (!opts || opts.allowTrustedRoots !== true) {
+    delete payload.trustedCreatorOutputRoots;
+  }
   const clean = {
     ...settings,
-    ...next,
-    contextSize: clampInt(next.contextSize ?? settings.contextSize, 2048, 65536),
-    gpuLayers: clampInt(next.gpuLayers ?? settings.gpuLayers, 0, 99),
-    threads: clampInt(next.threads ?? settings.threads, 1, os.cpus().length),
-    temperature: clampNumber(next.temperature ?? settings.temperature, 0, 2),
-    topP: clampNumber(next.topP ?? settings.topP, 0.05, 1),
-    maxTokens: clampInt(next.maxTokens ?? settings.maxTokens, 128, 16384)
+    ...payload,
+    trustedCreatorOutputRoots: opts && opts.allowTrustedRoots === true
+      ? sanitizeTrustedOutputRootsList(payload.trustedCreatorOutputRoots)
+      : sanitizeTrustedOutputRootsList(settings.trustedCreatorOutputRoots),
+    contextSize: clampInt(payload.contextSize ?? settings.contextSize, 2048, 65536),
+    gpuLayers: clampInt(payload.gpuLayers ?? settings.gpuLayers, 0, 99),
+    threads: clampInt(payload.threads ?? settings.threads, 1, os.cpus().length),
+    temperature: clampNumber(payload.temperature ?? settings.temperature, 0, 2),
+    topP: clampNumber(payload.topP ?? settings.topP, 0.05, 1),
+    maxTokens: clampInt(payload.maxTokens ?? settings.maxTokens, 128, 16384)
   };
-  if (next.workspacePath !== undefined) {
-    const candidate = path.resolve(String(next.workspacePath || rootDir));
+  if (payload.workspacePath !== undefined) {
+    const candidate = path.resolve(String(payload.workspacePath || rootDir));
     clean.workspacePath = fs.existsSync(candidate) && fs.statSync(candidate).isDirectory() ? candidate : settings.workspacePath || rootDir;
   }
-  const applyModeCandidate = next.creatorRecommendationApplyMode !== undefined
-    ? next.creatorRecommendationApplyMode
+  const applyModeCandidate = payload.creatorRecommendationApplyMode !== undefined
+    ? payload.creatorRecommendationApplyMode
     : settings.creatorRecommendationApplyMode;
   clean.creatorRecommendationApplyMode = applyModeCandidate === 'full' ? 'full' : 'steps_cfg';
-  const recStoreCandidate = next.creatorModelRecommendations !== undefined
-    ? next.creatorModelRecommendations
+  const recStoreCandidate = payload.creatorModelRecommendations !== undefined
+    ? payload.creatorModelRecommendations
     : settings.creatorModelRecommendations;
   clean.creatorModelRecommendations = ModelPresets.sanitizeUserStore(recStoreCandidate);
   settings = clean;
@@ -1222,28 +1304,45 @@ function modelPath() {
 // ===== GS-20: 현재 로딩된 모델 자동 사용 =====
 // 원격 추론(DGX)이면 /v1/models 가 알려준 모델 ID 를 쓰고,
 // 아니면 기존 로컬 모델 파일명을 쓴다.
-let gs20ModelCache = { id: '', at: 0 };
+let gs20ModelCache = { id: '', revision: '', at: 0 };
+
+function gs20ActiveRevision() {
+  const desc = typeof readActiveLlmDescriptor === 'function' ? readActiveLlmDescriptor() : null;
+  const activeId = (remoteInfo && remoteInfo.model) || gs20ModelCache.id || '';
+  if (desc && desc.revision && (!desc.model_id || !activeId || desc.model_id === activeId)) {
+    const st = String(desc.state || 'ready').toLowerCase();
+    if (st === 'ready' && (typeof isActiveLlmDescriptorFresh !== 'function' || isActiveLlmDescriptorFresh(desc, 120))) {
+      return String(desc.revision);
+    }
+  }
+  return String((remoteInfo && remoteInfo.revision) || gs20ModelCache.revision || '');
+}
 
 async function gs20ActiveModel() {
   if (!REMOTE_INFERENCE) return path.basename(modelPath());
 
   const descriptor = typeof readActiveLlmDescriptor === 'function' ? readActiveLlmDescriptor() : null;
-  if (descriptor && ['switching', 'stopped', 'error'].includes(String(descriptor.state || '').toLowerCase())) {
-    gs20ModelCache = { id: '', at: 0 };
+  const descState = descriptor ? String(descriptor.state || '').toLowerCase() : '';
+  const descFresh = descriptor && (typeof isActiveLlmDescriptorFresh !== 'function' || isActiveLlmDescriptorFresh(descriptor, descState === 'switching' ? 600 : 120));
+  if (descriptor && descFresh && ['switching', 'stopped', 'offline', 'error'].includes(descState)) {
+    gs20ModelCache = { id: '', revision: '', at: 0 };
     return '';
   }
 
   const genAtStart = remoteGeneration;
-
-  // 이미 확인된 모델 (최근 10초 안에 연결이 확인된 경우만: 모델 전환 뒤 이전 ID 로 캐시 키를 만들지 않는다)
+  const currentRev = typeof gs20ActiveRevision === 'function' ? gs20ActiveRevision() : '';
   if (remoteInfo && remoteInfo.model && remoteInfo.reachable && Date.now() - (remoteInfo.checkedAt || 0) < 10000) {
-    return String(remoteInfo.model);
+    if (!currentRev || !gs20ModelCache.revision || gs20ModelCache.revision === currentRev) {
+      return String(remoteInfo.model);
+    }
   }
 
   // 캐시 (10초)
   const now = Date.now();
   if (gs20ModelCache.id && now - gs20ModelCache.at < 10000) {
-    return gs20ModelCache.id;
+    if (!currentRev || !gs20ModelCache.revision || gs20ModelCache.revision === currentRev) {
+      return gs20ModelCache.id;
+    }
   }
 
   // 즉시 조회
@@ -1259,11 +1358,15 @@ async function gs20ActiveModel() {
       const list = Array.isArray(data && data.data) ? data.data : [];
       const id = list.length && list[0] && list[0].id ? String(list[0].id) : '';
       if (id) {
-        if (remoteInfo && remoteInfo.model && remoteInfo.model !== id) {
-          gs20ModelCache = { id: '', at: 0 };
+        const nextRev = typeof gs20ActiveRevision === 'function' ? gs20ActiveRevision() : '';
+        if (remoteInfo && remoteInfo.model && (remoteInfo.model !== id || (nextRev && remoteInfo.revision && remoteInfo.revision !== nextRev))) {
+          gs20ModelCache = { id: '', revision: '', at: 0 };
         }
-        gs20ModelCache = { id: id, at: Date.now() };
-        if (remoteInfo) remoteInfo.model = id;
+        gs20ModelCache = { id, revision: nextRev, at: Date.now() };
+        if (remoteInfo) {
+          remoteInfo.model = id;
+          remoteInfo.revision = nextRev;
+        }
         try { persistRemoteModel(id); } catch (e) {}
         return id;
       }
@@ -3715,6 +3818,7 @@ async function copyCreatorResult(result, kind, requestedDirectory = '') {
   const destination = uniqueCreatorPath(targetDir, path.basename(source));
   moveCreatorFile(source, destination);
   if (creatorImageExtensions.has(path.extname(destination).toLowerCase())) registerCreatorImageMetadataResult(destination);
+  if (typeof registerTrustedCreatorOutputResult === 'function') registerTrustedCreatorOutputResult(destination);
   return creatorMediaItem(destination, kind);
 }
 
@@ -4852,25 +4956,175 @@ function listCreatorGallery(extraDirectories = []) {
   return sorted;
 }
 
-function validatedCreatorOutputPath(payload = {}) {
-  const target = path.resolve(String(payload.path || ''));
-  const extension = path.extname(target).toLowerCase();
-  if (!creatorImageExtensions.has(extension) && !creatorVideoExtensions.has(extension)) throw new Error('처리할 수 없는 파일 형식입니다.');
-  const roots = Object.values(creatorOutputDirs).map(directory => path.resolve(directory));
-  for (const directory of Array.isArray(payload.roots) ? payload.roots : []) {
-    const value = String(directory || '').trim();
-    if (value && path.isAbsolute(value)) roots.push(path.resolve(value));
+const creatorTrustedOutputRoots = new Map();
+const creatorTrustedOutputResults = new Map();
+
+function creatorOutputPathWithin(rootDir, targetPath) {
+  const rootCmp = process.platform === 'win32' ? String(rootDir || '').toLowerCase() : String(rootDir || '');
+  const targetCmp = process.platform === 'win32' ? String(targetPath || '').toLowerCase() : String(targetPath || '');
+  const relative = path.relative(rootCmp, targetCmp);
+  return Boolean(relative) && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
+function assertValidOutputCandidateSyntax(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.length > 4096 || rawPath.includes('\0') || !path.isAbsolute(rawPath)) {
+    throw new Error('Creator 출력 폴더 밖의 파일은 처리할 수 없습니다.');
   }
-  const allowed = roots.some(root => target === root || target.startsWith(root + path.sep));
-  if (!allowed) throw new Error('Creator 출력 폴더 밖의 파일은 처리할 수 없습니다.');
-  return target;
+  if (rawPath.split(/[\\/]/).includes('..')) {
+    throw new Error('상대 상위 경로(..)는 허용되지 않습니다.');
+  }
+  const resolved = path.resolve(rawPath);
+  const driveSuffix = resolved.slice(path.parse(resolved).root.length);
+  if (driveSuffix.includes(':')) {
+    throw new Error('허용되지 않은 파일 경로 형식입니다.');
+  }
+  return resolved;
+}
+
+function hasSymlinkOrJunctionSegment(candidatePath) {
+  const resolved = path.resolve(candidatePath);
+  const root = path.parse(resolved).root;
+  const parts = path.relative(root, resolved).split(path.sep).filter(Boolean);
+  let cursor = root;
+  for (const part of parts) {
+    cursor = path.join(cursor, part);
+    let st;
+    try {
+      st = fs.lstatSync(cursor);
+    } catch (err) {
+      if (err && err.code === 'ENOENT') continue;
+      return true;
+    }
+    if (st.isSymbolicLink()) return true;
+  }
+  return false;
+}
+
+function registerTrustedCreatorOutputRoot(directory, { persist = false } = {}) {
+  try {
+    const root = assertValidOutputCandidateSyntax(directory);
+    if (hasSymlinkOrJunctionSegment(root)) return null;
+    const real = fs.realpathSync.native(root);
+    if (!fs.statSync(real).isDirectory()) return null;
+    if (creatorTrustedOutputRoots.size >= 64 && !creatorTrustedOutputRoots.has(root)) {
+      creatorTrustedOutputRoots.delete(creatorTrustedOutputRoots.keys().next().value);
+    }
+    creatorTrustedOutputRoots.set(root, real);
+    if (persist && typeof settings === 'object' && settings && typeof saveSettings === 'function') {
+      const existing = Array.isArray(settings.trustedCreatorOutputRoots) ? settings.trustedCreatorOutputRoots : [];
+      if (!existing.some(entry => path.resolve(entry).toLowerCase() === root.toLowerCase())) {
+        saveSettings({ trustedCreatorOutputRoots: [...existing, root] }, { allowTrustedRoots: true });
+      }
+    }
+    return { outer: root, real };
+  } catch {
+    return null;
+  }
+}
+
+function registerTrustedCreatorOutputResult(filePath) {
+  try {
+    const target = assertValidOutputCandidateSyntax(filePath);
+    if (hasSymlinkOrJunctionSegment(target)) return;
+    const real = fs.realpathSync.native(target);
+    const info = fs.statSync(real);
+    if (!info.isFile() || info.nlink !== 1) return;
+    if (creatorTrustedOutputResults.size >= 512 && !creatorTrustedOutputResults.has(target)) {
+      creatorTrustedOutputResults.delete(creatorTrustedOutputResults.keys().next().value);
+    }
+    creatorTrustedOutputResults.set(target, { real, dev: info.dev, ino: info.ino });
+  } catch {}
+}
+
+function trustedCreatorOutputRootEntries() {
+  const candidates = [...Object.values(creatorOutputDirs)];
+  if (typeof settings === 'object' && settings && Array.isArray(settings.trustedCreatorOutputRoots)) {
+    candidates.push(...settings.trustedCreatorOutputRoots);
+  }
+  for (const candidate of candidates) {
+    if (candidate) registerTrustedCreatorOutputRoot(candidate, { persist: false });
+  }
+  const entries = [];
+  for (const [outer, real] of creatorTrustedOutputRoots.entries()) {
+    try {
+      if (hasSymlinkOrJunctionSegment(outer)) continue;
+      const curReal = fs.realpathSync.native(outer);
+      if (curReal === real && fs.statSync(curReal).isDirectory()) {
+        entries.push({ outer, real: curReal });
+      }
+    } catch {}
+  }
+  return entries;
+}
+
+function inspectCreatorOutputFile(rawPath, { allowMissing = false } = {}) {
+  const target = assertValidOutputCandidateSyntax(rawPath);
+  const extension = path.extname(target).toLowerCase();
+  if (!creatorImageExtensions.has(extension) && !creatorVideoExtensions.has(extension)) {
+    throw new Error('처리할 수 없는 파일 형식입니다.');
+  }
+  const rootEntries = trustedCreatorOutputRootEntries();
+  const matchedRoots = rootEntries.filter(entry => creatorOutputPathWithin(entry.outer, target));
+  const resultEntry = creatorTrustedOutputResults.get(target) || null;
+  if (!matchedRoots.length && !resultEntry) {
+    throw new Error('Creator 출력 폴더 밖의 파일은 처리할 수 없습니다.');
+  }
+  if (hasSymlinkOrJunctionSegment(target)) {
+    throw new Error('심볼릭 링크 또는 junction 경로는 허용되지 않습니다.');
+  }
+  let lstat = null;
+  try {
+    lstat = fs.lstatSync(target);
+  } catch (err) {
+    if (err && err.code === 'ENOENT' && allowMissing) {
+      let ancestor = path.dirname(target);
+      while (ancestor && !fs.existsSync(ancestor)) {
+        const parent = path.dirname(ancestor);
+        if (parent === ancestor) break;
+        ancestor = parent;
+      }
+      if (!ancestor || hasSymlinkOrJunctionSegment(ancestor)) {
+        throw new Error('Creator 출력 폴더 밖의 파일은 처리할 수 없습니다.');
+      }
+      const realAncestor = fs.realpathSync.native(ancestor);
+      const ancestorSafe = matchedRoots.some(entry => realAncestor === entry.real || creatorOutputPathWithin(entry.real, realAncestor));
+      if (!ancestorSafe) {
+        throw new Error('Creator 출력 폴더 밖의 파일은 처리할 수 없습니다.');
+      }
+      return { path: target, real: '', dev: 0, ino: 0, missing: true };
+    }
+    throw new Error('대상 결과 파일을 찾을 수 없습니다.');
+  }
+  if (!lstat.isFile() || lstat.isSymbolicLink()) {
+    throw new Error('일반 파일만 처리할 수 있습니다.');
+  }
+  const realTarget = fs.realpathSync.native(target);
+  const realStat = fs.statSync(realTarget);
+  if (!realStat.isFile() || realStat.nlink !== 1 || lstat.dev !== realStat.dev || lstat.ino !== realStat.ino) {
+    throw new Error('허용되지 않은 링크 파일입니다.');
+  }
+  const realAllowed = matchedRoots.some(entry => creatorOutputPathWithin(entry.real, realTarget));
+  const resultAllowed = Boolean(resultEntry && resultEntry.real === realTarget && resultEntry.dev === realStat.dev && resultEntry.ino === realStat.ino);
+  if (!realAllowed && !resultAllowed) {
+    throw new Error('Creator 출력 폴더 밖의 파일은 처리할 수 없습니다.');
+  }
+  return { path: realTarget, dev: realStat.dev, ino: realStat.ino, missing: false };
+}
+
+function validatedCreatorOutputPath(payload = {}, options = {}) {
+  return inspectCreatorOutputFile(payload?.path ?? '', options).path;
 }
 
 async function deleteCreatorOutput(payload = {}) {
-  const target = validatedCreatorOutputPath(payload);
-  if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return { ok: true, missing: true };
-  await shell.trashItem(target);
-  return { ok: true, path: target };
+  const first = inspectCreatorOutputFile(payload?.path ?? '', { allowMissing: true });
+  if (first.missing) return { ok: true, missing: true };
+  const second = inspectCreatorOutputFile(first.path, { allowMissing: true });
+  if (second.missing) return { ok: true, missing: true };
+  if (second.path !== first.path || second.dev !== first.dev || second.ino !== first.ino) {
+    throw new Error('삭제 직전 파일 검증에 실패했습니다.');
+  }
+  await shell.trashItem(second.path);
+  return { ok: true, path: second.path };
 }
 
 function availableDesktopPath(fileName) {
@@ -4883,12 +5137,16 @@ function availableDesktopPath(fileName) {
 }
 
 async function copyCreatorOutputToDesktop(payload = {}) {
-  const target = validatedCreatorOutputPath(payload);
-  if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new Error('원본 결과 파일을 찾을 수 없습니다.');
+  const first = inspectCreatorOutputFile(payload?.path ?? '');
+  if (first.missing) throw new Error('원본 결과 파일을 찾을 수 없습니다.');
+  const second = inspectCreatorOutputFile(first.path);
+  if (second.missing || second.path !== first.path || second.dev !== first.dev || second.ino !== first.ino) {
+    throw new Error('복사 직전 파일 검증에 실패했습니다.');
+  }
   const destination = QA_MODE
-    ? qaWriteFilePath(path.join(QA_CONFIG.root, 'exports', path.basename(target)))
-    : availableDesktopPath(path.basename(target));
-  await fs.promises.copyFile(target, destination);
+    ? qaWriteFilePath(path.join(QA_CONFIG.root, 'exports', path.basename(second.path)))
+    : availableDesktopPath(path.basename(second.path));
+  await fs.promises.copyFile(second.path, destination);
   return { ok: true, path: destination, name: path.basename(destination) };
 }
 
@@ -4999,8 +5257,10 @@ async function probeRemote(timeoutMs = 1600) {
   let switchDetail = '';
   try {
     const descriptor = readActiveLlmDescriptor();
-    if (descriptor && ['switching', 'stopped', 'error'].includes(String(descriptor.state || '').toLowerCase())) {
-      switching = String(descriptor.state).toLowerCase() === 'switching';
+    const descState = descriptor ? String(descriptor.state || '').toLowerCase() : '';
+    const descFresh = descriptor && isActiveLlmDescriptorFresh(descriptor, descState === 'switching' ? 600 : 120);
+    if (descriptor && descFresh && ['switching', 'stopped', 'offline', 'error'].includes(descState)) {
+      switching = descState === 'switching';
       switchDetail = switching
         ? `DGX1 모델 전환 중입니다${descriptor.display_name || descriptor.model_id ? ` (${descriptor.display_name || descriptor.model_id})` : ''}`
         : String(descriptor.detail || `DGX1 상태: ${descriptor.state}`);
@@ -5012,11 +5272,15 @@ async function probeRemote(timeoutMs = 1600) {
     }
     if (!health.ok) throw new Error(`셰임 응답 없음 (HTTP ${health.status})`);
     shimUp = true;
+    let healthRevision = '';
     try {
       const healthJson = await health.json();
       if (healthJson && typeof healthJson.upstream === 'string' && healthJson.upstream) {
         observedUpstream = healthJson.upstream;
         if (!remoteShimProcess) remoteShimUpstream = observedUpstream;
+      }
+      if (healthJson && typeof healthJson.revision === 'string') {
+        healthRevision = healthJson.revision;
       }
       if (healthJson && healthJson.state === 'switching') {
         switching = true;
@@ -5030,6 +5294,7 @@ async function probeRemote(timeoutMs = 1600) {
         switching,
         shim: true,
         model: '',
+        revision: '',
         endpoint,
         upstream: observedUpstream,
         checkedAt: Date.now(),
@@ -5051,15 +5316,18 @@ async function probeRemote(timeoutMs = 1600) {
     }
     const id = data?.data?.[0]?.id;
     const prevModel = remoteInfo.model;
+    const prevRev = remoteInfo.revision || '';
     const model = id ? String(id) : remoteInfo.model;
-    if (prevModel && model && prevModel !== model) {
-      gs20ModelCache = { id: '', at: 0 };
+    const nextRev = healthRevision || ((descriptor && descState === 'ready' && descFresh && (!descriptor.model_id || descriptor.model_id === model)) ? String(descriptor.revision || '') : '');
+    if ((prevModel && model && prevModel !== model) || (nextRev && prevRev && prevRev !== nextRev)) {
+      gs20ModelCache = { id: '', revision: '', at: 0 };
     }
     remoteInfo = {
       reachable: true,
       switching: false,
       shim: true,
       model,
+      revision: nextRev,
       endpoint,
       upstream: observedUpstream,
       checkedAt: Date.now(),
@@ -8760,6 +9028,7 @@ async function expandCreatorPrompt(payload = {}) {
   }
   const conversionGeneration = typeof remoteGeneration === 'number' ? remoteGeneration : 0;
   try { writerIdentity = await gs20ActiveModel(); } catch { writerIdentity = ''; }
+  const writerRevision = typeof gs20ActiveRevision === 'function' ? gs20ActiveRevision() : '';
   if (!writerIdentity && typeof REMOTE_INFERENCE !== 'undefined' && REMOTE_INFERENCE) {
     return done({ ...rejected, contractCode: 'llm-unavailable' }, 'offline');
   }
@@ -8781,6 +9050,7 @@ async function expandCreatorPrompt(payload = {}) {
     ...(snapRefImageDigest ? { snapRefImageDigest } : {}),
     ...(snapRefNodeRevision ? { snapRefNodeRevision } : {}),
     writerIdentity,
+    ...(writerRevision ? { writerRevision } : {}),
     safety,
     fidelity,
     appearance: allowAppearance,
@@ -10178,7 +10448,10 @@ ipcMain.handle('creator:pick-output', async (_, kind, current) => {
     properties: ['openDirectory', 'createDirectory']
   });
   if (result.canceled || !result.filePaths[0]) return '';
-  if (!QA_MODE) registerCreatorImageMetadataRoot(result.filePaths[0]);
+  if (!QA_MODE) {
+    registerCreatorImageMetadataRoot(result.filePaths[0]);
+    registerTrustedCreatorOutputRoot(result.filePaths[0], { persist: true });
+  }
   return result.filePaths[0];
 });
 async function resolveAnimaQualityCaps() {

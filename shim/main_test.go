@@ -159,3 +159,59 @@ func TestPreDeliverySwitchRecoveryClearedModelCache(t *testing.T) {
 		t.Fatalf("expected failover to GLM-5.3-Flash, got %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestUnapprovedExternalURLRejectedAndLegacyLogPreserved(t *testing.T) {
+	resetShimGlobals()
+	fallback := fakeUpstreamServer("GLM-5.3-Flash", nil)
+	defer fallback.Close()
+
+	if isApprovedUpstreamURL("https://evil.example.com/v1") {
+		t.Fatalf("expected unapproved external URL to be rejected")
+	}
+	if isApprovedUpstreamURL("http://user:pass@127.0.0.1:8000") {
+		t.Fatalf("expected URL with credentials to be rejected")
+	}
+	if !isApprovedUpstreamURL("http://192.168.0.70:8888") {
+		t.Fatalf("expected approved DGX1 LAN URL")
+	}
+
+	descPath := filepath.Join(t.TempDir(), "active-llm.json")
+	t.Setenv("GEMMASTUDIO_DGX_UPSTREAM", "")
+	t.Setenv("GEMMASTUDIO_DGX_ACTIVE_LLM_FILE", descPath)
+	t.Setenv("GEMMASTUDIO_DGX_IGNORE_DESCRIPTOR", "0")
+	t.Setenv("GEMMASTUDIO_DGX_CANDIDATES", fallback.URL)
+
+	_ = os.WriteFile(descPath, []byte(`{"state":"ready","model_id":"EvilModel","api_base_url":"https://evil.example.com/v1","revision":"badrev"}`), 0644)
+	if got := getUpstream(); got != fallback.URL {
+		t.Fatalf("expected fallback to local candidate when descriptor has unapproved host, got %q", got)
+	}
+
+	// Verify >10MB legacy log is preserved once without overwriting during future 5MB rotations
+	logDir := t.TempDir()
+	logPath := filepath.Join(logDir, "_shim.log")
+	f, err := os.Create(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(legacyLogPreserveBytes + 128); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	openLogFile(logPath)
+	defer func() {
+		logMu.Lock()
+		if logFile != nil {
+			logFile.Close()
+			logFile = nil
+		}
+		logFilePath = ""
+		logFileSize = 0
+		logMu.Unlock()
+	}()
+	matches, _ := filepath.Glob(filepath.Join(logDir, "_shim.log.legacy-*.bak"))
+	if len(matches) != 1 {
+		t.Fatalf("expected 1 preserved legacy archive, got %v", matches)
+	}
+}
