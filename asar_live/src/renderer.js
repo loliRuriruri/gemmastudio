@@ -3765,6 +3765,7 @@ function syncPromptConversionStatus() {
     if (diff.status === 'empty') {
       badge.hidden = true;
       badge.textContent = '';
+      badge.title = '';
     } else {
       badge.hidden = false;
       badge.classList.add(diff.status);
@@ -3773,6 +3774,7 @@ function syncPromptConversionStatus() {
       else if (diff.status === 'manual') badge.textContent = '수동 입력';
       else if (diff.status === 'stale') badge.textContent = `재변환 필요${diff.reasons.length ? ` · ${diff.reasons.join(', ')}` : ''}`;
       else badge.textContent = '최신 상태';
+      badge.title = badge.textContent;
     }
   }
   if (reconvBtn) {

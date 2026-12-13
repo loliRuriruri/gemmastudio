@@ -242,4 +242,11 @@ test('Phase 2 scripts, IPC, and renderer hooks are wired cleanly', () => {
   for (const cls of ['.gs-prompt-toolbar', '.gs-fav-popover', '.gs-wc-modal', '.cat-wildcard']) {
     assert.ok(css.includes(cls), `styles.css missing ${cls}`);
   }
+
+  // Half-4K responsive layout & toolbar placement checks
+  assert.ok(html.includes('.creator-editor .creator-field:has(> .gs-prompt-toolbar) > .gs-prompt-toolbar'), 'missing top toolbar grid rule');
+  assert.match(html, /\.creator-actionbar-controls\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(html, /#creatorPromptInspector\s+\.cpi-head\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.match(html, /#creatorPromptInspector\s+\.cpi-sync-badge\s*\{[^}]*text-overflow:\s*ellipsis;/);
+  assert.ok(renderer.includes('badge.title = badge.textContent;'), 'renderer should set full title tooltip on cpiSyncBadge');
 });
