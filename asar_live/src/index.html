@@ -2315,6 +2315,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
             <span class="header-subtitle" id="headerSubtitle">일반 비서</span>
           </div>
         </div>
+        <nav class="header-release-hub" id="headerReleaseHub" aria-label="빌드 및 업데이트 정보"></nav>
         <div class="header-actions">
           <button class="model-download-button" id="modelDownloadHeaderButton" data-deployment-only title="기능별 모델 다운로드">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 18v2h14v-2"/></svg>
@@ -2346,6 +2347,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
             <button class="danger" data-action="delete">대화 삭제</button>
           </div>
         </div>
+        <div class="hdr-mega-panel" id="headerReleaseMega" role="region" aria-label="빌드 · 업데이트 · 공지 · 링크 상세" hidden></div>
       </header>
 
       <section class="creator-page" id="creatorPage" hidden>
@@ -4251,6 +4253,7 @@ spellcheck="false" autocomplete="off">
   <script src="pose-catalog.js"></script>
   <script src="camera-viewpoint.js"></script>
   <script src="anima-camera-angle.js"></script>
+  <script src="header-release-hub.js"></script>
   <script src="pose-browser.js"></script>
   <script src="prompt-toolbar.js"></script>
   <script src="renderer.js"></script>

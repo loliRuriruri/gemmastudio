@@ -93,7 +93,7 @@ test('AnimaCameraAngle never emits literal camera-object nouns across all 42 vie
   }
 });
 
-test('AnimaCameraAngle rear view filters face tags and preserves camera props when explicitly requested', () => {
+test('AnimaCameraAngle rear view filters conflicting front tags, preserves looking back/over-shoulder expressions, and preserves camera props when explicitly requested', () => {
   const rearPlan = AnimaCameraAngle.buildAnimaCameraPlan({
     cameraAzimuth: 180,
     cameraElevation: 45,
@@ -111,6 +111,24 @@ test('AnimaCameraAngle rear view filters face tags and preserves camera props wh
   assert.equal(/\blooking at viewer\b|\bsmile\b|\bblue eyes\b/i.test(rearPlan.finalPositive), false);
   assert.equal(/\bcamera\b/i.test(rearPlan.finalPositive), false);
   assert.equal(rearPlan.negativeGuardApplied, true);
+
+  const rearGlancePlan = AnimaCameraAngle.buildAnimaCameraPlan({
+    cameraAzimuth: 180,
+    cameraElevation: 20,
+    cameraDistance: 0.5,
+    cameraRoll: 0,
+    cameraStrength: 1.2,
+    cameraLoraStrength: 0,
+    prompt: '1girl, solo, blue hair, looking back, looking over shoulder, smile, blush, blue eyes, white dress',
+    negativePrompt: 'worst quality'
+  });
+  assert.equal(rearGlancePlan.rearFaceFiltered, false);
+  assert.deepEqual(rearGlancePlan.removedFaceTags, []);
+  assert.ok(rearGlancePlan.finalPositive.includes('looking back'));
+  assert.ok(rearGlancePlan.finalPositive.includes('looking over shoulder'));
+  assert.ok(rearGlancePlan.finalPositive.includes('smile'));
+  assert.ok(rearGlancePlan.finalPositive.includes('blush'));
+  assert.ok(rearGlancePlan.finalPositive.includes('blue eyes'));
 
   const explicitCameraPlan = AnimaCameraAngle.buildAnimaCameraPlan({
     cameraAzimuth: 20,

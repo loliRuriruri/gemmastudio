@@ -1,0 +1,82 @@
+{
+  "appVersion": "0.2.0",
+  "latestRelease": "v0.2.0 · 2026-12-14",
+  "commitHash": "079af87",
+  "channel": "stable",
+  "channelLabel": "Stable",
+  "repoUrl": "https://github.com/loliRuriruri/gemmastudio",
+  "links": {
+    "repo": "https://github.com/loliRuriruri/gemmastudio",
+    "releases": "https://github.com/loliRuriruri/gemmastudio/releases",
+    "changelog": "https://github.com/loliRuriruri/gemmastudio/commits/fix/active-llm-autoconnect-20261214",
+    "commit": "https://github.com/loliRuriruri/gemmastudio/commit/079af87",
+    "docs": "https://github.com/loliRuriruri/gemmastudio#readme"
+  },
+  "notices": [
+    {
+      "id": "notice-camera",
+      "level": "ok",
+      "title": "Anima 2D 카메라 각도 순수 시점 제어 적용",
+      "body": "카메라 명사 트리거를 제거하고 순수 시점·구도 토큰 및 자동 네거티브 보호(기본 LoRA 0)를 적용했습니다. 뒤돌아보기·어깨 너머 시선 표현도 보존됩니다."
+    },
+    {
+      "id": "notice-llm",
+      "level": "info",
+      "title": "DGX 활성 LLM 자동 추적 (Descriptor v1)",
+      "body": "Control Center 모델 전환(GLM-5.3 / Qwen4 / Qwen3.8)을 앱 재시작 없이 자동 감지·추적하며 셰임 로그 순환을 지원합니다."
+    },
+    {
+      "id": "notice-policy",
+      "level": "muted",
+      "title": "안정화 경계 유지",
+      "body": "SnapRef v3 8슬롯·TagCanvas·Style DNA(B안)·출력 경로 보호 정책이 그대로 유지됩니다."
+    }
+  ],
+  "changes": [
+    {
+      "id": "chg-camera-fix",
+      "category": "camera",
+      "categoryLabel": "카메라",
+      "date": "2026-12-14",
+      "commit": "079af87",
+      "title": "Anima 카메라 각도 DSLR 물체 생성 방지 및 후면 표현 보존",
+      "summary": "RSAtelierSphereCameraControl 숨은 'camera' 문구 제거, 순수 시점 토큰 + 자동 네거티브 보호 + looking back 보존 적용"
+    },
+    {
+      "id": "chg-output-guard",
+      "category": "stability",
+      "categoryLabel": "안정화",
+      "date": "2026-12-14",
+      "commit": "a4282cc",
+      "title": "파일 삭제·복사 경로 보안 검증 및 셰임 로그 순환 강화",
+      "summary": "creator:delete-output / copy-to-desktop 신뢰 경로 제한과 레거시 26MB 셰임 로그 안전 아카이브 적용"
+    },
+    {
+      "id": "chg-active-llm",
+      "category": "llm",
+      "categoryLabel": "LLM",
+      "date": "2026-12-14",
+      "commit": "526caaf",
+      "title": "Active-LLM Descriptor v1 무재시작 자동 연결 및 범용 모델 추적",
+      "summary": "Control Center Descriptor와 외부/내부 셰임 연동을 통합해 모델 전환 중 차단 및 캐시 무효화 보장"
+    },
+    {
+      "id": "chg-prompt-studio",
+      "category": "ui",
+      "categoryLabel": "UI",
+      "date": "2026-12-13",
+      "commit": "gemmastudio-prompt-studio-v3",
+      "title": "TagCanvas 자세·카메라 카드 및 Booru 자동완성/와일드카드 도입",
+      "summary": "4K 반화면 단일 열 UI 정돈, 호버 도움말 팝오버 및 TagCanvas 포즈 탐색기 통합"
+    },
+    {
+      "id": "chg-snapref-v3",
+      "category": "stability",
+      "categoryLabel": "안정화",
+      "date": "2026-12-13",
+      "commit": "gemmastudio-snapref-v3-complete",
+      "title": "SnapRef v3 8슬롯 참조 계약 및 Compare/세트 기능 완성",
+      "summary": "최대 8슬롯 역할별 강도, 참조 세트 저장·복원, 고정 시드 비교 생성 지원"
+    }
+  ]
+}

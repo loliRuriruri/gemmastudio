@@ -13559,6 +13559,14 @@ async function initialize() {
   }
   renderAll();
   state.appInfo = await window.gemma.getAppInfo();
+  if (window.HeaderReleaseHub?.init) {
+    window.HeaderReleaseHub.init({
+      appInfo: state.appInfo,
+      openExternal: url => window.gemma?.openExternal?.(url),
+      copyText: text => window.gemma?.copyPromptText?.(text),
+      showToast
+    });
+  }
   state.settings = await window.gemma.getSettings();
   const initSafety = ['sfw', 'mild', 'nsfw', 'explicit'].includes(state.settings?.creatorSafetyLevel) ? state.settings.creatorSafetyLevel : 'sfw';
   const initFidelity = ['strict', 'balanced', 'creative'].includes(state.settings?.creatorFidelityLevel) ? state.settings.creatorFidelityLevel : 'balanced';
