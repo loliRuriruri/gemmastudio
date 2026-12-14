@@ -384,7 +384,9 @@ function registerImageWorkbenchIpc(deps) {
     creatorInputRoot,
     creatorModelChoices,
     FineV4,
-    QwenWorkflow
+    QwenWorkflow,
+    booruTagDb,
+    resolveCharacterAppearance
   } = deps;
 
   const recordsStore = createAnalysisRecordsStore({ fs, path, baseDir: dataDir });
@@ -873,41 +875,115 @@ function registerImageWorkbenchIpc(deps) {
     }
   });
 
-  ipcMain.handle('workbench:rewrite-character', async (_, payload = {}) => {
+  ipcMain.handle('workbench:rewrite-character', async (event, payload = {}) => {
     const fields = AnalysisCore.normalizeFields(payload.fields);
-    const choice = payload.character || {};
+    const choice = { ...(payload.character || {}) };
     if (!choice.name && !choice.tag) {
       throw new Error('바꿀 캐릭터를 선택하거나 이름을 입력해 주세요.');
     }
+
+    const sendStage = (stage, detail = '') => {
+      try {
+        if (!event.sender?.isDestroyed()) {
+          event.sender.send('workbench:analysis-progress', { stage, detail });
+        }
+      } catch {}
+    };
+
+    // 1. Auto-resolve unpicked typed query (e.g. "gentil" / "젠틸돈나") against local Booru DB
+    if (!choice.tag && choice.name && booruTagDb && typeof booruTagDb.search === 'function') {
+      try {
+        const cleanQuery = String(choice.name).replace(/\s*\([^)]+\)\s*$/, '').trim();
+        const hit = booruTagDb.search(cleanQuery, { category: 4, limit: 3 });
+        const top = Array.isArray(hit?.items) ? hit.items[0] : null;
+        const strongMatch = top && (
+          ['exact', 'prefix', 'ko-exact', 'ko-prefix'].includes(top.matchedVia) ||
+          hit.items.length === 1
+        );
+        if (strongMatch && top.tag) {
+          choice.tag = top.tag;
+          choice.ko = top.ko || choice.ko || '';
+          const workMatch = String(top.tag).match(/\(([^)]+)\)$/);
+          if (!choice.work && workMatch) choice.work = workMatch[1].replace(/_/g, ' ');
+        }
+      } catch {}
+    }
+
+    // 2. Attach offline Danbooru appearance traits when a character tag is resolved
+    if (choice.tag && !Array.isArray(choice.appearanceTraits) && typeof resolveCharacterAppearance === 'function') {
+      try {
+        const traits = resolveCharacterAppearance(choice.tag, choice.name);
+        if (Array.isArray(traits) && traits.length) {
+          choice.appearanceTraits = traits;
+        }
+      } catch {}
+    }
+
     const controller = new AbortController();
     activeJobController = controller;
+    let nextFields = null;
+    let fallbackNote = '';
     try {
+      sendStage('connecting', '캐릭터 치환 · 자연어 태깅 준비 중');
+      if (typeof ensureVisionReady === 'function') {
+        await ensureVisionReady((stage, detail) => sendStage(stage, detail));
+      }
+      sendStage('rewriting', `'${choice.name || choice.tag}' 태그·문장 변환 중`);
       const reply = await modelCompletion(
         AnalysisCore.buildCharacterRewriteMessages(fields, choice),
         controller.signal,
         { maxTokens: 1800, temperature: 0.2 }
       );
-      const nextFields = AnalysisCore.parseStructuredAnalysis(reply);
-      const formats = AnalysisCore.composeFormats(
-        nextFields,
-        payload.selectedParts || AnalysisCore.PARTS,
-        { excludeStyle: Boolean(payload.excludeStyle), characterTag: choice.tag || '' }
-      );
-      let updatedRecord = null;
-      if (payload.recordId) {
-        const existing = recordsStore.get(payload.recordId);
-        if (existing) {
-          updatedRecord = recordsStore.addOrUpdateRecord({
-            ...existing,
-            character: choice,
-            fields: nextFields
-          });
-        }
+      nextFields = AnalysisCore.parseStructuredAnalysis(reply);
+    } catch (err) {
+      if (controller.signal.aborted) throw err;
+      if (choice.tag || (Array.isArray(choice.appearanceTraits) && choice.appearanceTraits.length)) {
+        const traitTags = Array.isArray(choice.appearanceTraits) ? choice.appearanceTraits : [];
+        const baseKeep = String(fields.parts?.character?.tags || '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(t => /^(?:1girl|1boy|2girls|2boys|solo|multiple)/i.test(t));
+        const mergedTags = [...new Set([
+          choice.tag ? choice.tag.replace(/_/g, ' ') : '',
+          ...baseKeep,
+          ...traitTags
+        ].filter(Boolean))];
+        nextFields = {
+          korean_concept: choice.ko ? `${choice.ko} 캐릭터로 치환: ${fields.korean_concept || ''}`.trim() : (fields.korean_concept || ''),
+          parts: {
+            ...fields.parts,
+            character: {
+              tags: mergedTags.join(', '),
+              sentence: `${choice.name || choice.tag}${traitTags.length ? ` with ${traitTags.slice(0, 6).join(', ')}` : ''}.`,
+              extra: ''
+            }
+          }
+        };
+        fallbackNote = `LLM 생략(로컬 DB 치환): ${err.message || err}`;
+      } else {
+        throw err;
       }
-      return { ok: true, fields: nextFields, formats, record: updatedRecord };
     } finally {
       if (activeJobController === controller) activeJobController = null;
     }
+
+    const formats = AnalysisCore.composeFormats(
+      nextFields,
+      payload.selectedParts || AnalysisCore.PARTS,
+      { excludeStyle: Boolean(payload.excludeStyle), characterTag: choice.tag || '' }
+    );
+    let updatedRecord = null;
+    if (payload.recordId) {
+      const existing = recordsStore.get(payload.recordId);
+      if (existing) {
+        updatedRecord = recordsStore.addOrUpdateRecord({
+          ...existing,
+          character: choice,
+          fields: nextFields
+        });
+      }
+    }
+    return { ok: true, fields: nextFields, formats, record: updatedRecord, character: choice, fallbackNote };
   });
 
   ipcMain.handle('workbench:records-list', () => ({ ok: true, ...recordsStore.list() }));

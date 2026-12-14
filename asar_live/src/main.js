@@ -11752,6 +11752,37 @@ try {
     creatorModelChoices,
     FineV4,
     QwenWorkflow: Qwen,
+    booruTagDb,
+    resolveCharacterAppearance: (tag, _name) => {
+      try {
+        const rawTag = String(tag || '').trim();
+        if (!rawTag) return [];
+        const canonicalTag = PromptExtractor.toDanbooruTag(rawTag) || rawTag.toLowerCase().replace(/\s+/g, '_');
+        const spacedTag = canonicalTag.replace(/_/g, ' ');
+        const store = getAppearanceSuccessStore();
+        const saved = store.readSuccess(canonicalTag) || store.readSuccess(rawTag);
+        const userEdit = store.readUserEdit(canonicalTag) || store.readUserEdit(rawTag);
+        const pilot = getPilotCatalog().characters;
+        const csvProfile = pilot.get(canonicalTag) || pilot.get(spacedTag) || null;
+        const localPlan = CharacterProfiles.resolveAppearanceTraits({
+          userProfile: userEdit && userEdit.traits,
+          success: saved,
+          csv: csvProfile && csvProfile.traits
+        });
+        let combinedTraits = [...(localPlan.traits || [])];
+        const fcdb = getFcdbAppearanceIndex();
+        const fcdbHit = fcdbLookupWithMeta(fcdb, canonicalTag);
+        const fcdbExact = fcdbHit?.traits || null;
+        const fcdbMeta = fcdbHit?.meta || null;
+        if (Array.isArray(fcdbExact) && fcdbExact.length && fcdbMetaCompatible(fcdbMeta, canonicalTag)) {
+          const merged = CharacterProfiles.mergeFcdbTraits(combinedTraits, fcdbExact, true);
+          if (merged.fcdbApplied) combinedTraits = merged.traits;
+        }
+        return combinedTraits;
+      } catch {
+        return [];
+      }
+    },
     ensureVisionReady: async (onStage) => {
       if (REMOTE_INFERENCE) {
         if (!(await checkServer(1600))) {

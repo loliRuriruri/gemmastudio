@@ -500,3 +500,46 @@ test('model descriptions, catalog enrichment, dialog tag autocomplete, and hidde
   assert.match(uiText, /wbViewerMenuCard/);
   assert.match(cssText, /\.u412-viewer/);
 });
+
+test('image-analysis character search, natural-language rewrite prompts, <think> stripping, and IPC wiring', () => {
+  const uiText = fs.readFileSync(path.join(srcDir, 'image-workbench-ui.js'), 'utf8');
+  const mainWbText = fs.readFileSync(path.join(srcDir, 'image-workbench-main.js'), 'utf8');
+  const mainJsText = fs.readFileSync(path.join(srcDir, 'main.js'), 'utf8');
+
+  // 1. <think> block stripping before JSON extraction
+  const thoughtReply = '<think>thinking about silver hair</think>\n{"korean_concept":"은발 소녀","parts":{"character":{"tags":"silver_hair, red_eyes","sentence":"A girl with silver hair and red eyes.","extra":""}}}';
+  const parsedThought = Core.parseStructuredAnalysis(thoughtReply);
+  assert.equal(parsedThought.korean_concept, '은발 소녀');
+  assert.match(parsedThought.parts.character.tags, /silver_hair/);
+
+  // 2. Named character + offline appearance traits prompt construction & deduped escaped characterTag
+  const namedMsgs = Core.buildCharacterRewriteMessages(parsedThought, {
+    name: '젠틸돈나',
+    tag: 'gentildonna_(umamusume)',
+    work: 'umamusume',
+    appearanceTraits: ['brown hair', 'horse ears', 'red eyes']
+  });
+  assert.equal(namedMsgs.length, 2);
+  assert.match(namedMsgs[1].content, /gentildonna_\(umamusume\)/);
+  assert.match(namedMsgs[1].content, /brown hair, horse ears, red eyes/);
+
+  const deduped = Core.composeFormats({
+    korean_concept: '젠틸돈나',
+    parts: {
+      character: { tags: 'gentildonna \\(umamusume\\), 1girl, brown_hair', sentence: 'Gentildonna.', extra: '' }
+    }
+  }, ['character'], { characterTag: 'gentildonna_(umamusume)' });
+  assert.equal(deduped.tag.match(/gentildonna/gi)?.length, 1);
+
+  // 3. Natural-language Korean description rewrite instruction
+  const natMsgs = Core.buildCharacterRewriteMessages(parsedThought, { name: '은발 적안 고양이귀 메이드' });
+  assert.match(natMsgs[1].content, /자연어|natural-language/i);
+  assert.match(natMsgs[1].content, /Danbooru/i);
+
+  // 4. UI uses booruDb.search instead of broken searchDanbooruTagsV2, backend resolves booruTagDb + ensureVisionReady
+  assert.match(uiText, /booruDb\?\.search/);
+  assert.doesNotMatch(uiText, /searchDanbooruTagsV2/);
+  assert.match(mainWbText, /booruTagDb\.search/);
+  assert.match(mainWbText, /ensureVisionReady/);
+  assert.match(mainJsText, /resolveCharacterAppearance:/);
+});

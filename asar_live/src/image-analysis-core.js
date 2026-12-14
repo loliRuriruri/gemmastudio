@@ -87,23 +87,36 @@
     const name = String(characterChoice.name || characterChoice.tag || '').trim();
     const work = String(characterChoice.work || '').trim();
     const tag = String(characterChoice.tag || '').trim();
-    const targetDesc = [name, work ? `from ${work}` : '', tag && tag !== name ? `(tag: ${tag})` : '']
+    const ko = String(characterChoice.ko || '').trim();
+    const rawTraits = Array.isArray(characterChoice.appearanceTraits)
+      ? characterChoice.appearanceTraits.join(', ')
+      : String(characterChoice.appearanceTraits || '').trim();
+    const hasCanonicalTag = Boolean(tag);
+    const targetDesc = [name, ko && ko !== name ? `(${ko})` : '', work ? `from ${work}` : '', tag && tag !== name ? `[Danbooru tag: ${tag}]` : '']
       .filter(Boolean)
       .join(' ');
+    const instructions = [
+      `Target character request: ${targetDesc || 'original subject'}`,
+      rawTraits ? `Known offline Danbooru appearance traits for this character (prioritize & include accurate traits, replacing conflicting hair/eye/species traits from original): ${rawTraits}` : '',
+      hasCanonicalTag
+        ? `- A canonical Danbooru character tag "${tag}" is specified. Put it (plus any distinctive identity/appearance tags) in "parts.character.tags", remove conflicting hair/eye/ear/tail traits of the original anonymous subject, and keep pose/view/background/mood intact.`
+        : '- If the request matches a known anime/game character, convert it into exact English Danbooru character + appearance tags in "parts.character.tags". If it is a natural-language description (Korean or English, e.g. "은발 적안 고양이귀 메이드"), translate ALL requested character traits into clean, comma-separated English Danbooru tags in "parts.character.tags" (no Korean inside tags/sentence/extra).',
+      '- Write "korean_concept" in natural Korean featuring the new character.',
+      '- Write "parts.character.sentence" in concise natural English describing the new character.',
+      '- Keep "pose", "view", "background", and "mood" intact unless directly incompatible; keep "outfit" unless the request explicitly changes clothing.',
+      '',
+      'Current JSON:',
+      JSON.stringify(clean, null, 2)
+    ].filter(Boolean).join('\n');
+
     return [
       {
         role: 'system',
-        content: 'You rewrite an existing structured image analysis JSON so its main subject becomes the requested character while keeping the pose, outfit (unless incompatible with the rewrite request), view, background, and mood intact. Return ONLY valid JSON with the exact same schema ("korean_concept" and "parts": character/outfit/pose/view/background/mood each having tags/sentence/extra).'
+        content: 'You rewrite an existing structured image analysis JSON so its main subject becomes the requested character (from either a named character tag or a natural-language description in Korean/English converted into Danbooru tags) while keeping the pose, outfit (unless overridden), view, background, and mood intact. Return ONLY valid JSON with the exact same schema ("korean_concept" and "parts": character/outfit/pose/view/background/mood each having tags/sentence/extra). Every tags/sentence/extra field MUST be English.'
       },
       {
         role: 'user',
-        content: [
-          `Target character: ${targetDesc || 'original subject'}`,
-          'Update "korean_concept" in natural Korean to feature this character, and update "character" tags/sentence/extra to reflect the character identity (replacing conflicting hair color/length/eye color from the original anonymous subject). Keep "tags", "sentence", and "extra" in English.',
-          '',
-          'Current JSON:',
-          JSON.stringify(clean, null, 2)
-        ].join('\n')
+        content: instructions
       }
     ];
   }
@@ -149,7 +162,7 @@
   }
 
   function extractJsonCandidate(rawText) {
-    const text = String(rawText || '').trim();
+    const text = String(rawText || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     if (!text) return null;
     const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
     const body = fence ? fence[1].trim() : text;
@@ -219,7 +232,7 @@
       if (!t) return;
       if (excludeStyle && isStyleTag(t)) return;
       const display = replaceUnderscores ? t.replace(/_/g, ' ') : t.replace(/\s+/g, '_');
-      const key = display.toLowerCase().replace(/_/g, ' ').trim();
+      const key = display.replace(/\\\(/g, '(').replace(/\\\)/g, ')').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
       if (!key || seenTags.has(key)) return;
       seenTags.add(key);
       tagList.push(display);

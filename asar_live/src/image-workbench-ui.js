@@ -797,11 +797,18 @@
 
     const pickCharItem = (it) => {
       if (!it) return;
+      if (it.isNaturalFallback) {
+        charSuggest.hidden = true;
+        runCharacterRewrite();
+        return;
+      }
       const tag = it.tag || it.name || '';
-      const label = it.ko || it.label || tag;
-      const work = it.work || it.series || '';
-      state.analysisSelectedCharacter = { name: label, tag, work };
-      charInput.value = work ? `${label} (${work})` : label;
+      const workMatch = String(tag).match(/\(([^)]+)\)$/);
+      const work = it.work || it.series || (workMatch ? workMatch[1].replace(/_/g, ' ') : '');
+      const displayName = String(it.display || tag).replace(/_/g, ' ').trim();
+      const label = it.ko ? `${it.ko.split('·')[0].trim()} · ${displayName}` : (it.label || displayName);
+      state.analysisSelectedCharacter = { name: it.ko || displayName, tag, work, ko: it.ko || '' };
+      charInput.value = work && !label.includes(work) ? `${label} (${work})` : label;
       charSuggest.hidden = true;
     };
 
@@ -817,6 +824,13 @@
     });
 
     charInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (charSuggest.hidden || charActiveIdx < 0 || !charItems.length)) {
+        if (charInput.value.trim() && state.analysisRecord?.fields) {
+          e.preventDefault();
+          runCharacterRewrite();
+        }
+        return;
+      }
       if (charSuggest.hidden || !charItems.length) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -834,6 +848,70 @@
       }
     });
 
+    const queryCharSuggest = async (q) => {
+      if (!root.gemma?.booruDb?.search) return;
+      try {
+        let res = await root.gemma.booruDb.search(q, { category: 4, limit: 12 });
+        let items = Array.isArray(res?.items) ? res.items : [];
+        let fallbackGeneral = false;
+        if (!items.length) {
+          res = await root.gemma.booruDb.search(q, { limit: 8 });
+          items = Array.isArray(res?.items) ? res.items : [];
+          fallbackGeneral = items.length > 0;
+        }
+        if (charInput.value.trim() !== q) return;
+        charSuggest.textContent = '';
+        if (!items.length) {
+          charItems = [{ isNaturalFallback: true, name: q, tag: '' }];
+          charActiveIdx = 0;
+          const pill = el('i', 'wb-suggest-pill');
+          pill.setAttribute('aria-hidden', 'true');
+          const rowBtn = el('button', 'is-active');
+          rowBtn.type = 'button';
+          rowBtn.dataset.idx = '0';
+          const titleEl = el('span', '', `✨ "${q}" 자연어 → Danbooru 태그 자동 치환`);
+          const subEl = el('small', '', '[이 캐릭터로 바꾸기]');
+          const enterEl = el('span', 'wb-suggest-enter', '↵');
+          enterEl.setAttribute('aria-hidden', 'true');
+          rowBtn.append(titleEl, subEl, enterEl);
+          rowBtn.addEventListener('click', () => pickCharItem(charItems[0]));
+          charSuggest.append(pill, rowBtn);
+          charSuggest.hidden = false;
+          paintCharSuggest(true);
+          return;
+        }
+        charItems = items;
+        charActiveIdx = 0;
+        const pill = el('i', 'wb-suggest-pill');
+        pill.setAttribute('aria-hidden', 'true');
+        charSuggest.append(pill);
+        items.forEach((it, idx) => {
+          const tag = it.tag || it.name || '';
+          const disp = it.display || tag.replace(/_/g, ' ');
+          const workMatch = String(tag).match(/\(([^)]+)\)$/);
+          const work = it.work || it.series || (workMatch ? workMatch[1].replace(/_/g, ' ') : '');
+          const koMain = it.ko ? String(it.ko).split('·')[0].trim() : '';
+          const primaryText = koMain ? `${koMain} · ${disp}` : disp;
+          const metaText = work || (fallbackGeneral ? (it.categoryLabel || '태그') : tag);
+          const rowBtn = el('button', idx === 0 ? 'is-active' : '');
+          rowBtn.type = 'button';
+          rowBtn.dataset.idx = String(idx);
+          const titleEl = el('span', '');
+          appendCharHl(titleEl, primaryText, q);
+          const subEl = el('small', '', metaText);
+          const enterEl = el('span', 'wb-suggest-enter', '↵');
+          enterEl.setAttribute('aria-hidden', 'true');
+          rowBtn.append(titleEl, subEl, enterEl);
+          rowBtn.addEventListener('click', () => pickCharItem(it));
+          charSuggest.append(rowBtn);
+        });
+        charSuggest.hidden = false;
+        paintCharSuggest(true);
+      } catch {
+        charSuggest.hidden = true;
+      }
+    };
+
     charInput.addEventListener('input', () => {
       clearTimeout(charSearchTimer);
       const q = charInput.value.trim();
@@ -847,40 +925,16 @@
       }
       wrap.querySelector('#wbAnalysisCharClearBtn').hidden = false;
       state.analysisSelectedCharacter = { name: q, tag: '', work: '' };
-      charSearchTimer = setTimeout(async () => {
-        if (!root.gemma?.searchDanbooruTagsV2) return;
-        try {
-          const res = await root.gemma.searchDanbooruTagsV2({ query: q, category: 4, limit: 10 });
-          const items = res?.items || res?.results || (Array.isArray(res) ? res : []);
-          if (!items.length) { charItems = []; charActiveIdx = -1; charSuggest.hidden = true; return; }
-          charItems = items;
-          charActiveIdx = 0;
-          charSuggest.textContent = '';
-          const pill = el('i', 'wb-suggest-pill');
-          pill.setAttribute('aria-hidden', 'true');
-          charSuggest.append(pill);
-          items.forEach((it, idx) => {
-            const tag = it.tag || it.name || '';
-            const label = it.ko || it.label || tag;
-            const work = it.work || it.series || '';
-            const rowBtn = el('button', idx === 0 ? 'is-active' : '');
-            rowBtn.type = 'button';
-            rowBtn.dataset.idx = String(idx);
-            const titleEl = el('span', '');
-            appendCharHl(titleEl, label, q);
-            const subEl = el('small', '', work || tag);
-            const enterEl = el('span', 'wb-suggest-enter', '↵');
-            enterEl.setAttribute('aria-hidden', 'true');
-            rowBtn.append(titleEl, subEl, enterEl);
-            rowBtn.addEventListener('click', () => pickCharItem(it));
-            charSuggest.append(rowBtn);
-          });
-          charSuggest.hidden = false;
-          paintCharSuggest(true);
-        } catch {
-          charSuggest.hidden = true;
-        }
-      }, 180);
+      charSearchTimer = setTimeout(() => queryCharSuggest(q), 120);
+    });
+    charInput.addEventListener('focus', () => {
+      const q = charInput.value.trim();
+      if (q && charSuggest.hidden) queryCharSuggest(q);
+    });
+    charInput.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (document.activeElement !== charInput) charSuggest.hidden = true;
+      }, 140);
     });
 
     wrap.querySelector('#wbAnalysisCharClearBtn').addEventListener('click', () => {
@@ -1114,11 +1168,21 @@
     if (!state.analysisRecord?.fields) return;
     const rawName = $('wbAnalysisCharInput').value.trim();
     const charChoice = state.analysisSelectedCharacter?.name
-      ? state.analysisSelectedCharacter
+      ? { ...state.analysisSelectedCharacter }
       : { name: rawName, tag: '', work: '' };
     if (!charChoice.name) { toast('바꿀 캐릭터 이름을 입력해 주세요.'); return; }
+    $('wbAnalysisCharSuggest').hidden = true;
     $('wbAnalysisCharApplyBtn').disabled = true;
+    $('wbAnalysisStopBtn').hidden = false;
+    const startedAt = Date.now();
     $('wbAnalysisStatusBar').textContent = `'${charChoice.name}'(으)로 바꾸는 중 (그림은 다시 보내지 않습니다)…`;
+    clearInterval(state.analysisTimerId);
+    state.analysisTimerId = setInterval(() => {
+      const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+      const cur = $('wbAnalysisStatusBar').textContent.replace(/\s*\(\d+초\)$/, '');
+      $('wbAnalysisStatusBar').textContent = `${cur} (${sec}초)`;
+    }, 1000);
+
     try {
       const res = await wbApi().rewriteCharacter({
         recordId: state.analysisRecord.id,
@@ -1128,18 +1192,24 @@
         excludeStyle: state.analysisExcludeStyle
       });
       if (res?.ok) {
+        const appliedChar = res.character || charChoice;
         state.analysisRecord.fields = res.fields;
-        state.analysisRecord.character = charChoice;
+        state.analysisRecord.character = appliedChar;
+        state.analysisSelectedCharacter = appliedChar;
         recomposeAnalysisView();
         await refreshAnalysisHistory();
-        $('wbAnalysisStatusBar').textContent = `'${charChoice.name}'(으)로 바꿨습니다 (그림 재전송 없음).`;
+        const tagNote = appliedChar.tag ? ` · 태그: ${appliedChar.tag}` : '';
+        const fbNote = res.fallbackNote ? ` · ${res.fallbackNote}` : '';
+        $('wbAnalysisStatusBar').textContent = `'${appliedChar.name}'(으)로 바꿨습니다${tagNote}${fbNote}`;
         toast('캐릭터 치환을 완료했습니다.');
       }
     } catch (err) {
       $('wbAnalysisStatusBar').textContent = `캐릭터 치환 실패: ${err.message || err}`;
       toast(err.message || '캐릭터 치환 실패');
     } finally {
-      $('wbAnalysisCharApplyBtn').disabled = false;
+      clearInterval(state.analysisTimerId);
+      $('wbAnalysisStopBtn').hidden = true;
+      $('wbAnalysisCharApplyBtn').disabled = !state.analysisRecord?.fields;
     }
   }
 
