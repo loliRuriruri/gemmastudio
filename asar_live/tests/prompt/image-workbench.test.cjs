@@ -165,16 +165,108 @@ test('index.html, preload.js, main.js, and renderer.js include workbench integra
   const preload = fs.readFileSync(path.join(srcDir, 'preload.js'), 'utf8');
   const mainJs = fs.readFileSync(path.join(srcDir, 'main.js'), 'utf8');
   const rendererJs = fs.readFileSync(path.join(srcDir, 'renderer.js'), 'utf8');
+  const uiJs = fs.readFileSync(path.join(srcDir, 'image-workbench-ui.js'), 'utf8');
+  const workerPy = fs.readFileSync(path.join(srcDir, 'image_tools_worker.py'), 'utf8');
 
   assert.match(html, /image-workbench\.css/);
   assert.match(html, /image-analysis-core\.js/);
+  assert.match(html, /img2img-workflow\.js/);
   assert.match(html, /image-workbench-ui\.js/);
   assert.match(preload, /workbench:\s*\{/);
   assert.match(preload, /workbench:analyze-image/);
   assert.match(preload, /workbench:bg-remove/);
   assert.match(preload, /workbench:upscale/);
+  assert.match(preload, /workbench:img2img-run/);
+  assert.match(preload, /workbench:img2img-catalog/);
   assert.match(mainJs, /registerImageWorkbenchIpc/);
+  assert.match(mainJs, /queueCreatorGraph/);
   assert.match(rendererJs, /GemmaImageWorkbench\?\.handleImageLeftClick/);
   assert.match(rendererJs, /GemmaImageWorkbench\?\.openContextMenu/);
   assert.match(rendererJs, /window\.GemmaRendererHooks/);
+  assert.match(uiJs, /openImg2ImgStudio/);
+  assert.match(uiJs, /applyClientTidyToRgba/);
+  assert.match(workerPy, /def _place\(/);
+  assert.match(workerPy, /--raw-alpha-out/);
+});
+
+test('img2img-workflow computes TagCanvas-style presets, size plans, prompt combination, and ComfyUI graphs', () => {
+  const Img2Img = require(path.join(srcDir, 'img2img-workflow.js'));
+  const FineV4 = require(path.join(srcDir, 'finev4-workflow.js'));
+
+  // Model family detection & presets
+  const moss = Img2Img.detectModelFamily('moss_image_sft_int8_convrot.safetensors');
+  assert.equal(moss.family, 'moss');
+  assert.equal(moss.dialect, 'natural');
+  assert.equal(moss.sampler, 'euler');
+
+  const anima = Img2Img.detectModelFamily('anima-base-v1.0.safetensors');
+  assert.equal(anima.family, 'anima');
+  assert.equal(anima.dialect, 'tag');
+  assert.equal(anima.steps, 30);
+
+  const refineNat = Img2Img.purposePreset('refine', 'natural');
+  assert.equal(refineNat.defaultDenoise, 0.40);
+  const refineTag = Img2Img.purposePreset('refine', 'tag');
+  assert.equal(refineTag.defaultDenoise, 0.25);
+
+  // Size plans
+  const smallPlan = Img2Img.computeSizePlan({ origWidth: 832, origHeight: 1216, sizeChoice: 'small_upscale', purpose: 'refine' });
+  assert.equal(smallPlan.isSmall, true);
+  assert.equal(smallPlan.needsHiresPass, false);
+  assert.equal(smallPlan.finalWidth, 832);
+  assert.equal(smallPlan.finalHeight, 1216);
+
+  const largeHires = Img2Img.computeSizePlan({ origWidth: 1600, origHeight: 2048, sizeChoice: 'small_upscale', upscaleMode: 'hires', purpose: 'restyle' });
+  assert.equal(largeHires.isSmall, false);
+  assert.equal(largeHires.needsHiresPass, true);
+  assert.ok(largeHires.drawWidth < largeHires.finalWidth);
+
+  const inpaintPlan = Img2Img.computeSizePlan({ origWidth: 1600, origHeight: 1600, sizeChoice: 'small', purpose: 'inpaint' });
+  assert.equal(inpaintPlan.drawWidth, 1600);
+  assert.equal(inpaintPlan.needsHiresPass, false);
+
+  // Prompt combining
+  assert.equal(Img2Img.combinePrompts('1girl, silver hair', '1girl, blue eyes, silver_hair', 'tag'), '1girl, silver hair, blue eyes');
+  assert.equal(Img2Img.combinePrompts('warm sunset lighting', 'sitting in a red chair', 'natural'), 'warm sunset lighting. sitting in a red chair');
+
+  // MOSS 2-pass hires graph
+  const hiresRes = Img2Img.buildImg2ImgGraph({
+    purpose: 'refine',
+    modelName: 'moss_image_sft_int8_convrot.safetensors',
+    origWidth: 1536,
+    origHeight: 1536,
+    sizeChoice: 'small_upscale',
+    upscaleMode: 'hires',
+    upscaler: '4x-UltraSharp.pth',
+    prompt: 'portrait in warm light'
+  }, { uploadedImage: 'src.png', prefix: 'Test/Img2Img' });
+  assert.equal(hiresRes.graph['20'].class_type, 'UpscaleModelLoader');
+  assert.equal(hiresRes.graph['24'].class_type, 'KSampler');
+  assert.equal(hiresRes.graph['9'].inputs.images[0], '25');
+
+  // Anima inpaint mask graph
+  const inpaintRes = Img2Img.buildImg2ImgGraph({
+    purpose: 'inpaint',
+    modelName: 'anima-base-v1.0.safetensors',
+    origWidth: 1024,
+    origHeight: 1024,
+    prompt: 'silver hair',
+    denoise: 0.72
+  }, { uploadedImage: 'src.png', uploadedMask: 'mask.png', prefix: 'Test/Inpaint' });
+  assert.equal(inpaintRes.graph['17'].class_type, 'ImageToMask');
+  assert.equal(inpaintRes.graph['18'].class_type, 'SetLatentNoiseMask');
+  assert.equal(inpaintRes.graph['19'].class_type, 'ImageCompositeMasked');
+  assert.equal(inpaintRes.graph['9'].inputs.images[0], '19');
+
+  // Real FineV4 delegation honors inpaintDenoise
+  const realRes = Img2Img.buildImg2ImgGraph({
+    purpose: 'inpaint',
+    modelName: 'krea2_turbo_int8_convrot.safetensors',
+    origWidth: 1024,
+    origHeight: 1024,
+    prompt: 'smiling face',
+    denoise: 0.65
+  }, { uploadedImage: 'src.png', uploadedMask: 'mask.png', prefix: 'Test/Real', fineV4: FineV4 });
+  assert.equal(realRes.family, 'real');
+  assert.ok(realRes.graph && Object.keys(realRes.graph).length > 0);
 });

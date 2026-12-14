@@ -1,7 +1,8 @@
 """Offline image tools worker for Gemma Studio (background removal & upscaling).
 
 Runs under Creator ComfyUI's Python environment (PIL, numpy, onnxruntime, torch, spandrel).
-All outputs are written to explicit non-destructive target PNG paths and reported as JSON.
+Background removal matches TagCanvas Studio's skytnt/anime-seg (ISNet-Anime) and BiRefNet-Lite
+preprocessing, letterboxing, un-letterboxing, alpha tidying, and non-destructive RGBA compositing.
 """
 import argparse
 import json
@@ -9,14 +10,79 @@ import os
 import sys
 
 
+TIDY_LOW = 0.15
+TIDY_HIGH = 0.85
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
 def emit(payload):
     print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+
+def _bg_profile(model_kind, model_path):
+    kind = (model_kind or "").strip().lower()
+    if not kind:
+        base = os.path.basename(model_path or "").lower()
+        kind = "birefnet-lite" if "birefnet" in base else "isnet-anime"
+    if kind == "birefnet-lite":
+        return {"id": "birefnet-lite", "fit": "stretch", "normalize": "imagenet", "sigmoid": True}
+    return {"id": "isnet-anime", "fit": "letterbox", "normalize": "unit", "sigmoid": False}
+
+
+def _input_size(session):
+    try:
+        shape = list(session.get_inputs()[0].shape)
+        if len(shape) >= 4:
+            h, w = shape[2], shape[3]
+            if isinstance(w, int) and w > 0 and isinstance(h, int) and h > 0:
+                return (w, h)
+            side = w if isinstance(w, int) and w > 0 else (h if isinstance(h, int) and h > 0 else 1024)
+            return (side, side)
+    except Exception:
+        pass
+    return (1024, 1024)
+
+
+def _place(rgb_img, fit, size):
+    from PIL import Image
+
+    in_w, in_h = size
+    orig_w, orig_h = rgb_img.size
+    if fit == "stretch":
+        placed = rgb_img.resize((in_w, in_h), Image.Resampling.BILINEAR)
+        return placed, (0, 0, in_w, in_h)
+
+    # Letterbox into black (0, 0, 0) canvas while preserving aspect ratio (ISNet-Anime convention)
+    if orig_h > orig_w:
+        inner_h = in_h
+        inner_w = max(1, int(orig_w * in_h / orig_h))
+    else:
+        inner_w = in_w
+        inner_h = max(1, int(orig_h * in_w / orig_w))
+
+    canvas = Image.new("RGB", (in_w, in_h), (0, 0, 0))
+    left = (in_w - inner_w) // 2
+    top = (in_h - inner_h) // 2
+    resized = rgb_img.resize((inner_w, inner_h), Image.Resampling.BILINEAR)
+    canvas.paste(resized, (left, top))
+    return canvas, (left, top, inner_w, inner_h)
+
+
+def _tidy_alpha(alpha_img, low=TIDY_LOW, high=TIDY_HIGH):
+    import numpy as np
+    from PIL import Image
+
+    arr = np.asarray(alpha_img, dtype=np.float32) / 255.0
+    values = np.clip((arr - low) / (high - low), 0.0, 1.0)
+    out_u8 = np.clip(values * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
+    return Image.fromarray(out_u8, mode="L")
 
 
 def run_bg_remove(args):
     import numpy as np
     import onnxruntime as ort
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageChops, ImageOps
 
     if not os.path.isfile(args.input):
         raise FileNotFoundError(f"Input file not found: {args.input}")
@@ -25,28 +91,21 @@ def run_bg_remove(args):
 
     raw_img = ImageOps.exif_transpose(Image.open(args.input))
     orig_w, orig_h = raw_img.size
-    existing_alpha = None
+    rgba_orig = raw_img.convert("RGBA")
     if raw_img.mode in ("RGBA", "LA") or ("transparency" in raw_img.info):
-        rgba = raw_img.convert("RGBA")
-        existing_alpha = np.asarray(rgba.getchannel("A"), dtype=np.float32) / 255.0
-        rgb_img = rgba.convert("RGB")
+        # Composite onto white for clean foreground separation while keeping original alpha via darker()
+        white_bg = Image.new("RGBA", rgba_orig.size, (255, 255, 255, 255))
+        rgb_img = Image.alpha_composite(white_bg, rgba_orig).convert("RGB")
     else:
         rgb_img = raw_img.convert("RGB")
 
-    input_size = (1024, 1024)
-    resized = rgb_img.resize(input_size, Image.Resampling.BILINEAR)
-    arr = np.asarray(resized, dtype=np.float32) / 255.0
-    # Standard ISNet normalization: (x - 0.5) / 1.0 -> [-0.5, 0.5]
-    arr = (arr - 0.5) / 1.0
-    tensor = np.ascontiguousarray(np.transpose(arr, (2, 0, 1))[None, ...], dtype=np.float32)
+    profile = _bg_profile(args.model_kind, args.model)
 
     avail = ort.get_available_providers()
     providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail]
     if not providers:
         providers = ["CPUExecutionProvider"]
 
-    session = None
-    used_provider = "CPUExecutionProvider"
     try:
         session = ort.InferenceSession(args.model, providers=providers)
         used_provider = session.get_providers()[0] if session.get_providers() else providers[0]
@@ -54,45 +113,54 @@ def run_bg_remove(args):
         session = ort.InferenceSession(args.model, providers=["CPUExecutionProvider"])
         used_provider = "CPUExecutionProvider"
 
+    in_size = _input_size(session)
+    placed, (left, top, inner_w, inner_h) = _place(rgb_img, profile["fit"], in_size)
+
+    data = np.asarray(placed, dtype=np.float32) / 255.0
+    if profile["normalize"] == "imagenet":
+        mean = np.array(IMAGENET_MEAN, dtype=np.float32)
+        std = np.array(IMAGENET_STD, dtype=np.float32)
+        data = (data - mean) / std
+    tensor = np.ascontiguousarray(np.transpose(data, (2, 0, 1))[np.newaxis, ...], dtype=np.float32)
+
     in_name = session.get_inputs()[0].name
     out_name = session.get_outputs()[0].name
-    pred = session.run([out_name], {in_name: tensor})[0]
-    mask = np.squeeze(pred).astype(np.float32)
+    output = np.asarray(session.run([out_name], {in_name: tensor})[0], dtype=np.float32)
 
-    m_min = float(mask.min())
-    m_max = float(mask.max())
-    if m_min < -0.05 or m_max > 1.05:
-        # Handle un-normalized logits cleanly via sigmoid when outside [0, 1]
+    if output.ndim < 2 or not np.isfinite(output).all():
+        raise ValueError(f"Unexpected model output shape or NaN/Inf values: {output.shape}")
+
+    mask = output.reshape(output.shape[-2], output.shape[-1])
+    if profile["sigmoid"]:
         mask = 1.0 / (1.0 + np.exp(-np.clip(mask, -30.0, 30.0)))
-    elif m_max > m_min:
-        mask = (mask - m_min) / (m_max - m_min)
-    mask = np.clip(mask, 0.0, 1.0)
 
-    mask_u8 = (mask * 255.0 + 0.5).astype(np.uint8)
-    alpha_img = Image.fromarray(mask_u8, mode="L").resize((orig_w, orig_h), Image.Resampling.LANCZOS)
-    alpha = np.asarray(alpha_img, dtype=np.float32) / 255.0
+    # Un-letterbox back to the inner content box without min-max stretching
+    mask = np.ascontiguousarray(np.clip(mask[top : top + inner_h, left : left + inner_w], 0.0, 1.0))
 
-    if args.tidy:
-        # Suppress faint semi-transparent background haze while preserving smooth hair transitions
-        low, high = 0.12, 0.88
-        t = np.clip((alpha - low) / (high - low), 0.0, 1.0)
-        alpha = t * t * (3.0 - 2.0 * t)
+    large = np.asarray(
+        Image.fromarray(mask, mode="F").resize((orig_w, orig_h), Image.Resampling.BILINEAR),
+        dtype=np.float32,
+    )
+    raw_alpha_u8 = np.clip(large * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
+    raw_alpha_img = Image.fromarray(raw_alpha_u8, mode="L")
 
-    if existing_alpha is not None:
-        alpha = np.minimum(alpha, existing_alpha)
+    final_alpha_img = _tidy_alpha(raw_alpha_img) if args.tidy else raw_alpha_img
 
-    final_alpha_u8 = np.clip(alpha * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    final_alpha_img = Image.fromarray(final_alpha_u8, mode="L")
-
-    out_rgba = rgb_img.convert("RGBA")
-    out_rgba.putalpha(final_alpha_img)
+    # Keep original RGB pixels untouched and respect any existing transparency
+    merged_alpha = ImageChops.darker(rgba_orig.getchannel("A"), final_alpha_img)
+    out_rgba = rgba_orig.copy()
+    out_rgba.putalpha(merged_alpha)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     out_rgba.save(args.output, format="PNG")
 
     if args.alpha_out:
         os.makedirs(os.path.dirname(os.path.abspath(args.alpha_out)), exist_ok=True)
-        final_alpha_img.save(args.alpha_out, format="PNG")
+        merged_alpha.save(args.alpha_out, format="PNG")
+
+    if args.raw_alpha_out:
+        os.makedirs(os.path.dirname(os.path.abspath(args.raw_alpha_out)), exist_ok=True)
+        ImageChops.darker(rgba_orig.getchannel("A"), raw_alpha_img).save(args.raw_alpha_out, format="PNG")
 
     emit({
         "ok": True,
@@ -100,8 +168,10 @@ def run_bg_remove(args):
         "height": orig_h,
         "provider": used_provider,
         "model": os.path.basename(args.model),
+        "modelKind": profile["id"],
         "output": args.output,
         "alphaOutput": args.alpha_out or "",
+        "rawAlphaOutput": args.raw_alpha_out or "",
     })
 
 
@@ -160,7 +230,6 @@ def _apply_target_geometry(img, target_w, target_h, fit_mode):
                 img = img.crop((0, top, w, top + crop_h))
         return img.resize((target_w, target_h), Image.Resampling.LANCZOS)
 
-    # preserve aspect ratio inside target_w x target_h
     ratio = min(target_w / float(w), target_h / float(h))
     out_w = max(1, int(round(w * ratio)))
     out_h = max(1, int(round(h * ratio)))
@@ -239,7 +308,6 @@ def run_upscale(args):
     final_img = _apply_target_geometry(up_img, target_w, target_h, args.fit)
     if alpha_chan is not None:
         if args.fit == "crop":
-            # Match crop on alpha channel before resizing
             aw, ah = alpha_chan.size
             src_ratio = aw / float(ah)
             dst_ratio = final_img.width / float(final_img.height)
@@ -279,7 +347,9 @@ def main():
     p_bg.add_argument("--input", required=True)
     p_bg.add_argument("--output", required=True)
     p_bg.add_argument("--alpha-out", default="")
+    p_bg.add_argument("--raw-alpha-out", default="")
     p_bg.add_argument("--model", required=True)
+    p_bg.add_argument("--model-kind", default="")
     p_bg.add_argument("--tidy", type=int, default=1)
 
     p_up = sub.add_parser("upscale")

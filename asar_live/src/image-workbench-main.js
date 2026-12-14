@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { pathToFileURL, fileURLToPath } = require('url');
 const AnalysisCore = require('./image-analysis-core');
+const Img2ImgWorkflow = require('./img2img-workflow');
 
 const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const TEXT_CHUNK_TYPES = new Set(['tEXt', 'iTXt', 'zTXt']);
@@ -306,12 +307,25 @@ function registerImageWorkbenchIpc(deps) {
     modelCompletion,
     analyzeWdImage,
     ensureVisionReady,
-    checkCreatorVenv
+    checkCreatorVenv,
+    checkCreatorServer,
+    startCreatorHub,
+    uploadCreatorFile,
+    queueCreatorGraph,
+    openCreatorProgress,
+    creatorHistoryResult,
+    copyCreatorResult,
+    creatorFetch,
+    creatorInputRoot,
+    creatorModelChoices,
+    FineV4,
+    QwenWorkflow
   } = deps;
 
   const recordsStore = createAnalysisRecordsStore({ fs, path, baseDir: dataDir });
   const tempWorkDir = path.join(dataDir, 'workbench_temp');
   let activeJobController = null;
+  let activeImg2ImgController = null;
 
   function ensureWorkerScript() {
     const target = path.join(creatorSettingsDir, 'image_tools_worker.py');
@@ -326,13 +340,33 @@ function registerImageWorkbenchIpc(deps) {
     return target;
   }
 
-  function resolveBgModelPath() {
-    const candidates = [
+  function resolveBgModels() {
+    const models = [];
+    const isnetCandidates = [
       path.join(creatorComfyRoot, 'models', 'snapref_moss', 'isnetis.onnx'),
       path.join(dataDir, 'models', 'background_removal', 'isnetis.onnx'),
       'I:\\TagCanvas Studio\\TagCanvasStudio_data\\models\\background_removal\\isnetis.onnx'
     ];
-    return candidates.find(p => p && fs.existsSync(p)) || '';
+    const isnetPath = isnetCandidates.find(p => p && fs.existsSync(p)) || '';
+    if (isnetPath) {
+      models.push({ id: 'isnet-anime', label: '애니·일러스트 (ISNet-Anime)', path: isnetPath });
+    }
+    const birefCandidates = [
+      path.join(dataDir, 'models', 'background_removal', 'birefnet_lite.onnx'),
+      'I:\\TagCanvas Studio\\TagCanvasStudio_data\\models\\background_removal\\birefnet_lite.onnx'
+    ];
+    const birefPath = birefCandidates.find(p => p && fs.existsSync(p)) || '';
+    if (birefPath) {
+      models.push({ id: 'birefnet-lite', label: '사진·일반 (BiRefNet-Lite)', path: birefPath });
+    }
+    return models;
+  }
+
+  function resolveBgModelPath(kind = '') {
+    const models = resolveBgModels();
+    if (!models.length) return { id: '', path: '' };
+    const matched = kind ? models.find(m => m.id === kind) : null;
+    return matched || models[0];
   }
 
   function listUpscaleModels() {
@@ -488,11 +522,12 @@ function registerImageWorkbenchIpc(deps) {
   });
 
   ipcMain.handle('workbench:bg-status', () => {
-    const modelPath = resolveBgModelPath();
+    const models = resolveBgModels();
     return {
       ok: true,
-      available: Boolean(modelPath) && fs.existsSync(creatorPython),
-      modelPath,
+      available: models.length > 0 && fs.existsSync(creatorPython),
+      modelPath: models[0]?.path || '',
+      models: models.map(m => ({ id: m.id, label: m.label })),
       pythonReady: fs.existsSync(creatorPython)
     };
   });
@@ -507,14 +542,15 @@ function registerImageWorkbenchIpc(deps) {
 
   ipcMain.handle('workbench:bg-remove', async (_, payload = {}) => {
     ensurePythonReady();
-    const modelPath = resolveBgModelPath();
-    if (!modelPath) throw new Error('배경 지우기 모델(isnetis.onnx)을 찾지 못했습니다.');
+    const chosen = resolveBgModelPath(payload.modelKind || '');
+    if (!chosen.path) throw new Error('배경 지우기 모델(isnetis.onnx)을 찾지 못했습니다.');
     const worker = ensureWorkerScript();
     const { inputPath, isTemp } = materializeInputFile(payload);
     fs.mkdirSync(tempWorkDir, { recursive: true });
     const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const outPath = path.join(tempWorkDir, `nobg_${stamp}.png`);
     const alphaPath = path.join(tempWorkDir, `alpha_${stamp}.png`);
+    const rawAlphaPath = path.join(tempWorkDir, `raw_alpha_${stamp}.png`);
 
     const controller = new AbortController();
     activeJobController = controller;
@@ -527,27 +563,33 @@ function registerImageWorkbenchIpc(deps) {
           '--input', inputPath,
           '--output', outPath,
           '--alpha-out', alphaPath,
-          '--model', modelPath,
+          '--raw-alpha-out', rawAlphaPath,
+          '--model', chosen.path,
+          '--model-kind', chosen.id,
           '--tidy', payload.tidy === false ? '0' : '1'
         ],
         controller.signal
       );
       const outB64 = fs.readFileSync(outPath).toString('base64');
       const alphaB64 = fs.readFileSync(alphaPath).toString('base64');
+      const rawAlphaB64 = fs.readFileSync(rawAlphaPath).toString('base64');
       return {
         ok: true,
         width: res.width,
         height: res.height,
         provider: res.provider,
         model: res.model,
+        modelKind: res.modelKind,
         resultDataUrl: `data:image/png;base64,${outB64}`,
-        alphaDataUrl: `data:image/png;base64,${alphaB64}`
+        alphaDataUrl: `data:image/png;base64,${alphaB64}`,
+        rawAlphaDataUrl: `data:image/png;base64,${rawAlphaB64}`
       };
     } finally {
       if (activeJobController === controller) activeJobController = null;
       if (isTemp) try { fs.unlinkSync(inputPath); } catch {}
       try { fs.unlinkSync(outPath); } catch {}
       try { fs.unlinkSync(alphaPath); } catch {}
+      try { fs.unlinkSync(rawAlphaPath); } catch {}
     }
   });
 
@@ -820,6 +862,165 @@ function registerImageWorkbenchIpc(deps) {
     ok: true,
     ...recordsStore.setKeepLimit(keepLimit)
   }));
+
+  ipcMain.handle('workbench:img2img-catalog', async () => {
+    const models = [];
+    const seen = new Set();
+    const familyOrder = [
+      ['moss', 'MOSS'],
+      ['anima', 'Anima'],
+      ['real', 'Real'],
+      ['qwen', 'Qwen']
+    ];
+    for (const [family, tag] of familyOrder) {
+      try {
+        const res = typeof creatorModelChoices === 'function' ? creatorModelChoices(family) : { models: [] };
+        for (const m of (res?.models || [])) {
+          const name = String(m.name || '').trim();
+          if (!name || seen.has(name)) continue;
+          seen.add(name);
+          models.push({ name, family, label: `${name} (${tag})` });
+        }
+      } catch {}
+    }
+    const upscalers = listUpscaleModels().filter(u => u.id).map(u => ({ name: u.name }));
+    const serverReady = typeof checkCreatorServer === 'function' ? await checkCreatorServer().catch(() => false) : false;
+    return { ok: true, models, upscalers, serverReady };
+  });
+
+  ipcMain.handle('workbench:img2img-cancel', async () => {
+    if (activeImg2ImgController) {
+      activeImg2ImgController.abort();
+      activeImg2ImgController = null;
+    }
+    try {
+      if (typeof creatorFetch === 'function') {
+        await creatorFetch('interrupt', { method: 'POST' });
+      }
+    } catch {}
+    return { ok: true };
+  });
+
+  ipcMain.handle('workbench:img2img-run', async (event, payload = {}) => {
+    if (activeImg2ImgController) throw new Error('이미 img2img 작업이 실행 중입니다.');
+    if (typeof checkCreatorServer !== 'function' || typeof queueCreatorGraph !== 'function') {
+      throw new Error('Creator ComfyUI 실행 인터페이스를 찾지 못했습니다.');
+    }
+
+    const controller = new AbortController();
+    activeImg2ImgController = controller;
+    const startedAt = Date.now();
+    const sendProgress = (data = {}) => {
+      try {
+        if (!event.sender?.isDestroyed()) {
+          event.sender.send('workbench:img2img-progress', { ...data, startedAt });
+        }
+      } catch {}
+    };
+
+    const { inputPath, isTemp } = materializeInputFile(payload);
+    let tempMaskPath = '';
+    try {
+      sendProgress({ state: 'preparing', percent: 2, message: 'Creator ComfyUI 엔진 상태를 확인하는 중…' });
+      let ready = await checkCreatorServer();
+      if (!ready && typeof startCreatorHub === 'function') {
+        sendProgress({ state: 'preparing', percent: 4, message: 'Creator 엔진을 시작하는 중…' });
+        const hub = await startCreatorHub();
+        if (hub && hub.error) throw new Error(hub.error);
+        ready = await checkCreatorServer();
+      }
+      if (!ready) throw new Error('Creator ComfyUI 엔진이 실행되지 않았습니다.');
+
+      controller.signal.throwIfAborted();
+      sendProgress({ state: 'preparing', percent: 6, message: '원본 이미지를 업로드하는 중…' });
+      const uploadedImage = await uploadCreatorFile(inputPath, controller.signal, 'image');
+
+      let uploadedMask = '';
+      if (payload.purpose === 'inpaint') {
+        const maskUrl = String(payload.maskDataUrl || '');
+        const maskBuf = parseDataUrlBuffer(maskUrl);
+        fs.mkdirSync(creatorInputRoot, { recursive: true });
+        const maskFileName = `wb-i2i-mask-${crypto.randomUUID()}.png`;
+        tempMaskPath = path.join(creatorInputRoot, maskFileName);
+        fs.writeFileSync(tempMaskPath, maskBuf);
+        uploadedMask = maskFileName;
+      }
+
+      const imgMeta = await loadImageFile(inputPath, { maxSide: 0 });
+      const origSize = imgMeta && !imgMeta.isEmpty() ? imgMeta.getSize() : { width: 1024, height: 1024 };
+
+      const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+      const familyHint = Img2ImgWorkflow.detectModelFamily(payload.modelName, payload.family).family;
+      const prefix = `CreatorHub/Img2Img_${familyHint}_${stamp}`;
+
+      const built = Img2ImgWorkflow.buildImg2ImgGraph(
+        {
+          ...payload,
+          origWidth: Number(payload.origWidth) || origSize.width,
+          origHeight: Number(payload.origHeight) || origSize.height
+        },
+        {
+          uploadedImage,
+          uploadedMask,
+          prefix,
+          fineV4: FineV4,
+          qwenWorkflow: QwenWorkflow
+        }
+      );
+
+      const tracker = typeof openCreatorProgress === 'function'
+        ? await openCreatorProgress(built.graph, familyHint, controller.signal, progress => {
+            sendProgress({ state: 'running', ...progress, seed: built.seed });
+          }, [8, 96])
+        : { clientId: '', close: () => {} };
+
+      let resultFile = null;
+      try {
+        const promptId = await queueCreatorGraph(built.graph, controller.signal, tracker.clientId);
+        sendProgress({ state: 'running', percent: 10, message: '모델을 불러와 다시 그리는 중…', seed: built.seed });
+        while (!resultFile) {
+          controller.signal.throwIfAborted();
+          const histRes = await creatorFetch(`history/${promptId}`, { signal: controller.signal });
+          const histJson = await histRes.json();
+          resultFile = creatorHistoryResult(histJson, promptId);
+          if (!resultFile) {
+            await new Promise(resolve => setTimeout(resolve, 700));
+          }
+        }
+      } finally {
+        tracker.close();
+      }
+
+      sendProgress({ state: 'finishing', percent: 98, message: '결과 이미지를 저장하는 중…' });
+      const saved = await copyCreatorResult(resultFile, familyHint, payload.outputDir || '');
+      let dataUrl = '';
+      try {
+        if (saved?.path && fs.existsSync(saved.path)) {
+          dataUrl = `data:image/png;base64,${fs.readFileSync(saved.path).toString('base64')}`;
+        }
+      } catch {}
+
+      sendProgress({ state: 'done', percent: 100, message: '완료' });
+      return {
+        ok: true,
+        path: saved.path,
+        name: saved.name,
+        url: `${saved.url}?t=${Date.now()}`,
+        dataUrl,
+        width: built.width,
+        height: built.height,
+        seed: built.seed,
+        denoise: built.denoise,
+        modelName: payload.modelName || '',
+        family: built.family,
+        durationMs: Date.now() - startedAt
+      };
+    } finally {
+      if (activeImg2ImgController === controller) activeImg2ImgController = null;
+      if (isTemp) try { fs.unlinkSync(inputPath); } catch {}
+      if (tempMaskPath) try { fs.unlinkSync(tempMaskPath); } catch {}
+    }
+  });
 }
 
 module.exports = {

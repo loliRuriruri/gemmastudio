@@ -11740,6 +11740,18 @@ try {
     modelCompletion,
     analyzeWdImage,
     checkCreatorVenv: () => { if (!QA_MODE) repairDeploymentCreatorVenv(); },
+    checkCreatorServer,
+    startCreatorHub,
+    uploadCreatorFile,
+    queueCreatorGraph,
+    openCreatorProgress,
+    creatorHistoryResult,
+    copyCreatorResult,
+    creatorFetch,
+    creatorInputRoot,
+    creatorModelChoices,
+    FineV4,
+    QwenWorkflow,
     ensureVisionReady: async (onStage) => {
       if (REMOTE_INFERENCE) {
         if (!(await checkServer(1600))) {
