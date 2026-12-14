@@ -1,7 +1,7 @@
 {
   "appVersion": "0.2.0",
-  "latestRelease": "v0.2.0 · SnapRef Sync v1.0 · 2026-12-14",
-  "commitHash": "f0d2eb8",
+  "latestRelease": "v0.2.0 · SnapRef Sync v1.0.2 · 2026-12-14",
+  "commitHash": "9332577",
   "channel": "stable",
   "channelLabel": "Stable",
   "repoUrl": "https://github.com/loliRuriruri/gemmastudio",
@@ -9,15 +9,15 @@
     "repo": "https://github.com/loliRuriruri/gemmastudio",
     "releases": "https://github.com/loliRuriruri/gemmastudio/releases",
     "changelog": "https://github.com/loliRuriruri/gemmastudio/commits/feat/snapref-upstream-sync-v1",
-    "commit": "https://github.com/loliRuriruri/gemmastudio/commit/f0d2eb8",
+    "commit": "https://github.com/loliRuriruri/gemmastudio/commit/9332577",
     "docs": "https://github.com/loliRuriruri/gemmastudio#readme"
   },
   "notices": [
     {
-      "id": "notice-snapref-sync-v1",
+      "id": "notice-snapref-sync-v102",
       "level": "ok",
-      "title": "SnapRef Upstream Sync v1.0 & Update Center 적용",
-      "body": "Anima SnapRef PR #12/#13 (faabbf73) 및 MOSS PR #10 (a2980cf5) 동기화, 공식 13종 워크플로우 라이브러리, Fast Track 검증·롤백 체계를 통합했습니다."
+      "title": "SnapRef Upstream Sync v1.0.2 & Update Center 적용",
+      "body": "Anima PR #12/#13 (faabbf73)·MOSS PR #10 (a2980cf5) 동적 카탈로그, 구문 passed 필수·커밋/해시 결합 Fast Track 게이트 및 Fail-Closed 대기열/뮤텍스를 적용했습니다."
     },
     {
       "id": "notice-camera",
@@ -40,13 +40,13 @@
   ],
   "changes": [
     {
-      "id": "chg-snapref-sync-v1",
+      "id": "chg-snapref-sync-v102",
       "category": "stability",
       "categoryLabel": "안정화",
       "date": "2026-12-14",
-      "commit": "f0d2eb8",
-      "title": "SnapRef Upstream Sync v1.0 (Anima faabbf73 · MOSS a2980cf5 · Update Center)",
-      "summary": "Anima PR #12/#13 최적화, Anima/MOSS 독립 추적·롤백, 공식 13종 워크플로우 라이브러리, 오프라인 지연 검증 게이트 통합"
+      "commit": "9332577",
+      "title": "SnapRef Upstream Sync v1.0.2 (Anima faabbf73 · MOSS a2980cf5 · Update Center)",
+      "summary": "동적 리비전/워크플로우 카탈로그(UNVERIFIED 가드), 구문 passed 및 커밋·해시 결합 Fast Track, 대기열 Fail-Closed·뮤텍스 통합"
     },
     {
       "id": "chg-camera-fix",
