@@ -231,8 +231,15 @@ function fileMatchesBlob(entry, expectedBlob) {
   return Boolean(entry && (entry.blob === expectedBlob || entry.blobLf === expectedBlob));
 }
 
-function matchInstalledRevision(component, scan) {
-  const known = KNOWN_REVISIONS[component] || [];
+function matchInstalledRevision(component, scan, extraRevisions = []) {
+  const known = [];
+  const seenRev = new Set();
+  for (const rev of [...(Array.isArray(extraRevisions) ? extraRevisions : []), ...(KNOWN_REVISIONS[component] || [])]) {
+    if (!rev || !rev.revision || !rev.blobs || typeof rev.blobs !== 'object') continue;
+    if (seenRev.has(rev.revision)) continue;
+    seenRev.add(rev.revision);
+    known.push(rev);
+  }
   if (!scan.exists) {
     return {
       status: 'missing',
@@ -602,24 +609,71 @@ function createSnapRefSync(config = {}) {
     return { size: stat.size, sha256: digest };
   }
 
+  let activeMutation = null;
+
   function loadState() {
+    let parsed = null;
     try {
       if (fs.existsSync(stateFile)) {
-        return JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+        parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
       }
     } catch {}
+    const base = (parsed && typeof parsed === 'object') ? parsed : {};
     return {
       schemaVersion: 1,
       autoApply: false,
-      etags: {},
-      cachedPayloads: {},
-      lastCheck: null,
-      rateLimit: null,
+      etags: base.etags && typeof base.etags === 'object' ? base.etags : {},
+      cachedPayloads: base.cachedPayloads && typeof base.cachedPayloads === 'object' ? base.cachedPayloads : {},
+      lastCheck: base.lastCheck || null,
+      rateLimit: base.rateLimit || null,
+      verifiedRevisions: {
+        anima: Array.isArray(base.verifiedRevisions?.anima) ? base.verifiedRevisions.anima : [],
+        moss: Array.isArray(base.verifiedRevisions?.moss) ? base.verifiedRevisions.moss : []
+      },
+      workflowCatalog: {
+        anima: base.workflowCatalog?.anima || null,
+        moss: base.workflowCatalog?.moss || null
+      },
+      verifiedWorkflowHashes: base.verifiedWorkflowHashes && typeof base.verifiedWorkflowHashes === 'object' ? base.verifiedWorkflowHashes : {},
       components: {
-        anima: { lastVerificationResult: null, prepared: null, history: [] },
-        moss: { lastVerificationResult: null, prepared: null, history: [] }
+        anima: base.components?.anima || { lastVerificationResult: null, prepared: null, history: [] },
+        moss: base.components?.moss || { lastVerificationResult: null, prepared: null, history: [] }
       }
     };
+  }
+
+  function recordVerifiedRevision(state, component, { revision, date = '', label = '', blobs = null } = {}) {
+    if (!state || !['anima', 'moss'].includes(component)) return false;
+    if (!/^[a-f0-9]{7,40}$/i.test(String(revision || ''))) return false;
+    if (!blobs || typeof blobs !== 'object' || !Object.keys(blobs).length) return false;
+    const normalizedBlobs = {};
+    for (const [rel, val] of Object.entries(blobs)) {
+      const blobSha = typeof val === 'string' ? val : val?.blob;
+      if (!blobSha || !/^[a-f0-9]{40}$/i.test(blobSha)) return false;
+      normalizedBlobs[rel] = blobSha;
+    }
+    state.verifiedRevisions = state.verifiedRevisions || { anima: [], moss: [] };
+    const list = Array.isArray(state.verifiedRevisions[component]) ? state.verifiedRevisions[component] : [];
+    const entry = {
+      revision,
+      short: revision.slice(0, 8),
+      date: String(date || new Date(now()).toISOString()),
+      label: String(label || `공식 검증 리비전 ${revision.slice(0, 8)}`),
+      blobs: normalizedBlobs,
+      recordedAt: new Date(now()).toISOString()
+    };
+    const filtered = list.filter(item => item && item.revision !== revision);
+    filtered.unshift(entry);
+    state.verifiedRevisions[component] = filtered.slice(0, 24);
+    return true;
+  }
+
+  function isMutationInProgress() {
+    return Boolean(activeMutation);
+  }
+
+  function getActiveMutation() {
+    return activeMutation ? { ...activeMutation } : null;
   }
 
   function saveState(state) {
@@ -701,7 +755,8 @@ function createSnapRefSync(config = {}) {
     const scan = scanNodeDirectory(nodeDir, fs, {
       ignoreSet: component === 'anima' ? ANIMA_EXTRA_DOCS : new Set()
     });
-    const match = matchInstalledRevision(component, scan);
+    const extraRevs = Array.isArray(state.verifiedRevisions?.[component]) ? state.verifiedRevisions[component] : [];
+    const match = matchInstalledRevision(component, scan, extraRevs);
     const weights = inspectWeights(component);
     const primaryWeight = weights.primary;
     const upstreamInfo = state.lastCheck?.components?.[component] || null;
@@ -710,7 +765,7 @@ function createSnapRefSync(config = {}) {
     const comfyUiCompatible = component === 'moss'
       ? (!comfyUiVersion || compareSemver(comfyUiVersion, '0.43.0') >= 0)
       : true;
-    const latestRev = upstreamInfo?.latestRevision || (KNOWN_REVISIONS[component]?.[0]?.revision || '');
+    const latestRev = upstreamInfo?.latestRevision || (extraRevs[0]?.revision || KNOWN_REVISIONS[component]?.[0]?.revision || '');
     const latestTreeHash = upstreamInfo?.latestTreeHash || '';
     const treeDiffersFromUpstream = Boolean(
       upstreamInfo
@@ -784,6 +839,8 @@ function createSnapRefSync(config = {}) {
     return {
       ok: true,
       autoApply: false,
+      mutationInProgress: Boolean(activeMutation),
+      activeMutation: getActiveMutation(),
       lastCheck: state.lastCheck || null,
       rateLimit: state.rateLimit || null,
       anima: inspectComponent('anima', state),
@@ -846,7 +903,8 @@ function createSnapRefSync(config = {}) {
     const scan = scanNodeDirectory(path.join(customNodesRoot, cfg.nodeDirName), fs, {
       ignoreSet: component === 'anima' ? ANIMA_EXTRA_DOCS : new Set()
     });
-    const match = matchInstalledRevision(component, scan);
+    const extraRevs = Array.isArray(state.verifiedRevisions?.[component]) ? state.verifiedRevisions[component] : [];
+    const match = matchInstalledRevision(component, scan, extraRevs);
     const weights = inspectWeights(component);
 
     const commitsRes = await fetchJsonWithEtag(`${GITHUB_API_BASE}/commits?path=${encodeURIComponent(cfg.repoPathPrefix.slice(0, -1))}&per_page=10`, state, fetchFn);
@@ -871,6 +929,13 @@ function createSnapRefSync(config = {}) {
     for (const item of treeItems) {
       latestBlobs[item.path.slice(cfg.repoPathPrefix.length)] = { blob: item.sha };
     }
+    const latestFirstLine = String(latestCommit.commit?.message || '').split(/\r?\n/)[0] || `공식 ${component} ${latestRevision.slice(0, 8)}`;
+    recordVerifiedRevision(state, component, {
+      revision: latestRevision,
+      date: latestDate,
+      label: latestFirstLine,
+      blobs: latestBlobs
+    });
     const latestTreeHash = computeTreeHash(latestBlobs, false);
     const treeDiffers = Boolean(scan.normalizedTreeHash !== latestTreeHash);
 
@@ -890,7 +955,7 @@ function createSnapRefSync(config = {}) {
       if (!fileMatchesBlob(scan.files[rel], latestBlobs[rel]?.blob)) changedFiles.push(rel);
     }
 
-    // Check HF weights & workflows independently
+    // Check HF weights & workflows independently + update dynamic workflow catalog
     let weightUpdateAvailable = false;
     let workflowUpdateAvailable = false;
     let hfError = '';
@@ -906,19 +971,57 @@ function createSnapRefSync(config = {}) {
           }
         }
         const wfDir = hfRes.data.find(it => it.path === 'workflows' && it.type === 'directory');
-        const remoteWfFiles = hfRes.data
-          .filter(it => (it.type === 'file' || it.type === 'blob') && it.path.startsWith('workflows/'))
-          .map(it => path.posix.basename(it.path))
-          .sort();
+        const remoteWfItems = hfRes.data.filter(it => (it.type === 'file' || it.type === 'blob') && it.path.startsWith('workflows/') && it.path.endsWith('.json'));
+        const catalogEntries = {};
+        for (const it of remoteWfItems) {
+          const fname = path.posix.basename(it.path);
+          catalogEntries[fname] = {
+            filename: fname,
+            oid: String(it.lfs?.oid || it.oid || ''),
+            size: Number(it.size || 0),
+            sourceUrl: `https://huggingface.co/${HF_ANIMA_REPO}/blob/main/${it.path}`
+          };
+        }
+        state.workflowCatalog.anima = {
+          revision: String(wfDir?.oid || SnapRefWorkflows.ANIMA_WORKFLOW_REVISION),
+          updatedAt: new Date(now()).toISOString(),
+          entries: catalogEntries
+        };
+        const mergedAnimaWfs = SnapRefWorkflows.mergeDynamicCatalog({}, state).filter(w => w.component === 'anima');
+        const hasWorkflowDelta = mergedAnimaWfs.some(w => w.changeState === 'new' || w.changeState === 'modified');
         const pinnedWfFiles = SnapRefWorkflows.OFFICIAL_WORKFLOWS.filter(w => w.component === 'anima').map(w => w.filename).sort();
+        const remoteWfFiles = Object.keys(catalogEntries).sort();
         const pinnedOid = config.pinnedAnimaWorkflowTreeOid || PINNED_ANIMA_WORKFLOWS_OID;
-        if (JSON.stringify(remoteWfFiles) !== JSON.stringify(pinnedWfFiles) || (wfDir?.oid && wfDir.oid !== pinnedOid)) {
+        if (hasWorkflowDelta || JSON.stringify(remoteWfFiles) !== JSON.stringify(pinnedWfFiles) || (wfDir?.oid && wfDir.oid !== pinnedOid)) {
           workflowUpdateAvailable = true;
         }
       } else if (!hfRes.ok) {
         hfError = hfRes.error || 'HuggingFace 조회 실패';
       }
     } else {
+      const mossWfPrefix = `${cfg.repoPathPrefix}workflows/`;
+      const mossWfItems = (Array.isArray(treeRes.data?.tree) ? treeRes.data.tree : [])
+        .filter(it => it.type === 'blob' && it.path.startsWith(mossWfPrefix) && it.path.endsWith('.json'));
+      const catalogEntries = {};
+      for (const it of mossWfItems) {
+        const fname = path.posix.basename(it.path);
+        catalogEntries[fname] = {
+          filename: fname,
+          oid: String(it.sha || ''),
+          size: Number(it.size || 0),
+          sourceUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/blob/${latestRevision}/${it.path}`
+        };
+      }
+      state.workflowCatalog.moss = {
+        revision: latestRevision,
+        updatedAt: new Date(now()).toISOString(),
+        entries: catalogEntries
+      };
+      const mergedMossWfs = SnapRefWorkflows.mergeDynamicCatalog({}, state).filter(w => w.component === 'moss');
+      if (mergedMossWfs.some(w => w.changeState === 'new' || w.changeState === 'modified')) {
+        workflowUpdateAvailable = true;
+      }
+
       const hfRes = await fetchJsonWithEtag(`https://huggingface.co/api/models/${HF_MOSS_REPO}/tree/main?recursive=true`, state, fetchFn);
       if (hfRes.ok && Array.isArray(hfRes.data)) {
         const primary = weights.primary;
@@ -1020,7 +1123,79 @@ function createSnapRefSync(config = {}) {
     };
   }
 
+  function buildVerificationStages({ pyRes, contract, schemaDiff, officialTestsRes, isolatedGenRes, evidence = {} }) {
+    const syntax = typeof execPythonCompile === 'function'
+      ? {
+          status: pyRes?.skipped ? 'skipped' : (pyRes?.ok ? 'passed' : 'failed'),
+          detail: pyRes?.skipped ? 'Python 컴파일러 건너뜀' : (pyRes?.ok ? `Python 구문 검증 통과 (${pyRes.compiledCount || 0}개 파일)` : String(pyRes?.error || 'Python 구문 오류'))
+        }
+      : { status: 'skipped', detail: 'Python 컴파일러 미연결' };
+
+    const incompatible = Boolean(schemaDiff?.removedNodeClass || schemaDiff?.removedInput || schemaDiff?.newRequiredInput);
+    const nodeCompatibility = {
+      status: contract?.ok && !incompatible ? 'passed' : 'failed',
+      detail: !contract?.ok
+        ? (contract?.errors?.join('; ') || '노드 계약 검증 실패')
+        : (incompatible ? '기존 노드 클래스 또는 입력 규격과 호환되지 않음' : '노드 클래스 및 입력 규격 호환 확인'),
+      externalImports: contract?.externalImports || [],
+      schemaDiff
+    };
+
+    let officialTests;
+    if (officialTestsRes) {
+      officialTests = {
+        status: officialTestsRes.ok ? 'passed' : 'failed',
+        detail: String(officialTestsRes.detail || officialTestsRes.summary || (officialTestsRes.ok ? '공식 테스트 통과' : officialTestsRes.error || '공식 테스트 실패'))
+      };
+    } else if (evidence?.officialTests?.passed === true && (evidence.officialTests.detail || evidence.officialTests.summary)) {
+      officialTests = {
+        status: 'passed',
+        detail: String(evidence.officialTests.detail || evidence.officialTests.summary)
+      };
+    } else {
+      officialTests = {
+        status: 'unverified',
+        detail: '공식 테스트 미실행 (Fast Track 적용 전 검증 필요)'
+      };
+    }
+
+    let isolatedGeneration;
+    if (isolatedGenRes) {
+      isolatedGeneration = {
+        status: isolatedGenRes.ok ? 'passed' : 'failed',
+        detail: String(isolatedGenRes.detail || isolatedGenRes.summary || (isolatedGenRes.ok ? '격리 실생성 검증 통과' : isolatedGenRes.error || '격리 실생성 실패'))
+      };
+    } else if (evidence?.isolatedGeneration?.passed === true && (evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)) {
+      isolatedGeneration = {
+        status: 'passed',
+        detail: String(evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)
+      };
+    } else {
+      isolatedGeneration = {
+        status: 'unverified',
+        detail: '격리 실생성 미실행 (Fast Track 적용 전 검증 필요)'
+      };
+    }
+
+    return { syntax, nodeCompatibility, officialTests, isolatedGeneration };
+  }
+
+  function isFastTrackEligibleAndVerified({ classification, weightChanged, verification }) {
+    return Boolean(
+      classification?.type === 'MINOR'
+      && classification?.fastTrackEligible === true
+      && !weightChanged
+      && verification?.syntax?.status !== 'failed'
+      && verification?.nodeCompatibility?.status === 'passed'
+      && verification?.officialTests?.status === 'passed'
+      && verification?.isolatedGeneration?.status === 'passed'
+    );
+  }
+
   async function prepareUpdate(component, opts = {}) {
+    if (activeMutation) {
+      return { ok: false, error: `다른 업데이트/복구 작업(${activeMutation.action}:${activeMutation.component})이 진행 중이어서 후보 준비를 차단했습니다.` };
+    }
     const cfg = COMPONENT_CONFIG[component];
     if (!cfg) return { ok: false, error: `지원하지 않는 컴포넌트입니다: ${component}` };
     const fetchFn = opts.fetchImpl || fetchImpl;
@@ -1032,6 +1207,8 @@ function createSnapRefSync(config = {}) {
 
     const commitRes = await fetchJsonWithEtag(`${GITHUB_API_BASE}/commits/${targetRevision}`, state, fetchFn);
     if (!commitRes.ok) return { ok: false, error: `대상 리비전 조회 실패: ${commitRes.error}` };
+    const commitDate = commitRes.data?.commit?.committer?.date || commitRes.data?.commit?.author?.date || '';
+    const commitTitle = String(commitRes.data?.commit?.message || '').split(/\r?\n/)[0] || '';
     const treeSha = commitRes.data?.commit?.tree?.sha;
     const treeRes = await fetchJsonWithEtag(`${GITHUB_API_BASE}/git/trees/${treeSha}?recursive=1`, state, fetchFn);
     if (!treeRes.ok) return { ok: false, error: `대상 파일 트리 조회 실패: ${treeRes.error}` };
@@ -1050,6 +1227,8 @@ function createSnapRefSync(config = {}) {
     const stagedManifest = {
       component,
       targetRevision,
+      commitDate,
+      commitTitle,
       preparedAt: new Date(now()).toISOString(),
       files: {}
     };
@@ -1077,8 +1256,9 @@ function createSnapRefSync(config = {}) {
       if (!contract.ok) {
         throw new Error(`노드 계약 검증 실패: ${contract.errors.join('; ')}`);
       }
+      let pyRes = null;
       if (typeof execPythonCompile === 'function') {
-        const pyRes = await execPythonCompile(stageDir);
+        pyRes = await execPythonCompile(stageDir);
         if (!pyRes || pyRes.ok !== true) {
           throw new Error(`Python 구문 검증 실패: ${pyRes?.error || 'compile failed'}`);
         }
@@ -1096,29 +1276,72 @@ function createSnapRefSync(config = {}) {
         extractPythonNodeSchemas(liveDir, fs),
         extractPythonNodeSchemas(stageDir, fs)
       );
+      const weightChanged = Boolean(opts.weightChanged || state.lastCheck?.components?.[component]?.weightUpdateAvailable);
       const classification = classifyUpdate({
         component,
         changedFiles,
+        weightChanged,
         diffDetails: {
           ...schemaDiff,
           newThirdPartyImport: contract.externalImports.length > 0
         }
       });
 
+      const testRunner = opts.execOfficialTests || config.execOfficialTests;
+      const officialTestsRes = typeof testRunner === 'function'
+        ? await testRunner(stageDir, { component, targetRevision, classification })
+        : null;
+      if (officialTestsRes && officialTestsRes.ok !== true) {
+        throw new Error(`공식 테스트 실패: ${officialTestsRes.error || 'official tests failed'}`);
+      }
+
+      const genRunner = opts.execIsolatedGeneration || config.execIsolatedGeneration;
+      const isolatedGenRes = typeof genRunner === 'function'
+        ? await genRunner(stageDir, { component, targetRevision, classification })
+        : null;
+      if (isolatedGenRes && isolatedGenRes.ok !== true) {
+        throw new Error(`격리 실생성 검증 실패: ${isolatedGenRes.error || 'isolated generation failed'}`);
+      }
+
+      const verification = buildVerificationStages({
+        pyRes,
+        contract,
+        schemaDiff,
+        officialTestsRes,
+        isolatedGenRes,
+        evidence: opts.verificationEvidence
+      });
+      const fastTrackReady = isFastTrackEligibleAndVerified({ classification, weightChanged, verification });
+
+      recordVerifiedRevision(state, component, {
+        revision: targetRevision,
+        date: commitDate,
+        label: commitTitle,
+        blobs: stagedManifest.files
+      });
+
       stagedManifest.treeHash = computeTreeHash(stagedManifest.files);
       stagedManifest.changedFiles = changedFiles;
+      stagedManifest.weightChanged = weightChanged;
       stagedManifest.classification = classification;
       stagedManifest.contract = contract;
+      stagedManifest.verification = verification;
+      stagedManifest.fastTrackReady = fastTrackReady;
       stagedManifest.verified = true;
       fs.writeFileSync(path.join(stageDir, 'staged-manifest.json'), JSON.stringify(stagedManifest, null, 2), 'utf8');
 
       state.components[component] = state.components[component] || {};
       state.components[component].prepared = {
         targetRevision,
+        commitDate,
+        commitTitle,
         stageDir,
         treeHash: stagedManifest.treeHash,
         changedFiles,
+        weightChanged,
         classification,
+        verification,
+        fastTrackReady,
         verified: true,
         preparedAt: stagedManifest.preparedAt
       };
@@ -1130,30 +1353,80 @@ function createSnapRefSync(config = {}) {
     }
   }
 
-  async function ensureQueueIdle() {
-    if (typeof comfyControl.getQueue !== 'function') return { idle: true };
-    const q = await comfyControl.getQueue();
-    if (!q || q.ok === false) return { idle: true };
-    const running = Number(q.running || 0);
-    const pending = Number(q.pending || 0);
-    if (running > 0 || pending > 0) {
-      return {
-        idle: false,
-        running,
-        pending,
-        error: `현재 이미지 생성 작업이 진행/대기 중입니다 (실행 ${running} · 대기 ${pending}). 대기열이 완전히 비어진 뒤 다시 시도해 주세요.`
+  function recordVerificationEvidence(component, evidence = {}) {
+    if (!COMPONENT_CONFIG[component]) return { ok: false, error: `지원하지 않는 컴포넌트입니다: ${component}` };
+    const state = loadState();
+    const prepared = state.components?.[component]?.prepared;
+    if (!prepared || !prepared.stageDir || !fs.existsSync(prepared.stageDir)) {
+      return { ok: false, error: '준비된 후보가 없습니다.' };
+    }
+    const nextVerification = { ...(prepared.verification || {}) };
+    if (evidence.officialTests?.passed === true && (evidence.officialTests.detail || evidence.officialTests.summary)) {
+      nextVerification.officialTests = {
+        status: 'passed',
+        detail: String(evidence.officialTests.detail || evidence.officialTests.summary)
       };
     }
-    return { idle: true };
+    if (evidence.isolatedGeneration?.passed === true && (evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)) {
+      nextVerification.isolatedGeneration = {
+        status: 'passed',
+        detail: String(evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)
+      };
+    }
+    const fastTrackReady = isFastTrackEligibleAndVerified({
+      classification: prepared.classification,
+      weightChanged: prepared.weightChanged,
+      verification: nextVerification
+    });
+    prepared.verification = nextVerification;
+    prepared.fastTrackReady = fastTrackReady;
+    const manifestPath = path.join(prepared.stageDir, 'staged-manifest.json');
+    if (fs.existsSync(manifestPath)) {
+      const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      m.verification = nextVerification;
+      m.fastTrackReady = fastTrackReady;
+      fs.writeFileSync(manifestPath, JSON.stringify(m, null, 2), 'utf8');
+    }
+    saveState(state);
+    return { ok: true, prepared, status: getStatus() };
+  }
+
+  async function ensureQueueIdle() {
+    if (typeof comfyControl.getQueue !== 'function') {
+      return { idle: false, error: 'ComfyUI 대기열 조회 기능이 연결되지 않아 안전상 업데이트를 차단했습니다.' };
+    }
+    let q;
+    try {
+      q = await comfyControl.getQueue();
+    } catch (err) {
+      return { idle: false, error: `ComfyUI 대기열 조회 오류로 업데이트를 차단했습니다: ${err?.message || err}` };
+    }
+    if (!q || typeof q !== 'object' || q.ok !== true) {
+      return { idle: false, error: `ComfyUI 대기열 상태를 확인할 수 없어 업데이트를 차단했습니다 (${q?.error || 'invalid response'}).` };
+    }
+    if (!Number.isInteger(q.running) || q.running < 0 || !Number.isInteger(q.pending) || q.pending < 0) {
+      return { idle: false, error: 'ComfyUI 대기열 응답 형식이 올바르지 않아 업데이트를 차단했습니다.' };
+    }
+    if (q.running > 0 || q.pending > 0) {
+      return {
+        idle: false,
+        running: q.running,
+        pending: q.pending,
+        error: `현재 이미지 생성 작업이 진행/대기 중입니다 (실행 ${q.running} · 대기 ${q.pending}). 대기열이 완전히 비어진 뒤 다시 시도해 주세요.`
+      };
+    }
+    return { idle: true, comfyRunning: q.comfyRunning !== false };
   }
 
   function createComponentBackup(component) {
     const cfg = COMPONENT_CONFIG[component];
     const liveDir = path.join(customNodesRoot, cfg.nodeDirName);
     const scan = scanNodeDirectory(liveDir, fs, { ignoreSet: new Set() });
+    const state = loadState();
+    const extraRevs = Array.isArray(state.verifiedRevisions?.[component]) ? state.verifiedRevisions[component] : [];
     const match = matchInstalledRevision(component, scanNodeDirectory(liveDir, fs, {
       ignoreSet: component === 'anima' ? ANIMA_EXTRA_DOCS : new Set()
-    }));
+    }), extraRevs);
     const id = `${new Date(now()).toISOString().replace(/[:.]/g, '-')}-${match.shortRevision || 'backup'}`;
     const dest = path.join(backupRoot, component, id);
     fs.mkdirSync(dest, { recursive: true });
@@ -1218,91 +1491,141 @@ function createSnapRefSync(config = {}) {
     if (opts.confirmApply !== true) {
       return { ok: false, error: '무인 자동 반영은 비활성화되어 있습니다. 명시적 적용 승인이 필요합니다.' };
     }
+    if (activeMutation) {
+      return { ok: false, error: `다른 업데이트/복구 작업(${activeMutation.action}:${activeMutation.component})이 진행 중이어서 적용을 차단했습니다.` };
+    }
     const cfg = COMPONENT_CONFIG[component];
     if (!cfg) return { ok: false, error: `지원하지 않는 컴포넌트입니다: ${component}` };
+    if (opts.verificationEvidence) {
+      recordVerificationEvidence(component, opts.verificationEvidence);
+    }
     const state = loadState();
     const prepared = state.components?.[component]?.prepared;
     if (!prepared || !prepared.verified || !fs.existsSync(prepared.stageDir)) {
       return { ok: false, error: '준비 및 검증이 완료된 후보가 없습니다. 먼저 후보를 준비해 주세요.' };
     }
-    if (prepared.classification?.type === 'MAJOR') {
-      return { ok: false, error: 'MAJOR 등급 업데이트는 마이너 Fast Track으로 자동 적용할 수 없습니다. 별도 전체 감사가 필요합니다.' };
+    const clsType = prepared.classification?.type;
+    if (clsType === 'DOCS') {
+      return { ok: false, error: 'DOCS 등급(문서·예제 변경)은 노드 교체가 불필요하므로 Fast Track에서 제외됩니다.' };
+    }
+    if (clsType === 'FEATURE') {
+      return { ok: false, error: 'FEATURE 등급은 별도 기능 감사 대상이므로 Fast Track으로 자동 적용할 수 없습니다.' };
+    }
+    if (clsType === 'MAJOR' || prepared.weightChanged) {
+      return { ok: false, error: 'MAJOR 또는 가중치 변경은 마이너 Fast Track으로 자동 적용할 수 없습니다. 별도 전체 감사가 필요합니다.' };
+    }
+    if (clsType !== 'MINOR' || prepared.classification?.fastTrackEligible !== true) {
+      return { ok: false, error: `MINOR 등급만 Fast Track 적용이 허용됩니다 (현재: ${clsType || 'UNKNOWN'}).` };
+    }
+    const verification = prepared.verification || {};
+    if (verification.syntax?.status === 'failed' || verification.nodeCompatibility?.status !== 'passed') {
+      return { ok: false, error: '구문 검증 또는 노드 호환성 검증을 통과하지 못했습니다.' };
+    }
+    if (verification.officialTests?.status !== 'passed' || verification.isolatedGeneration?.status !== 'passed') {
+      return { ok: false, error: '공식 테스트 및 격리 실생성 검증 완료(또는 검증 증거)가 없어 Fast Track 적용을 차단했습니다.' };
     }
     const manifestPath = path.join(prepared.stageDir, 'staged-manifest.json');
     if (!fs.existsSync(manifestPath)) {
       return { ok: false, error: '후보 매니페스트가 손상되었습니다.' };
     }
     const stagedManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    const queueCheck = await ensureQueueIdle();
-    if (!queueCheck.idle) return { ok: false, error: queueCheck.error };
 
+    activeMutation = { action: 'apply', component, startedAt: new Date(now()).toISOString() };
+    let queueCheck;
     let backup;
     try {
-      backup = createComponentBackup(component);
-    } catch (err) {
-      return { ok: false, error: `백업 생성 실패로 업데이트를 중단했습니다: ${err?.message || err}` };
-    }
+      queueCheck = await ensureQueueIdle();
+      if (!queueCheck.idle) return { ok: false, error: queueCheck.error };
 
-    const liveDir = path.join(customNodesRoot, cfg.nodeDirName);
-    try {
-      replaceDirectoryFromFiles(
-        liveDir,
-        stagedManifest.files,
-        prepared.stageDir,
-        component === 'anima' ? ANIMA_EXTRA_DOCS : null
-      );
-      let objectInfoVerified = false;
-      let deferredObjectInfoCheck = false;
-      if (typeof comfyControl.restartAndInspect === 'function') {
-        const restarted = await comfyControl.restartAndInspect(component);
-        if (!restarted || restarted.ok !== true) {
-          throw new Error(restarted?.error || 'ComfyUI 재시작 실패');
-        }
-        if (restarted.skippedRestart === true) {
-          deferredObjectInfoCheck = true;
-        } else {
-          const oiCheck = verifyComfyObjectInfo(component, restarted.objectInfo, opts.adapterName || '');
-          if (!oiCheck.ok) {
-            throw new Error(`/object_info 규격 불일치: ${oiCheck.error}`);
-          }
-          objectInfoVerified = true;
-        }
+      try {
+        backup = createComponentBackup(component);
+      } catch (err) {
+        return { ok: false, error: `백업 생성 실패로 업데이트를 중단했습니다: ${err?.message || err}` };
       }
 
-      state.components[component] = state.components[component] || {};
-      state.components[component].prepared = null;
-      state.components[component].lastVerificationResult = {
-        ok: true,
-        revision: stagedManifest.targetRevision,
-        treeHash: stagedManifest.treeHash,
-        verifiedAt: new Date(now()).toISOString(),
-        backupId: backup.id,
-        objectInfoVerified,
-        deferredUntilComfyStart: deferredObjectInfoCheck
-      };
-      saveState(state);
-      return {
-        ok: true,
-        appliedRevision: stagedManifest.targetRevision,
-        backupId: backup.id,
-        objectInfoVerified,
-        deferredObjectInfoCheck,
-        status: getStatus()
-      };
-    } catch (err) {
-      const rb = await rollbackComponent(component, backup.id, { skipQueueCheck: true });
-      return {
-        ok: false,
-        rolledBack: rb.ok,
-        backupId: backup.id,
-        error: err?.message || String(err),
-        rollbackError: rb.ok ? '' : rb.error,
-        status: getStatus()
-      };
+      const liveDir = path.join(customNodesRoot, cfg.nodeDirName);
+      try {
+        replaceDirectoryFromFiles(
+          liveDir,
+          stagedManifest.files,
+          prepared.stageDir,
+          component === 'anima' ? ANIMA_EXTRA_DOCS : null
+        );
+        let objectInfoVerified = false;
+        let deferredObjectInfoCheck = false;
+        if (typeof comfyControl.restartAndInspect === 'function') {
+          const restarted = await comfyControl.restartAndInspect(component);
+          if (!restarted || restarted.ok !== true) {
+            throw new Error(restarted?.error || 'ComfyUI 재시작 실패');
+          }
+          if (restarted.skippedRestart === true) {
+            const confirmedStopped = restarted.comfyConfirmedStopped === true || queueCheck?.comfyRunning === false;
+            if (!confirmedStopped) {
+              throw new Error('ComfyUI가 확실하게 종료된 상태가 확인되지 않아 오프라인 패치를 차단했습니다.');
+            }
+            deferredObjectInfoCheck = true;
+          } else {
+            const oiCheck = verifyComfyObjectInfo(component, restarted.objectInfo, opts.adapterName || '');
+            if (!oiCheck.ok) {
+              throw new Error(`/object_info 규격 불일치: ${oiCheck.error}`);
+            }
+            objectInfoVerified = true;
+          }
+        }
+
+        const nextState = loadState();
+        recordVerifiedRevision(nextState, component, {
+          revision: stagedManifest.targetRevision,
+          date: stagedManifest.commitDate,
+          label: stagedManifest.commitTitle,
+          blobs: stagedManifest.files
+        });
+        nextState.components[component] = nextState.components[component] || {};
+        nextState.components[component].prepared = null;
+        nextState.components[component].lastVerificationResult = {
+          ok: true,
+          revision: stagedManifest.targetRevision,
+          treeHash: stagedManifest.treeHash,
+          verifiedAt: new Date(now()).toISOString(),
+          backupId: backup.id,
+          verification: stagedManifest.verification || verification,
+          objectInfoVerified,
+          deferredUntilComfyStart: deferredObjectInfoCheck
+        };
+        saveState(nextState);
+        return {
+          ok: true,
+          appliedRevision: stagedManifest.targetRevision,
+          backupId: backup.id,
+          verification: stagedManifest.verification || verification,
+          objectInfoVerified,
+          deferredObjectInfoCheck,
+          status: getStatus()
+        };
+      } catch (err) {
+        const rb = await rollbackComponent(component, backup.id, {
+          skipQueueCheck: true,
+          _internalRollback: true,
+          _comfyConfirmedStopped: queueCheck?.comfyRunning === false
+        });
+        return {
+          ok: false,
+          rolledBack: rb.ok,
+          backupId: backup.id,
+          error: err?.message || String(err),
+          rollbackError: rb.ok ? '' : rb.error,
+          status: getStatus()
+        };
+      }
+    } finally {
+      activeMutation = null;
     }
   }
 
   async function rollbackComponent(component, backupId = '', opts = {}) {
+    if (!opts._internalRollback && activeMutation) {
+      return { ok: false, error: `다른 업데이트/복구 작업(${activeMutation.action}:${activeMutation.component})이 진행 중이어서 롤백을 차단했습니다.` };
+    }
     const cfg = COMPONENT_CONFIG[component];
     if (!cfg) return { ok: false, error: `지원하지 않는 컴포넌트입니다: ${component}` };
     const backups = listBackups(component);
@@ -1325,52 +1648,66 @@ function createSnapRefSync(config = {}) {
     } catch (err) {
       return { ok: false, error: err?.message || '백업 경로 검증 실패' };
     }
-    if (!opts.skipQueueCheck) {
-      const queueCheck = await ensureQueueIdle();
-      if (!queueCheck.idle) return { ok: false, error: queueCheck.error };
-    }
 
-    const liveDir = path.join(customNodesRoot, cfg.nodeDirName);
-    replaceDirectoryFromFiles(liveDir, targetFiles, backupDir, null);
-    let objectInfoVerified = false;
-    let deferredObjectInfoCheck = false;
-    if (typeof comfyControl.restartAndInspect === 'function') {
-      const restarted = await comfyControl.restartAndInspect(component);
-      if (!restarted || restarted.ok !== true) {
-        return { ok: false, error: `복구 후 ComfyUI 재시작 실패: ${restarted?.error || 'unknown'}` };
+    const ownsMutex = !opts._internalRollback;
+    if (ownsMutex) {
+      activeMutation = { action: 'rollback', component, startedAt: new Date(now()).toISOString() };
+    }
+    try {
+      let queueCheck = { idle: true, comfyRunning: opts._comfyConfirmedStopped !== true };
+      if (!opts.skipQueueCheck) {
+        queueCheck = await ensureQueueIdle();
+        if (!queueCheck.idle) return { ok: false, error: queueCheck.error };
       }
-      if (restarted.skippedRestart === true) {
-        deferredObjectInfoCheck = true;
-      } else {
-        const oiCheck = verifyComfyObjectInfo(component, restarted.objectInfo, '');
-        if (!oiCheck.ok) {
-          return { ok: false, error: `복구 후 /object_info 검증 실패: ${oiCheck.error}` };
+
+      const liveDir = path.join(customNodesRoot, cfg.nodeDirName);
+      replaceDirectoryFromFiles(liveDir, targetFiles, backupDir, null);
+      let objectInfoVerified = false;
+      let deferredObjectInfoCheck = false;
+      if (typeof comfyControl.restartAndInspect === 'function') {
+        const restarted = await comfyControl.restartAndInspect(component);
+        if (!restarted || restarted.ok !== true) {
+          return { ok: false, error: `복구 후 ComfyUI 재시작 실패: ${restarted?.error || 'unknown'}` };
         }
-        objectInfoVerified = true;
+        if (restarted.skippedRestart === true) {
+          const confirmedStopped = restarted.comfyConfirmedStopped === true || queueCheck?.comfyRunning === false || opts._comfyConfirmedStopped === true;
+          if (!confirmedStopped) {
+            return { ok: false, error: 'ComfyUI가 확실하게 종료된 상태가 확인되지 않아 오프라인 복구를 차단했습니다.' };
+          }
+          deferredObjectInfoCheck = true;
+        } else {
+          const oiCheck = verifyComfyObjectInfo(component, restarted.objectInfo, '');
+          if (!oiCheck.ok) {
+            return { ok: false, error: `복구 후 /object_info 검증 실패: ${oiCheck.error}` };
+          }
+          objectInfoVerified = true;
+        }
       }
-    }
 
-    const state = loadState();
-    state.components[component] = state.components[component] || {};
-    state.components[component].lastVerificationResult = {
-      ok: true,
-      rolledBack: true,
-      revision: target.revision,
-      treeHash: target.treeHash,
-      verifiedAt: new Date(now()).toISOString(),
-      restoredFromBackup: target.id,
-      objectInfoVerified,
-      deferredUntilComfyStart: deferredObjectInfoCheck
-    };
-    saveState(state);
-    return {
-      ok: true,
-      restoredBackupId: target.id,
-      restoredRevision: target.revision,
-      objectInfoVerified,
-      deferredObjectInfoCheck,
-      status: getStatus()
-    };
+      const state = loadState();
+      state.components[component] = state.components[component] || {};
+      state.components[component].lastVerificationResult = {
+        ok: true,
+        rolledBack: true,
+        revision: target.revision,
+        treeHash: target.treeHash,
+        verifiedAt: new Date(now()).toISOString(),
+        restoredFromBackup: target.id,
+        objectInfoVerified,
+        deferredUntilComfyStart: deferredObjectInfoCheck
+      };
+      saveState(state);
+      return {
+        ok: true,
+        restoredBackupId: target.id,
+        restoredRevision: target.revision,
+        objectInfoVerified,
+        deferredObjectInfoCheck,
+        status: getStatus()
+      };
+    } finally {
+      if (ownsMutex) activeMutation = null;
+    }
   }
 
   function getPendingDeferredComponents() {
@@ -1423,7 +1760,7 @@ function createSnapRefSync(config = {}) {
         preRbState.components[item.component].lastVerificationResult.deferredUntilComfyStart = false;
         saveState(preRbState);
       }
-      const rb = await rollbackComponent(item.component, item.backupId || '', { skipQueueCheck: true });
+      const rb = await rollbackComponent(item.component, item.backupId || '', { skipQueueCheck: true, _internalRollback: true });
       return {
         ok: false,
         failedComponent: item.component,
@@ -1437,15 +1774,48 @@ function createSnapRefSync(config = {}) {
     return { ok: true, verified, status: getStatus() };
   }
 
+  function getWorkflowCatalog(env = {}) {
+    const state = loadState();
+    return {
+      animaRevision: state.workflowCatalog?.anima?.revision || SnapRefWorkflows.ANIMA_WORKFLOW_REVISION,
+      mossRevision: state.workflowCatalog?.moss?.revision || SnapRefWorkflows.MOSS_WORKFLOW_REVISION,
+      lastVerifiedDate: SnapRefWorkflows.LAST_VERIFIED_DATE,
+      workflows: SnapRefWorkflows.listWorkflows(env, state)
+    };
+  }
+
+  function verifyWorkflowCompatibility(workflowId, { hash = '', status = 'FULL', note = '' } = {}) {
+    if (!workflowId || typeof workflowId !== 'string') return { ok: false, error: '유효한 워크플로우 ID가 필요합니다.' };
+    if (!SnapRefWorkflows.SUPPORT_STATUSES.includes(status) || status === 'UNVERIFIED') {
+      return { ok: false, error: '호환성 검증 상태는 FULL/PARTIAL/UNSUPPORTED/NOT APPLICABLE 중 하나여야 합니다.' };
+    }
+    if (!hash || typeof hash !== 'string') return { ok: false, error: '검증 대상 워크플로우 해시가 필요합니다.' };
+    const state = loadState();
+    state.verifiedWorkflowHashes = state.verifiedWorkflowHashes || {};
+    state.verifiedWorkflowHashes[workflowId] = {
+      hash: String(hash),
+      status,
+      verifiedAt: new Date(now()).toISOString(),
+      note: String(note || '')
+    };
+    saveState(state);
+    return { ok: true, verified: state.verifiedWorkflowHashes[workflowId], catalog: getWorkflowCatalog({}) };
+  }
+
   return {
     getStatus,
     inspectComponent,
     checkForUpdates,
     prepareUpdate,
+    recordVerificationEvidence,
     applyPreparedUpdate,
     rollbackComponent,
     getPendingDeferredComponents,
     verifyDeferredOnStartup,
+    getWorkflowCatalog,
+    verifyWorkflowCompatibility,
+    isMutationInProgress,
+    getActiveMutation,
     listBackups
   };
 }

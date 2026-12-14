@@ -184,7 +184,8 @@
     }
 
     const opsRow = el('div', 'sr-uc-ops');
-    const canPrepare = Boolean(comp?.latestUpstreamRevision) && !busyAction;
+    const mutationBusy = Boolean(latestStatus?.mutationInProgress);
+    const canPrepare = Boolean(comp?.latestUpstreamRevision) && !busyAction && !mutationBusy;
     const btnPrepare = el('button', '', busyAction === `prepare:${compKey}` ? '준비 및 검증 중…' : '업데이트 준비 및 검증');
     btnPrepare.type = 'button';
     btnPrepare.disabled = !canPrepare;
@@ -204,10 +205,10 @@
       }
     });
 
-    const preparedOk = Boolean(comp?.prepared?.verified) && comp?.prepared?.classification?.type !== 'MAJOR';
+    const preparedOk = Boolean(comp?.prepared?.fastTrackReady);
     const btnApply = el('button', 'is-primary', busyAction === `apply:${compKey}` ? '적용 및 확인 중…' : '검증 완료 패치 적용');
     btnApply.type = 'button';
-    btnApply.disabled = !preparedOk || Boolean(busyAction);
+    btnApply.disabled = !preparedOk || Boolean(busyAction) || mutationBusy;
     btnApply.addEventListener('click', async () => {
       busyAction = `apply:${compKey}`;
       renderBody();
@@ -278,7 +279,10 @@
     card.append(opsRow);
 
     if (comp?.prepared) {
-      card.append(el('small', 'sr-uc-note', `준비된 후보: ${String(comp.prepared.targetRevision).slice(0, 8)} · 등급 ${comp.prepared.classification?.type || '—'} · 변경 파일 ${comp.prepared.changedFiles?.length || 0}개`));
+      const v = comp.prepared.verification || {};
+      const stageLabel = s => (s === 'passed' ? '통과' : (s === 'skipped' ? '건너뜀' : (s === 'failed' ? '실패' : '미검증')));
+      card.append(el('small', 'sr-uc-note', `준비된 후보: ${String(comp.prepared.targetRevision).slice(0, 8)} · 등급 ${comp.prepared.classification?.type || '—'} · 변경 파일 ${comp.prepared.changedFiles?.length || 0}개 · Fast Track ${comp.prepared.fastTrackReady ? '가능' : '차단'}`));
+      card.append(el('small', 'sr-uc-note', `검증 단계 — 구문: ${stageLabel(v.syntax?.status)} · 노드 호환: ${stageLabel(v.nodeCompatibility?.status)} · 공식 테스트: ${stageLabel(v.officialTests?.status)} · 격리 실생성: ${stageLabel(v.isolatedGeneration?.status)}`));
     }
     return card;
   }
@@ -329,6 +333,11 @@
 
   function applyWorkflowPatchToForm(workflowId) {
     if (!root.SnapRefWorkflows?.mapWorkflowToFormPatch) return;
+    const listedWf = (workflowsPayload?.workflows || []).find(item => item.id === workflowId);
+    if (listedWf && (listedWf.effectiveSupportStatus === 'UNVERIFIED' || !listedWf.presetPatch)) {
+      toast(`미검증(UNVERIFIED) 또는 변경된 공식 워크플로우(${listedWf.filename})는 호환성 검증 완료 전까지 설정을 불러올 수 없습니다.`);
+      return;
+    }
     const patch = root.SnapRefWorkflows.mapWorkflowToFormPatch(workflowId, {
       installedMossModels: latestStatus?.moss?.installedCheckpoints || []
     });
@@ -412,8 +421,9 @@
       const head = el('div', 'sr-uc-wf-head');
       const status = wf.effectiveSupportStatus || wf.supportStatus || 'UNVERIFIED';
       const statusCls = status === 'FULL' ? 'is-ok' : (status === 'PARTIAL' ? 'is-warn' : 'is-err');
+      const changeTag = wf.changeState === 'new' ? ' · 신규' : (wf.changeState === 'modified' ? ' · 변경됨' : '');
       head.append(
-        el('strong', '', `${wf.component.toUpperCase()} · ${wf.filename}`),
+        el('strong', '', `${wf.component.toUpperCase()} · ${wf.filename}${changeTag}`),
         el('span', `sr-uc-pill ${statusCls}`, status)
       );
       row.append(head);
@@ -424,8 +434,9 @@
       const openBtn = el('button', '', '공식 소스 링크');
       openBtn.type = 'button';
       openBtn.addEventListener('click', () => root.gemma.snapRefSync.openUrl(wf.sourceUrl));
-      const applyBtn = el('button', 'is-primary', '권장 설정 불러오기');
+      const applyBtn = el('button', 'is-primary', status === 'UNVERIFIED' ? '호환성 검증 대기' : '권장 설정 불러오기');
       applyBtn.type = 'button';
+      applyBtn.disabled = status === 'UNVERIFIED' || !wf.presetPatch;
       applyBtn.addEventListener('click', () => applyWorkflowPatchToForm(wf.id));
       btns.append(openBtn, applyBtn);
       row.append(btns);

@@ -2484,6 +2484,30 @@ function creatorSnapRefBackupsRoot() {
   return path.join(creatorRoot, 'SnapRefBackups');
 }
 
+async function probeComfyQueueHttp(timeoutMs = 3000) {
+  try {
+    const res = await creatorFetch('queue', { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res || !res.ok) {
+      return { reachable: true, valid: false, error: `HTTP ${res?.status || 'ERR'}` };
+    }
+    const q = await res.json();
+    if (!q || typeof q !== 'object' || !Array.isArray(q.queue_running) || !Array.isArray(q.queue_pending)) {
+      return { reachable: true, valid: false, error: 'malformed /queue payload' };
+    }
+    return {
+      reachable: true,
+      valid: true,
+      running: q.queue_running.length,
+      pending: q.queue_pending.length
+    };
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return { reachable: true, valid: false, error: 'queue timeout' };
+    }
+    return { reachable: false, valid: false, error: err?.message || 'unreachable' };
+  }
+}
+
 const snapRefSync = SnapRefSync.createSnapRefSync({
   customNodesRoot: path.join(creatorComfyRoot, 'custom_nodes'),
   modelsRoot: path.join(creatorComfyRoot, 'models'),
@@ -2503,7 +2527,7 @@ const snapRefSync = SnapRefSync.createSnapRefSync({
       }
     };
     walk(stageDir);
-    if (!pyFiles.length) return { ok: true };
+    if (!pyFiles.length) return { ok: true, compiledCount: 0 };
     return await new Promise(resolve => {
       const { execFile } = require('child_process');
       execFile(creatorPython, ['-m', 'py_compile', ...pyFiles], { windowsHide: true, timeout: 15000 }, (err, _out, stderr) => {
@@ -2515,23 +2539,35 @@ const snapRefSync = SnapRefSync.createSnapRefSync({
   comfyControl: {
     getVersionInfo: () => ({ comfyuiVersion: creatorComfyVersionObserved }),
     getQueue: async () => {
-      if (!creatorProcess || creatorProcess.exitCode !== null) return { ok: true, running: 0, pending: 0 };
-      try {
-        const res = await creatorFetch('queue', { signal: AbortSignal.timeout(4000) });
-        if (!res.ok) return { ok: false, running: 0, pending: 0 };
-        const q = await res.json();
-        return {
-          ok: true,
-          running: Array.isArray(q.queue_running) ? q.queue_running.length : 0,
-          pending: Array.isArray(q.queue_pending) ? q.queue_pending.length : 0
-        };
-      } catch {
-        return { ok: false, running: 0, pending: 0 };
+      if (creatorState === 'starting' || creatorState === 'stopping') {
+        return { ok: false, comfyRunning: true, error: `Creator ComfyUI 상태 전환 중(${creatorState})입니다.` };
       }
+      if (creatorProcess && creatorProcess.exitCode === null) {
+        const probe = await probeComfyQueueHttp(4000);
+        if (!probe.valid) {
+          return { ok: false, comfyRunning: true, error: `실행 중인 ComfyUI 대기열 조회 실패(${probe.error})` };
+        }
+        return { ok: true, comfyRunning: true, running: probe.running, pending: probe.pending };
+      }
+      const probe = await probeComfyQueueHttp(1200);
+      if (!probe.reachable) {
+        return { ok: true, comfyRunning: false, running: 0, pending: 0 };
+      }
+      if (!probe.valid) {
+        return { ok: false, comfyRunning: true, error: `포트 ${CREATOR_PORT} ComfyUI 응답 검증 실패(${probe.error})` };
+      }
+      return { ok: true, comfyRunning: true, running: probe.running, pending: probe.pending };
     },
     restartAndInspect: async () => {
+      if (creatorState === 'starting' || creatorState === 'stopping') {
+        return { ok: false, error: `Creator ComfyUI 상태 전환 중(${creatorState})입니다.` };
+      }
       if (!creatorProcess || creatorProcess.exitCode !== null) {
-        return { ok: true, skippedRestart: true, objectInfo: null };
+        const probe = await probeComfyQueueHttp(1200);
+        if (probe.reachable) {
+          return { ok: false, error: `관리되지 않는 ComfyUI가 포트 ${CREATOR_PORT}에서 응답 중이어서 오프라인 패치를 차단했습니다.` };
+        }
+        return { ok: true, skippedRestart: true, comfyConfirmedStopped: true, objectInfo: null };
       }
       await stopCreatorHub();
       const started = await startCreatorHub();
@@ -4203,6 +4239,9 @@ async function readCreatorProgress(signal) {
 }
 
 async function generateCreator(options = {}) {
+  if (typeof snapRefSync !== 'undefined' && snapRefSync?.isMutationInProgress?.()) {
+    throw new Error('SnapRef 노드 업데이트 또는 복구가 진행 중이므로 완료될 때까지 생성을 차단합니다.');
+  }
   if ((typeof snapRefDeferredVerifyPromise !== 'undefined' && snapRefDeferredVerifyPromise)
     || (typeof snapRefSync !== 'undefined' && snapRefSync?.getPendingDeferredComponents?.().length > 0)) {
     throw new Error('오프라인에서 적용된 SnapRef 노드의 /object_info 기동 검증이 완료되기 전까지 생성을 차단합니다. 검증 완료 후 다시 시도해 주세요.');
@@ -10147,7 +10186,11 @@ ipcMain.handle('snapref-sync:prepare', async (_, payload) => {
 });
 ipcMain.handle('snapref-sync:apply', async (_, payload) => {
   const component = String(payload?.component || '').trim();
-  const result = await snapRefSync.applyPreparedUpdate(component, { confirmApply: payload?.confirmApply === true, adapterName: payload?.adapterName || '' });
+  const result = await snapRefSync.applyPreparedUpdate(component, {
+    confirmApply: payload?.confirmApply === true,
+    adapterName: payload?.adapterName || '',
+    verificationEvidence: payload?.verificationEvidence || null
+  });
   emit('snapref-sync:status', result?.status || snapRefSync.getStatus());
   return result;
 });
@@ -10169,10 +10212,7 @@ ipcMain.handle('snapref-sync:workflows', async () => {
   };
   return {
     ok: true,
-    animaRevision: SnapRefWorkflows.ANIMA_WORKFLOW_REVISION,
-    mossRevision: SnapRefWorkflows.MOSS_WORKFLOW_REVISION,
-    lastVerifiedDate: SnapRefWorkflows.LAST_VERIFIED_DATE,
-    workflows: SnapRefWorkflows.listWorkflows(env)
+    ...snapRefSync.getWorkflowCatalog(env)
   };
 });
 ipcMain.handle('snapref-sync:presets', () => {
