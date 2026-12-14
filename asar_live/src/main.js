@@ -11751,7 +11751,7 @@ try {
     creatorInputRoot,
     creatorModelChoices,
     FineV4,
-    QwenWorkflow,
+    QwenWorkflow: Qwen,
     ensureVisionReady: async (onStage) => {
       if (REMOTE_INFERENCE) {
         if (!(await checkServer(1600))) {

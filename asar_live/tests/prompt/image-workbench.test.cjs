@@ -178,7 +178,10 @@ test('index.html, preload.js, main.js, and renderer.js include workbench integra
   assert.match(preload, /workbench:upscale/);
   assert.match(preload, /workbench:img2img-run/);
   assert.match(preload, /workbench:img2img-catalog/);
+  assert.match(preload, /workbench:img2img-compose-prompt/);
   assert.match(mainJs, /registerImageWorkbenchIpc/);
+  assert.match(mainJs, /QwenWorkflow:\s*Qwen\b/);
+  assert.doesNotMatch(mainJs, /\n\s*QwenWorkflow,\r?\n/);
   assert.match(mainJs, /queueCreatorGraph/);
   assert.match(rendererJs, /GemmaImageWorkbench\?\.handleImageLeftClick/);
   assert.match(rendererJs, /GemmaImageWorkbench\?\.openContextMenu/);
@@ -269,4 +272,81 @@ test('img2img-workflow computes TagCanvas-style presets, size plans, prompt comb
   }, { uploadedImage: 'src.png', uploadedMask: 'mask.png', prefix: 'Test/Real', fineV4: FineV4 });
   assert.equal(realRes.family, 'real');
   assert.ok(realRes.graph && Object.keys(realRes.graph).length > 0);
+});
+
+test('img2img-workflow handles MossYume/NoctQ detection, Korean prompt translation helpers, and catalog filtering', () => {
+  const Img2Img = require(path.join(srcDir, 'img2img-workflow.js'));
+
+  const yume = Img2Img.detectModelFamily('MossYume_v02_int8_convrot.safetensors');
+  assert.equal(yume.family, 'moss');
+  assert.equal(yume.dialect, 'natural');
+  assert.equal(yume.sampler, 'er_sde');
+  assert.equal(yume.steps, 30);
+  assert.equal(yume.cfg, 4.0);
+
+  const noctq = Img2Img.detectModelFamily('NoctQ_V4_int8_convrot.safetensors');
+  assert.equal(noctq.family, 'qwen');
+  assert.equal(noctq.dialect, 'natural');
+
+  assert.equal(Img2Img.hasKorean('배경에 비가옴'), true);
+  assert.equal(Img2Img.hasKorean('1girl, cafe, raining outside'), false);
+
+  const tagMsgs = Img2Img.buildPromptComposeMessages({
+    originalPrompt: '1girl, solo, cafe, sunny',
+    changeRequest: '배경에 비가옴',
+    purpose: 'restyle',
+    dialect: 'tag',
+    modelName: 'anima-base-v1.0.safetensors'
+  });
+  assert.equal(tagMsgs.length, 2);
+  assert.match(tagMsgs[0].content, /Danbooru/i);
+  assert.match(tagMsgs[1].content, /배경에 비가옴/);
+
+  const natMsgs = Img2Img.buildPromptComposeMessages({
+    originalPrompt: 'a girl sitting in a sunlit cafe',
+    changeRequest: '배경에 비가옴',
+    purpose: 'refine',
+    dialect: 'natural',
+    modelName: 'moss_image_sft_int8_convrot.safetensors'
+  });
+  assert.match(natMsgs[0].content, /natural-language/i);
+
+  assert.equal(
+    Img2Img.sanitizeComposedPrompt('<think>reasoning</think>\n```text\nPrompt: "1girl, cafe, rain"\n```'),
+    '1girl, cafe, rain'
+  );
+
+  const filtered = MainWorkbench.filterImg2ImgCatalogEntries({
+    moss: [
+      { name: 'moss_image_sft_int8_convrot.safetensors', isDefault: true },
+      { name: 'MossYume_v02_int8_convrot.safetensors', isDefault: false },
+      { name: 'ming_image_0.2_design_int8_convrot.safetensors', isDefault: false },
+      { name: 'minimax_h3_ref2va_pruned_int8_convrot.safetensors', isDefault: false },
+      { name: 'rt_detr_v4-x-hgnet_fp16.safetensors', isDefault: false }
+    ],
+    anima: [
+      { name: 'anima-base-v1.0.safetensors', isDefault: true },
+      { name: 'anima-aesthetic-v1.1.safetensors', isDefault: false }
+    ],
+    real: [
+      { name: 'krea2_turbo_int8_convrot.safetensors', isDefault: true },
+      { name: '10Eros_Max_h3_TURBO-hybrid_beta5_int8.safetensors', isDefault: false },
+      { name: 'Sulphur3_10ErosMax_realism_int8.safetensors', isDefault: false }
+    ],
+    qwen: [
+      { name: 'qwen_image_2.1_int8_convrot.safetensors', isDefault: true },
+      { name: 'NoctQ_V4_int8_convrot.safetensors', isDefault: false }
+    ]
+  });
+
+  const names = filtered.map(x => x.name);
+  assert.deepEqual(names, [
+    'moss_image_sft_int8_convrot.safetensors',
+    'MossYume_v02_int8_convrot.safetensors',
+    'anima-base-v1.0.safetensors',
+    'krea2_turbo_int8_convrot.safetensors',
+    'qwen_image_2.1_int8_convrot.safetensors',
+    'NoctQ_V4_int8_convrot.safetensors'
+  ]);
+  assert.equal(filtered.find(x => x.name === 'NoctQ_V4_int8_convrot.safetensors')?.family, 'qwen');
 });

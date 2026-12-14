@@ -2883,10 +2883,14 @@
                   <textarea id="wbI2IOrigPrompt" class="wb-textarea" rows="2" placeholder="원본 그림 설명이나 태그를 입력하거나 수정하세요"></textarea>
                 </label>
 
-                <label class="wb-field-label">
-                  <span>바꾸고 싶은 내용 (선택 — 보낼 프롬프트에 자동 반영)</span>
-                  <input id="wbI2IChangePrompt" class="wb-input" type="text" placeholder="예: 조명 따뜻하게, 머리색 은발로, 눈 표정 부드럽게">
-                </label>
+                <div class="wb-field-label">
+                  <div class="wb-toolbar-row" style="justify-content:space-between;">
+                    <span>바꾸고 싶은 내용 (선택 — 보낼 프롬프트에 자동 반영)</span>
+                    <button type="button" class="wb-btn" id="wbI2ITranslateBtn" style="padding:2px 8px;font-size:11px;">✨ AI 영문 변환</button>
+                  </div>
+                  <input id="wbI2IChangePrompt" class="wb-input" type="text" placeholder="예: 배경에 비가 옴, 조명 따뜻하게, 은발로 변경">
+                  <small style="font-size:11px;opacity:0.74;">한글 입력 시 [✨ AI 영문 변환] 또는 [그리기]에서 모델 형식(태그/영문)에 맞게 자동 변환됩니다.</small>
+                </div>
 
                 <label class="wb-field-label">
                   <span>보낼 프롬프트 (그릴 때 만들어집니다, 수정할 수 있습니다)</span>
@@ -3023,6 +3027,9 @@
     let sourceItem = null;
     let resultItem = null;
     let sendPromptDirty = false;
+    let lastTranslatedChange = '';
+    let userPickedModel = false;
+    let translatingPrompt = false;
     let busy = false;
     let maskTool = 'paint';
     let hasPaintedMask = false;
@@ -3073,7 +3080,58 @@
       if (sendPromptDirty && !force) return;
       const mInfo = selectedModelInfo();
       const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
-      sendPromptEl.value = Img2Img.combinePrompts(changePromptEl.value, origPromptEl.value, meta.dialect);
+      const chg = changePromptEl.value.trim();
+      const orig = origPromptEl.value.trim();
+      if (chg && Img2Img.hasKorean(chg)) {
+        sendPromptEl.value = orig;
+        sendPromptEl.placeholder = '한글 수정 사항은 [✨ AI 영문 변환] 또는 [그리기] 시 영문으로 자동 변환됩니다.';
+        return;
+      }
+      sendPromptEl.placeholder = 'ComfyUI로 전송할 최종 프롬프트';
+      sendPromptEl.value = Img2Img.combinePrompts(chg, orig, meta.dialect);
+    };
+
+    const translateAndComposePrompt = async () => {
+      if (translatingPrompt) return false;
+      const mInfo = selectedModelInfo();
+      const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
+      const changeReq = changePromptEl.value.trim();
+      const origPrompt = (origPromptEl.value || '').trim();
+      const fallbackBase = origPrompt || sendPromptEl.value.trim();
+      if (!changeReq && !Img2Img.hasKorean(fallbackBase)) {
+        return true;
+      }
+      const translateBtn = q('#wbI2ITranslateBtn');
+      translatingPrompt = true;
+      if (translateBtn) translateBtn.disabled = true;
+      statusText.textContent = '바꾸고 싶은 내용을 모델에 맞는 영문 프롬프트로 변환하는 중…';
+      try {
+        const res = await wbApi().img2imgComposePrompt({
+          originalPrompt: origPrompt || (!changeReq ? '' : ''),
+          changeRequest: changeReq || fallbackBase,
+          purpose: getPurpose(),
+          dialect: meta.dialect,
+          modelName: mInfo.name,
+          family: meta.family
+        });
+        if (!res?.ok || !res?.prompt) {
+          throw new Error(res?.error || '영문 프롬프트 변환 결과를 받지 못했습니다.');
+        }
+        sendPromptEl.value = res.prompt;
+        sendPromptDirty = true;
+        lastTranslatedChange = changeReq;
+        statusText.textContent = meta.dialect === 'tag'
+          ? '모델 형식(Danbooru 태그)에 맞춰 영문 프롬프트로 변환했습니다.'
+          : '모델 형식(영문 자연어)에 맞춰 영문 프롬프트로 변환했습니다.';
+        return true;
+      } catch (err) {
+        statusText.textContent = `영문 프롬프트 변환 실패: ${err.message || err}`;
+        toast(`영문 변환 실패: ${err.message || err}`);
+        return false;
+      } finally {
+        translatingPrompt = false;
+        if (translateBtn) translateBtn.disabled = false;
+      }
     };
 
     const syncPurposeAndSampling = () => {
@@ -3287,13 +3345,23 @@
     dlg.querySelectorAll('input[name="wbI2IPurpose"]').forEach(r => r.addEventListener('change', syncPurposeAndSampling));
     dlg.querySelectorAll('input[name="wbI2ISizeChoice"]').forEach(r => r.addEventListener('change', syncSizePlan));
     dlg.querySelectorAll('input[name="wbI2IUpscaleMode"]').forEach(r => r.addEventListener('change', syncSizePlan));
-    modelSelect.addEventListener('change', syncPurposeAndSampling);
+    modelSelect.addEventListener('change', () => {
+      userPickedModel = true;
+      syncPurposeAndSampling();
+    });
 
     origPromptEl.addEventListener('input', () => syncSendPrompt(false));
-    changePromptEl.addEventListener('input', () => syncSendPrompt(false));
+    changePromptEl.addEventListener('input', () => {
+      if (changePromptEl.value.trim() !== lastTranslatedChange) {
+        lastTranslatedChange = '';
+        if (!sendPromptDirty) syncSendPrompt(false);
+        else if (!Img2Img.hasKorean(changePromptEl.value)) syncSendPrompt(false);
+      }
+    });
     sendPromptEl.addEventListener('input', () => {
       sendPromptDirty = sendPromptEl.value.trim().length > 0;
     });
+    q('#wbI2ITranslateBtn').addEventListener('click', translateAndComposePrompt);
 
     denoiseRange.addEventListener('input', () => { denoiseNum.value = Number(denoiseRange.value).toFixed(2); });
     denoiseNum.addEventListener('input', () => {
@@ -3340,12 +3408,28 @@
     const executeRun = async (overrideDenoise = null) => {
       if (busy) return;
       if (!sourceItem) { toast('먼저 바꿀 그림을 선택해 주세요.'); return; }
+      const chgTrim = changePromptEl.value.trim();
+      const needAutoTranslate =
+        (Img2Img.hasKorean(chgTrim) && chgTrim !== lastTranslatedChange) ||
+        Img2Img.hasKorean(sendPromptEl.value) ||
+        (Img2Img.hasKorean(origPromptEl.value) && !sendPromptDirty) ||
+        (chgTrim && !sendPromptDirty);
+      if (needAutoTranslate) {
+        const translatedOk = await translateAndComposePrompt();
+        if (!translatedOk) return;
+      }
+
       const purpose = getPurpose();
       const mInfo = selectedModelInfo();
       const prompt = (sendPromptEl.value || origPromptEl.value || '').trim();
       if (!prompt) {
         toast('원래 설명 또는 보낼 프롬프트를 입력해 주세요.');
         origPromptEl.focus();
+        return;
+      }
+      if (Img2Img.hasKorean(prompt)) {
+        statusText.textContent = '프롬프트에 한글이 남아 있습니다. 영문으로 변환한 뒤 다시 실행해 주세요.';
+        toast('프롬프트에 한글이 남아 있습니다.');
         return;
       }
       let maskDataUrl = '';
@@ -3477,25 +3561,53 @@
 
     dlg.showModal();
 
+    const applyFallbackCatalog = () => {
+      modelSelect.textContent = '';
+      for (const [val, lbl, fam] of [
+        ['moss_image_sft_int8_convrot.safetensors', 'moss_image_sft_int8_convrot.safetensors (MOSS 기본)', 'moss'],
+        ['anima-base-v1.0.safetensors', 'anima-base-v1.0.safetensors (Anima)', 'anima']
+      ]) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = lbl;
+        opt.dataset.family = fam;
+        modelSelect.append(opt);
+      }
+      upscalerSelect.textContent = '';
+      const upOpt = document.createElement('option');
+      upOpt.value = '';
+      upOpt.textContent = '기본 Lanczos 확대';
+      upscalerSelect.append(upOpt);
+    };
+
+    const pickDefaultModelForSource = () => {
+      if (userPickedModel || !sourceItem || !modelSelect.options.length) return;
+      const hint = String(sourceItem.name || sourceItem.path || '').toLowerCase();
+      let wantFamily = '';
+      if (/^anima/i.test(hint)) wantFamily = 'anima';
+      else if (/^moss/i.test(hint)) wantFamily = 'moss';
+      else if (/^(qwen|noctq)/i.test(hint)) wantFamily = 'qwen';
+      else if (/^(real|fine|krea)/i.test(hint)) wantFamily = 'real';
+      else if ((origPromptEl.value.match(/,/g) || []).length >= 5) wantFamily = 'anima';
+      if (!wantFamily) return;
+      const match = Array.from(modelSelect.options).find(o => o.dataset.family === wantFamily);
+      if (match) modelSelect.value = match.value;
+    };
+
     try {
       const catalog = await wbApi().img2imgCatalog();
+      if (!catalog?.ok) throw new Error(catalog?.error || '모델 목록 응답이 올바르지 않습니다.');
       modelSelect.textContent = '';
-      for (const m of (catalog?.models || [])) {
+      for (const m of (catalog.models || [])) {
         const opt = document.createElement('option');
         opt.value = m.name;
         opt.textContent = m.label || m.name;
         opt.dataset.family = m.family;
         modelSelect.append(opt);
       }
-      if (!modelSelect.options.length) {
-        const opt = document.createElement('option');
-        opt.value = 'moss_image_sft_int8_convrot.safetensors';
-        opt.textContent = 'moss_image_sft_int8_convrot.safetensors (MOSS 기본)';
-        opt.dataset.family = 'moss';
-        modelSelect.append(opt);
-      }
+      if (!modelSelect.options.length) applyFallbackCatalog();
       upscalerSelect.textContent = '';
-      for (const u of (catalog?.upscalers || [])) {
+      for (const u of (catalog.upscalers || [])) {
         const opt = document.createElement('option');
         opt.value = u.name;
         opt.textContent = u.name;
@@ -3507,10 +3619,14 @@
         opt.textContent = '기본 Lanczos 확대';
         upscalerSelect.append(opt);
       }
-      syncPurposeAndSampling();
-    } catch {}
+    } catch (err) {
+      applyFallbackCatalog();
+      statusText.textContent = `모델 목록 불러오기 실패 (기본 목록 사용): ${err?.message || err}`;
+    }
 
     if (initialItem) await loadSource(initialItem);
+    pickDefaultModelForSource();
+    syncPurposeAndSampling();
   }
 
   // =========================================================================

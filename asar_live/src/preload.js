@@ -193,6 +193,7 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
     recordsSetLimit: keepLimit => ipcRenderer.invoke('workbench:records-set-limit', keepLimit),
     onAnalysisProgress: callback => subscribe('workbench:analysis-progress', callback),
     img2imgCatalog: () => ipcRenderer.invoke('workbench:img2img-catalog'),
+    img2imgComposePrompt: payload => ipcRenderer.invoke('workbench:img2img-compose-prompt', payload || {}),
     img2imgRun: payload => ipcRenderer.invoke('workbench:img2img-run', payload || {}),
     img2imgCancel: () => ipcRenderer.invoke('workbench:img2img-cancel'),
     onImg2ImgProgress: callback => subscribe('workbench:img2img-progress', callback)

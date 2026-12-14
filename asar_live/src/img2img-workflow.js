@@ -42,19 +42,20 @@
     let family = ['moss', 'anima', 'real', 'qwen'].includes(explicitFamily) ? explicitFamily : '';
     if (!family) {
       if (low.includes('moss')) family = 'moss';
-      else if (low.includes('qwen')) family = 'qwen';
-      else if (low.includes('krea') || low.includes('real')) family = 'real';
+      else if (low.includes('qwen') || low.includes('noctq')) family = 'qwen';
+      else if (low.includes('krea') || low.includes('finev4') || low.includes('real')) family = 'real';
       else family = 'anima';
     }
 
     if (family === 'moss') {
+      const isYume = low.includes('mossyume');
       return {
         family: 'moss',
         dialect: 'natural',
-        sampler: 'euler',
+        sampler: isYume ? 'er_sde' : 'euler',
         scheduler: 'sgm_uniform',
-        steps: 50,
-        cfg: 3.0,
+        steps: isYume ? 30 : 50,
+        cfg: isYume ? 4.0 : 3.0,
         shift: 5.0,
         slg: true,
         modelName: raw || 'moss_image_sft_int8_convrot.safetensors'
@@ -442,12 +443,72 @@
     };
   }
 
+  function hasKorean(text = '') {
+    return /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(String(text || ''));
+  }
+
+  function sanitizeComposedPrompt(raw = '') {
+    let text = String(raw || '').trim();
+    text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const fence = /^```[a-zA-Z0-9_-]*\s*([\s\S]*?)\s*```$/.exec(text);
+    if (fence) text = fence[1].trim();
+    text = text.replace(/^(?:final\s+)?(?:positive\s+)?prompt\s*:\s*/i, '').trim();
+    if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) {
+      text = text.slice(1, -1).trim();
+    }
+    return text.replace(/\r?\n+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  }
+
+  function buildPromptComposeMessages({
+    originalPrompt = '',
+    changeRequest = '',
+    purpose = 'refine',
+    dialect = 'natural',
+    modelName = ''
+  } = {}) {
+    const orig = String(originalPrompt || '').trim();
+    const chg = String(changeRequest || '').trim();
+    const purposeMeta = PURPOSES[purpose] || PURPOSES.refine;
+    const isTag = dialect === 'tag';
+
+    const system = isTag
+      ? [
+          'You are an expert Stable Diffusion / Anima Danbooru-tag prompt editor for img2img.',
+          'Output ONLY the final English Danbooru tag prompt (lowercase comma-separated tags). Never output markdown, code fences, labels, Korean characters, or explanations.',
+          'Translate the user change request into precise English Danbooru tags (e.g., "raining outside, rain, wet window, overcast sky" for rain).',
+          'If an original prompt is given, merge the new tags cleanly into it, preserving character identity, pose, outfit, and scene unless contradicted by the change request; remove or replace directly contradicting tags.',
+          `Target editing goal: ${purposeMeta.label} (${purposeMeta.description}).`
+        ].join('\n')
+      : [
+          'You are an expert image-generation prompt editor for MOSS / Krea2 / Qwen natural-language img2img models.',
+          'Output ONLY the final English natural-language image prompt. Never output markdown, code fences, labels, Korean characters, or explanations.',
+          'Translate any Korean descriptions or requested edits into vivid, concrete English visual language.',
+          'If an original prompt is given, integrate the requested change seamlessly into a single coherent English description, preserving unaffected subjects and composition while updating or removing contradicting details.',
+          `Target editing goal: ${purposeMeta.label} (${purposeMeta.description}).`
+        ].join('\n');
+
+    const userParts = [
+      `Model: ${String(modelName || (isTag ? 'Anima (Danbooru tags)' : 'MOSS / Natural English'))}`,
+      `Original prompt: ${orig || '(none — describe the requested image concisely in English)'}`,
+      `Requested change (Korean or English): ${chg || '(refine and polish clean English prompt)'}`,
+      'Return ONLY the final English prompt:'
+    ];
+
+    return [
+      { role: 'system', content: system },
+      { role: 'user', content: userParts.join('\n') }
+    ];
+  }
+
   const api = {
     PURPOSES,
     detectModelFamily,
     purposePreset,
     computeSizePlan,
     combinePrompts,
+    hasKorean,
+    sanitizeComposedPrompt,
+    buildPromptComposeMessages,
     buildImg2ImgGraph
   };
 

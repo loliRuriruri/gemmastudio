@@ -10,6 +10,58 @@ const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const TEXT_CHUNK_TYPES = new Set(['tEXt', 'iTXt', 'zTXt']);
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|bmp|gif)$/i;
 
+const NON_IMG2IMG_MODEL_RE = /(minimax|10eros|sulphur|rt_detr|ming_image|anima-aesthetic)/i;
+
+function classifyImg2ImgModelFamily(name = '') {
+  const low = String(name || '').trim().toLowerCase();
+  if (!low || NON_IMG2IMG_MODEL_RE.test(low)) return '';
+  if (low.includes('moss')) return 'moss';
+  if (low.includes('anima')) return 'anima';
+  if (low.includes('krea') || low.includes('finev4')) return 'real';
+  if (low.includes('qwen') || low.includes('noctq')) return 'qwen';
+  return '';
+}
+
+function filterImg2ImgCatalogEntries(rawModelsByFamily = {}) {
+  const order = [
+    ['moss', 'MOSS'],
+    ['anima', 'Anima'],
+    ['real', 'Real'],
+    ['qwen', 'Qwen']
+  ];
+  const buckets = { moss: [], anima: [], real: [], qwen: [] };
+  const seen = new Set();
+
+  for (const [sourceFamily] of order) {
+    const list = Array.isArray(rawModelsByFamily[sourceFamily]) ? rawModelsByFamily[sourceFamily] : [];
+    for (const m of list) {
+      const name = String(m?.name || '').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      const actualFamily = classifyImg2ImgModelFamily(name);
+      if (!actualFamily) continue;
+      seen.add(key);
+      const tag = order.find(([id]) => id === actualFamily)?.[1] || actualFamily;
+      buckets[actualFamily].push({
+        name,
+        family: actualFamily,
+        label: `${name} (${tag})`,
+        isDefault: Boolean(m?.isDefault)
+      });
+    }
+  }
+
+  const out = [];
+  for (const [family] of order) {
+    buckets[family].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
+    for (const entry of buckets[family]) {
+      out.push({ name: entry.name, family: entry.family, label: entry.label });
+    }
+  }
+  return out;
+}
+
 function normalizeLocalPath(input) {
   let value = String(input || '').trim();
   if (!value || /^https?:/i.test(value) || /^data:/i.test(value)) return '';
@@ -864,28 +916,46 @@ function registerImageWorkbenchIpc(deps) {
   }));
 
   ipcMain.handle('workbench:img2img-catalog', async () => {
-    const models = [];
-    const seen = new Set();
-    const familyOrder = [
-      ['moss', 'MOSS'],
-      ['anima', 'Anima'],
-      ['real', 'Real'],
-      ['qwen', 'Qwen']
-    ];
-    for (const [family, tag] of familyOrder) {
+    const rawModelsByFamily = {};
+    for (const family of ['moss', 'anima', 'real', 'qwen']) {
       try {
         const res = typeof creatorModelChoices === 'function' ? creatorModelChoices(family) : { models: [] };
-        for (const m of (res?.models || [])) {
-          const name = String(m.name || '').trim();
-          if (!name || seen.has(name)) continue;
-          seen.add(name);
-          models.push({ name, family, label: `${name} (${tag})` });
-        }
-      } catch {}
+        rawModelsByFamily[family] = Array.isArray(res?.models) ? res.models : [];
+      } catch {
+        rawModelsByFamily[family] = [];
+      }
     }
+    const models = filterImg2ImgCatalogEntries(rawModelsByFamily);
     const upscalers = listUpscaleModels().filter(u => u.id).map(u => ({ name: u.name }));
     const serverReady = typeof checkCreatorServer === 'function' ? await checkCreatorServer().catch(() => false) : false;
     return { ok: true, models, upscalers, serverReady };
+  });
+
+  ipcMain.handle('workbench:img2img-compose-prompt', async (_, payload = {}) => {
+    if (typeof modelCompletion !== 'function') {
+      throw new Error('로컬 LLM 프롬프트 변환 인터페이스를 찾지 못했습니다.');
+    }
+    const controller = new AbortController();
+    activeJobController = controller;
+    try {
+      const modelMeta = Img2ImgWorkflow.detectModelFamily(payload.modelName, payload.family);
+      const dialect = payload.dialect === 'tag' || payload.dialect === 'natural' ? payload.dialect : modelMeta.dialect;
+      const messages = Img2ImgWorkflow.buildPromptComposeMessages({
+        originalPrompt: payload.originalPrompt || '',
+        changeRequest: payload.changeRequest || '',
+        purpose: payload.purpose || 'refine',
+        dialect,
+        modelName: modelMeta.modelName
+      });
+      const reply = await modelCompletion(messages, controller.signal, { maxTokens: 900, temperature: 0.2 });
+      const cleaned = Img2ImgWorkflow.sanitizeComposedPrompt(reply);
+      if (!cleaned) {
+        throw new Error('영문 프롬프트를 생성하지 못했습니다. 내용을 조금 더 구체적으로 적어 주세요.');
+      }
+      return { ok: true, prompt: cleaned, dialect };
+    } finally {
+      if (activeJobController === controller) activeJobController = null;
+    }
   });
 
   ipcMain.handle('workbench:img2img-cancel', async () => {
@@ -1028,5 +1098,6 @@ module.exports = {
   stripOrKeepPngMetadata,
   resolveDerivedSavePath,
   createAnalysisRecordsStore,
+  filterImg2ImgCatalogEntries,
   registerImageWorkbenchIpc
 };
