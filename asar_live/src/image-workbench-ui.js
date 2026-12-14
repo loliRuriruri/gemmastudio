@@ -1549,8 +1549,10 @@
 
     lb.append(hud, cropBar, bar, cropCanvas);
 
-    // Stop clicks on HUD / action bars from closing lightbox
+    // Stop clicks and pointer gestures on HUD / action bars from closing or panning lightbox
     [hud, bar, cropBar].forEach(node => {
+      node.addEventListener('pointerdown', e => e.stopPropagation());
+      node.addEventListener('mousedown', e => e.stopPropagation());
       node.addEventListener('click', e => e.stopPropagation());
     });
 
@@ -1627,7 +1629,12 @@
   function navigateViewer(delta) {
     const items = (hooks().getState?.()?.creatorGalleryItems || []).filter(isImageItem);
     if (!items.length || !state.viewerCurrentItem) return;
-    const idx = items.findIndex(it => it.path && it.path === state.viewerCurrentItem.path);
+    const curPath = state.viewerCurrentItem.path || '';
+    const curUrl = String(state.viewerCurrentItem.url || '').split('?')[0];
+    const idx = items.findIndex(it =>
+      (curPath && it.path === curPath) ||
+      (curUrl && String(it.url || '').split('?')[0] === curUrl)
+    );
     const nextIdx = idx < 0 ? 0 : (idx + delta + items.length) % items.length;
     openIndependentViewer(items[nextIdx]);
   }
@@ -1643,7 +1650,7 @@
     }
     const targetRatio = Number(preset) || 1;
     const baseScale = img.clientWidth / img.naturalWidth;
-    view.scale = Math.max(0.5, Math.min(8, targetRatio / Math.max(0.05, baseScale)));
+    view.scale = Math.max(0.2, Math.min(8, targetRatio / Math.max(0.05, baseScale)));
     view.x = 0;
     view.y = 0;
     hooks().applyLightboxView?.();
@@ -3065,10 +3072,15 @@
                 <div class="wb-field-label" id="wbI2IChangeWrap" style="display:none;">
                   <div class="wb-toolbar-row" style="justify-content:space-between;">
                     <span>바꿀 내용</span>
-                    <button type="button" class="wb-btn" id="wbI2ITranslateBtn" style="padding:2px 8px;font-size:11px;">✨ AI 영문 변환</button>
+                    <div class="wb-toolbar-row" style="gap:6px;">
+                      <label class="wb-pill-check" style="font-size:11px;" title="켜면 한글 입력 시 [그리기] 전에 AI가 영문 프롬프트로 자동 변환합니다. 끄면 자동 변환 없이 보낼 프롬프트 그대로 그립니다.">
+                        <input type="checkbox" id="wbI2IAutoTranslateChk" checked> 자동 변환
+                      </label>
+                      <button type="button" class="wb-btn" id="wbI2ITranslateBtn" style="padding:2px 8px;font-size:11px;">✨ AI 영문 변환</button>
+                    </div>
                   </div>
                   <input id="wbI2IChangePrompt" class="wb-input" type="text" placeholder="예: 드레스를 파란색으로, 배경을 밤으로 (태그로 적어도 됩니다)">
-                  <small id="wbI2IChangeHint" style="font-size:11px;opacity:0.76;">한국어로 적으면 모델 형식(태그/영문)에 맞춰 AI가 자동 변환합니다.</small>
+                  <small id="wbI2IChangeHint" style="font-size:11px;opacity:0.76;">한국어로 적으면 [자동 변환] 켜짐 시 모델 형식(태그/영문)에 맞춰 AI가 변환합니다.</small>
                 </div>
 
                 <label class="wb-field-label">
@@ -3460,15 +3472,18 @@
     // Build 18 TagCanvas STYLE_CHIPS inside 4-col grid
     const chipsGrid = q('#wbI2IStyleChipsGrid');
     const chipButtons = [];
+    const normTagKey = s => String(s || '').replace(/\\\(/g, '(').replace(/\\\)/g, ')').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
     const refreshActiveStyleChips = () => {
       const mInfo = selectedModelInfo();
       const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
-      const curLow = changePromptEl.value.toLowerCase();
+      const curKeys = new Set(Img2Img.splitTags(changePromptEl.value).map(normTagKey).filter(Boolean));
+      const curRaw = changePromptEl.value.toLowerCase();
       for (const { btn, chip } of chipButtons) {
-        const text = Img2Img.styleChipText(chip, meta.dialect).toLowerCase();
-        const alt = Img2Img.styleChipText(chip, meta.dialect === 'tag' ? 'natural' : 'tag').toLowerCase();
-        const active = Boolean((text && curLow.includes(text)) || (alt && curLow.includes(alt)));
-        btn.classList.toggle('is-active', active);
+        const tagKeys = Img2Img.splitTags(chip.tag).map(normTagKey);
+        const natKeys = Img2Img.splitTags(chip.natural).map(normTagKey);
+        const tagActive = tagKeys.length > 0 && tagKeys.every(k => curKeys.has(k));
+        const natActive = (natKeys.length > 0 && natKeys.every(k => curKeys.has(k))) || (chip.natural && curRaw.includes(chip.natural.toLowerCase()));
+        btn.classList.toggle('is-active', Boolean(tagActive || natActive));
       }
     };
 
@@ -3502,18 +3517,22 @@
         const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
         const addition = Img2Img.styleChipText(chip, meta.dialect);
         const parts = Img2Img.splitTags(changePromptEl.value);
-        const addParts = Img2Img.splitTags(addition);
-        const existsAll = addParts.every(ap => parts.some(p => p.toLowerCase() === ap.toLowerCase()));
+        const tagKeys = Img2Img.splitTags(chip.tag).map(normTagKey);
+        const natKeys = Img2Img.splitTags(chip.natural).map(normTagKey);
+        const curKeys = new Set(parts.map(normTagKey));
+        const activeTag = tagKeys.length > 0 && tagKeys.every(k => curKeys.has(k));
+        const activeNat = natKeys.length > 0 && natKeys.every(k => curKeys.has(k));
         let nextParts;
-        if (existsAll) {
-          const dropSet = new Set(addParts.map(a => a.toLowerCase()));
-          nextParts = parts.filter(p => !dropSet.has(p.toLowerCase()));
+        if (activeTag || activeNat) {
+          const dropSet = new Set([...tagKeys, ...natKeys]);
+          nextParts = parts.filter(p => !dropSet.has(normTagKey(p)));
         } else {
-          const seen = new Set(parts.map(p => p.toLowerCase()));
+          const seen = new Set(parts.map(normTagKey));
           nextParts = [...parts];
-          for (const ap of addParts) {
-            if (!seen.has(ap.toLowerCase())) {
-              seen.add(ap.toLowerCase());
+          for (const ap of Img2Img.splitTags(addition)) {
+            const k = normTagKey(ap);
+            if (!seen.has(k)) {
+              seen.add(k);
               nextParts.push(ap);
             }
           }
@@ -3536,6 +3555,7 @@
       const purpose = getPurpose();
       const chg = changePromptEl.value.trim();
       const orig = origPromptEl.value.trim();
+      const autoTranslate = Boolean(q('#wbI2IAutoTranslateChk')?.checked);
 
       if (purpose === 'inpaint') {
         const styleOnly = Img2Img.styleOf(orig);
@@ -3543,7 +3563,7 @@
           sendPromptEl.value = styleOnly || '';
           return;
         }
-        if (chg && Img2Img.hasKorean(chg)) {
+        if (chg && Img2Img.hasKorean(chg) && autoTranslate) {
           sendPromptEl.value = styleOnly;
           sendPromptEl.placeholder = '한글 수정 사항은 [✨ AI 영문 변환] 또는 [그리기] 시 영문으로 자동 변환됩니다.';
           return;
@@ -3553,7 +3573,7 @@
         return;
       }
 
-      if (chg && Img2Img.hasKorean(chg)) {
+      if (chg && Img2Img.hasKorean(chg) && autoTranslate) {
         sendPromptEl.value = orig;
         sendPromptEl.placeholder = '한글 수정 사항은 [✨ AI 영문 변환] 또는 [그리기] 시 영문으로 자동 변환됩니다.';
         return;
@@ -4124,6 +4144,10 @@
       sendPromptDirty = sendPromptEl.value.trim().length > 0;
     });
     q('#wbI2ITranslateBtn').addEventListener('click', translateAndComposePrompt);
+    q('#wbI2IAutoTranslateChk').addEventListener('change', () => {
+      sendPromptDirty = false;
+      syncSendPrompt(true);
+    });
 
     if (root.BooruAutoComplete && root.gemma?.booruDb?.search) {
       i2iAcCtrl = root.BooruAutoComplete.init({
@@ -4234,11 +4258,12 @@
       const chgTrim = changePromptEl.value.trim();
 
       if (!erase) {
-        const needAutoTranslate =
+        const autoTranslateEnabled = Boolean(q('#wbI2IAutoTranslateChk')?.checked);
+        const needAutoTranslate = autoTranslateEnabled && (
           (Img2Img.hasKorean(chgTrim) && chgTrim !== lastTranslatedChange) ||
           Img2Img.hasKorean(sendPromptEl.value) ||
-          (Img2Img.hasKorean(origPromptEl.value) && !sendPromptDirty) ||
-          (chgTrim && !sendPromptDirty);
+          (Img2Img.hasKorean(origPromptEl.value) && !sendPromptDirty)
+        );
         if (needAutoTranslate) {
           const translatedOk = await translateAndComposePrompt();
           if (!translatedOk) return;

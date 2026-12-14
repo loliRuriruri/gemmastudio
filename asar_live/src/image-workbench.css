@@ -557,10 +557,11 @@ html.light .wb-textarea {
 /* Independent Viewer HUD & Bottom 5-Action Bar */
 .wb-viewer-hud {
   position: fixed;
-  top: 12px;
+  top: 50px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 40;
+  z-index: 260;
+  -webkit-app-region: no-drag;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -571,7 +572,13 @@ html.light .wb-textarea {
   color: #f3f4f6;
   border: 1px solid rgba(255, 255, 255, 0.15);
   backdrop-filter: blur(8px);
-  max-width: calc(100vw - 110px);
+  max-width: calc(100vw - 140px);
+}
+
+.wb-viewer-hud * ,
+.wb-viewer-actions-bar * ,
+.wb-viewer-crop-bar * {
+  -webkit-app-region: no-drag;
 }
 
 .wb-viewer-hud[hidden] {
@@ -583,7 +590,8 @@ html.light .wb-textarea {
   bottom: 52px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 40;
+  z-index: 260;
+  -webkit-app-region: no-drag;
   display: grid;
   grid-template-columns: repeat(5, minmax(112px, 168px));
   gap: 8px;
@@ -627,7 +635,8 @@ html.light .wb-textarea {
   bottom: 108px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 42;
+  z-index: 262;
+  -webkit-app-region: no-drag;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

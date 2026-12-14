@@ -478,6 +478,10 @@ test('model descriptions, catalog enrichment, dialog tag autocomplete, and hidde
   assert.match(uiText, /wbI2IBooruAc/);
   assert.match(uiText, /wbI2IModelGuide/);
   assert.match(uiText, /refreshActiveStyleChips/);
+  assert.match(uiText, /wbI2IAutoTranslateChk/);
+  assert.doesNotMatch(uiText, /\(chgTrim && !sendPromptDirty\)/);
   assert.match(cssText, /\.wb-i2i-section\[hidden\]/);
   assert.match(cssText, /\.wb-i2i-model-guide/);
+  assert.match(cssText, /\.wb-viewer-hud[\s\S]*top:\s*50px/);
+  assert.match(cssText, /-webkit-app-region:\s*no-drag/);
 });
