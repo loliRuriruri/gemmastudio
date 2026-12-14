@@ -237,7 +237,7 @@
       negative: 'nude, naked, topless, bottomless, genitalia, sex, penetration, explicit, erotic, orgasm'
     },
     nsfw: {
-      label: '성인 (NSFW)',
+      label: '성인 (Questionable / NSFW)',
       hint: '성인 대상 노출·성적 표현 허용',
       animaTag: 'questionable',
       guidance: 'Adult rating enabled: nudity or sensual themes are permitted ONLY if the user explicitly requests them. For ordinary, clothed, or swimwear scenes, keep the scene faithful and natural without injecting unrequested nudity, sexualized posing, or anatomical focus.',

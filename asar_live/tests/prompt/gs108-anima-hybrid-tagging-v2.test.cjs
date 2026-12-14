@@ -215,6 +215,15 @@ test('High-safety ratings map nsfw->questionable and do not force sexual content
   });
   assert.match(compiled.text, /^questionable, 1girl, solo, gentildonna \\\(umamusume\\\), swimsuit, beach$/);
   assert.equal(AnimaCompiler.compileAnimaParts([], { profile: 'turbo', safety: 'questionable' }).text, 'questionable');
+
+  const htmlSrc = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
+  assert.match(htmlSrc, /<option value="nsfw">성인 \(Questionable\)<\/option>/);
+  assert.match(htmlSrc, /safe \/ sensitive \/ questionable \/ explicit/);
+
+  const safetyCtx = vm.createContext({ PromptExtractor });
+  vm.runInContext(sliceFunction(mainSrc, 'applyAnimaSafetyTag'), safetyCtx);
+  assert.equal(safetyCtx.applyAnimaSafetyTag('questionable, 1girl, onsen', 'nsfw'), 'questionable, 1girl, onsen');
+  assert.match(mainSrc, /안전 태그\(safe\/sensitive\/questionable\/explicit\)/);
 });
 
 test('resolveBindableCreatorPort avoids Windows blocked port 8313 and renderer initialize syncs safety/fidelity UI', async () => {

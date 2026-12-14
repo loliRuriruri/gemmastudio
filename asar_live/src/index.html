@@ -3542,10 +3542,10 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
               <label class="creator-safety" data-hover-help-title="수위 설정 (Safety Level)" data-hover-help="• 전체이용가(safe) / 약한 노출(sensitive) / 성인(questionable) / 노골적(explicit) 등급을 제어합니다.\n• Anima 모델에는 안전 태그로도 직접 반영됩니다.">
                 <span>수위</span>
                 <select id="creatorSafetyLevelSelect">
-                  <option value="sfw">전체이용가</option>
-                  <option value="mild">약한 노출</option>
-                  <option value="nsfw">성인</option>
-                  <option value="explicit">노골적</option>
+                  <option value="sfw">전체이용가 (Safe)</option>
+                  <option value="mild">약한 노출 (Sensitive)</option>
+                  <option value="nsfw">성인 (Questionable)</option>
+                  <option value="explicit">노골적 (Explicit)</option>
                 </select>
               </label>
               <label class="creator-safety" data-hover-help-title="변환 충실도 (Fidelity)" data-hover-help="• 설명 충실: 사용자가 적은 장면·의상만 정확히 태그화합니다.\n• 균형: 자연스러운 보조 디테일을 약간 더합니다.\n• 창작 확장: 풍성한 분위기·배경 묘사를 추가합니다. (Turbo 모델은 밀도 높은 태그형 유지)">
@@ -3821,10 +3821,10 @@ spellcheck="false" autocomplete="off">
             <label class="creator-safety" title="프롬프트 생성 시 적용할 콘텐츠 수위입니다. Anima는 안전 태그로도 반영됩니다.">
               <span>수위</span>
               <select id="chatSafetyLevel">
-                <option value="sfw">전체이용가</option>
-                <option value="mild">약한 노출</option>
-                <option value="nsfw">성인</option>
-                <option value="explicit">노골적</option>
+                <option value="sfw">전체이용가 (Safe)</option>
+                <option value="mild">약한 노출 (Sensitive)</option>
+                <option value="nsfw">성인 (Questionable)</option>
+                <option value="explicit">노골적 (Explicit)</option>
               </select>
             </label>
             <label class="creator-safety" title="자동 변환된 프롬프트가 원래 설명에 얼마나 충실할지 정합니다.">
@@ -3997,11 +3997,11 @@ spellcheck="false" autocomplete="off">
             </span>
             <small class="gs-tip-migrated">한글 요청을 모델별 공식 영문 프롬프트로 바꿉니다. 직접 태그 입력 시 끄세요.</small>
           </label>
-          <label class="full-label">콘텐츠 수위<button type="button" class="gs-help-btn" data-help-title="콘텐츠 수위 등급" data-help="프롬프트 변환 지침과 네거티브 프롬프트에 수위 기준이 반영됩니다.\n• Anima 모델은 선택한 수위에 맞춰 safe / sensitive / nsfw / explicit 태그가 자동 삽입됩니다." aria-label="수위 도움말" aria-expanded="false">?</button>
+          <label class="full-label">콘텐츠 수위<button type="button" class="gs-help-btn" data-help-title="콘텐츠 수위 등급" data-help="프롬프트 변환 지침과 네거티브 프롬프트에 수위 기준이 반영됩니다.\n• Anima 모델은 선택한 수위에 맞춰 safe / sensitive / questionable / explicit 태그가 자동 삽입됩니다." aria-label="수위 도움말" aria-expanded="false">?</button>
             <select id="creatorSafetyLevelInput">
-              <option value="sfw">전체이용가 (SFW) · 노출·성적 표현 없음</option>
+              <option value="sfw">전체이용가 (Safe) · 노출·성적 표현 없음</option>
               <option value="mild">약한 노출 (Sensitive) · 수영복 등, 성적 행위 없음</option>
-              <option value="nsfw">성인 (NSFW) · 성인 대상 노출·성적 표현</option>
+              <option value="nsfw">성인 (Questionable) · 성인 대상 노출·선정적 표현</option>
               <option value="explicit">노골적 (Explicit) · 노골적 성적 묘사</option>
             </select>
             <small class="gs-tip-migrated">프롬프트 변환과 Anima 안전 태그(safe~explicit)에 반영됩니다.</small>
