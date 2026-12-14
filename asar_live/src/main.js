@@ -9712,18 +9712,25 @@ function saveConversationStore(payload = {}) {
   return true;
 }
 
-ipcMain.handle('app:info', () => ({
-  version: APP_VERSION,
-  deploymentMode: DEPLOYMENT_MODE,
-  rootDir,
-  bundleDir,
-  totalMemoryGb: Math.round(os.totalmem() / 1024 ** 3),
-  freeMemoryGb: Math.round(os.freemem() / 1024 ** 3),
-  cpu: os.cpus()[0]?.model || 'Unknown CPU',
-  cpuThreads: os.cpus().length,
-  platform: `${os.platform()} ${os.arch()}`,
-  modelRepo: MODEL_REPO
-}));
+ipcMain.handle('app:info', () => {
+  let releaseInfo = null;
+  try {
+    releaseInfo = JSON.parse(fs.readFileSync(path.join(__dirname, 'release-metadata.json'), 'utf8'));
+  } catch {}
+  return {
+    version: APP_VERSION,
+    deploymentMode: DEPLOYMENT_MODE,
+    rootDir,
+    bundleDir,
+    totalMemoryGb: Math.round(os.totalmem() / 1024 ** 3),
+    freeMemoryGb: Math.round(os.freemem() / 1024 ** 3),
+    cpu: os.cpus()[0]?.model || 'Unknown CPU',
+    cpuThreads: os.cpus().length,
+    platform: `${os.platform()} ${os.arch()}`,
+    modelRepo: MODEL_REPO,
+    releaseInfo
+  };
+});
 ipcMain.handle('conversations:get', () => readConversationStore());
 ipcMain.handle('conversations:save', (_, payload) => saveConversationStore(payload || {}));
 ipcMain.handle('conversations:purge-legacy', async event => {
