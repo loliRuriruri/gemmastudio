@@ -204,13 +204,73 @@
     let activeIndex = 0;
     let debounceTimer = null;
     let querySeq = 0;
+    let activeListEl = null;
+    let activePillEl = null;
+
+    function appendHighlightedText(parent, text, query) {
+      const str = String(text || '');
+      const cleanQ = String(query || '').replace(/^(@|__)+/, '').trim().replace(/_/g, ' ');
+      if (!cleanQ) {
+        parent.appendChild(document.createTextNode(str));
+        return;
+      }
+      const lowerStr = str.toLowerCase();
+      const lowerQ = cleanQ.toLowerCase();
+      let idx = lowerStr.indexOf(lowerQ);
+      if (idx < 0 && cleanQ.includes(' ')) {
+        idx = lowerStr.indexOf(cleanQ.replace(/ /g, '_').toLowerCase());
+      }
+      if (idx < 0) {
+        parent.appendChild(document.createTextNode(str));
+        return;
+      }
+      if (idx > 0) parent.appendChild(document.createTextNode(str.slice(0, idx)));
+      const mark = document.createElement('mark');
+      mark.textContent = str.slice(idx, idx + lowerQ.length);
+      parent.appendChild(mark);
+      if (idx + lowerQ.length < str.length) {
+        parent.appendChild(document.createTextNode(str.slice(idx + lowerQ.length)));
+      }
+    }
+
+    function paintActive(jump = false) {
+      if (!activeListEl) return;
+      const rows = activeListEl.querySelectorAll('.gs-booru-ac-item');
+      let targetRow = null;
+      rows.forEach((r, i) => {
+        const on = i === activeIndex;
+        r.classList.toggle('is-active', on);
+        r.setAttribute('aria-selected', on ? 'true' : 'false');
+        if (on) targetRow = r;
+      });
+      if (!activePillEl) return;
+      if (jump) {
+        activePillEl.style.transition = 'none';
+        void activePillEl.offsetWidth;
+      }
+      if (targetRow) {
+        activePillEl.style.setProperty('--py', `${targetRow.offsetTop}px`);
+        activePillEl.style.setProperty('--ph', `${Math.max(26, targetRow.offsetHeight)}px`);
+        activePillEl.style.setProperty('--po', '1');
+        if (targetRow.scrollIntoView && !jump) targetRow.scrollIntoView({ block: 'nearest' });
+      } else {
+        activePillEl.style.setProperty('--po', '0');
+      }
+      if (jump) {
+        void activePillEl.offsetWidth;
+        activePillEl.style.transition = '';
+      }
+    }
 
     function close() {
       clearTimeout(debounceTimer);
       activeItems = [];
       activeIndex = 0;
       activeToken = null;
+      activeListEl = null;
+      activePillEl = null;
       pop.hidden = true;
+      pop.classList.remove('is-opening');
       pop.textContent = '';
     }
 
@@ -228,6 +288,7 @@
     }
 
     function renderList() {
+      const wasHidden = pop.hidden;
       pop.textContent = '';
       if (!activeItems.length) {
         pop.hidden = true;
@@ -235,6 +296,12 @@
       }
       const listEl = document.createElement('div');
       listEl.className = 'gs-booru-ac-list';
+      const pill = document.createElement('i');
+      pill.className = 'gs-booru-ac-pill';
+      pill.setAttribute('aria-hidden', 'true');
+      listEl.appendChild(pill);
+
+      const qText = activeToken?.query || '';
       activeItems.forEach((item, idx) => {
         const row = document.createElement('button');
         row.type = 'button';
@@ -242,6 +309,7 @@
         row.setAttribute('role', 'option');
         row.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
         row.dataset.index = String(idx);
+        row.style.setProperty('--i', String(idx));
 
         const badge = document.createElement('span');
         badge.className = `gs-booru-ac-cat cat-${item.category}`;
@@ -250,12 +318,13 @@
         const mainCol = document.createElement('span');
         mainCol.className = 'gs-booru-ac-main';
         const title = document.createElement('strong');
-        title.textContent = (activeToken?.artistMode || item.insertPrefix === '@') ? `@${item.display}` : item.display;
+        const labelText = (activeToken?.artistMode || item.insertPrefix === '@') ? `@${item.display}` : item.display;
+        appendHighlightedText(title, labelText, qText);
         mainCol.appendChild(title);
 
         if (item.ko) {
           const ko = document.createElement('small');
-          ko.textContent = item.ko;
+          appendHighlightedText(ko, item.ko, qText);
           mainCol.appendChild(ko);
         }
 
@@ -263,7 +332,12 @@
         count.className = 'gs-booru-ac-count';
         count.textContent = item.countText || formatPostCount(item.count);
 
-        row.append(badge, mainCol, count);
+        const enter = document.createElement('span');
+        enter.className = 'gs-booru-ac-enter';
+        enter.setAttribute('aria-hidden', 'true');
+        enter.textContent = '↵';
+
+        row.append(badge, mainCol, count, enter);
         listEl.appendChild(row);
       });
 
@@ -271,15 +345,15 @@
       foot.className = 'gs-booru-ac-foot';
       foot.textContent = '↑↓ 이동 · Tab/Enter 삽입 · Esc 닫기 · @작가 · __와일드카드__';
 
+      activeListEl = listEl;
+      activePillEl = pill;
       pop.append(listEl, foot);
+      pop.classList.toggle('is-opening', wasHidden);
       pop.hidden = false;
       if (activeField && activeToken) {
         positionPopup(activeField, activeToken.start);
       }
-      const activeRow = listEl.querySelector('.is-active');
-      if (activeRow && activeRow.scrollIntoView) {
-        activeRow.scrollIntoView({ block: 'nearest' });
-      }
+      paintActive(true);
     }
 
     function acceptIndex(index) {
@@ -343,6 +417,15 @@
     }
 
     pop.addEventListener('mousedown', event => event.preventDefault());
+    pop.addEventListener('pointermove', event => {
+      const row = event.target.closest('.gs-booru-ac-item');
+      if (!row) return;
+      const idx = Number(row.dataset.index);
+      if (Number.isInteger(idx) && idx !== activeIndex) {
+        activeIndex = idx;
+        paintActive(false);
+      }
+    });
     pop.addEventListener('click', event => {
       const row = event.target.closest('.gs-booru-ac-item');
       if (!row) return;
@@ -363,11 +446,11 @@
         if (event.key === 'ArrowDown') {
           event.preventDefault();
           activeIndex = (activeIndex + 1) % activeItems.length;
-          renderList();
+          paintActive(false);
         } else if (event.key === 'ArrowUp') {
           event.preventDefault();
           activeIndex = (activeIndex - 1 + activeItems.length) % activeItems.length;
-          renderList();
+          paintActive(false);
         } else if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey)) {
           event.preventDefault();
           event.stopPropagation();

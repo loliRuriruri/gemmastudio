@@ -20297,6 +20297,13 @@ function initGsHelpPopovers() {
   let pinned = false;
   let closeTimer = 0;
   let hoverOpenTimer = 0;
+  let lastKeyboardTs = 0;
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      lastKeyboardTs = Date.now();
+    }
+  }, true);
 
   const clearTimer = () => {
     if (closeTimer) {
@@ -20365,6 +20372,9 @@ function initGsHelpPopovers() {
     }
     pinned = false;
     popover.hidden = true;
+    if (popover.parentElement && popover.parentElement !== document.body) {
+      document.body.appendChild(popover);
+    }
   };
 
   const showPopover = (btn, pin = false) => {
@@ -20373,6 +20383,11 @@ function initGsHelpPopovers() {
     if (!help) return;
     if (activeBtn && activeBtn !== btn && isHelpButtonEl(activeBtn)) {
       activeBtn.setAttribute('aria-expanded', 'false');
+    }
+    const hostDialog = btn.closest?.('dialog[open]');
+    const targetParent = hostDialog || document.body;
+    if (popover.parentElement !== targetParent) {
+      targetParent.appendChild(popover);
     }
     activeBtn = btn;
     if (pin) pinned = true;
@@ -20439,7 +20454,7 @@ function initGsHelpPopovers() {
 
   document.addEventListener('focusin', event => {
     const btn = event.target?.closest?.('.gs-help-btn');
-    if (btn && !pinned) showPopover(btn, false);
+    if (btn && !pinned && (Date.now() - lastKeyboardTs < 250)) showPopover(btn, false);
   });
 
   document.addEventListener('keydown', event => {

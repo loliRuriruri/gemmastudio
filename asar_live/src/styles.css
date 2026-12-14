@@ -657,7 +657,7 @@ html[data-theme="light"] .creator-badge.anima { color: #a95b16; }
 .creator-lora-head .creator-lora-master { flex: 1; }
 .creator-fold { flex: none; margin-top: 1px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-soft); font-size: 11px; cursor: pointer; }
 .creator-fold-summary { display: block; margin-top: 8px; color: var(--text-dim); font-size: 11px; line-height: 1.45; }
-.creator-lora-master { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 9px; cursor: pointer; }
+.creator-lora-master { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 9px; cursor: pointer; }
 .creator-lora-master > input { accent-color: var(--accent); }
 .creator-lora-master > span, .creator-lora-heading > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .creator-lora-master strong, .creator-lora-heading strong { color: var(--text-soft); font-size: 12px; }
@@ -2667,6 +2667,14 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   left: 0;
   color: var(--accent);
 }
+.gs-tip-migrated {
+  display: none !important;
+}
+.creator-section-heading[hidden],
+.creator-lora-settings[hidden],
+.wb-toolbar-row[hidden] {
+  display: none !important;
+}
 @media (max-width: 760px) {
   .creator-snapref-compare-head,
   .creator-snapref-compare-row {
@@ -2704,6 +2712,7 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   display: none !important;
 }
 .gs-booru-ac-list {
+  position: relative;
   max-height: 264px;
   overflow-y: auto;
   display: flex;
@@ -2711,24 +2720,72 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   padding: 4px;
   gap: 2px;
 }
+/* Lucian UX/UI Prompt #429 (adapted for Booru autocomplete) · MIT License (c) 2026 Seokwoooo */
+.gs-booru-ac-pill {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 0;
+  height: var(--ph, 32px);
+  border-radius: 7px;
+  background: var(--accent-soft, rgba(184, 243, 159, 0.14));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  transform: translateY(var(--py, 0px));
+  opacity: var(--po, 0);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform .42s cubic-bezier(.3, 1.5, .5, 1), height .2s ease, opacity .14s ease;
+}
 .gs-booru-ac-item {
+  position: relative;
+  z-index: 1;
   width: 100%;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   padding: 6px 8px;
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-soft, var(--text));
   text-align: left;
   cursor: pointer;
   font: inherit;
+  transition: color .14s ease;
 }
-.gs-booru-ac-item:hover,
+.gs-booru-ac.is-opening .gs-booru-ac-item {
+  animation: u429-row .38s cubic-bezier(.3, 1.4, .5, 1) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+@keyframes u429-row {
+  from { opacity: 0; transform: translateY(-5px); }
+}
 .gs-booru-ac-item.is-active {
-  background: var(--accent-soft, rgba(94, 161, 255, 0.16));
+  color: var(--text);
+}
+.gs-booru-ac-main mark {
+  background: none;
+  color: var(--accent, #b8f39f);
+  font-weight: 800;
+}
+.gs-booru-ac-enter {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 75%, var(--text-dim));
+  font-size: 10px;
+  color: var(--text-soft);
+  opacity: 0;
+  transform: scale(.6);
+  transition: opacity .15s ease, transform .34s cubic-bezier(.34, 1.7, .5, 1);
+}
+.gs-booru-ac-item.is-active .gs-booru-ac-enter {
+  opacity: 1;
+  transform: none;
 }
 .gs-booru-ac-cat {
   font-size: var(--fs-xs, 11px);
@@ -4236,6 +4293,106 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
 @media (max-width: 600px) {
   .gs-cam3d-presets {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Lucian UX/UI Prompt #433 (adapted compact desktop scale) · MIT License (c) 2026 Seokwoooo */
+.creator-lora-master > input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color .24s ease, border-color .24s ease;
+}
+.creator-lora-master > input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .28), 0 2px 5px rgba(0, 0, 0, .2);
+  transition: transform .48s cubic-bezier(.3, 1.5, .5, 1), width .24s cubic-bezier(.3, 1.5, .5, 1);
+}
+.creator-lora-master > input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.creator-lora-master > input[type="checkbox"]:checked::after {
+  background: var(--accent-ink);
+  transform: translateX(14px);
+}
+.creator-lora-master > input[type="checkbox"]:active::after {
+  width: 19px;
+}
+.creator-lora-master > input[type="checkbox"]:checked:active::after {
+  transform: translateX(9px);
+}
+
+:is(.creator-prompt-translate, .creator-inline-check, .cpi-preserve-check, .qwen-seed-toggle, .gs2-keep label, .creator-check, .full-label .toggle-row) > input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--text-dim) 55%, var(--border));
+  background: var(--surface-2);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, transform .1s ease;
+}
+:is(.creator-prompt-translate, .creator-inline-check, .cpi-preserve-check, .qwen-seed-toggle, .gs2-keep label, .creator-check, .full-label .toggle-row):hover > input[type="checkbox"] {
+  border-color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+:is(.creator-prompt-translate, .creator-inline-check, .cpi-preserve-check, .qwen-seed-toggle, .gs2-keep label, .creator-check, .full-label .toggle-row) > input[type="checkbox"]::after {
+  content: '';
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid var(--accent-ink);
+  border-bottom: 2px solid var(--accent-ink);
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  opacity: 0;
+  transition: transform .22s cubic-bezier(.3, 1.8, .5, 1), opacity .12s ease;
+}
+:is(.creator-prompt-translate, .creator-inline-check, .cpi-preserve-check, .qwen-seed-toggle, .gs2-keep label, .creator-check, .full-label .toggle-row) > input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  animation: u433-bounce .42s cubic-bezier(.3, 1.6, .5, 1);
+}
+:is(.creator-prompt-translate, .creator-inline-check, .cpi-preserve-check, .qwen-seed-toggle, .gs2-keep label, .creator-check, .full-label .toggle-row) > input[type="checkbox"]:checked::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+  opacity: 1;
+}
+:is(.creator-prompt-translate, .creator-inline-check, .cpi-preserve-check, .qwen-seed-toggle, .gs2-keep label, .creator-check, .full-label .toggle-row):active > input[type="checkbox"] {
+  transform: scale(.86);
+}
+@keyframes u433-bounce {
+  0% { transform: scale(.82); }
+  45% { transform: scale(1.14); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creator-lora-master > input[type="checkbox"],
+  .creator-lora-master > input[type="checkbox"]::after,
+  :is(.creator-prompt-translate, .creator-inline-check, .cpi-preserve-check, .qwen-seed-toggle, .gs2-keep label, .creator-check, .full-label .toggle-row) > input[type="checkbox"],
+  .gs-booru-ac-pill,
+  .gs-booru-ac-enter {
+    transition: none !important;
+    animation: none !important;
   }
 }
 

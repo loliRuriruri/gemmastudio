@@ -512,10 +512,13 @@
 
     const tabsNav = document.querySelector('#creatorStudio .creator-tabs');
     if (tabsNav && !$('wbOpenImg2ImgTabBtn')) {
-      const i2iBtn = el('button', 'creator-tab', '🎨 img2img');
+      const i2iBtn = document.createElement('button');
+      i2iBtn.className = 'creator-tab';
       i2iBtn.type = 'button';
       i2iBtn.id = 'wbOpenImg2ImgTabBtn';
-      i2iBtn.title = '그림으로 다시 그리기 스튜디오 열기';
+      i2iBtn.dataset.hoverHelpTitle = 'img2img 스튜디오';
+      i2iBtn.dataset.hoverHelp = '이미지를 불러와 다듬기·분위기 전환·부분 수정(인페인트)·재창작을 수행합니다.';
+      i2iBtn.innerHTML = '<span>🎨</span><strong>img2img</strong><small>다시 그리기</small>';
       i2iBtn.addEventListener('click', () => {
         const curItem = state.viewerCurrentItem || state.analysisImage || state.compareA || null;
         openImg2ImgStudio(curItem);
@@ -558,31 +561,30 @@
                 <span id="wbAnalysisEmptyHint" style="font-size:12px;opacity:0.8;">이미지를 드래그 앤 드롭하거나<br>Ctrl+V로 붙여넣으세요</span>
                 <img id="wbAnalysisPreviewImg" alt="분석 대상 이미지" hidden>
               </div>
-              <div class="wb-toolbar-row">
-                <button type="button" class="wb-btn" id="wbAnalysisPickBtn">파일 선택</button>
-                <button type="button" class="wb-btn" id="wbAnalysisCropToggleBtn" disabled>자르기</button>
-                <button type="button" class="wb-btn" id="wbAnalysisCropResetBtn" hidden>되돌리기</button>
-                <button type="button" class="wb-btn" id="wbAnalysisClearBtn">닫기</button>
+              <div class="wb-toolbar-row" style="flex-wrap:nowrap;gap:4px;">
+                <button type="button" class="wb-btn" id="wbAnalysisPickBtn" style="padding:4px 7px;font-size:11px;white-space:nowrap;">파일 선택</button>
+                <button type="button" class="wb-btn" id="wbAnalysisCropToggleBtn" disabled style="padding:4px 7px;font-size:11px;white-space:nowrap;">자르기</button>
+                <button type="button" class="wb-btn" id="wbAnalysisCropResetBtn" hidden style="padding:4px 7px;font-size:11px;white-space:nowrap;">되돌리기</button>
+                <button type="button" class="wb-btn" id="wbAnalysisClearBtn" style="padding:4px 7px;font-size:11px;white-space:nowrap;">닫기</button>
               </div>
               <small id="wbAnalysisImageInfo" style="font-size:11px;opacity:0.75;"></small>
             </div>
 
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <div class="wb-toolbar-row">
-                <label style="font-size:12px;display:flex;align-items:center;gap:6px;">분석 방식
-                  <select id="wbAnalysisModeSelect" class="wb-select">
-                    <option value="hybrid">하이브리드 (WD + 비전 LLM)</option>
-                    <option value="vision">정밀 비전 분석 (LLM)</option>
-                    <option value="tagger">빠른 WD 태그 분석 (오프라인)</option>
-                  </select>
-                </label>
-                <label class="wb-pill-check"><input type="checkbox" id="wbAnalysisAdultCheck"> NSFW 자세히</label>
-                <label class="wb-pill-check"><input type="checkbox" id="wbAnalysisExcludeStyleCheck"> 그림체 제외</label>
-                <button type="button" class="wb-btn primary" id="wbAnalysisStartBtn">분석 시작</button>
-                <button type="button" class="wb-btn danger" id="wbAnalysisStopBtn" hidden>멈춤</button>
+            <div style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+              <div class="wb-analysis-runbar">
+                <select id="wbAnalysisModeSelect" class="wb-select" aria-label="분석 방식">
+                  <option value="hybrid">하이브리드 (WD+비전)</option>
+                  <option value="vision">정밀 비전 (LLM)</option>
+                  <option value="tagger">빠른 WD 태그</option>
+                </select>
+                <label class="wb-pill-check"><input type="checkbox" id="wbAnalysisAdultCheck"> NSFW</label>
+                <label class="wb-pill-check" data-hover-help="그림체·화풍 태그를 제외하고 인물·의상·배경만 추출합니다."><input type="checkbox" id="wbAnalysisExcludeStyleCheck"> 화풍 제외</label>
+                <button type="button" class="wb-btn primary" id="wbAnalysisStartBtn" style="white-space:nowrap;">분석 시작</button>
+                <button type="button" class="wb-btn danger" id="wbAnalysisStopBtn" hidden style="white-space:nowrap;">멈춤</button>
+                <button type="button" class="gs-help-btn" data-help-title="이미지 분석 안내" data-help="• 하이브리드: 오프라인 WD 태그와 비전 LLM 요약을 합쳐 가장 정확한 프롬프트를 추출합니다.\n• 가져올 내용 6개 부위를 체크·해제하면 3가지 포맷이 즉시 재조합됩니다." aria-label="분석 도움말" aria-expanded="false">?</button>
               </div>
 
-              <div id="wbAnalysisStatusBar" style="font-size:12px;opacity:0.85;">이미지를 넣고 [분석 시작]을 누르세요.</div>
+              <div id="wbAnalysisStatusBar" style="font-size:11.5px;opacity:0.84;">이미지를 넣고 [분석 시작]을 누르세요.</div>
               <div id="wbAnalysisEmbeddedBanner" class="wb-banner" hidden>
                 <span id="wbAnalysisEmbeddedText"></span>
                 <div class="wb-toolbar-row">
@@ -591,8 +593,8 @@
                 </div>
               </div>
 
-              <div style="display:flex;flex-direction:column;gap:6px;">
-                <strong style="font-size:12px;">가져올 내용 (체크 시 즉시 재조합)</strong>
+              <div style="display:flex;flex-direction:column;gap:5px;">
+                <div class="wb-i2i-label-title" style="font-size:11.5px;"><span>가져올 내용</span><button type="button" class="gs-help-btn" data-help-title="부위별 필터" data-help="체크하거나 해제하면 재분석 없이 아래 3가지 프롬프트 포맷을 즉시 재조합합니다." aria-label="가져올 내용 도움말" aria-expanded="false">?</button></div>
                 <div class="wb-check-pills" id="wbAnalysisPartChecks"></div>
               </div>
 
@@ -623,10 +625,10 @@
           <div class="wb-format-grid" id="wbAnalysisFormatsGrid">
             <div class="wb-card wb-format-card">
               <div class="wb-format-head">
-                <span>태그형 (Anima / Illustrious)</span>
+                <span class="wb-format-title">태그형 <button type="button" class="gs-help-btn" data-help-title="태그형 프롬프트" data-help="Anima / Illustrious 등 Danbooru 태그 기반 2D 모델에 바로 적용할 수 있는 쉼표 구분 태그 목록입니다." aria-label="태그형 설명" aria-expanded="false">?</button></span>
                 <div class="wb-toolbar-row">
                   <button type="button" class="wb-btn" data-wb-copy-fmt="tag">복사</button>
-                  <button type="button" class="wb-btn primary" data-wb-send-fmt="tag" data-wb-target="anima">Anima 적용</button>
+                  <button type="button" class="wb-btn primary" data-wb-send-fmt="tag" data-wb-target="anima">Anima</button>
                 </div>
               </div>
               <textarea id="wbAnalysisOutTag" class="wb-textarea" readonly placeholder="태그형 프롬프트가 여기에 표시됩니다."></textarea>
@@ -634,7 +636,7 @@
 
             <div class="wb-card wb-format-card">
               <div class="wb-format-head">
-                <span>자연어형 (Real / Qwen / MOSS)</span>
+                <span class="wb-format-title">자연어형 <button type="button" class="gs-help-btn" data-help-title="자연어형 프롬프트" data-help="Real(Krea 2) · Qwen · MOSS 등 자연어 문장 프롬프트 모델에 최적화된 영어 문장 묘사입니다." aria-label="자연어형 설명" aria-expanded="false">?</button></span>
                 <div class="wb-toolbar-row">
                   <button type="button" class="wb-btn" data-wb-copy-fmt="natural">복사</button>
                   <button type="button" class="wb-btn" data-wb-send-fmt="natural" data-wb-target="real">Real</button>
@@ -647,10 +649,10 @@
 
             <div class="wb-card wb-format-card">
               <div class="wb-format-head">
-                <span>혼합형 (태그 + 세부 묘사)</span>
+                <span class="wb-format-title">혼합형 <button type="button" class="gs-help-btn" data-help-title="혼합형 프롬프트" data-help="핵심 태그와 세부 문장 묘사를 결합한 포맷으로 Ming Design 및 범용 참고용으로 적합합니다." aria-label="혼합형 설명" aria-expanded="false">?</button></span>
                 <div class="wb-toolbar-row">
                   <button type="button" class="wb-btn" data-wb-copy-fmt="hybrid">복사</button>
-                  <button type="button" class="wb-btn" data-wb-send-fmt="hybrid" data-wb-target="ming">Ming 적용</button>
+                  <button type="button" class="wb-btn" data-wb-send-fmt="hybrid" data-wb-target="ming">Ming</button>
                 </div>
               </div>
               <textarea id="wbAnalysisOutHybrid" class="wb-textarea" readonly placeholder="혼합형 프롬프트가 여기에 표시됩니다."></textarea>
@@ -752,15 +754,93 @@
       });
     });
 
-    // Character search & rewrite
+    // Character search & rewrite (#429 sliding highlight + <mark> + ↵)
     const charInput = wrap.querySelector('#wbAnalysisCharInput');
     const charSuggest = wrap.querySelector('#wbAnalysisCharSuggest');
     let charSearchTimer = null;
+    let charItems = [];
+    let charActiveIdx = -1;
+
+    const appendCharHl = (parent, text, query) => {
+      const s = String(text || '');
+      const clean = String(query || '').trim().toLowerCase();
+      if (!clean) { parent.append(document.createTextNode(s)); return; }
+      const i = s.toLowerCase().indexOf(clean);
+      if (i < 0) { parent.append(document.createTextNode(s)); return; }
+      if (i > 0) parent.append(document.createTextNode(s.slice(0, i)));
+      const mk = document.createElement('mark');
+      mk.textContent = s.slice(i, i + clean.length);
+      parent.append(mk);
+      if (i + clean.length < s.length) parent.append(document.createTextNode(s.slice(i + clean.length)));
+    };
+
+    const paintCharSuggest = (jump = false) => {
+      const pill = charSuggest.querySelector('.wb-suggest-pill');
+      const btns = Array.from(charSuggest.querySelectorAll('button'));
+      let target = null;
+      btns.forEach((b, i) => {
+        const on = i === charActiveIdx;
+        b.classList.toggle('is-active', on);
+        if (on) target = b;
+      });
+      if (!pill) return;
+      if (jump) { pill.style.transition = 'none'; void pill.offsetWidth; }
+      if (target) {
+        pill.style.setProperty('--py', `${target.offsetTop}px`);
+        pill.style.setProperty('--ph', `${Math.max(26, target.offsetHeight)}px`);
+        pill.style.setProperty('--po', '1');
+      } else {
+        pill.style.setProperty('--po', '0');
+      }
+      if (jump) { void pill.offsetWidth; pill.style.transition = ''; }
+    };
+
+    const pickCharItem = (it) => {
+      if (!it) return;
+      const tag = it.tag || it.name || '';
+      const label = it.ko || it.label || tag;
+      const work = it.work || it.series || '';
+      state.analysisSelectedCharacter = { name: label, tag, work };
+      charInput.value = work ? `${label} (${work})` : label;
+      charSuggest.hidden = true;
+    };
+
+    charSuggest.addEventListener('mousedown', e => e.preventDefault());
+    charSuggest.addEventListener('pointermove', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const idx = Number(btn.dataset.idx);
+      if (Number.isInteger(idx) && idx !== charActiveIdx) {
+        charActiveIdx = idx;
+        paintCharSuggest(false);
+      }
+    });
+
+    charInput.addEventListener('keydown', e => {
+      if (charSuggest.hidden || !charItems.length) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        charActiveIdx = (charActiveIdx + 1) % charItems.length;
+        paintCharSuggest(false);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        charActiveIdx = (charActiveIdx - 1 + charItems.length) % charItems.length;
+        paintCharSuggest(false);
+      } else if (e.key === 'Enter' && charActiveIdx >= 0) {
+        e.preventDefault();
+        pickCharItem(charItems[charActiveIdx]);
+      } else if (e.key === 'Escape') {
+        charSuggest.hidden = true;
+      }
+    });
+
     charInput.addEventListener('input', () => {
       clearTimeout(charSearchTimer);
       const q = charInput.value.trim();
       if (!q) {
         state.analysisSelectedCharacter = null;
+        charItems = [];
+        charActiveIdx = -1;
         charSuggest.hidden = true;
         wrap.querySelector('#wbAnalysisCharClearBtn').hidden = true;
         return;
@@ -772,23 +852,31 @@
         try {
           const res = await root.gemma.searchDanbooruTagsV2({ query: q, category: 4, limit: 10 });
           const items = res?.items || res?.results || (Array.isArray(res) ? res : []);
-          if (!items.length) { charSuggest.hidden = true; return; }
+          if (!items.length) { charItems = []; charActiveIdx = -1; charSuggest.hidden = true; return; }
+          charItems = items;
+          charActiveIdx = 0;
           charSuggest.textContent = '';
-          for (const it of items) {
+          const pill = el('i', 'wb-suggest-pill');
+          pill.setAttribute('aria-hidden', 'true');
+          charSuggest.append(pill);
+          items.forEach((it, idx) => {
             const tag = it.tag || it.name || '';
             const label = it.ko || it.label || tag;
             const work = it.work || it.series || '';
-            const rowBtn = el('button', '');
+            const rowBtn = el('button', idx === 0 ? 'is-active' : '');
             rowBtn.type = 'button';
-            rowBtn.append(el('span', '', label), el('small', '', work || tag));
-            rowBtn.addEventListener('click', () => {
-              state.analysisSelectedCharacter = { name: label, tag, work };
-              charInput.value = work ? `${label} (${work})` : label;
-              charSuggest.hidden = true;
-            });
+            rowBtn.dataset.idx = String(idx);
+            const titleEl = el('span', '');
+            appendCharHl(titleEl, label, q);
+            const subEl = el('small', '', work || tag);
+            const enterEl = el('span', 'wb-suggest-enter', '↵');
+            enterEl.setAttribute('aria-hidden', 'true');
+            rowBtn.append(titleEl, subEl, enterEl);
+            rowBtn.addEventListener('click', () => pickCharItem(it));
             charSuggest.append(rowBtn);
-          }
+          });
           charSuggest.hidden = false;
+          paintCharSuggest(true);
         } catch {
           charSuggest.hidden = true;
         }
@@ -1169,38 +1257,35 @@
     wrap.id = 'wbCompareWorkbench';
     wrap.hidden = true;
     wrap.innerHTML = `
-      <div class="wb-card">
-        <div class="wb-toolbar-row" style="justify-content:space-between;">
-          <div class="wb-toolbar-row">
-            <button type="button" class="wb-btn" id="wbCmpPickA">A 파일 선택</button>
-            <select id="wbCmpGalleryA" class="wb-select"><option value="">갤러리에서 A 선택…</option></select>
-            <button type="button" class="wb-btn" id="wbCmpSwapBtn">A ↔ B 교체</button>
-            <button type="button" class="wb-btn" id="wbCmpPickB">B 파일 선택</button>
-            <select id="wbCmpGalleryB" class="wb-select"><option value="">갤러리에서 B 선택…</option></select>
-          </div>
-          <div class="wb-toolbar-row">
-            <button type="button" class="wb-btn is-active" data-wb-cmp-mode="slider">슬라이더</button>
-            <button type="button" class="wb-btn" data-wb-cmp-mode="side">나란히</button>
-            <button type="button" class="wb-btn" data-wb-cmp-mode="blink">교차 깜빡임</button>
-            <button type="button" class="wb-btn" data-wb-cmp-mode="diff">차이 강조 (Diff)</button>
-          </div>
+      <div class="wb-card" style="display:flex;flex-direction:column;gap:7px;">
+        <div class="wb-cmp-pick-row">
+          <button type="button" class="wb-btn" id="wbCmpPickA">A 파일</button>
+          <select id="wbCmpGalleryA" class="wb-select"><option value="">갤러리 A…</option></select>
+          <button type="button" class="wb-btn" id="wbCmpSwapBtn" data-hover-help-title="슬롯 교체" data-hover-help="A 이미지와 B 이미지를 서로 맞바꿉니다.">A↔B</button>
+          <button type="button" class="wb-btn" id="wbCmpPickB">B 파일</button>
+          <select id="wbCmpGalleryB" class="wb-select"><option value="">갤러리 B…</option></select>
         </div>
-        <div class="wb-toolbar-row" style="margin-top:8px;justify-content:space-between;">
-          <div class="wb-toolbar-row">
-            <label class="wb-pill-check"><input type="checkbox" id="wbCmpHoverToggle" checked> 마우스 따라가기</label>
-            <button type="button" class="wb-btn" id="wbCmpBlinkHoldBtn" hidden>누르고 B 보기 (Space)</button>
+        <div class="wb-cmp-modebar">
+          <div class="wb-toolbar-row" style="flex-wrap:nowrap;gap:5px;">
+            <button type="button" class="wb-btn is-active" data-wb-cmp-mode="slider" style="padding:4px 9px;font-size:11.5px;">슬라이더</button>
+            <button type="button" class="wb-btn" data-wb-cmp-mode="side" style="padding:4px 9px;font-size:11.5px;">나란히</button>
+            <button type="button" class="wb-btn" data-wb-cmp-mode="blink" style="padding:4px 9px;font-size:11.5px;">깜빡임</button>
+            <button type="button" class="wb-btn" data-wb-cmp-mode="diff" style="padding:4px 9px;font-size:11.5px;">차이(Diff)</button>
+            <label class="wb-pill-check"><input type="checkbox" id="wbCmpHoverToggle" checked> 마우스 추적</label>
+            <button type="button" class="wb-btn" id="wbCmpBlinkHoldBtn" hidden style="padding:4px 8px;font-size:11.5px;">누르고 B (Space)</button>
           </div>
-          <div class="wb-toolbar-row">
-            <button type="button" class="wb-btn" data-wb-cmp-zoom="1">맞춤</button>
-            <button type="button" class="wb-btn" data-wb-cmp-zoom="1.5">150%</button>
-            <button type="button" class="wb-btn" data-wb-cmp-zoom="2">200%</button>
-            <button type="button" class="wb-btn" data-wb-cmp-zoom="4">400%</button>
+          <div class="wb-toolbar-row" style="flex-wrap:nowrap;gap:4px;">
+            <button type="button" class="wb-btn" data-wb-cmp-zoom="1" style="padding:4px 8px;font-size:11.5px;">맞춤</button>
+            <button type="button" class="wb-btn" data-wb-cmp-zoom="1.5" style="padding:4px 8px;font-size:11.5px;">150%</button>
+            <button type="button" class="wb-btn" data-wb-cmp-zoom="2" style="padding:4px 8px;font-size:11.5px;">200%</button>
+            <button type="button" class="wb-btn" data-wb-cmp-zoom="4" style="padding:4px 8px;font-size:11.5px;">400%</button>
+            <button type="button" class="gs-help-btn" data-help-title="A/B 비교 사용법" data-help="• 이미지 파일 두 장을 드래그해 놓거나 위 드롭다운에서 고를 수 있습니다.\n• 휠 확대 · 드래그 이동 · Space 키로 B 전환(깜빡임 모드)." aria-label="A/B 비교 도움말" aria-expanded="false">?</button>
           </div>
         </div>
       </div>
 
       <div class="wb-compare-stage" id="wbCompareStage"></div>
-      <div class="wb-card" id="wbCompareMetaSummary" style="font-size:12px;">A와 B 이미지를 넣으면 해상도, 파일 크기, 메타데이터 차이를 비교합니다.</div>
+      <div class="wb-card" id="wbCompareMetaSummary" style="font-size:11.5px;">A와 B 이미지를 넣으면 해상도, 파일 크기, 메타데이터 차이를 비교합니다.</div>
     `;
 
     wrap.querySelector('#wbCmpPickA').addEventListener('click', async () => {
@@ -1547,10 +1632,67 @@
     cropCanvas.className = 'wb-crop-overlay';
     cropCanvas.hidden = true;
 
-    lb.append(hud, cropBar, bar, cropCanvas);
+    // Lucian #412 expandable viewer tool card
+    const menuCard = el('div', 'u412-viewer');
+    menuCard.id = 'wbViewerMenuCard';
+    menuCard.innerHTML = `
+      <header class="u412-cd">
+        <div class="u412-br">
+          <span class="u412-viewer-title">도구</span>
+          <button class="u412-bg" type="button" id="wbViewerMenuToggle" aria-expanded="false" aria-controls="wbViewerMenuNav" aria-label="도구 메뉴 열기"><i></i><i></i></button>
+        </div>
+        <nav class="u412-sh" id="wbViewerMenuNav" aria-label="뷰어 빠른 도구"><div>
+          <ul class="u412-ln">
+            <li style="--i:0"><button type="button" data-wb-vmenu="img2img">🎨 img2img로 열기<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button></li>
+            <li style="--i:1"><button type="button" data-wb-vmenu="upscale">🔍 업스케일<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button></li>
+            <li style="--i:2"><button type="button" data-wb-vmenu="bg">✂️ 배경 지우기<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button></li>
+            <li style="--i:3"><button type="button" data-wb-vmenu="crop">📐 자르기<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button></li>
+            <li style="--i:4"><button type="button" data-wb-vmenu="finish">🛡 검열 · 서명<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button></li>
+            <li style="--i:5"><button type="button" data-wb-vmenu="compare">🔀 A/B 비교 보내기<svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button></li>
+          </ul>
+          <button type="button" class="u412-go" data-wb-vmenu="analyze" style="--i:6">✨ 이미지 분석 탭에서 열기</button>
+        </div></nav>
+      </header>
+    `;
+
+    lb.append(hud, menuCard, cropBar, bar, cropCanvas);
+
+    const menuNav = menuCard.querySelector('#wbViewerMenuNav');
+    const menuToggle = menuCard.querySelector('#wbViewerMenuToggle');
+    if (menuNav) menuNav.inert = true;
+    const setMenuOpen = (open, focusBack = false) => {
+      menuCard.classList.toggle('is-open', open);
+      menuToggle?.setAttribute('aria-expanded', String(open));
+      menuToggle?.setAttribute('aria-label', open ? '도구 메뉴 닫기' : '도구 메뉴 열기');
+      if (menuNav) menuNav.inert = !open;
+      if (focusBack) menuToggle?.focus({ preventScroll: true });
+    };
+    menuToggle?.addEventListener('click', () => setMenuOpen(!menuCard.classList.contains('is-open')));
+    menuCard.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && menuCard.classList.contains('is-open')) {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuOpen(false, true);
+      }
+    });
+    menuCard.querySelectorAll('[data-wb-vmenu]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.wbVmenu;
+        setMenuOpen(false);
+        if (act === 'img2img') openImg2ImgStudio(state.viewerCurrentItem);
+        else if (act === 'upscale') openUpscaleDialog(state.viewerCurrentItem);
+        else if (act === 'bg') openBgRemovalDialog(state.viewerCurrentItem);
+        else if (act === 'crop') toggleViewerCrop();
+        else if (act === 'finish') openFinishDialog(state.viewerCurrentItem);
+        else if (act === 'compare') {
+          sendItemToCompare('A', state.viewerCurrentItem);
+          toast('A/B 비교의 A 이미지로 보냈습니다.');
+        } else if (act === 'analyze') sendItemToAnalysis(state.viewerCurrentItem);
+      });
+    });
 
     // Stop clicks and pointer gestures on HUD / action bars from closing or panning lightbox
-    [hud, bar, cropBar].forEach(node => {
+    [hud, menuCard, bar, cropBar].forEach(node => {
       node.addEventListener('pointerdown', e => e.stopPropagation());
       node.addEventListener('mousedown', e => e.stopPropagation());
       node.addEventListener('click', e => e.stopPropagation());
@@ -1612,6 +1754,8 @@
     const imgVisible = !lb.hidden && $('creatorLightboxImage') && !$('creatorLightboxImage').hidden;
     hud.hidden = !imgVisible;
     bar.hidden = !imgVisible;
+    const menuCard = $('wbViewerMenuCard');
+    if (menuCard) menuCard.hidden = !imgVisible;
     if (cropBar) cropBar.hidden = !imgVisible || !state.viewerCropActive;
     if (cropCanvas) cropCanvas.hidden = !imgVisible || !state.viewerCropActive;
     $('wbActCrop')?.classList.toggle('is-active', Boolean(state.viewerCropActive));
@@ -1948,8 +2092,8 @@
           <button type="button" class="wb-btn" data-wb-close>✕</button>
         </header>
         <div class="wb-dialog-body">
-          <div class="wb-toolbar-row">
-            <label class="wb-field-label" style="min-width:240px;"><span>업스케일 모델</span>
+          <div class="wb-upscale-bar">
+            <label class="wb-field-label"><span>모델</span>
               <select id="wbUpModelSelect" class="wb-select"></select>
             </label>
             <label class="wb-field-label"><span>배율</span>
@@ -1959,8 +2103,8 @@
                 <option value="custom">직접 입력</option>
               </select>
             </label>
-            <label class="wb-field-label" id="wbUpWWrap" hidden><span>너비</span><input id="wbUpW" class="wb-input" type="number" min="64" max="8192" value="2048"></label>
-            <label class="wb-field-label" id="wbUpHWrap" hidden><span>높이</span><input id="wbUpH" class="wb-input" type="number" min="64" max="8192" value="2048"></label>
+            <label class="wb-field-label" id="wbUpWWrap" hidden><span>너비</span><input id="wbUpW" class="wb-input" type="number" min="64" max="8192" value="2048" style="width:82px;"></label>
+            <label class="wb-field-label" id="wbUpHWrap" hidden><span>높이</span><input id="wbUpH" class="wb-input" type="number" min="64" max="8192" value="2048" style="width:82px;"></label>
             <label class="wb-field-label"><span>비율 맞춤</span>
               <select id="wbUpFitSelect" class="wb-select">
                 <option value="preserve">전체 보존</option>
@@ -2097,26 +2241,28 @@
     dlg.innerHTML = `
       <div class="wb-dialog-shell">
         <header class="wb-dialog-header">
-          <h3>배경 지우기</h3>
+          <div class="wb-toolbar-row" style="gap:6px;">
+            <h3>배경 지우기</h3>
+            <button type="button" class="gs-help-btn" data-help-title="배경 지우기 안내" data-help="• 그림에서 인물·피사체만 남기고 배경을 투명 PNG로 저장합니다(원본 보존).\n• 체크무늬는 투명 영역이며 저장 파일에는 포함되지 않습니다.\n• 머리카락·흰 옷 경계가 아쉽다면 그림 종류를 바꾸거나 [마스크 수정]으로 보정하세요." aria-label="배경 지우기 도움말" aria-expanded="false">?</button>
+          </div>
           <button type="button" class="wb-btn" data-wb-close>✕</button>
         </header>
         <div class="wb-dialog-body">
-          <div style="font-size:12px;opacity:0.86;">그림에서 인물·물건만 남기고 배경을 투명하게 만듭니다. 원본은 그대로 두고 새 PNG로 저장합니다.</div>
-          <div class="wb-toolbar-row" style="justify-content:space-between;">
-            <label style="font-size:12px;display:flex;align-items:center;gap:6px;">그림 종류
-              <select id="wbBgModelKind" class="wb-select">
-                <option value="anime">애니·일러스트</option>
-              </select>
-            </label>
-            <div class="wb-toolbar-row" style="font-size:12px;">
-              <span style="opacity:0.82;">결과 바탕</span>
-              <label class="wb-pill-check"><input type="radio" name="wbBgStageColor" value="checker" checked> 체크무니</label>
+          <div class="wb-bg-toolbar">
+            <div class="wb-toolbar-row" style="flex-wrap:nowrap;gap:8px;">
+              <label style="font-size:12px;display:flex;align-items:center;gap:6px;white-space:nowrap;">그림 종류
+                <select id="wbBgModelKind" class="wb-select" style="padding:4px 8px;font-size:12px;">
+                  <option value="anime">애니·일러스트</option>
+                </select>
+              </label>
+              <label class="wb-pill-check" data-hover-help-title="희미한 배경 정리" data-hover-help="경계 주변의 반투명 잔여 픽셀(헤일로)을 깔끔하게 정리합니다. 끄면 모델 원본 알파 마스크를 유지합니다."><input type="checkbox" id="wbBgTidy" checked> 희미한 배경 정리</label>
+            </div>
+            <div class="wb-toolbar-row" style="flex-wrap:nowrap;gap:5px;font-size:11.5px;">
+              <span style="opacity:0.82;white-space:nowrap;">결과 바탕</span>
+              <label class="wb-pill-check"><input type="radio" name="wbBgStageColor" value="checker" checked> 체크무늬</label>
               <label class="wb-pill-check"><input type="radio" name="wbBgStageColor" value="white"> 흰색</label>
               <label class="wb-pill-check"><input type="radio" name="wbBgStageColor" value="black"> 검은색</label>
             </div>
-          </div>
-          <div class="wb-toolbar-row">
-            <label class="wb-pill-check"><input type="checkbox" id="wbBgTidy" checked> 희미하게 남은 배경 정리</label>
           </div>
           <div class="wb-bg-split">
             <div class="wb-bg-pane">
@@ -2126,24 +2272,23 @@
               </div>
             </div>
             <div class="wb-bg-pane">
-              <div class="wb-bg-pane-title">결과 (휠 확대, 끌어서 이동)</div>
+              <div class="wb-bg-pane-title">결과 (휠 확대 · 드래그 이동)</div>
               <div class="wb-bg-stage checker" id="wbBgStage">
                 <span id="wbBgHint" style="font-size:12px;opacity:0.82;">배경 지우기 준비 중…</span>
                 <img id="wbBgPreviewImg" alt="배경 제거 결과" hidden>
               </div>
             </div>
           </div>
-          <div style="font-size:11.5px;opacity:0.78;">체크무니 부분은 투명합니다. 저장한 그림에는 체크무니가 들어가지 않습니다. 머리카락과 흰 옷 주변을 확대해서 확인해 주세요. 결과가 아쉬우면 그림 종류를 바꿔 다시 해 보세요.</div>
-          <div id="wbBgStatusText" style="font-size:12px;opacity:0.9;">모델 상태를 확인하는 중…</div>
-          <button type="button" class="wb-btn wb-full-btn" id="wbBgTouchBtn" disabled>마스크 수정</button>
+          <div id="wbBgStatusText" style="font-size:11.5px;opacity:0.88;">모델 상태를 확인하는 중…</div>
         </div>
         <footer class="wb-dialog-footer" style="justify-content:space-between;">
-          <div class="wb-toolbar-row">
+          <div class="wb-toolbar-row" style="flex-wrap:nowrap;gap:6px;">
             <button type="button" class="wb-btn primary" id="wbBgRunBtn">배경 지우기</button>
             <button type="button" class="wb-btn" id="wbBgCancelBtn" disabled>취소</button>
-            <button type="button" class="wb-btn" id="wbBgSaveBtn" disabled>투명 PNG로 저장</button>
+            <button type="button" class="wb-btn" id="wbBgTouchBtn" disabled>마스크 수정</button>
+            <button type="button" class="wb-btn primary" id="wbBgSaveBtn" disabled>투명 PNG 저장</button>
           </div>
-          <button type="button" class="wb-btn primary" data-wb-close>닫기</button>
+          <button type="button" class="wb-btn" data-wb-close>닫기</button>
         </footer>
       </div>
     `;
@@ -2344,25 +2489,27 @@
     dlg.innerHTML = `
       <div class="wb-dialog-shell">
         <header class="wb-dialog-header">
-          <h3>배경 지우기 수동 터치업</h3>
+          <div class="wb-toolbar-row" style="gap:6px;">
+            <h3>배경 지우기 수동 터치업</h3>
+            <button type="button" class="gs-help-btn" data-help-title="터치업 단축키" data-help="• [ / ] 키: 붓 크기 조절\n• Ctrl+Z: 되돌리기\n• 복원(인물 살리기) / 지우기(배경 제거) 도구를 선택해 세밀하게 보정하세요." aria-label="터치업 도움말" aria-expanded="false">?</button>
+          </div>
           <button type="button" class="wb-btn" data-wb-close>✕</button>
         </header>
         <div class="wb-dialog-body">
-          <div class="wb-toolbar-row">
-            <select id="wbTouchTool" class="wb-select">
-              <option value="restore">복원 (인물 살리기)</option>
-              <option value="erase">지우기 (배경 제거)</option>
+          <div class="wb-toolbar-row" style="flex-wrap:nowrap;font-size:11.5px;">
+            <select id="wbTouchTool" class="wb-select" style="padding:4px 7px;font-size:11.5px;">
+              <option value="restore">복원 (인물)</option>
+              <option value="erase">지우기 (배경)</option>
             </select>
-            <label style="font-size:12px;">크기 <input id="wbTouchSize" type="range" min="4" max="200" value="36"><span id="wbTouchSizeVal">36</span>px</label>
-            <label style="font-size:12px;">부드러움 <input id="wbTouchSoft" type="range" min="0" max="100" value="35"><span id="wbTouchSoftVal">35</span>%</label>
-            <label class="wb-pill-check"><input type="checkbox" id="wbTouchOverlay"> 마스크 강조</label>
-            <button type="button" class="wb-btn" id="wbTouchUndo">되돌리기</button>
-            <button type="button" class="wb-btn" id="wbTouchReset">초기화</button>
+            <label style="white-space:nowrap;">크기 <input id="wbTouchSize" type="range" min="4" max="200" value="36" style="width:76px;"><span id="wbTouchSizeVal">36</span>px</label>
+            <label style="white-space:nowrap;">부드러움 <input id="wbTouchSoft" type="range" min="0" max="100" value="35" style="width:72px;"><span id="wbTouchSoftVal">35</span>%</label>
+            <label class="wb-pill-check" style="padding:3px 8px;font-size:11.5px;white-space:nowrap;"><input type="checkbox" id="wbTouchOverlay"> 마스크 강조</label>
+            <button type="button" class="wb-btn" id="wbTouchUndo" style="padding:4px 8px;font-size:11.5px;white-space:nowrap;">되돌리기</button>
+            <button type="button" class="wb-btn" id="wbTouchReset" style="padding:4px 8px;font-size:11.5px;white-space:nowrap;">초기화</button>
           </div>
           <div class="wb-canvas-stage checker">
             <canvas id="wbTouchCanvas" style="cursor:crosshair;"></canvas>
           </div>
-          <small style="font-size:11.5px;opacity:0.78;">단축키: [ / ] 붓 크기 · Ctrl+Z 되돌리기</small>
         </div>
         <footer class="wb-dialog-footer">
           <button type="button" class="wb-btn" data-wb-close>취소</button>
@@ -3012,194 +3159,203 @@
     dlg.className = 'wb-dialog i2i';
     dlg.innerHTML = `
       <div class="wb-dialog-shell">
-        <header class="wb-dialog-header" style="gap:10px;">
-          <div class="wb-toolbar-row" style="gap:12px;">
-            <h3>img2img - 그림으로 다시 그리기</h3>
+        <header class="wb-dialog-header" style="gap:10px;padding:10px 14px;">
+          <div class="wb-toolbar-row" style="gap:10px;">
+            <h3>img2img · 다시 그리기</h3>
             <div class="wb-i2i-seg" role="tablist">
-              <button type="button" id="wbI2IModeSimple" class="is-active">간단</button>
-              <button type="button" id="wbI2IModeDetail">상세</button>
+              <button type="button" id="wbI2IModeSimple" class="is-active" data-hover-help-title="간단 모드" data-hover-help="자주 쓰는 핵심 설정만 표시하고, 샘플링·크기 맞춤 등 세부 옵션은 모델에 맞춰 자동 설정합니다.">간단</button>
+              <button type="button" id="wbI2IModeDetail" data-hover-help-title="상세 모드" data-hover-help="ComfyUI / WebUI의 세부 설정을 묶음별로 확인하고 직접 제어할 수 있습니다.">상세</button>
             </div>
           </div>
           <div class="wb-toolbar-row">
-            <button type="button" class="wb-btn" id="wbI2IHelpBtn">? 도움말</button>
-            <button type="button" class="wb-btn" data-wb-close>✕</button>
+            <button type="button" class="wb-btn" id="wbI2IHelpBtn" style="padding:5px 10px;">? 도움말</button>
+            <button type="button" class="wb-btn" data-wb-close style="padding:5px 10px;">✕</button>
           </div>
         </header>
-        <div class="wb-dialog-body" style="padding:12px 14px;">
+        <div class="wb-dialog-body" style="padding:10px 12px;">
           <div class="wb-i2i-grid">
             <div class="wb-i2i-left">
-              <div id="wbI2IModeNote" style="font-size:11.5px;opacity:0.82;">
+              <div id="wbI2IModeNote" hidden>
                 자주 쓰는 설정만 보여 줍니다. 나머지는 프로그램이 정합니다.
               </div>
 
               <section class="wb-i2i-section">
                 <div class="wb-i2i-banner">
-                  <span>▼ ① 바꿀 그림을 고르세요</span>
-                  <button type="button" class="wb-q-btn" id="wbI2IPicHelp" title="도움말">?</button>
+                  <span>▼ ① 바꿀 그림</span>
+                  <button type="button" class="wb-q-btn" id="wbI2IPicHelp" data-hover-help-title="바꿀 그림 불러오기" data-hover-help="원본 이미지를 선택하거나 오른쪽 화면으로 드래그·붙여넣기(Ctrl+V)하세요. 생성 메타데이터가 있으면 원래 설명도 자동 추출됩니다.">?</button>
                 </div>
-                <div class="wb-toolbar-row" style="justify-content:space-between;">
-                  <span id="wbI2ISourceInfo" style="font-size:12px;opacity:0.9;word-break:break-all;">선택된 그림 없음</span>
-                  <button type="button" class="wb-btn primary" id="wbI2IPickSourceBtn">다른 그림</button>
+                <div class="wb-toolbar-row" style="justify-content:space-between;flex-wrap:nowrap;">
+                  <span id="wbI2ISourceInfo" style="font-size:11.5px;opacity:0.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">선택된 그림 없음</span>
+                  <button type="button" class="wb-btn primary" id="wbI2IPickSourceBtn" style="padding:4px 10px;font-size:11.5px;white-space:nowrap;">다른 그림</button>
                 </div>
               </section>
 
               <section class="wb-i2i-section">
                 <div class="wb-i2i-banner">
-                  <span>▼ ② 어떻게 바꿀지 고르세요</span>
-                  <button type="button" class="wb-q-btn" id="wbI2IHowHelp" title="도움말">?</button>
+                  <span>▼ ② 어떻게 바꿀지</span>
+                  <button type="button" class="wb-q-btn" id="wbI2IHowHelp" data-hover-help-title="변경 목적 선택" data-hover-help="• 다듬기: 구도와 모습을 유지하며 선명도·디테일 보완\n• 분위기·화풍: 구도만 남기고 색감·그림체·계절 전환\n• 부분 수정: 붓/요술봉으로 칠한 영역만 수정·제거\n• 많이 바꾸기: 전체적인 구도를 새로 해석해 재창작">?</button>
                 </div>
-                <div class="wb-toolbar-row" style="gap:10px;font-size:12px;">
-                  <label class="wb-pill-check"><input type="radio" name="wbI2IPurpose" value="refine" checked> 다듬기</label>
-                  <label class="wb-pill-check"><input type="radio" name="wbI2IPurpose" value="restyle"> 분위기·그림체 바꾸기</label>
-                  <label class="wb-pill-check"><input type="radio" name="wbI2IPurpose" value="inpaint"> 부분 수정</label>
-                  <label class="wb-pill-check"><input type="radio" name="wbI2IPurpose" value="reimagine"> 많이 바꾸기</label>
+                <div class="wb-i2i-purpose-grid" id="wbI2IPurposeRow">
+                  <label class="wb-pill-check" data-hover-help-title="다듬기" data-hover-help="구도와 모습을 최대한 유지하면서 디테일과 화질을 다듬습니다."><input type="radio" name="wbI2IPurpose" value="refine" checked> 다듬기</label>
+                  <label class="wb-pill-check" data-hover-help-title="분위기·화풍" data-hover-help="원본 구도를 참고해 색감, 시간대, 그림체를 전환합니다."><input type="radio" name="wbI2IPurpose" value="restyle"> 분위기·화풍</label>
+                  <label class="wb-pill-check" data-hover-help-title="부분 수정" data-hover-help="오른쪽 원본 위에서 바꿀 부분만 칠해 수정하거나 지웁니다."><input type="radio" name="wbI2IPurpose" value="inpaint"> 부분 수정</label>
+                  <label class="wb-pill-check" data-hover-help-title="많이 바꾸기" data-hover-help="높은 변화 강도로 원본을 과감하게 재해석해 다시 그립니다."><input type="radio" name="wbI2IPurpose" value="reimagine"> 많이 바꾸기</label>
                 </div>
-                <div id="wbI2IPurposeDesc" style="font-size:11.5px;opacity:0.82;">구도와 모습을 최대한 유지하면서 다시 그립니다.</div>
+                <div id="wbI2IPurposeDesc" hidden>구도와 모습을 최대한 유지하면서 다시 그립니다.</div>
 
-                <div id="wbI2IEraseBox" style="display:none;flex-direction:column;gap:4px;padding:7px 9px;border-radius:7px;background:rgba(255,255,255,0.04);">
-                  <div class="wb-toolbar-row" style="gap:10px;font-size:12px;">
-                    <span style="opacity:0.86;">칠한 곳을</span>
+                <div id="wbI2IEraseBox" style="display:none;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,0.04);">
+                  <div class="wb-i2i-inline-row" style="font-size:11.5px;">
+                    <span style="opacity:0.86;white-space:nowrap;">칠한 곳</span>
                     <label class="wb-pill-check"><input type="radio" name="wbI2IEraseMode" value="change" checked> 바꾸기</label>
                     <label class="wb-pill-check"><input type="radio" name="wbI2IEraseMode" value="erase"> 지우기</label>
                   </div>
-                  <div id="wbI2IEraseNote" style="font-size:11px;opacity:0.78;">칠한 곳에 들어갈 모습을 적어 주세요. 원래 설명에서는 그림체만 함께 보냅니다.</div>
+                  <button type="button" class="gs-help-btn" id="wbI2IEraseTipBtn" data-help-title="부분 수정 모드" data-help="칠한 곳에 들어갈 모습을 적어 주세요. 원래 설명에서는 그림체만 함께 보냅니다." aria-label="부분 수정 안내" aria-expanded="false">?</button>
+                  <div id="wbI2IEraseNote" hidden>칠한 곳에 들어갈 모습을 적어 주세요. 원래 설명에서는 그림체만 함께 보냅니다.</div>
                 </div>
 
-                <div id="wbI2IStyleChipsBox" style="display:none;flex-direction:column;gap:5px;">
+                <div id="wbI2IStyleChipsBox" style="display:none;flex-direction:column;gap:4px;">
                   <div class="wb-i2i-chips" id="wbI2IStyleChipsGrid"></div>
                 </div>
 
-                <div class="wb-field-label" id="wbI2IChangeWrap" style="display:none;">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;">
-                    <span>바꿀 내용</span>
-                    <div class="wb-toolbar-row" style="gap:6px;">
-                      <label class="wb-pill-check" style="font-size:11px;" title="켜면 한글 입력 시 [그리기] 전에 AI가 영문 프롬프트로 자동 변환합니다. 끄면 자동 변환 없이 보낼 프롬프트 그대로 그립니다.">
+                <div class="wb-field-label" id="wbI2IChangeWrap" style="display:none;gap:4px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title">바꿀 내용 <button type="button" class="gs-help-btn" data-help-title="바꿀 내용 입력" data-help="한국어나 영문·Danbooru 태그로 변경 사항을 적으세요. [자동 변환] 켜짐 시 모델 형식에 맞춰 AI가 자동 변환합니다." aria-label="바꿀 내용 도움말" aria-expanded="false">?</button></span>
+                    <div class="wb-i2i-inline-row">
+                      <label class="wb-pill-check" data-hover-help-title="AI 자동 변환" data-hover-help="켜면 한글 입력 시 [그리기] 전에 AI가 영문 프롬프트로 자동 변환합니다. 끄면 자동 변환 없이 보낼 프롬프트 그대로 그립니다.">
                         <input type="checkbox" id="wbI2IAutoTranslateChk" checked> 자동 변환
                       </label>
-                      <button type="button" class="wb-btn" id="wbI2ITranslateBtn" style="padding:2px 8px;font-size:11px;">✨ AI 영문 변환</button>
+                      <button type="button" class="wb-btn" id="wbI2ITranslateBtn" style="padding:3px 8px;font-size:11px;white-space:nowrap;">✨ AI 영문 변환</button>
                     </div>
                   </div>
-                  <input id="wbI2IChangePrompt" class="wb-input" type="text" placeholder="예: 드레스를 파란색으로, 배경을 밤으로 (태그로 적어도 됩니다)">
-                  <small id="wbI2IChangeHint" style="font-size:11px;opacity:0.76;">한국어로 적으면 [자동 변환] 켜짐 시 모델 형식(태그/영문)에 맞춰 AI가 변환합니다.</small>
+                  <input id="wbI2IChangePrompt" class="wb-input" type="text" placeholder="예: 드레스를 파란색으로, 배경을 밤으로 (태그/한글 가능)">
+                  <small id="wbI2IChangeHint" hidden>한국어로 적으면 [자동 변환] 켜짐 시 모델 형식(태그/영문)에 맞춰 AI가 변환합니다.</small>
                 </div>
 
-                <label class="wb-field-label">
-                  <span>그릴 모델</span>
+                <div class="wb-field-label" style="gap:4px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title">그릴 모델 <button type="button" class="gs-help-btn" data-help-title="모델 선택 기준" data-help="원본 그림과 같은 계열 모델을 고르면 일관성이 높고, 다른 계열(실사 ↔ 2D)로 바꾸면 화풍 전환 효과가 큽니다." aria-label="그릴 모델 도움말" aria-expanded="false">?</button></span>
+                  </div>
                   <select id="wbI2IModelSelect" class="wb-select">
                     <option value="">모델 목록을 불러오는 중…</option>
                   </select>
-                </label>
+                </div>
                 <div id="wbI2IModelGuide" class="wb-i2i-model-guide">모델 설명을 불러오는 중…</div>
 
-                <div style="display:flex;flex-direction:column;gap:6px;" id="wbI2ISizeGroup">
-                  <div class="wb-toolbar-row" style="gap:10px;font-size:12px;">
-                    <span style="opacity:0.85;">결과 크기</span>
-                    <label class="wb-pill-check"><input type="radio" name="wbI2ISizeChoice" value="orig"> 원래 크기</label>
-                    <label class="wb-pill-check"><input type="radio" name="wbI2ISizeChoice" value="small"> 작은 크기</label>
-                    <label class="wb-pill-check"><input type="radio" name="wbI2ISizeChoice" value="small_upscale" checked> 작은 크기 업스케일</label>
+                <div style="display:flex;flex-direction:column;gap:5px;" id="wbI2ISizeGroup">
+                  <div class="wb-i2i-inline-row" style="justify-content:space-between;font-size:11.5px;">
+                    <span class="wb-i2i-label-title">결과 크기 <button type="button" class="gs-help-btn" id="wbI2ISizeTipBtn" data-help-title="출력 해상도 안내" data-help="• 원래 크기: 원본 픽셀 해상도 유지\n• 작은 크기: 1MP 내외로 빠르게 생성\n• 작은→확대: 1MP 생성 후 AI 업스케일로 선명하게 확대" aria-label="결과 크기 도움말" aria-expanded="false">?</button></span>
+                    <div class="wb-i2i-inline-row">
+                      <label class="wb-pill-check"><input type="radio" name="wbI2ISizeChoice" value="orig"> 원래</label>
+                      <label class="wb-pill-check"><input type="radio" name="wbI2ISizeChoice" value="small"> 작게</label>
+                      <label class="wb-pill-check"><input type="radio" name="wbI2ISizeChoice" value="small_upscale" checked> 작게→확대</label>
+                    </div>
                   </div>
-                  <div id="wbI2IUpscaleSubPanel" style="padding:8px 10px;border-radius:7px;background:rgba(255,255,255,0.04);display:flex;flex-direction:column;gap:6px;">
-                    <div class="wb-toolbar-row" style="gap:10px;font-size:11.5px;">
+                  <div id="wbI2IUpscaleSubPanel" style="padding:6px 8px;border-radius:7px;background:rgba(255,255,255,0.04);display:flex;flex-direction:column;gap:5px;">
+                    <div class="wb-i2i-inline-row" style="font-size:11px;">
                       <label class="wb-pill-check"><input type="radio" name="wbI2IUpscaleMode" value="hires" checked> 생성과 동시에 업스케일</label>
-                      <label class="wb-pill-check"><input type="radio" name="wbI2IUpscaleMode" value="post"> 생성된 후 업스케일</label>
+                      <label class="wb-pill-check"><input type="radio" name="wbI2IUpscaleMode" value="post"> 생성 후 업스케일</label>
                     </div>
-                    <label class="wb-field-label">
-                      <span>업스케일러</span>
-                      <select id="wbI2IUpscalerSelect" class="wb-select"></select>
-                    </label>
-                    <div class="wb-toolbar-row" id="wbI2IHiresRow" style="gap:10px;font-size:11.5px;">
-                      <label>디노이즈 <input id="wbI2IHiresDenoise" class="wb-input" type="number" step="0.05" min="0.05" max="0.85" value="0.35" style="width:70px;"></label>
-                      <label>스텝 (0=자동) <input id="wbI2IHiresSteps" class="wb-input" type="number" step="1" min="0" max="60" value="0" style="width:70px;"></label>
+                    <div class="wb-i2i-inline-row" style="justify-content:space-between;">
+                      <label class="wb-field-label" style="flex:1;min-width:0;">
+                        <select id="wbI2IUpscalerSelect" class="wb-select"></select>
+                      </label>
+                      <div class="wb-i2i-inline-row" id="wbI2IHiresRow" style="font-size:11px;flex-shrink:0;">
+                        <label>디노이즈 <input id="wbI2IHiresDenoise" class="wb-input" type="number" step="0.05" min="0.05" max="0.85" value="0.35" style="width:54px;padding:3px 5px;"></label>
+                        <label>스텝 <input id="wbI2IHiresSteps" class="wb-input" type="number" step="1" min="0" max="60" value="0" style="width:46px;padding:3px 5px;" data-hover-help="0이면 자동 설정"></label>
+                      </div>
                     </div>
                   </div>
-                  <div id="wbI2ISizeAdvisory" style="font-size:11.5px;opacity:0.78;"></div>
+                  <div id="wbI2ISizeAdvisory" hidden></div>
                 </div>
 
-                <label class="wb-field-label">
-                  <span>원래 설명 (이 그림을 만들 때 쓴 프롬프트, 수정할 수 있습니다)</span>
+                <label class="wb-field-label" style="gap:3px;">
+                  <span class="wb-i2i-label-title">원래 설명 <button type="button" class="gs-help-btn" data-help-title="원래 설명 (Source Prompt)" data-help="이 그림을 만들 때 사용한 원본 프롬프트/태그입니다. 수정하면 최종 프롬프트에도 반영됩니다." aria-label="원래 설명 도움말" aria-expanded="false">?</button></span>
                   <textarea id="wbI2IOrigPrompt" class="wb-textarea" rows="3" placeholder="원본 그림 설명이나 태그를 입력하거나 수정하세요"></textarea>
                 </label>
 
-                <label class="wb-field-label">
-                  <span>보낼 프롬프트 (그릴 때 만들어집니다, 수정할 수 있습니다)</span>
+                <label class="wb-field-label" style="gap:3px;">
+                  <span class="wb-i2i-label-title">보낼 프롬프트 <button type="button" class="gs-help-btn" data-help-title="보낼 프롬프트 (Final Prompt)" data-help="실제로 ComfyUI에 전송되는 최종 영문 프롬프트입니다. 직접 수정하면 수동 편집 상태로 유지됩니다." aria-label="보낼 프롬프트 도움말" aria-expanded="false">?</button></span>
                   <textarea id="wbI2ISendPrompt" class="wb-textarea" rows="3" placeholder="ComfyUI로 전송할 최종 프롬프트"></textarea>
                 </label>
 
-                <div class="wb-field-label">
-                  <span id="wbI2IDenoiseLabel">변화 정도 (원본에서 얼마나 벗어나 다시 그릴지)</span>
-                  <div class="wb-toolbar-row" style="gap:8px;">
+                <div class="wb-field-label" style="gap:3px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title"><span id="wbI2IDenoiseLabel">변화 정도</span> <button type="button" class="gs-help-btn" id="wbI2IDenoiseTipBtn" data-help-title="변화 정도 (Denoise)" data-help="원본에서 얼마나 벗어나 다시 그릴지 조절합니다. 낮을수록 원본 유지, 높을수록 크게 변합니다." aria-label="변화 정도 도움말" aria-expanded="false">?</button></span>
+                    <span id="wbI2IDenoiseRec" style="font-size:11px;opacity:0.8;">권장 0.30~0.50</span>
+                  </div>
+                  <div class="wb-i2i-inline-row">
                     <input id="wbI2IDenoiseRange" type="range" min="0.10" max="1.0" step="0.01" value="0.40" style="flex:1;">
-                    <input id="wbI2IDenoiseNum" class="wb-input" type="number" min="0.10" max="1.0" step="0.01" value="0.40" style="width:74px;">
-                    <span id="wbI2IDenoiseRec" style="font-size:11.5px;opacity:0.8;">권장 0.30~0.50</span>
+                    <input id="wbI2IDenoiseNum" class="wb-input" type="number" min="0.10" max="1.0" step="0.01" value="0.40" style="width:64px;padding:3px 6px;">
                   </div>
                 </div>
 
-                <label class="wb-field-label">
-                  <span>피하고 싶은 것 (네거티브)</span>
+                <label class="wb-field-label" style="gap:3px;">
+                  <span class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title">네거티브 <button type="button" class="gs-help-btn" data-help-title="네거티브 프롬프트" data-help="결과에서 제외하고 싶은 요소(오류·화질 저하·원치 않는 소품 등)를 적습니다." aria-label="네거티브 도움말" aria-expanded="false">?</button></span>
+                    <span id="wbI2INegBadge" class="wb-i2i-warn-badge" hidden data-hover-help-title="CFG 1 알림" data-hover-help="현재 설정은 유도 강도(CFG)가 1이라 네거티브 프롬프트를 거의 읽지 않습니다.">⚠ CFG 1</span>
+                  </span>
                   <textarea id="wbI2INegative" class="wb-textarea" rows="2" placeholder="제외하고 싶은 요소 (선택)"></textarea>
-                  <small id="wbI2INegNote" style="font-size:11px;opacity:0.75;" hidden></small>
+                  <small id="wbI2INegNote" hidden></small>
                 </label>
               </section>
 
               <section class="wb-i2i-section" id="wbI2IDetailSection" hidden>
-                <strong style="font-size:13px;">상세 설정</strong>
-                <div style="font-size:11px;opacity:0.78;">WebUI / ComfyUI와 같은 칸입니다. [프로그램이 정하기]면 고른 모델과 바꿀 내용에 맞춰 자동 설정하고, [직접 정하기]를 누르면 적은 값 그대로 보냅니다.</div>
+                <div class="wb-i2i-label-row">
+                  <strong style="font-size:12.5px;">상세 설정 <button type="button" class="gs-help-btn" data-help-title="상세 설정 안내" data-help="WebUI / ComfyUI와 같은 칸입니다. [자동]이면 모델·목적에 맞춰 자동 설정되고, [직접]을 누르면 적은 값 그대로 전송됩니다." aria-label="상세 설정 도움말" aria-expanded="false">?</button></strong>
+                </div>
 
                 <!-- 1. Inpaint Detail -->
                 <div class="wb-i2i-detail-group">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;">
-                    <strong style="font-size:12px;">부분 수정 세부 (Inpaint)</strong>
-                    <div class="wb-toolbar-row" style="gap:5px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title"><strong style="font-size:11.5px;">부분 수정 세부 (Inpaint)</strong> <button type="button" class="gs-help-btn" data-help-title="부분 수정 세부 설정" data-help="부분 수정(Inpaint) 목적에서만 사용됩니다. 칠한 곳을 기존 그림과 어떻게 자연스럽게 합성할지 제어합니다." aria-label="Inpaint 설정 안내" aria-expanded="false">?</button></span>
+                    <div class="wb-i2i-inline-row">
                       <div class="wb-i2i-seg">
-                        <button type="button" id="wbI2IInpaintAutoBtn" class="is-active">프로그램이 정하기</button>
-                        <button type="button" id="wbI2IInpaintManualBtn">직접 정하기</button>
+                        <button type="button" id="wbI2IInpaintAutoBtn" class="is-active">자동</button>
+                        <button type="button" id="wbI2IInpaintManualBtn">직접</button>
                       </div>
-                      <button type="button" class="wb-q-btn" id="wbI2IHelpInpaint">?</button>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpInpaint" data-hover-help="도움말 챕터 열기">?</button>
                     </div>
                   </div>
-                  <div style="font-size:11px;opacity:0.76;">부분 수정에서만 씁니다.</div>
                   <div class="wb-field-grid">
-                    <label class="wb-field-label"><span>칠한 곳 채우기 (Masked content)</span>
+                    <label class="wb-field-label"><span>칠한 곳 채우기</span>
                       <select id="wbI2IMaskedContent" class="wb-select" disabled>
                         <option value="original">원래 그림 남기기 (original)</option>
                         <option value="fill">주변 색으로 메우기 (fill)</option>
                         <option value="latent_nothing">빈 바탕에서 그리기 (latent nothing)</option>
                       </select>
                     </label>
-                    <label class="wb-field-label"><span>다시 그릴 범위 (Inpaint area)</span>
+                    <label class="wb-field-label"><span>다시 그릴 범위</span>
                       <select id="wbI2IInpaintArea" class="wb-select" disabled>
-                        <option value="only_masked">칠한 곳만 크게 그리기 (Only masked)</option>
-                        <option value="whole">그림 전체 크기로 그리기 (Whole picture)</option>
+                        <option value="only_masked">칠한 곳만 크게 (Only masked)</option>
+                        <option value="whole">그림 전체 (Whole picture)</option>
                       </select>
                     </label>
-                    <label class="wb-field-label"><span>함께 볼 둘레 (Padding, px)</span>
+                    <label class="wb-field-label"><span>여유 둘레 (Padding, px)</span>
                       <input id="wbI2IInpaintPadding" class="wb-input" type="number" min="0" max="1024" step="8" value="0" placeholder="0=자동" disabled>
                     </label>
-                    <label class="wb-field-label"><span>마스크 경계 흐림 (Mask blur)</span>
+                    <label class="wb-field-label"><span>경계 흐림 (Mask blur)</span>
                       <input id="wbI2IMaskBlur" class="wb-input" type="number" min="0" max="64" value="8" disabled>
                     </label>
                   </div>
-                  <div class="wb-toolbar-row" style="gap:12px;font-size:11.5px;">
-                    <label class="wb-pill-check"><input type="checkbox" id="wbI2IInpaintInvert" disabled> 칠한 곳 반대로 (Inpaint not masked)</label>
-                    <label class="wb-pill-check"><input type="checkbox" id="wbI2ISoftInpainting" disabled> 부드러운 부분 수정 (Soft inpainting)</label>
+                  <div class="wb-i2i-inline-row" style="gap:8px;font-size:11px;">
+                    <label class="wb-pill-check"><input type="checkbox" id="wbI2IInpaintInvert" disabled> 칠한 곳 반대로</label>
+                    <label class="wb-pill-check"><input type="checkbox" id="wbI2ISoftInpainting" disabled> 부드러운 수정 (Soft)</label>
                   </div>
                 </div>
 
                 <!-- 2. Resize Mode (All 4 modes from Screenshot 4) -->
                 <div class="wb-i2i-detail-group">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;">
-                    <strong style="font-size:12px;">크기 맞추기 (Resize mode)</strong>
-                    <div class="wb-toolbar-row" style="gap:5px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title"><strong style="font-size:11.5px;">크기 맞추기 (Resize mode)</strong> <button type="button" class="gs-help-btn" data-help-title="크기 맞추기 안내" data-help="다듬기·분위기 바꾸기·많이 바꾸기에서 사용합니다. 기본값은 그림 비율을 지킵니다." aria-label="크기 맞추기 안내" aria-expanded="false">?</button></span>
+                    <div class="wb-i2i-inline-row">
                       <div class="wb-i2i-seg">
-                        <button type="button" id="wbI2IResizeAutoBtn" class="is-active">프로그램이 정하기</button>
-                        <button type="button" id="wbI2IResizeManualBtn">직접 정하기</button>
+                        <button type="button" id="wbI2IResizeAutoBtn" class="is-active">자동</button>
+                        <button type="button" id="wbI2IResizeManualBtn">직접</button>
                       </div>
-                      <button type="button" class="wb-q-btn" id="wbI2IHelpResize">?</button>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpResize" data-hover-help="도움말 챕터 열기">?</button>
                     </div>
                   </div>
-                  <div style="font-size:11px;opacity:0.76;">다듬기·분위기 바꾸기·많이 바꾸기에서 씁니다. 프로그램은 그림 비율을 지키며 그립니다.</div>
                   <label class="wb-field-label">
-                    <span>맞추는 방법</span>
                     <select id="wbI2IResizeModeSelect" class="wb-select" disabled>
                       <option value="just_resize">늘려 맞추기 (Just resize)</option>
                       <option value="crop">잘라서 맞추기 (Crop and resize)</option>
@@ -3211,19 +3367,19 @@
 
                 <!-- 3. Sampling -->
                 <div class="wb-i2i-detail-group">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;">
-                    <strong style="font-size:12px;">샘플링 (Sampling)</strong>
-                    <div class="wb-toolbar-row" style="gap:5px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title"><strong style="font-size:11.5px;">샘플링 (Sampling)</strong> <button type="button" class="gs-help-btn" data-help-title="샘플링 설정" data-help="모델에 최적화된 Sampler / Scheduler / Steps / CFG와 시드를 지정합니다." aria-label="샘플링 안내" aria-expanded="false">?</button></span>
+                    <div class="wb-i2i-inline-row">
                       <div class="wb-i2i-seg">
-                        <button type="button" id="wbI2ISampAutoBtn" class="is-active">프로그램이 정하기</button>
-                        <button type="button" id="wbI2ISampManualBtn">직접 정하기</button>
+                        <button type="button" id="wbI2ISampAutoBtn" class="is-active">자동</button>
+                        <button type="button" id="wbI2ISampManualBtn">직접</button>
                       </div>
-                      <button type="button" class="wb-q-btn" id="wbI2IHelpSampling">?</button>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpSampling" data-hover-help="도움말 챕터 열기">?</button>
                     </div>
                   </div>
                   <div class="wb-field-grid">
                     <label class="wb-field-label">
-                      <span>샘플링 방법 (Sampler)</span>
+                      <span>Sampler</span>
                       <select id="wbI2ISamplerSelect" class="wb-select" disabled>
                         <option value="euler">euler</option>
                         <option value="er_sde">er_sde</option>
@@ -3233,7 +3389,7 @@
                       </select>
                     </label>
                     <label class="wb-field-label">
-                      <span>노이즈 일정 (Scheduler)</span>
+                      <span>Scheduler</span>
                       <select id="wbI2ISchedulerSelect" class="wb-select" disabled>
                         <option value="simple">simple</option>
                         <option value="sgm_uniform">sgm_uniform</option>
@@ -3243,37 +3399,37 @@
                       </select>
                     </label>
                     <label class="wb-field-label">
-                      <span>샘플링 단계 (Steps)</span>
+                      <span>Steps</span>
                       <input id="wbI2IStepsInput" class="wb-input" type="number" min="1" max="100" value="30" disabled>
                     </label>
                     <label class="wb-field-label">
-                      <span>프롬프트 유도 강도 (CFG scale)</span>
+                      <span>CFG scale</span>
                       <input id="wbI2ICfgInput" class="wb-input" type="number" min="1" max="15" step="0.5" value="3.5" disabled>
                     </label>
                   </div>
                   <label class="wb-field-label">
-                    <span>시드 (Seed · -1 = 무작위)</span>
+                    <span>Seed (-1 = 무작위)</span>
                     <input id="wbI2ISeedInput" class="wb-input" type="number" placeholder="-1 (무작위)">
                   </label>
                 </div>
 
                 <!-- 4. Refiner -->
                 <div class="wb-i2i-detail-group">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;">
-                    <strong style="font-size:12px;">다른 모델로 마무리 (Refiner)</strong>
-                    <div class="wb-toolbar-row" style="gap:5px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title"><strong style="font-size:11.5px;">다른 모델로 마무리 (Refiner)</strong> <button type="button" class="gs-help-btn" data-help-title="Refiner 전환" data-help="초반 구도 후 지정 시점(Switch at)부터 같은 계열의 다른 모델로 세부 질감을 마무리합니다." aria-label="Refiner 안내" aria-expanded="false">?</button></span>
+                    <div class="wb-i2i-inline-row">
                       <div class="wb-i2i-seg">
                         <button type="button" id="wbI2IRefinerOffBtn" class="is-active">끄기</button>
                         <button type="button" id="wbI2IRefinerOnBtn">켜기</button>
                       </div>
-                      <button type="button" class="wb-q-btn" id="wbI2IHelpRefiner">?</button>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpRefiner" data-hover-help="도움말 챕터 열기">?</button>
                     </div>
                   </div>
                   <div class="wb-field-grid">
-                    <label class="wb-field-label"><span>마무리 모델 (Checkpoint)</span>
+                    <label class="wb-field-label"><span>마무리 모델</span>
                       <select id="wbI2IRefinerModelSelect" class="wb-select" disabled></select>
                     </label>
-                    <label class="wb-field-label"><span>바꾸는 시점 (Switch at)</span>
+                    <label class="wb-field-label"><span>Switch at</span>
                       <input id="wbI2IRefinerSwitch" class="wb-input" type="number" min="0.20" max="0.95" step="0.05" value="0.80" disabled>
                     </label>
                   </div>
@@ -3281,17 +3437,16 @@
 
                 <!-- 5. Dynamic Prompts -->
                 <div class="wb-i2i-detail-group">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;">
-                    <strong style="font-size:12px;">와일드카드 펼치기 (Dynamic Prompts)</strong>
-                    <div class="wb-toolbar-row" style="gap:5px;">
+                  <div class="wb-i2i-label-row">
+                    <span class="wb-i2i-label-title"><strong style="font-size:11.5px;">와일드카드 펼치기</strong> <button type="button" class="gs-help-btn" data-help-title="Dynamic Prompts" data-help="{빨강|파랑}처럼 적은 후보 중 하나를 무작위로 골라 그립니다. 끄면 적은 그대로 전달합니다." aria-label="Dynamic Prompts 안내" aria-expanded="false">?</button></span>
+                    <div class="wb-i2i-inline-row">
                       <div class="wb-i2i-seg">
                         <button type="button" id="wbI2IDynOffBtn">끄기</button>
                         <button type="button" id="wbI2IDynOnBtn" class="is-active">켜기</button>
                       </div>
-                      <button type="button" class="wb-q-btn" id="wbI2IHelpDynamic">?</button>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpDynamic" data-hover-help="도움말 챕터 열기">?</button>
                     </div>
                   </div>
-                  <div style="font-size:11px;opacity:0.76;">{빨강|파랑}처럼 적은 글에서 하나를 골라 그립니다. 끄면 적은 글 그대로 보냅니다.</div>
                 </div>
               </section>
             </div>
@@ -3303,18 +3458,22 @@
                   <span id="wbI2ISourceBadge" style="font-size:11px;opacity:0.78;">휠 확대 · 드래그·붙여넣기</span>
                 </div>
                 <div class="wb-i2i-mask-bar" id="wbI2IMaskBar" style="display:none;">
-                  <button type="button" class="wb-btn primary" id="wbI2IToolBrush">붓</button>
-                  <button type="button" class="wb-btn" id="wbI2IToolEraser">지우개</button>
-                  <button type="button" class="wb-btn" id="wbI2IToolWand" title="클릭한 색과 비슷한 영역 선택 · Ctrl+클릭으로 빼기">요술봉</button>
-                  <span id="wbI2IBrushSizeWrap" style="display:inline-flex;align-items:center;gap:4px;">붓 크기 <input id="wbI2IMaskBrush" type="range" min="4" max="200" value="48" style="width:76px;"><span id="wbI2IMaskBrushVal">48</span>px</span>
-                  <span id="wbI2IWandTolWrap" style="display:none;align-items:center;gap:4px;">비슷한 색 범위 <input id="wbI2IWandTol" type="range" min="1" max="100" value="32" style="width:72px;"><span id="wbI2IWandTolVal">32</span></span>
-                  <button type="button" class="wb-btn" id="wbI2IPickFigureBtn">인물 선택</button>
-                  <button type="button" class="wb-btn" id="wbI2IPickBgBtn">배경 선택</button>
-                  <button type="button" class="wb-btn" id="wbI2IMaskUndoBtn" disabled>되돌리기</button>
-                  <button type="button" class="wb-btn" id="wbI2IMaskClearBtn">전체 지우기</button>
-                  <button type="button" class="wb-btn" id="wbI2IMaskFitBtn">화면에 맞춤</button>
-                  <label class="wb-pill-check"><input type="checkbox" id="wbI2IShowMaskChk" checked> 고른 영역 보기</label>
-                  <button type="button" class="wb-btn" id="wbI2ILoadMaskBtn">마스크 불러오기</button>
+                  <div class="wb-i2i-mask-row">
+                    <button type="button" class="wb-btn primary" id="wbI2IToolBrush">붓</button>
+                    <button type="button" class="wb-btn" id="wbI2IToolEraser">지우개</button>
+                    <button type="button" class="wb-btn" id="wbI2IToolWand" data-hover-help-title="요술봉 선택" data-hover-help="클릭한 색과 비슷한 영역을 한 번에 선택합니다. Ctrl+클릭 시 선택에서 뺍니다.">요술봉</button>
+                    <button type="button" class="wb-btn" id="wbI2IPickFigureBtn">인물 선택</button>
+                    <button type="button" class="wb-btn" id="wbI2IPickBgBtn">배경 선택</button>
+                    <span id="wbI2IBrushSizeWrap" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap;">크기 <input id="wbI2IMaskBrush" type="range" min="4" max="200" value="48" style="width:68px;"><span id="wbI2IMaskBrushVal">48</span></span>
+                    <span id="wbI2IWandTolWrap" style="display:none;align-items:center;gap:4px;white-space:nowrap;">범위 <input id="wbI2IWandTol" type="range" min="1" max="100" value="32" style="width:64px;"><span id="wbI2IWandTolVal">32</span></span>
+                  </div>
+                  <div class="wb-i2i-mask-row">
+                    <button type="button" class="wb-btn" id="wbI2IMaskUndoBtn" disabled>되돌리기</button>
+                    <button type="button" class="wb-btn" id="wbI2IMaskClearBtn">전체 지우기</button>
+                    <button type="button" class="wb-btn" id="wbI2IMaskFitBtn">맞춤</button>
+                    <button type="button" class="wb-btn" id="wbI2ILoadMaskBtn">마스크 불러오기</button>
+                    <label class="wb-pill-check" style="padding:2px 8px;font-size:11px;white-space:nowrap;"><input type="checkbox" id="wbI2IShowMaskChk" checked> 영역 보기</label>
+                  </div>
                 </div>
                 <div class="wb-i2i-pane-body" id="wbI2ISourceStage">
                   <span id="wbI2ISourceEmpty" style="font-size:12px;opacity:0.75;">왼쪽에서 그림을 선택하거나 여기에 끌어다 놓으세요</span>
@@ -3339,17 +3498,17 @@
                 </div>
               </div>
 
-              <div id="wbI2IStatusText" style="font-size:12px;opacity:0.88;">그림을 불러와 목적과 모델을 고른 뒤 [그리기]를 누르세요.</div>
+              <div id="wbI2IStatusText" style="font-size:11.5px;opacity:0.88;">그림을 불러와 목적과 모델을 고른 뒤 [그리기]를 누르세요.</div>
               <progress id="wbI2IProgress" value="0" max="100" hidden style="width:100%;height:6px;"></progress>
 
               <div class="wb-i2i-footer-btns">
                 <button type="button" class="wb-btn primary" id="wbI2IRunBtn">그리기</button>
                 <button type="button" class="wb-btn" id="wbI2ICancelBtn" disabled>취소</button>
-                <button type="button" class="wb-btn" id="wbI2ILessBtn" disabled>덜 바뀌게 다시</button>
-                <button type="button" class="wb-btn" id="wbI2IMoreBtn" disabled>더 바뀌게 다시</button>
-                <button type="button" class="wb-btn" id="wbI2ISaveBtn" disabled>새 파일로 저장</button>
-                <button type="button" class="wb-btn" id="wbI2IReuseBtn" disabled>이 결과를 다시 수정</button>
-                <button type="button" class="wb-btn" id="wbI2IUpscaleBtn" disabled>업스케일로 보내기</button>
+                <button type="button" class="wb-btn" id="wbI2ILessBtn" disabled data-hover-help="변화 정도를 0.12 낮춰 더 원본에 가깝게 다시 그립니다.">덜 바뀌게</button>
+                <button type="button" class="wb-btn" id="wbI2IMoreBtn" disabled data-hover-help="변화 정도를 0.12 높여 더 과감하게 다시 그립니다.">더 바뀌게</button>
+                <button type="button" class="wb-btn" id="wbI2ISaveBtn" disabled>새 파일 저장</button>
+                <button type="button" class="wb-btn" id="wbI2IReuseBtn" disabled data-hover-help="방금 만든 결과를 새 원본으로 올려 연속 편집합니다.">재수정</button>
+                <button type="button" class="wb-btn" id="wbI2IUpscaleBtn" disabled>업스케일</button>
                 <button type="button" class="wb-btn" data-wb-close>닫기</button>
               </div>
             </div>
@@ -3500,10 +3659,15 @@
         el('span', 'wb-i2i-model-badge', dialectLabel),
         el('span', 'wb-i2i-model-badge', info.speedLabel)
       );
-      const sumEl = el('div', '', info.summary);
-      const bestEl = el('div', '', `유리한 용도: ${info.bestFor}`);
-      bestEl.style.opacity = '0.88';
-      box.append(badges, sumEl, bestEl);
+      const tipBtn = document.createElement('button');
+      tipBtn.type = 'button';
+      tipBtn.className = 'gs-help-btn wb-i2i-model-tip-btn';
+      tipBtn.setAttribute('aria-label', '모델 상세 안내');
+      tipBtn.setAttribute('aria-expanded', 'false');
+      tipBtn.dataset.helpTitle = modelName || (famLabels[info.family] || '모델 안내');
+      tipBtn.dataset.help = `${info.summary}\n• 유리한 용도: ${info.bestFor}`;
+      tipBtn.textContent = 'ℹ 모델 안내';
+      box.append(badges, tipBtn);
     };
 
     for (const chip of Img2Img.STYLE_CHIPS) {
@@ -3592,12 +3756,19 @@
       if (purpose === 'inpaint') {
         changePromptEl.disabled = erase;
         q('#wbI2ITranslateBtn').disabled = erase || translatingPrompt;
-        q('#wbI2IDenoiseLabel').textContent = erase
-          ? '다듬는 정도 (메운 곳을 얼마나 다시 그릴지)'
-          : '변화 정도 (원본에서 얼마나 벗어나 다시 그릴지)';
-        q('#wbI2IEraseNote').textContent = erase
+        q('#wbI2IDenoiseLabel').textContent = erase ? '다듬는 정도' : '변화 정도';
+        const eraseNoteText = erase
           ? '칠한 곳을 주변(머리카락·배경)처럼 메운 뒤, 그림체에 맞게 살짝 다듬습니다. 적을 것은 없습니다.'
           : '칠한 곳에 들어갈 모습을 적어 주세요. 원래 설명에서는 그림체만 함께 보냅니다.';
+        q('#wbI2IEraseNote').textContent = eraseNoteText;
+        const eraseTipBtn = q('#wbI2IEraseTipBtn');
+        if (eraseTipBtn) eraseTipBtn.dataset.help = eraseNoteText;
+        const denoiseTipBtn = q('#wbI2IDenoiseTipBtn');
+        if (denoiseTipBtn) {
+          denoiseTipBtn.dataset.help = erase
+            ? '높이면 지운 것이 다시 생길 수 있습니다 (권장 0.20~0.40).'
+            : '원본에서 얼마나 벗어나 다시 그릴지 조절합니다. 낮을수록 원본 유지, 높을수록 크게 변합니다.';
+        }
         changePromptEl.placeholder = erase ? '지우기에서는 쓰지 않습니다' : '예: 은색 긴 머리카락';
         const preset = Img2Img.purposePreset('inpaint', meta.dialect, erase);
         if (!strengthByUser) {
@@ -3605,13 +3776,15 @@
           denoiseNum.value = preset.defaultDenoise.toFixed(2);
         }
         denoiseRec.textContent = erase
-          ? '높이면 지운 것이 다시 생길 수 있습니다 (권장 0.20~0.40).'
+          ? '권장 0.20~0.40'
           : `권장 ${preset.range[0].toFixed(2)}~${preset.range[1].toFixed(2)}`;
       } else {
         changePromptEl.disabled = false;
         q('#wbI2ITranslateBtn').disabled = translatingPrompt;
-        q('#wbI2IDenoiseLabel').textContent = '변화 정도 (원본에서 얼마나 벗어나 다시 그릴지)';
-        changePromptEl.placeholder = '예: 드레스를 파란색으로, 배경을 밤으로 (태그로 적어도 됩니다)';
+        q('#wbI2IDenoiseLabel').textContent = '변화 정도';
+        const denoiseTipBtn = q('#wbI2IDenoiseTipBtn');
+        if (denoiseTipBtn) denoiseTipBtn.dataset.help = '원본에서 얼마나 벗어나 다시 그릴지 조절합니다. 낮을수록 원본 유지, 높을수록 크게 변합니다.';
+        changePromptEl.placeholder = '예: 드레스를 파란색으로, 배경을 밤으로 (태그/한글 가능)';
       }
 
       if (isInpaintAuto()) {
@@ -3647,12 +3820,11 @@
       }
       const cfgVal = Number(q('#wbI2ICfgInput').value) || 1;
       const negNote = q('#wbI2INegNote');
-      if (Math.abs(cfgVal - 1) <= 0.01) {
-        negNote.hidden = false;
-        negNote.textContent = '지금 설정은 유도 강도(CFG)가 1이라 네거티브를 거의 읽지 않습니다.';
-      } else {
-        negNote.hidden = true;
-      }
+      const negBadge = q('#wbI2INegBadge');
+      const isCfgOne = Math.abs(cfgVal - 1) <= 0.01;
+      negNote.hidden = true;
+      negNote.textContent = isCfgOne ? '지금 설정은 유도 강도(CFG)가 1이라 네거티브를 거의 읽지 않습니다.' : '';
+      if (negBadge) negBadge.hidden = !isCfgOne;
 
       fillRefinerOptions(meta.family);
       renderModelGuide(mInfo.name, mInfo.family);
@@ -3683,7 +3855,12 @@
       const showSub = !plan.isSmall && purpose !== 'inpaint' && sizeChoice === 'small_upscale';
       q('#wbI2IUpscaleSubPanel').style.display = showSub ? 'flex' : 'none';
       q('#wbI2IHiresRow').style.display = upscaleMode === 'hires' ? 'flex' : 'none';
-      q('#wbI2ISizeAdvisory').textContent = sourceItem ? plan.advisory : '그림을 고르면 계산된 출력 크기가 표시됩니다.';
+      const advMsg = sourceItem ? plan.advisory : '그림을 고르면 계산된 출력 크기가 표시됩니다.';
+      q('#wbI2ISizeAdvisory').textContent = advMsg;
+      const sizeTipBtn = q('#wbI2ISizeTipBtn');
+      if (sizeTipBtn) {
+        sizeTipBtn.dataset.help = `${advMsg}\n• 원래: 원본 픽셀 유지 · 작게: 1MP 내외 빠른 생성 · 작게→확대: 1MP 생성 후 AI 업스케일`;
+      }
     };
 
     const translateAndComposePrompt = async () => {
@@ -4215,8 +4392,11 @@
     q('#wbI2ICfgInput').addEventListener('input', () => {
       const cfgVal = Number(q('#wbI2ICfgInput').value) || 1;
       const negNote = q('#wbI2INegNote');
-      negNote.hidden = Math.abs(cfgVal - 1) > 0.01;
+      const negBadge = q('#wbI2INegBadge');
+      const isCfgOne = Math.abs(cfgVal - 1) <= 0.01;
+      negNote.hidden = true;
       negNote.textContent = '지금 설정은 유도 강도(CFG)가 1이라 네거티브를 거의 읽지 않습니다.';
+      if (negBadge) negBadge.hidden = !isCfgOne;
     });
 
     q('#wbI2IRefinerOffBtn').addEventListener('click', () => {

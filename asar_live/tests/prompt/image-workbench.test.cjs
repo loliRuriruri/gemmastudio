@@ -484,4 +484,19 @@ test('model descriptions, catalog enrichment, dialog tag autocomplete, and hidde
   assert.match(cssText, /\.wb-i2i-model-guide/);
   assert.match(cssText, /\.wb-viewer-hud[\s\S]*top:\s*50px/);
   assert.match(cssText, /-webkit-app-region:\s*no-drag/);
+
+  // UI/UX audit + Lucian #433/#429/#412 regressions
+  const rendererText = fs.readFileSync(path.join(srcDir, 'renderer.js'), 'utf8');
+  const stylesText = fs.readFileSync(path.join(srcDir, 'styles.css'), 'utf8');
+  assert.match(cssText, /\.wb-i2i-purpose-grid[\s\S]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(cssText, /\.wb-bg-toolbar/);
+  assert.match(cssText, /\.wb-cmp-pick-row/);
+  assert.match(uiText, /wb-i2i-model-tip-btn/);
+  assert.match(uiText, /<span>🎨<\/span><strong>img2img<\/strong><small>다시 그리기<\/small>/);
+  assert.match(rendererText, /closest\?\.\('dialog\[open\]'\)/);
+  assert.match(stylesText, /u433-bounce/);
+  assert.match(acText, /gs-booru-ac-pill/);
+  assert.match(acText, /gs-booru-ac-enter/);
+  assert.match(uiText, /wbViewerMenuCard/);
+  assert.match(cssText, /\.u412-viewer/);
 });

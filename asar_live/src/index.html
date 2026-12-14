@@ -1472,45 +1472,67 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
 .creator-anima-lora .creator-denoise-presets,
 .gs2-keep,
 .gs2-actions {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   overflow: visible;
+}
+.creator-recommend-row {
+  gap: 5px;
+}
+.creator-recommend-row > button.creator-lora-add {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 11px;
+  padding: 5px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .creator-tabs {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
-  padding: 6px 8px;
-  min-height: 46px;
+  gap: 3px;
+  padding: 5px 6px;
+  min-height: 44px;
   overflow: hidden;
 }
 .creator-tabs button {
   flex: 1 1 0;
   min-width: 0;
-  padding: 5px 6px;
-  grid-template-columns: 28px minmax(0, 1fr);
-  column-gap: 6px;
+  padding: 4px 5px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 5px;
 }
-.creator-tabs button > span { width: 28px; height: 28px; font-size: 13.5px; }
+.creator-tabs button > span { width: 24px; height: 24px; font-size: 12.5px; }
 .creator-tabs strong {
-  font-size: 11.5px !important;
+  font-size: 11px !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .creator-tabs small {
-  font-size: 10px;
+  font-size: 9.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (max-width: 1260px) {
+  .creator-tabs small { display: none; }
+  .creator-tabs button { align-items: center; }
+}
 @media (max-width: 900px) {
   .creator-tabs { flex-wrap: wrap; overflow: visible; }
-  .creator-tabs button { flex: 1 1 110px; }
+  .creator-tabs button { flex: 1 1 100px; }
+  .creator-recommend-row { flex-wrap: wrap; }
+}
+@media (min-width: 1120px) {
+  .creator-actionbar-controls {
+    flex-wrap: nowrap !important;
+    gap: 4px 6px !important;
+  }
 }
 .creator-settings-bar,
-.creator-recommend-row,
 .gs2-keep,
-.gs2-actions { gap: 6px 8px; }
+.gs2-actions { gap: 5px 7px; }
 .cpi-head-actions {
   flex: 1 1 auto;
   min-width: 0;
@@ -2519,12 +2541,12 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
  <p id="mossInpaintStatus">원본 이미지를 선택해 주세요.</p><canvas id="mossInpaintCanvas" aria-label="MOSS 수정 영역 칠하기" style="max-width:100%;max-height:600px;touch-action:none;cursor:crosshair" hidden></canvas>
 
                                   </section>
-  <label class="creator-field"><span>프롬프트</span><textarea id="creatorMossPrompt" rows="8" placeholder="장면, 피사체, 스타일과 표시할 문자를 입력하세요. 영어 묘사를 권장합니다. JSON 레이아웃도 입력할 수 있습니다."></textarea><div class="creator-prompt-assist" data-assist="prose"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
+  <label class="creator-field"><span>프롬프트</span><textarea id="creatorMossPrompt" rows="8" placeholder="장면, 피사체, 스타일과 표시할 문자를 입력하세요. 영어 묘사를 권장합니다. JSON 레이아웃도 입력할 수 있습니다."></textarea><div class="creator-prompt-assist" data-assist="prose"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><button type="button" class="gs-help-btn" data-help-title="프롬프트 가중치 조절" data-help="문구를 더블클릭하거나 선택한 뒤 + / − 버튼을 누르면 가중치가 0.1씩 바뀝니다. 1.0이 되면 괄호를 풉니다." aria-label="가중치 도움말" aria-expanded="false">?</button><small class="gs-tip-migrated">문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
   <label class="creator-field"><span>네거티브 프롬프트</span><textarea id="creatorMossNegative" rows="3" placeholder="제외할 요소 (선택)"></textarea></label>
   <div id="creatorMossStyleDnaHost"></div>
   <section class="creator-anima-lora creator-feature-test" id="creatorMossSnapRefPanel">
     <div class="creator-lora-head">
-      <label class="creator-lora-master"><input id="creatorMossUseSnapRef" type="checkbox" aria-controls="creatorMossSnapRefSettings" aria-expanded="false"><span><strong>SnapRef MOSS 참조<button type="button" class="gs-help-btn" data-help-title="SnapRef MOSS 참조" data-help="참조 이미지(1~4장)로 MOSS 생성 시 피사체·요소를 반영합니다.\n• 끄면 기존 MOSS 생성과 100% 동일하게 동작합니다.\n• 다인 샘플러, 카메라 테스트, 이미지→이미지, 인페인트와는 함께 사용할 수 없습니다." aria-label="SnapRef MOSS 도움말" aria-expanded="false">?</button></strong><small id="creatorMossSnapRefIntro">1~4장 참조 이미지로 피사체를 반영합니다. 끄면 기본 생성입니다.</small></span></label>
+      <label class="creator-lora-master"><input id="creatorMossUseSnapRef" type="checkbox" aria-controls="creatorMossSnapRefSettings" aria-expanded="false"><span><strong>SnapRef MOSS 참조<button type="button" class="gs-help-btn" data-help-title="SnapRef MOSS 참조" data-help="참조 이미지(1~4장)로 MOSS 생성 시 피사체·요소를 반영합니다.\n• 끄면 기존 MOSS 생성과 100% 동일하게 동작합니다.\n• 다인 샘플러, 카메라 테스트, 이미지→이미지, 인페인트와는 함께 사용할 수 없습니다." aria-label="SnapRef MOSS 도움말" aria-expanded="false">?</button></strong><small id="creatorMossSnapRefIntro" class="gs-tip-migrated">1~4장 참조 이미지로 피사체를 반영합니다. 끄면 기본 생성입니다.</small></span></label>
       <button class="creator-fold" id="creatorMossSnapRefFold" type="button" hidden>접기</button>
     </div>
     <small class="creator-fold-summary" id="creatorMossSnapRefSummary" hidden></small>
@@ -2564,7 +2586,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   </section>
   <section class="creator-anima-lora creator-feature-test" id="creatorMossRsPanel">
     <div class="creator-lora-head">
-      <label class="creator-lora-master"><input id="creatorMossUseRsSampler" type="checkbox" aria-controls="creatorMossRsSettings" aria-expanded="false"><span><strong>다인 샘플러<button type="button" class="gs-help-btn" data-help-title="다인 샘플러 (세미콜론 영역 분할)" data-help="• 프롬프트를 세미콜론(;)으로 2~6명까지 나누어 화면 왼쪽부터 순서대로 배치합니다.\n• 각 칸에는 인물 외형·의상만 적고, 배경·조명·작가 태그는 아래 '공통 장면'에 적으세요.\n• 자동 변환을 켜두면 자연어도 인물 2~6명과 공통 장면으로 자동 분할됩니다. (텍스트 생성 전용)" aria-label="다인 샘플러 도움말" aria-expanded="false">?</button></strong><small>세미콜론(;)으로 2~6명 위치를 왼쪽부터 나눠 그립니다.</small></span></label>
+      <label class="creator-lora-master"><input id="creatorMossUseRsSampler" type="checkbox" aria-controls="creatorMossRsSettings" aria-expanded="false"><span><strong>다인 샘플러<button type="button" class="gs-help-btn" data-help-title="다인 샘플러 (세미콜론 영역 분할)" data-help="• 프롬프트를 세미콜론(;)으로 2~6명까지 나누어 화면 왼쪽부터 순서대로 배치합니다.\n• 각 칸에는 인물 외형·의상만 적고, 배경·조명·작가 태그는 아래 '공통 장면'에 적으세요.\n• 자동 변환을 켜두면 자연어도 인물 2~6명과 공통 장면으로 자동 분할됩니다. (텍스트 생성 전용)" aria-label="다인 샘플러 도움말" aria-expanded="false">?</button></strong><small class="gs-tip-migrated">세미콜론(;)으로 2~6명 위치를 왼쪽부터 나눠 그립니다.</small></span></label>
       <button class="creator-fold" id="creatorMossRsFold" type="button" hidden>접기</button>
     </div>
     <small class="creator-fold-summary" id="creatorMossRsSummary" hidden></small>
@@ -2585,7 +2607,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   </section>
   <section class="creator-anima-lora creator-feature-test gs-cam3d-panel" id="creatorMossCameraPanel">
     <div class="creator-lora-head">
-      <label class="creator-lora-master"><input id="creatorMossUseCamera" type="checkbox" aria-controls="creatorMossCameraSettings" aria-expanded="false"><span><strong>카메라 테스트</strong><small>끄면 기존 생성 그대로입니다. 켜면 v1.1.7 카메라가 시점 문장과 MOSS용 LoRA를 붙입니다. 다인 샘플러와 같이 쓸 수 있습니다.</small></span></label>
+      <label class="creator-lora-master"><input id="creatorMossUseCamera" type="checkbox" aria-controls="creatorMossCameraSettings" aria-expanded="false"><span><strong>카메라 테스트<button type="button" class="gs-help-btn" data-help-title="카메라 테스트" data-help="끄면 기존 생성 그대로입니다. 켜면 v1.1.7 카메라가 시점 문장과 MOSS용 LoRA를 붙입니다. 다인 샘플러와 같이 쓸 수 있습니다." aria-label="카메라 도움말" aria-expanded="false">?</button></strong><small class="gs-tip-migrated">끄면 기존 생성 그대로입니다. 켜면 v1.1.7 카메라가 시점 문장과 MOSS용 LoRA를 붙입니다. 다인 샘플러와 같이 쓸 수 있습니다.</small></span></label>
       <div class="gs-cam3d-head-actions">
         <button class="gs-cam3d-reset-btn" id="creatorMossCameraReset" type="button">초기화</button>
         <button class="creator-fold" id="creatorMossCameraFold" type="button" hidden>접기</button>
@@ -2713,7 +2735,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
 
                                   </section>
   </div>
-  <label class="creator-field"><span>프롬프트</span><textarea id="creatorQwenPrompt" rows="8" placeholder="만들 이미지 또는 원본에서 변경할 내용을 입력하세요."></textarea><div class="creator-prompt-assist" data-assist="prose"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
+  <label class="creator-field"><span>프롬프트</span><textarea id="creatorQwenPrompt" rows="8" placeholder="만들 이미지 또는 원본에서 변경할 내용을 입력하세요."></textarea><div class="creator-prompt-assist" data-assist="prose"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><button type="button" class="gs-help-btn" data-help-title="프롬프트 가중치 조절" data-help="문구를 더블클릭하거나 선택한 뒤 + / − 버튼을 누르면 가중치가 0.1씩 바뀝니다. 1.0이 되면 괄호를 풉니다." aria-label="가중치 도움말" aria-expanded="false">?</button><small class="gs-tip-migrated">문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
   <label class="creator-field" id="creatorQwenNegativeField" hidden><span>네거티브 프롬프트 (Noct-Q · CFG &gt; 1에서 작동)</span><textarea id="creatorQwenNegative" rows="2" placeholder="제외할 요소 (Noct-Q CFG 3에서 사용)"></textarea></label>
   <p data-deployment-only>모델 관리에서 Qwen Image 2.1 모델을 다운로드하세요. 출력 크기는 선택한 해상도 또는 원본 비율을 따릅니다.</p>
 
@@ -2871,7 +2893,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <section class="creator-form-panel" data-creator-panel="real" hidden>
                   <div class="creator-section-heading"><div><h3>Real · 실사 이미지</h3><p id="creatorRealModelDescription">Krea 2 Turbo INT8 · 텍스트 생성 / R2I 레퍼런스</p></div><span class="creator-badge real" id="creatorRealModelBadge">KREA 2</span></div>
                   <div class="creator-image-mode-bar" id="creatorRealModeBar">
-                    <select id="creatorRealMode" aria-label="실사 생성 모드"><option value="text">텍스트 생성</option><option value="random">전체 태그 랜덤</option><option value="reference">R2I</option><option value="inpaint">부분 수정 · 인페인트</option><option value="edit">이미지 편집 · Identity Edit V2</option></select><label class="creator-lora-toggle"><input id="fineUseReference" type="checkbox"><span><strong>레퍼런스 사용 · R2I<button type="button" class="gs-help-btn" data-help-title="실사 레퍼런스 (R2I)" data-help="인물·대상의 사진을 참고해 새로운 장면의 실사 이미지를 생성합니다.\n• 강도(0~1.2): 0은 미사용, 높일수록 구도·포즈까지 강하게 따릅니다. (권장 0.85)" aria-label="R2I 도움말" aria-expanded="false">?</button></strong><small>인물·대상 사진으로 새 장면을 생성합니다.</small></span></label>
+                    <select id="creatorRealMode" aria-label="실사 생성 모드"><option value="text">텍스트 생성</option><option value="random">전체 태그 랜덤</option><option value="reference">R2I</option><option value="inpaint">부분 수정 · 인페인트</option><option value="edit">이미지 편집 · Identity Edit V2</option></select><label class="creator-lora-toggle"><input id="fineUseReference" type="checkbox"><span><strong>레퍼런스 사용 · R2I<button type="button" class="gs-help-btn" data-help-title="실사 레퍼런스 (R2I)" data-help="인물·대상의 사진을 참고해 새로운 장면의 실사 이미지를 생성합니다.\n• 강도(0~1.2): 0은 미사용, 높일수록 구도·포즈까지 강하게 따릅니다. (권장 0.85)" aria-label="R2I 도움말" aria-expanded="false">?</button></strong><small class="gs-tip-migrated">인물·대상 사진으로 새 장면을 생성합니다.</small></span></label>
                     
                     <label id="fineReferenceStrengthField" hidden title="0은 참조 없이 생성합니다. 1.0도 원본 100% 보존이 아닙니다. 높이면 포즈·구도까지 따라오거나 품질이 떨어질 수 있습니다. 원하는 포즈·배경은 프롬프트에 지정하세요."><span>참조 강도 · 0~1.2</span><input id="fineReferenceStrength" type="number" min="0" max="1.2" step="0.05" value="0.85"></label>
                     
@@ -3042,9 +3064,9 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <label class="creator-field"><span>제외 태그 · 랜덤 모드 전용</span><textarea id="creatorAnimaRandomNegative" rows="2" placeholder="생성에서 제외할 태그">worst quality, low quality, blurry, bad hands, extra fingers, text, watermark</textarea></label>
                     <small id="creatorAnimaRandomStatus" role="status" aria-live="polite"></small>
                   </div>
-                  <label class="creator-field creator-mode-prompt" id="creatorAnimaTextPromptField"><span>텍스트 → 이미지 프롬프트</span><textarea id="creatorAnimaPrompt" rows="8">masterpiece, best quality, score_7, safe, 1girl, solo, short black hair, red scarf, standing on a train platform at sunset, wind, expressive eyes, clean lineart, detailed background, cinematic composition</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
-                  <label class="creator-field creator-mode-prompt" id="creatorAnimaImagePromptField" hidden><span>이미지 → 이미지 프롬프트</span><textarea id="creatorAnimaImagePrompt" rows="8" placeholder="목표 화풍·색감·조명과 유지할 핵심 외형 위주로 적어 주세요. 예: 따뜻한 수채화 애니메이션 일러스트, 파스텔 톤, 부드러운 조명"></textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>일반 img2img 방식입니다(원본 이미지를 VLM으로 자동 분석하지 않음). 목표 화풍·색감·유지할 외형 위주로 입력하세요. 더블클릭으로 가중치를 조절합니다.</small></div></label>
-                  <label class="creator-field creator-mode-prompt" id="creatorAnimaNudePromptField" hidden title="비우면 워크플로의 누드 태그를 사용합니다. 자동 변환은 이 모드에서 하지 않습니다."><span>누드 필터 프롬프트</span><textarea id="creatorAnimaNudePrompt" rows="3">masterpiece, best quality, score_7, (nude, completely nude, naked, uncensored, :2)</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
+                  <label class="creator-field creator-mode-prompt" id="creatorAnimaTextPromptField"><span>텍스트 → 이미지 프롬프트</span><textarea id="creatorAnimaPrompt" rows="8">masterpiece, best quality, score_7, safe, 1girl, solo, short black hair, red scarf, standing on a train platform at sunset, wind, expressive eyes, clean lineart, detailed background, cinematic composition</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><button type="button" class="gs-help-btn" data-help-title="프롬프트 가중치 조절" data-help="문구를 더블클릭하거나 선택한 뒤 + / − 버튼을 누르면 가중치가 0.1씩 바뀝니다." aria-label="가중치 도움말" aria-expanded="false">?</button><small class="gs-tip-migrated">문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
+                  <label class="creator-field creator-mode-prompt" id="creatorAnimaImagePromptField" hidden><span>이미지 → 이미지 프롬프트</span><textarea id="creatorAnimaImagePrompt" rows="8" placeholder="목표 화풍·색감·조명과 유지할 핵심 외형 위주로 적어 주세요. 예: 따뜻한 수채화 애니메이션 일러스트, 파스텔 톤, 부드러운 조명"></textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><button type="button" class="gs-help-btn" data-help-title="이미지 → 이미지 프롬프트 안내" data-help="일반 img2img 방식(VLM 자동 분석 미사용)입니다. 목표 화풍·색감·유지할 외형 위주로 입력하세요. 더블클릭으로 가중치를 조절합니다." aria-label="도움말" aria-expanded="false">?</button><small class="gs-tip-migrated">일반 img2img 방식입니다(원본 이미지를 VLM으로 자동 분석하지 않음). 목표 화풍·색감·유지할 외형 위주로 입력하세요. 더블클릭으로 가중치를 조절합니다.</small></div></label>
+                  <label class="creator-field creator-mode-prompt" id="creatorAnimaNudePromptField" hidden title="비우면 워크플로의 누드 태그를 사용합니다. 자동 변환은 이 모드에서 하지 않습니다."><span>누드 필터 프롬프트</span><textarea id="creatorAnimaNudePrompt" rows="3">masterpiece, best quality, score_7, (nude, completely nude, naked, uncensored, :2)</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><button type="button" class="gs-help-btn" data-help-title="프롬프트 가중치 조절" data-help="문구를 더블클릭하거나 선택한 뒤 + / − 버튼을 누르면 가중치가 0.1씩 바뀝니다." aria-label="가중치 도움말" aria-expanded="false">?</button><small class="gs-tip-migrated">문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
                   <p id="creatorAnimaNudeNote" hidden title="올린 사진을 1메가픽셀로 맞춘 뒤 같은 구도를 유지하고 프롬프트대로 다시 그립니다. 네거티브는 쓰지 않습니다.">Anima Edit · Comradeship · LoRA 1.0 · Cosmos 참조 1 · Euler A + Simple · 3스텝 · CFG 1 · 1MP</p>
                   <div class="creator-source-row creator-image-source-row" id="creatorAnimaSourceRow" hidden>
                     <div class="creator-source-preview" id="creatorAnimaSourcePreview" hidden><img alt="Anima 이미지 편집 원본 미리보기"><small hidden>이미지를 불러올 수 없습니다. 다시 선택해 주세요.</small></div>
@@ -3060,7 +3082,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                     <small id="creatorAnimaImageOutputInfo" class="creator-model-note">원본 이미지를 고르면 16px 정렬 및 실제 생성 크기를 계산해 표시합니다.</small>
                   </div>
-                  <label class="creator-field" id="creatorAnimaNegativeField"><span>네거티브 프롬프트</span><textarea id="creatorAnimaNegative" rows="3">worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><small>문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
+                  <label class="creator-field" id="creatorAnimaNegativeField"><span>네거티브 프롬프트</span><textarea id="creatorAnimaNegative" rows="3">worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts</textarea><div class="creator-prompt-assist" data-assist="anima"><button type="button" data-emphasis="0.1" aria-label="강조" title="선택한 문구, 또는 커서 위치의 문구를 0.1씩 강하게 합니다.">+</button><button type="button" data-emphasis="-0.1" aria-label="약화" title="선택한 문구를 0.1씩 약하게 합니다. 1.0이 되면 괄호를 풉니다.">−</button><button type="button" class="gs-help-btn" data-help-title="프롬프트 가중치 조절" data-help="문구를 더블클릭하거나 선택한 뒤 + / − 버튼을 누르면 가중치가 0.1씩 바뀝니다." aria-label="가중치 도움말" aria-expanded="false">?</button><small class="gs-tip-migrated">문구를 더블클릭하면 가중치를 조절합니다. 강조·약화는 0.1씩 바꿉니다.</small></div></label>
                   <details class="creator-memo" id="creatorAnimaMemoField"><summary>메모 · 생성에 반영되지 않음</summary><textarea id="creatorAnimaMemo" rows="2" placeholder="개인 메모를 적어 두세요. 프롬프트와 함께 자동 저장됩니다."></textarea></details>
                   <div id="creatorAnimaStyleDnaHost">
                     <section class="creator-anima-lora creator-feature-test sdna-panel" id="creatorStyleDnaPanel" hidden>
@@ -3161,7 +3183,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   </div>
                   <section class="creator-anima-lora creator-feature-test" id="creatorAnimaSnapRefPanel">
                     <div class="creator-lora-head">
-                      <label class="creator-lora-master"><input id="creatorAnimaUseSnapRef" type="checkbox" aria-controls="creatorAnimaSnapRefSettings" aria-expanded="false"><span><strong>SnapRef v3<button type="button" class="gs-help-btn" data-help-title="SnapRef v3 참조 생성" data-help="LoRA 학습 없이 최대 8장의 사진으로 캐릭터나 화풍을 유지한 채 새 장면을 생성합니다.\n• Anima Base v1.0 및 Turbo v1.2 / v1.2b 모델에서 가장 잘 동작합니다.\n• 끄면 기존 텍스트→이미지 생성 그대로 실행됩니다." aria-label="SnapRef v3 도움말" aria-expanded="false">?</button></strong><small id="creatorAnimaSnapRefIntro">사진(최대 8장)으로 캐릭터나 화풍을 유지해 생성합니다. 끄면 일반 생성입니다.</small></span></label>
+                      <label class="creator-lora-master"><input id="creatorAnimaUseSnapRef" type="checkbox" aria-controls="creatorAnimaSnapRefSettings" aria-expanded="false"><span><strong>SnapRef v3<button type="button" class="gs-help-btn" data-help-title="SnapRef v3 참조 생성" data-help="LoRA 학습 없이 최대 8장의 사진으로 캐릭터나 화풍을 유지한 채 새 장면을 생성합니다.\n• Anima Base v1.0 및 Turbo v1.2 / v1.2b 모델에서 가장 잘 동작합니다.\n• 끄면 기존 텍스트→이미지 생성 그대로 실행됩니다." aria-label="SnapRef v3 도움말" aria-expanded="false">?</button></strong><small id="creatorAnimaSnapRefIntro" class="gs-tip-migrated">사진(최대 8장)으로 캐릭터나 화풍을 유지해 생성합니다. 끄면 일반 생성입니다.</small></span></label>
                       <button class="creator-fold" id="creatorAnimaSnapRefFold" type="button" hidden>접기</button>
                     </div>
                     <small class="creator-fold-summary" id="creatorAnimaSnapRefSummary" hidden></small>
@@ -3284,7 +3306,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   </section>
                   <section class="creator-anima-lora creator-feature-test" id="creatorAnimaRsPanel">
                     <div class="creator-lora-head">
-                      <label class="creator-lora-master"><input id="creatorAnimaUseRsSampler" type="checkbox" aria-controls="creatorAnimaRsSettings" aria-expanded="false"><span><strong>다인 샘플러<button type="button" class="gs-help-btn" data-help-title="다인 샘플러 (세미콜론 영역 분할)" data-help="• 프롬프트를 세미콜론(;)으로 2~6명까지 나누어 화면 왼쪽부터 영역을 분리해 그립니다.\n• 각 칸에는 인물 이름·머리·옷만 적고, 배경·조명·작가 태그는 아래 '공통 장면'에 적으세요.\n• 자동 변환을 켜두면 자연어 요청도 인물 2~6명과 공통 장면으로 자동 분할됩니다. (이미지→이미지·누드 필터 제외)" aria-label="다인 샘플러 도움말" aria-expanded="false">?</button></strong><small>세미콜론(;)으로 나눈 인물마다 화면 영역을 분리해 그립니다.</small></span></label>
+                      <label class="creator-lora-master"><input id="creatorAnimaUseRsSampler" type="checkbox" aria-controls="creatorAnimaRsSettings" aria-expanded="false"><span><strong>다인 샘플러<button type="button" class="gs-help-btn" data-help-title="다인 샘플러 (세미콜론 영역 분할)" data-help="• 프롬프트를 세미콜론(;)으로 2~6명까지 나누어 화면 왼쪽부터 영역을 분리해 그립니다.\n• 각 칸에는 인물 이름·머리·옷만 적고, 배경·조명·작가 태그는 아래 '공통 장면'에 적으세요.\n• 자동 변환을 켜두면 자연어 요청도 인물 2~6명과 공통 장면으로 자동 분할됩니다. (이미지→이미지·누드 필터 제외)" aria-label="다인 샘플러 도움말" aria-expanded="false">?</button></strong><small class="gs-tip-migrated">세미콜론(;)으로 나눈 인물마다 화면 영역을 분리해 그립니다.</small></span></label>
                       <button class="creator-fold" id="creatorAnimaRsFold" type="button" hidden>접기</button>
                     </div>
                     <small class="creator-fold-summary" id="creatorAnimaRsSummary" hidden></small>
@@ -3305,7 +3327,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   </section>
                   <section class="creator-anima-lora creator-feature-test gs-cam3d-panel" id="creatorAnimaCameraPanel">
                     <div class="creator-lora-head">
-                      <label class="creator-lora-master"><input id="creatorAnimaUseCamera" type="checkbox" aria-controls="creatorAnimaCameraSettings" aria-expanded="false"><span><strong>카메라 각도<button type="button" class="gs-help-btn" data-help-title="카메라 각도 조절" data-help="좌우·상하·거리·기울기 값으로 구도·시점 토큰만 생성해 카메라 물체 렌더링 없이 구도를 제어합니다. 필요 시 선택적으로 LoRA(기본 0)를 더할 수 있으며, 다인 샘플러와 같이 사용할 수 있습니다." aria-label="카메라 도움말" aria-expanded="false">?</button></strong><small>구도·시점 토큰 중심으로 카메라 소품 없이 시점을 제어합니다.</small></span></label>
+                      <label class="creator-lora-master"><input id="creatorAnimaUseCamera" type="checkbox" aria-controls="creatorAnimaCameraSettings" aria-expanded="false"><span><strong>카메라 각도<button type="button" class="gs-help-btn" data-help-title="카메라 각도 조절" data-help="좌우·상하·거리·기울기 값으로 구도·시점 토큰만 생성해 카메라 물체 렌더링 없이 구도를 제어합니다. 필요 시 선택적으로 LoRA(기본 0)를 더할 수 있으며, 다인 샘플러와 같이 사용할 수 있습니다." aria-label="카메라 도움말" aria-expanded="false">?</button></strong><small class="gs-tip-migrated">구도·시점 토큰 중심으로 카메라 소품 없이 시점을 제어합니다.</small></span></label>
                       <div class="gs-cam3d-head-actions">
                         <button class="gs-cam3d-reset-btn" id="creatorAnimaCameraReset" type="button">초기화</button>
                         <button class="creator-fold" id="creatorAnimaCameraFold" type="button" hidden>접기</button>
@@ -3354,7 +3376,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                   </section>
                   <section class="creator-anima-lora" id="creatorAnimaUserLora">
-                    <label class="creator-lora-master"><input id="creatorAnimaUseLoras" type="checkbox"><span><strong>LoRA 기능 활성화</strong><small>설치된 LoRA를 인식해 2D 생성에 최대 4개까지 적용합니다.</small></span></label>
+                    <label class="creator-lora-master"><input id="creatorAnimaUseLoras" type="checkbox"><span><strong>LoRA 기능 활성화<button type="button" class="gs-help-btn" data-help-title="Anima 2D LoRA" data-help="설치된 LoRA를 인식해 2D 생성에 최대 4개까지 적용합니다." aria-label="LoRA 도움말" aria-expanded="false">?</button></strong><small class="gs-tip-migrated">설치된 LoRA를 인식해 2D 생성에 최대 4개까지 적용합니다.</small></span></label>
                     <div class="creator-lora-settings" id="creatorAnimaLoraSettings" hidden>
                       <div class="creator-lora-heading"><div><strong>2D LoRA</strong><small id="creatorAnimaLoraStatus">설치된 LoRA를 확인하는 중입니다.</small></div><button id="creatorRefreshAnimaLoras" type="button">다시 인식</button></div>
                       <div class="creator-lora-list" id="creatorAnimaLoraList"></div>
@@ -3390,7 +3412,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 </section>
 
                 <section class="creator-form-panel meta-inspector" data-creator-panel="meta" hidden id="creatorMetaPanel">
-                  <div class="creator-section-heading"><div><h3>메타데이터 분석</h3><p>만든 이미지와 PC의 이미지·영상을 이 컴퓨터에서만 읽습니다. 원본은 바꾸지 않고, 주소 분석·자동 다운로드·워크플로 실행은 하지 않습니다.</p></div></div>
+                  <div class="creator-section-heading"><div><h3>메타데이터 분석 <button type="button" class="gs-help-btn" data-help-title="로컬 메타데이터 검사" data-help="만든 이미지와 PC의 이미지·영상을 이 컴퓨터에서만 읽습니다. 원본은 바꾸지 않고, 주소 분석·자동 다운로드·워크플로 실행은 하지 않습니다." aria-label="메타데이터 도움말" aria-expanded="false">?</button></h3><p class="gs-tip-migrated">만든 이미지와 PC의 이미지·영상을 이 컴퓨터에서만 읽습니다. 원본은 바꾸지 않고, 주소 분석·자동 다운로드·워크플로 실행은 하지 않습니다.</p></div></div>
                   <div class="meta-drop" id="metaDrop">
                     <strong>파일을 놓거나 붙여넣으세요</strong>
                     <p>PNG, JPEG, WebP, MP4, WebM. 여러 파일을 한 번에 고를 수 있습니다. Ctrl+V로 클립보드 이미지도 읽습니다.</p>
@@ -3973,7 +3995,7 @@ spellcheck="false" autocomplete="off">
               <input type="checkbox" id="creatorPromptTranslateInput" checked>
               <span>크리에이터 프롬프트 자동 변환<button type="button" class="gs-help-btn" data-help-title="프롬프트 자동 변환" data-help="켜면 한국어 요청을 각 이미지·영상 모델의 공식 지침에 맞는 영문 프롬프트로 자동 변환합니다.\n• 끄면 입력한 문구나 Danbooru 태그를 수정 없이 그대로 사용합니다." aria-label="자동 변환 도움말" aria-expanded="false">?</button></span>
             </span>
-            <small>한글 요청을 모델별 공식 영문 프롬프트로 바꿉니다. 직접 태그 입력 시 끄세요.</small>
+            <small class="gs-tip-migrated">한글 요청을 모델별 공식 영문 프롬프트로 바꿉니다. 직접 태그 입력 시 끄세요.</small>
           </label>
           <label class="full-label">콘텐츠 수위<button type="button" class="gs-help-btn" data-help-title="콘텐츠 수위 등급" data-help="프롬프트 변환 지침과 네거티브 프롬프트에 수위 기준이 반영됩니다.\n• Anima 모델은 선택한 수위에 맞춰 safe / sensitive / nsfw / explicit 태그가 자동 삽입됩니다." aria-label="수위 도움말" aria-expanded="false">?</button>
             <select id="creatorSafetyLevelInput">
@@ -3982,7 +4004,7 @@ spellcheck="false" autocomplete="off">
               <option value="nsfw">성인 (NSFW) · 성인 대상 노출·성적 표현</option>
               <option value="explicit">노골적 (Explicit) · 노골적 성적 묘사</option>
             </select>
-            <small>프롬프트 변환과 Anima 안전 태그(safe~explicit)에 반영됩니다.</small>
+            <small class="gs-tip-migrated">프롬프트 변환과 Anima 안전 태그(safe~explicit)에 반영됩니다.</small>
           </label>
           <label class="full-label">프롬프트 변환 충실도<button type="button" class="gs-help-btn" data-help-title="변환 충실도" data-help="• 설명에 충실: 없는 요소를 새로 지어내지 않고 요청한 내용만 영문 태그/문장으로 옮깁니다.\n• 균형: 명시된 요소는 지키고 빈 배경만 자연스럽게 채웁니다.\n• 창작 확장: 분위기·조명·세부 묘사를 풍성하게 보탭니다." aria-label="변환 충실도 도움말" aria-expanded="false">?</button>
             <select id="creatorFidelityLevelInput">
@@ -3990,28 +4012,28 @@ spellcheck="false" autocomplete="off">
               <option value="balanced">균형 · 명시된 요소 유지, 빈 곳만 자연스럽게 보완</option>
               <option value="creative">창작 확장 · 분위기·디테일을 적극적으로 풍부하게</option>
             </select>
-            <small>자동 변환 시 입력에 없는 분위기·배경을 얼마나 보완할지 정합니다.</small>
+            <small class="gs-tip-migrated">자동 변환 시 입력에 없는 분위기·배경을 얼마나 보완할지 정합니다.</small>
           </label>
           <label class="full-label creator-translate-setting">
             <span class="toggle-row">
               <input type="checkbox" id="creatorConvertedNegativeInput">
               <span>이미지 생성에 변환 네거티브 적용<button type="button" class="gs-help-btn" data-help-title="변환 네거티브 자동 적용" data-help="켜면 자동 변환 시 모델·수위에 맞춰 추천한 네거티브 프롬프트를 생성에 적용합니다.\n• 끄면 각 탭의 네거티브 입력칸 값(또는 기본값)을 그대로 사용합니다." aria-label="변환 네거티브 도움말" aria-expanded="false">?</button></span>
             </span>
-            <small>켜면 자동 변환이 추천한 네거티브를 생성에 넣습니다. 끄면 각 탭 입력칸을 씁니다.</small>
+            <small class="gs-tip-migrated">켜면 자동 변환이 추천한 네거티브를 생성에 넣습니다. 끄면 각 탭 입력칸을 씁니다.</small>
           </label>
           <label class="full-label creator-translate-setting">
             <span class="toggle-row">
               <input type="checkbox" id="creatorSamplerRecommendInput">
               <span>추천 스텝·CFG로 생성<button type="button" class="gs-help-btn" data-help-title="추천 스텝·CFG 사용" data-help="입력칸 숫자를 덮어쓰지 않고, 실제 생성 시 모델·모드별 공식 권장 스텝과 CFG를 적용합니다.\n• Krea 2 (8/1), Anima Base(40/4.5)·Turbo(8/1), Qwen(40/1), MOSS(50/3)" aria-label="추천 스텝 도움말" aria-expanded="false">?</button></span>
             </span>
-            <small>입력칸을 바꾸지 않고 생성 시 모델·모드별 권장 스텝·CFG를 적용합니다.</small>
+            <small class="gs-tip-migrated">입력칸을 바꾸지 않고 생성 시 모델·모드별 권장 스텝·CFG를 적용합니다.</small>
           </label>
           <label class="full-label creator-translate-setting">
             <span class="toggle-row">
               <input type="checkbox" id="creatorCharacterAppearanceInput">
               <span>실사 변환에 캐릭터 외모 반영<button type="button" class="gs-help-btn" data-help-title="실사 변환 캐릭터 외모 보완" data-help="켜면 Krea 2, Qwen, MOSS, 영상 변환 시 캐릭터 이름에 맞는 Danbooru 외모(머리·눈·의상)를 보탭니다.\n• 일반 실사 인물이 애니 캐릭터로 오인되는 걸 막으려면 끄세요. (Anima는 항상 반영)" aria-label="외모 반영 도움말" aria-expanded="false">?</button></span>
             </span>
-            <small>켜면 실사·영상 변환에도 캐릭터 외모 태그를 보탭니다. (Anima는 항상 반영)</small>
+            <small class="gs-tip-migrated">켜면 실사·영상 변환에도 캐릭터 외모 태그를 보탭니다. (Anima는 항상 반영)</small>
           </label>
         </section>
 
