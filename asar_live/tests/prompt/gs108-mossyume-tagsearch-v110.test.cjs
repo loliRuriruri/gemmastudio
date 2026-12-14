@@ -356,7 +356,7 @@ test('2. Moss.build UNETLoader, ER-SDE graph compilation, and prompt policy/cach
   assert.equal(latent.inputs.height, 2048);
 
   // Prompt policy preservation & MossYume branch isolation
-  assert.equal(promptExtractor.PROMPT_POLICY_REVISION, 'gs108-official-presets-v3.2-20261204');
+  assert.equal(promptExtractor.PROMPT_POLICY_REVISION, 'gs108-official-presets-v3.3-20261214');
   assert.equal(promptExtractor.mossProfile('MossYume_v02_int8_convrot.safetensors'), 'yume');
   assert.equal(promptExtractor.mossProfile('moss_image_base_int8_convrot.safetensors'), 'base');
   assert.equal(promptExtractor.mossProfile('moss_image_sft_int8_convrot.safetensors'), 'sft');

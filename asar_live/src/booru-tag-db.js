@@ -15,6 +15,8 @@ const CATEGORY_LABELS = Object.freeze({
   9: '등급'
 });
 
+const POPULAR_NOISE_TAG_RE = /^(?:commentary|commentary_request|english_commentary|partial_commentary|translated|translation_request|check_translation|bad_id|bad_pixiv_id|bad_twitter_id|bad_source|bad_link|md5_mismatch|duplicate|third-party_edit|annotated|revision|pixel-perfect_duplicate|sample_watermark|web_address|artist_name|signature|dated|watermark|username|twitter_username|pixiv_id|patreon_username|fanbox_username|paid_reward|paid_reward_available|commission|check_character|character_request|tagme|copyright_request|artist_request|source_request|meta|score_\d+(?:_(?:up|down))?)$/i;
+
 const KOREAN_GENERAL_TERMS = Object.freeze([
   ['swimsuit', '수영복', ['스윔수트']],
   ['bikini', '비키니', ['비키니 수영복']],
@@ -544,6 +546,43 @@ function createBooruTagDb(options = {}) {
     };
   }
 
+  function popular(opts = {}) {
+    const loaded = ensureLoaded();
+    const limit = Math.max(1, Math.min(100, Number(opts.limit) || 30));
+    const catList = Array.isArray(opts.categories)
+      ? opts.categories.map(Number).filter(Number.isFinite)
+      : (opts.category != null && opts.category !== '' ? [Number(opts.category)].filter(Number.isFinite) : []);
+    const catSet = catList.length ? new Set(catList) : null;
+    const excludeNoise = opts.excludeNoise === true;
+    const items = [];
+
+    for (let i = 0; i < loaded.entries.length; i += 1) {
+      const entry = loaded.entries[i];
+      if (catSet && !catSet.has(entry.category)) continue;
+      if (excludeNoise && POPULAR_NOISE_TAG_RE.test(entry.tag)) continue;
+      items.push({
+        tag: entry.tag,
+        display: entry.display,
+        category: entry.category,
+        categoryLabel: entry.categoryLabel,
+        count: entry.count,
+        aliases: entry.aliases,
+        ko: entry.ko,
+        matchedVia: 'popular',
+        insertPrefix: entry.category === 1 && opts.artistPrefix ? '@' : ''
+      });
+      if (items.length >= limit) break;
+    }
+
+    return {
+      ok: true,
+      items,
+      dbSource: loaded.dbSource,
+      versionDate: loaded.versionDate,
+      rowCount: loaded.entries.length
+    };
+  }
+
   async function checkForUpdate(fetchImpl = globalThis.fetch) {
     const cur = status();
     if (typeof fetchImpl !== 'function') {
@@ -639,6 +678,7 @@ function createBooruTagDb(options = {}) {
     ensureLoaded,
     status,
     search,
+    popular,
     lookupTag,
     checkForUpdate,
     updateFromHuggingFace

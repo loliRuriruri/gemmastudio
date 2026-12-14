@@ -5462,12 +5462,18 @@ function stampCreatorStyles(options) {
   stampCreatorShared(options, withCreatorStyles);
 }
 
-function showCreatorStyleSuggest(field, rows) {
+function showCreatorStyleSuggest(field, rows, opts = {}) {
   const box = creatorStyleBox();
   box.replaceChildren();
   if (!rows.length) {
     closeCreatorStyleSuggest();
     return;
+  }
+  if (opts && opts.title) {
+    const head = document.createElement('div');
+    head.className = 'creator-suggest-head';
+    head.textContent = opts.title;
+    box.append(head);
   }
   creatorStyleItems = rows;
   rows.forEach((row, index) => {
@@ -5477,7 +5483,7 @@ function showCreatorStyleSuggest(field, rows) {
     const name = document.createElement('strong');
     name.textContent = row.name;
     const count = document.createElement('small');
-    count.textContent = [row.categoryLabel, row.count ? Number(row.count).toLocaleString('ko-KR') : ''].filter(Boolean).join(' · ');
+    count.textContent = [row.categoryLabel, row.ko, row.count ? Number(row.count).toLocaleString('ko-KR') : ''].filter(Boolean).join(' · ');
     button.append(name, count);
     button.addEventListener('mousedown', event => event.preventDefault());
     button.addEventListener('mouseenter', () => markCreatorStyleActive(index));
@@ -5583,14 +5589,19 @@ async function runCreatorStyleSearch(field, seq) {
   if (seq === creatorStyleSeq) creatorStyleInflight = false;
   if (seq !== creatorStyleSeq || document.activeElement !== field) return;
   const picked = new Set((creatorStylePicks[state.creatorTab] || []).map(item => item.tag));
-  const usable = (Array.isArray(rows) ? rows : []).filter(row => row && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, 12);
-  showCreatorStyleSuggest(field, usable);
+  const maxRows = raw ? 12 : 30;
+  const usable = (Array.isArray(rows) ? rows : []).filter(row => row && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, maxRows);
+  showCreatorStyleSuggest(field, usable, { title: raw ? '' : '인기 작품·시리즈 순 TOP 30' });
 }
 
-function scheduleCreatorStyleSearch(field) {
+function scheduleCreatorStyleSearch(field, delay = 250) {
   clearTimeout(creatorStyleTimer);
   const seq = ++creatorStyleSeq;
-  creatorStyleTimer = setTimeout(() => runCreatorStyleSearch(field, seq), 250);
+  if (delay <= 0) {
+    runCreatorStyleSearch(field, seq);
+    return;
+  }
+  creatorStyleTimer = setTimeout(() => runCreatorStyleSearch(field, seq), delay);
 }
 
 function onCreatorStyleKeydown(field, event) {
@@ -5611,12 +5622,18 @@ function onCreatorStyleKeydown(field, event) {
   }
 }
 
-function showCreatorTagSuggest(field, rows) {
+function showCreatorTagSuggest(field, rows, opts = {}) {
   const box = creatorTagBox();
   box.replaceChildren();
   if (!rows.length) {
     closeCreatorTagSuggest();
     return;
+  }
+  if (opts && opts.title) {
+    const head = document.createElement('div');
+    head.className = 'creator-suggest-head';
+    head.textContent = opts.title;
+    box.append(head);
   }
   creatorTagItems = rows;
   rows.forEach((row, index) => {
@@ -5626,7 +5643,7 @@ function showCreatorTagSuggest(field, rows) {
     const name = document.createElement('strong');
     name.textContent = row.name;
     const count = document.createElement('small');
-    count.textContent = [row.categoryLabel, row.count ? Number(row.count).toLocaleString('ko-KR') : ''].filter(Boolean).join(' · ');
+    count.textContent = [row.categoryLabel, row.ko, row.count ? Number(row.count).toLocaleString('ko-KR') : ''].filter(Boolean).join(' · ');
     button.append(name, count);
     button.addEventListener('mousedown', event => event.preventDefault());
     button.addEventListener('mouseenter', () => markCreatorTagActive(index));
@@ -5673,7 +5690,7 @@ async function runCreatorTagSearch(field, seq) {
   const raw = String(field.value || '').trim();
   const openBox = document.getElementById('creatorTagSuggest');
   if (!raw && openBox && !openBox.hidden) return;
-  const query = PromptExtractor.tagQuery(field.value);
+  const query = raw ? PromptExtractor.tagQuery(field.value) : '';
   const noticeSearch = status => {
     if (typeof showToast !== 'function') return;
     const text = status === 'empty' ? '검색 결과 없음' : status === 'structure' ? '검색 응답 형식 오류' : (status === 'unavailable' || status === 'error') ? '검색 출처 오류' : status === 'unmapped' ? '미등록' : '';
@@ -5706,21 +5723,26 @@ async function runCreatorTagSearch(field, seq) {
   creatorTagInflight = true;
   let rows = [];
   try {
-    rows = await window.gemma.searchDanbooruTags(query);
+    rows = await window.gemma.searchDanbooruTags(raw ? query : '');
   } catch {
     rows = [];
   }
   if (seq === creatorTagSeq) creatorTagInflight = false;
   if (seq !== creatorTagSeq || document.activeElement !== field) return;
   const picked = new Set((creatorTagPicks[state.creatorTab] || []).map(item => item.tag));
-  const usable = (Array.isArray(rows) ? rows : []).filter(row => row && /^[a-z0-9_()]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, 8);
-  showCreatorTagSuggest(field, usable);
+  const maxRows = raw ? 8 : 30;
+  const usable = (Array.isArray(rows) ? rows : []).filter(row => row && /^[a-z0-9_()]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, maxRows);
+  showCreatorTagSuggest(field, usable, { title: raw ? '' : '인기 태그 순 TOP 30' });
 }
 
-function scheduleCreatorTagSearch(field) {
+function scheduleCreatorTagSearch(field, delay = 250) {
   clearTimeout(creatorTagTimer);
   const seq = ++creatorTagSeq;
-  creatorTagTimer = setTimeout(() => runCreatorTagSearch(field, seq), 250);
+  if (delay <= 0) {
+    runCreatorTagSearch(field, seq);
+    return;
+  }
+  creatorTagTimer = setTimeout(() => runCreatorTagSearch(field, seq), delay);
 }
 
 function onCreatorTagKeydown(field, event) {
@@ -5781,12 +5803,18 @@ function stampCreatorArtists(options) {
   stampCreatorShared(options, withCreatorArtists);
 }
 
-function showCreatorArtistSuggest(field, rows) {
+function showCreatorArtistSuggest(field, rows, opts = {}) {
   const box = creatorArtistBox();
   box.replaceChildren();
   if (!rows.length) {
     closeCreatorArtistSuggest();
     return;
+  }
+  if (opts && opts.title) {
+    const head = document.createElement('div');
+    head.className = 'creator-suggest-head';
+    head.textContent = opts.title;
+    box.append(head);
   }
   creatorArtistItems = rows;
   rows.forEach((row, index) => {
@@ -5796,7 +5824,7 @@ function showCreatorArtistSuggest(field, rows) {
     const name = document.createElement('strong');
     name.textContent = row.name;
     const count = document.createElement('small');
-    count.textContent = row.count ? Number(row.count).toLocaleString('ko-KR') : '';
+    count.textContent = [row.categoryLabel, row.ko, row.count ? Number(row.count).toLocaleString('ko-KR') : ''].filter(Boolean).join(' · ');
     button.append(name, count);
     button.addEventListener('mousedown', event => event.preventDefault());
     button.addEventListener('mouseenter', () => markCreatorArtistActive(index));
@@ -5901,14 +5929,19 @@ async function runCreatorArtistSearch(field, seq) {
   if (seq === creatorArtistSeq) creatorArtistInflight = false;
   if (seq !== creatorArtistSeq || document.activeElement !== field) return;
   const picked = new Set((creatorArtistPicks[state.creatorTab] || []).map(item => item.tag));
-  const usable = (Array.isArray(rows) ? rows : []).filter(row => row && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, 12);
-  showCreatorArtistSuggest(field, usable);
+  const maxRows = raw ? 12 : 30;
+  const usable = (Array.isArray(rows) ? rows : []).filter(row => row && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')) && row.name && !picked.has(row.tag)).slice(0, maxRows);
+  showCreatorArtistSuggest(field, usable, { title: raw ? '' : '인기 작가 순 TOP 30' });
 }
 
-function scheduleCreatorArtistSearch(field) {
+function scheduleCreatorArtistSearch(field, delay = 250) {
   clearTimeout(creatorArtistTimer);
   const seq = ++creatorArtistSeq;
-  creatorArtistTimer = setTimeout(() => runCreatorArtistSearch(field, seq), 250);
+  if (delay <= 0) {
+    runCreatorArtistSearch(field, seq);
+    return;
+  }
+  creatorArtistTimer = setTimeout(() => runCreatorArtistSearch(field, seq), delay);
 }
 
 function onCreatorArtistKeydown(field, event) {
@@ -6367,7 +6400,11 @@ function bindCreatorPromptAssist() {
     field.addEventListener('focus', () => {
       closeCreatorTagSuggest();
       closeCreatorStyleSuggest();
-      if (!field.value.trim()) scheduleCreatorArtistSearch(field);
+      if (!field.value.trim()) scheduleCreatorArtistSearch(field, 0);
+    });
+    field.addEventListener('click', () => {
+      const box = document.getElementById('creatorArtistSuggest');
+      if (!field.value.trim() && (!box || box.hidden)) scheduleCreatorArtistSearch(field, 0);
     });
     field.addEventListener('blur', () => setTimeout(() => {
       if (document.activeElement !== field) closeCreatorArtistSuggest();
@@ -6378,7 +6415,15 @@ function bindCreatorPromptAssist() {
     tagField.dataset.tagAssist = '1';
     tagField.addEventListener('input', () => scheduleCreatorTagSearch(tagField));
     tagField.addEventListener('keydown', event => onCreatorTagKeydown(tagField, event));
-    tagField.addEventListener('focus', () => { closeCreatorArtistSuggest(); closeCreatorStyleSuggest(); });
+    tagField.addEventListener('focus', () => {
+      closeCreatorArtistSuggest();
+      closeCreatorStyleSuggest();
+      if (!tagField.value.trim()) scheduleCreatorTagSearch(tagField, 0);
+    });
+    tagField.addEventListener('click', () => {
+      const box = document.getElementById('creatorTagSuggest');
+      if (!tagField.value.trim() && (!box || box.hidden)) scheduleCreatorTagSearch(tagField, 0);
+    });
     tagField.addEventListener('blur', () => setTimeout(() => {
       if (document.activeElement !== tagField) closeCreatorTagSuggest();
     }, 120));
@@ -6391,7 +6436,11 @@ function bindCreatorPromptAssist() {
     styleField.addEventListener('focus', () => {
       closeCreatorArtistSuggest();
       closeCreatorTagSuggest();
-      if (!styleField.value.trim()) scheduleCreatorStyleSearch(styleField);
+      if (!styleField.value.trim()) scheduleCreatorStyleSearch(styleField, 0);
+    });
+    styleField.addEventListener('click', () => {
+      const box = document.getElementById('creatorStyleSuggest');
+      if (!styleField.value.trim() && (!box || box.hidden)) scheduleCreatorStyleSearch(styleField, 0);
     });
     styleField.addEventListener('blur', () => setTimeout(() => {
       if (document.activeElement !== styleField) closeCreatorStyleSuggest();

@@ -185,3 +185,103 @@ test('Phase 1 UI & IPC wiring present in index.html, preload.js, main.js, render
   assert.equal(main.includes("ipcMain.handle('booru-db:update'"), true);
   assert.equal(renderer.includes('BooruAutoComplete.init'), true);
 });
+
+test('BooruTagDb popular ranking supports empty artist, work, and filtered tag inputs offline', async () => {
+  const vm = require('node:vm');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'booru-pop-'));
+  try {
+    const rootDir = path.join(tmp, 'prompt-v2', 'danbooru-tags');
+    const activeDir = path.join(rootDir, 'active');
+    fs.mkdirSync(activeDir, { recursive: true });
+    const csv = [
+      SAMPLE_HDIFFUSION,
+      'commentary_request,5,6600000,""',
+      'bad_id,5,1500000,""',
+      'highres,5,8600000,""'
+    ].join('\n');
+    fs.writeFileSync(path.join(activeDir, 'danbooru-tags.csv'), csv, 'utf8');
+    fs.writeFileSync(path.join(activeDir, 'manifest.json'), JSON.stringify({ versionDate: '2026-12-13' }), 'utf8');
+    const db = BooruTagDb.createBooruTagDb({ rootDir });
+
+    assert.equal(db.search('').items.length, 0);
+
+    const artists = db.popular({ categories: [1], limit: 10 });
+    assert.deepEqual(artists.items.map(i => i.tag), ['wlop', 'artist_name_(circle)']);
+
+    const works = db.popular({ categories: [3], limit: 10 });
+    assert.deepEqual(works.items.map(i => i.tag), ['umamusume']);
+
+    const tags = db.popular({ categories: [0, 5], limit: 10, excludeNoise: true });
+    assert.equal(tags.items.some(i => i.tag === 'commentary_request' || i.tag === 'bad_id' || i.tag === 'score_7'), false);
+    assert.equal(tags.items[0].tag, '1girl');
+    assert.equal(tags.items[1].tag, 'highres');
+
+    const mainSrc = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8');
+    const PromptExtractor = require(path.join(SRC, 'prompt-extractor.js'));
+    const sliceFn = (name) => {
+      const idx = mainSrc.indexOf(`function ${name}(`);
+      const asyncIdx = mainSrc.indexOf(`async function ${name}(`);
+      const start = asyncIdx >= 0 && (idx < 0 || asyncIdx < idx) ? asyncIdx : idx;
+      let depth = 0;
+      const brace = mainSrc.indexOf('{', start);
+      for (let i = brace; i < mainSrc.length; i += 1) {
+        if (mainSrc[i] === '{') depth += 1;
+        else if (mainSrc[i] === '}') {
+          depth -= 1;
+          if (depth === 0) return mainSrc.slice(start, i + 1);
+        }
+      }
+      throw new Error(`Unclosed ${name}`);
+    };
+    let tagDbEnabled = true;
+    const ctx = vm.createContext({
+      booruTagDb: db,
+      PromptExtractor,
+      danbooruPopularReady: { artist: null, style: null, tag: null },
+      danbooruArtistAbort: null,
+      danbooruStyleAbort: null,
+      danbooruTagAbort: null,
+      localTagDbReady: () => tagDbEnabled,
+      localTagRows: () => [],
+      danbooruBlocked: () => true,
+      danbooruCountRows: rows => rows,
+      noteDanbooruResponse: () => {},
+      fetch: async () => { throw new Error('network should not be called'); },
+      AbortController,
+      setTimeout,
+      clearTimeout
+    });
+    vm.runInContext([
+      sliceFn('localBooruPopular'),
+      sliceFn('fetchDanbooruPopular'),
+      sliceFn('searchDanbooruArtists'),
+      sliceFn('searchDanbooruStyles'),
+      sliceFn('searchDanbooruTags')
+    ].join('\n\n'), ctx);
+
+    const aPop = await ctx.searchDanbooruArtists('');
+    assert.deepEqual(aPop.map(r => r.tag), ['wlop', 'artist_name_(circle)']);
+    const sPop = await ctx.searchDanbooruStyles('');
+    assert.deepEqual(sPop.map(r => r.tag), ['umamusume']);
+    const tPop = await ctx.searchDanbooruTags('');
+    assert.equal(tPop[0].tag, '1girl');
+    assert.equal(tPop[1].tag, 'highres');
+
+    // Fallback fetchDanbooruPopular path (when localTagDbReady() is false & danbooruBlocked() is true) still uses localBooruPopular
+    tagDbEnabled = false;
+    ctx.danbooruPopularReady = { artist: null, style: null, tag: null };
+    const tPopFallback = await ctx.searchDanbooruTags('');
+    assert.equal(tPopFallback[0].tag, '1girl');
+    assert.equal(tPopFallback[1].tag, 'highres');
+
+    const htmlSrc = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
+    const rendererSrc = fs.readFileSync(path.join(SRC, 'renderer.js'), 'utf8');
+    assert.equal(htmlSrc.includes('placeholder="인기 태그 순 · 검색"'), true);
+    assert.match(rendererSrc, /scheduleCreatorTagSearch\(tagField, 0\)/);
+    assert.match(rendererSrc, /인기 작가 순 TOP 30/);
+    assert.match(rendererSrc, /인기 작품·시리즈 순 TOP 30/);
+    assert.match(rendererSrc, /인기 태그 순 TOP 30/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

@@ -161,7 +161,7 @@ test('Count guard strips solo and never injects solo on multi-character or SnapR
 });
 
 test('PromptExtractor Anima fidelity instructions differentiate strict/balanced/creative and Base vs Turbo', () => {
-  assert.equal(PromptExtractor.PROMPT_POLICY_REVISION, 'gs108-official-presets-v3.2-20261204');
+  assert.equal(PromptExtractor.PROMPT_POLICY_REVISION, 'gs108-official-presets-v3.3-20261214');
   assert.equal(Boolean(PromptExtractor.ANIMA_PROMPT_POLICY_REVISION), true);
   assert.notEqual(PromptExtractor.ANIMA_PROMPT_POLICY_REVISION, PromptExtractor.PROMPT_POLICY_REVISION);
 
@@ -201,8 +201,8 @@ test('PromptExtractor Anima fidelity instructions differentiate strict/balanced/
   assert.equal(PromptExtractor.appearanceRule('anima').includes('Anima 변환에서는'), true);
 });
 
-test('High-safety ratings map nsfw->questionable and do not force sexual content onto ordinary scenes', () => {
-  assert.equal(PromptExtractor.safetyLevels.nsfw.animaTag, 'questionable');
+test('High-safety ratings map nsfw->nsfw and do not force sexual content onto ordinary scenes', () => {
+  assert.equal(PromptExtractor.safetyLevels.nsfw.animaTag, 'nsfw');
   assert.match(PromptExtractor.safetyLevels.nsfw.guidance, /ONLY if the user explicitly requests/i);
   assert.match(PromptExtractor.safetyLevels.explicit.guidance, /Do NOT inject unrequested sexual acts/i);
 
@@ -213,17 +213,16 @@ test('High-safety ratings map nsfw->questionable and do not force sexual content
     sourceText: '해변의 젠틸돈나',
     llmText: 'questionable, nsfw, 1girl, swimsuit, beach'
   });
-  assert.match(compiled.text, /^questionable, 1girl, solo, gentildonna \\\(umamusume\\\), swimsuit, beach$/);
-  assert.equal(AnimaCompiler.compileAnimaParts([], { profile: 'turbo', safety: 'questionable' }).text, 'questionable');
+  assert.match(compiled.text, /^nsfw, 1girl, solo, gentildonna \\\(umamusume\\\), swimsuit, beach$/);
+  assert.equal(AnimaCompiler.compileAnimaParts([], { profile: 'turbo', safety: 'nsfw' }).text, 'nsfw');
 
   const htmlSrc = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
-  assert.match(htmlSrc, /<option value="nsfw">성인 \(Questionable\)<\/option>/);
-  assert.match(htmlSrc, /safe \/ sensitive \/ questionable \/ explicit/);
+  assert.match(htmlSrc, /<option value="nsfw">/);
 
   const safetyCtx = vm.createContext({ PromptExtractor });
   vm.runInContext(sliceFunction(mainSrc, 'applyAnimaSafetyTag'), safetyCtx);
-  assert.equal(safetyCtx.applyAnimaSafetyTag('questionable, 1girl, onsen', 'nsfw'), 'questionable, 1girl, onsen');
-  assert.match(mainSrc, /안전 태그\(safe\/sensitive\/questionable\/explicit\)/);
+  assert.equal(safetyCtx.applyAnimaSafetyTag('nsfw, 1girl, onsen', 'nsfw'), 'nsfw, 1girl, onsen');
+  assert.match(mainSrc, /안전 태그\(safe\/sensitive\/nsfw\/explicit/);
 });
 
 test('resolveBindableCreatorPort avoids Windows blocked port 8313 and renderer initialize syncs safety/fidelity UI', async () => {

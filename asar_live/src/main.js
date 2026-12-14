@@ -8107,7 +8107,7 @@ function localPopularRows(category, limit = 20) {
 let danbooruArtistAbort = null;
 let danbooruTagAbort = null;
 let danbooruStyleAbort = null;
-const danbooruPopularReady = { artist: null, style: null };
+const danbooruPopularReady = { artist: null, style: null, tag: null };
 function danbooruCountRows(rows) {
   return (Array.isArray(rows) ? rows : []).map(row => ({
     value: row.name,
@@ -8139,10 +8139,65 @@ async function fetchDanbooruTagIndex(needle, controller, category) {
   if (!response.ok) return [];
   return danbooruCountRows(await response.json());
 }
+function localBooruPopular(kind, limit = 30) {
+  if (typeof booruTagDb === 'undefined' || !booruTagDb || typeof booruTagDb.popular !== 'function') return [];
+  try {
+    if (kind === 'artist') {
+      const res = booruTagDb.popular({ categories: [1], limit: limit + 10 });
+      return (Array.isArray(res?.items) ? res.items : [])
+        .filter(row => row && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')))
+        .map(row => ({
+          tag: row.tag,
+          name: row.display || String(row.tag).replace(/_/g, ' '),
+          count: Number(row.count) || 0,
+          category: 1,
+          categoryLabel: '작가',
+          ko: row.ko || ''
+        }))
+        .slice(0, limit);
+    }
+    if (kind === 'style') {
+      const res = booruTagDb.popular({ categories: [3], limit: limit + 10 });
+      return (Array.isArray(res?.items) ? res.items : [])
+        .filter(row => row && /^[a-z0-9_().\/-]+$/.test(String(row.tag || '')))
+        .map(row => ({
+          tag: row.tag,
+          name: row.display || String(row.tag).replace(/_/g, ' '),
+          count: Number(row.count) || 0,
+          category: 3,
+          categoryLabel: '작품',
+          ko: row.ko || ''
+        }))
+        .slice(0, limit);
+    }
+    if (kind === 'tag') {
+      const res = booruTagDb.popular({ categories: [0, 5], limit: limit + 15, excludeNoise: true });
+      return (Array.isArray(res?.items) ? res.items : [])
+        .filter(row => row && /^[a-z0-9_()]+$/.test(String(row.tag || '')))
+        .map(row => ({
+          tag: row.tag,
+          name: row.display || String(row.tag).replace(/_/g, ' '),
+          count: Number(row.count) || 0,
+          category: Number(row.category),
+          categoryLabel: row.categoryLabel || (Number(row.category) === 5 ? '메타' : '일반'),
+          ko: row.ko || ''
+        }))
+        .slice(0, limit);
+    }
+  } catch {
+    return [];
+  }
+  return [];
+}
 async function fetchDanbooruPopular(kind, controller) {
   if (danbooruPopularReady[kind]) return danbooruPopularReady[kind];
+  const local = localBooruPopular(kind, 30);
+  if (local.length) {
+    danbooruPopularReady[kind] = local;
+    return local;
+  }
   if (danbooruBlocked()) return [];
-  const category = kind === 'artist' ? '1' : '3';
+  const category = kind === 'artist' ? '1' : (kind === 'style' ? '3' : '0');
   const response = await fetch(
     'https://danbooru.donmai.us/tags.json?search[category]=' + category + '&search[order]=count&limit=20',
     {
@@ -8152,16 +8207,17 @@ async function fetchDanbooruPopular(kind, controller) {
   );
   noteDanbooruResponse(response);
   if (!response.ok) return [];
+  const rows = danbooruCountRows(await response.json());
   const parsed = kind === 'artist'
-    ? PromptExtractor.artistSuggestions(danbooruCountRows(await response.json()))
-    : PromptExtractor.styleSuggestions(danbooruCountRows(await response.json()));
+    ? PromptExtractor.artistSuggestions(rows)
+    : (kind === 'style' ? PromptExtractor.styleSuggestions(rows) : PromptExtractor.tagSuggestions(rows));
   if (parsed.length) danbooruPopularReady[kind] = parsed;
   return parsed;
 }
 async function searchDanbooruArtists(query) {
   const needle = PromptExtractor.artistQuery('anima', query);
   if (danbooruArtistAbort) danbooruArtistAbort.abort();
-  if (typeof localTagDbReady === 'function' && localTagDbReady()) return PromptExtractor.artistSuggestions(needle ? localTagRows(needle, 1) : localPopularRows(1));
+  if (typeof localTagDbReady === 'function' && localTagDbReady()) return needle ? PromptExtractor.artistSuggestions(localTagRows(needle, 1)) : localBooruPopular('artist', 30);
   if (needle && danbooruBlocked()) return [];
   if (!needle) {
     const controller = new AbortController();
@@ -8205,8 +8261,21 @@ async function searchDanbooruArtists(query) {
 async function searchDanbooruTags(query) {
   const needle = PromptExtractor.tagQuery(query);
   if (danbooruTagAbort) danbooruTagAbort.abort();
-  if (needle && typeof localTagDbReady === 'function' && localTagDbReady()) return PromptExtractor.tagSuggestions(localTagRows(needle, null));
-  if (!needle || danbooruBlocked()) return [];
+  if (typeof localTagDbReady === 'function' && localTagDbReady()) return needle ? PromptExtractor.tagSuggestions(localTagRows(needle, null)) : localBooruPopular('tag', 30);
+  if (needle && danbooruBlocked()) return [];
+  if (!needle) {
+    const controller = new AbortController();
+    danbooruTagAbort = controller;
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      return await fetchDanbooruPopular('tag', controller);
+    } catch {
+      return danbooruPopularReady.tag || [];
+    } finally {
+      clearTimeout(timer);
+      if (danbooruTagAbort === controller) danbooruTagAbort = null;
+    }
+  }
   const controller = new AbortController();
   danbooruTagAbort = controller;
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -8236,7 +8305,7 @@ async function searchDanbooruTags(query) {
 async function searchDanbooruStyles(query) {
   const needle = PromptExtractor.tagQuery(query);
   if (danbooruStyleAbort) danbooruStyleAbort.abort();
-  if (typeof localTagDbReady === 'function' && localTagDbReady()) return PromptExtractor.styleSuggestions(needle ? localTagRows(needle, 3) : localPopularRows(3));
+  if (typeof localTagDbReady === 'function' && localTagDbReady()) return needle ? PromptExtractor.styleSuggestions(localTagRows(needle, 3)) : localBooruPopular('style', 30);
   if (needle && danbooruBlocked()) return [];
   if (!needle) {
     const controller = new AbortController();
@@ -10279,6 +10348,7 @@ ipcMain.handle('danbooru:styles', (_, query) => searchDanbooruStyles(query));
 ipcMain.handle('danbooru:search-v2', (_, request) => searchDanbooruTagsV2(request || {}));
 ipcMain.handle('booru-db:status', () => booruTagDb.status());
 ipcMain.handle('booru-db:search', (_, payload) => booruTagDb.search(payload?.query, payload || {}));
+ipcMain.handle('booru-db:popular', (_, opts) => booruTagDb.popular(opts || {}));
 ipcMain.handle('booru-db:check-update', () => booruTagDb.checkForUpdate());
 ipcMain.handle('booru-db:update', (_, opts) => booruTagDb.updateFromHuggingFace(opts || {}));
 ipcMain.handle('snapref-sync:status', () => snapRefSync.getStatus());
