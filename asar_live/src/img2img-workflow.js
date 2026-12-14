@@ -75,6 +75,110 @@
     return dialect === 'tag' ? chip.tag : chip.natural;
   }
 
+  function describeModel(modelName = '', explicitFamily = '') {
+    const meta = detectModelFamily(modelName, explicitFamily);
+    const raw = String(meta.modelName || modelName || '').trim();
+    const base = raw.split(/[\\/]/).pop().toLowerCase();
+
+    let shortTag = '';
+    let summary = '';
+    let bestFor = '';
+    let speedLabel = '';
+
+    if (meta.family === 'moss') {
+      if (base.includes('mossyume')) {
+        shortTag = '애니·실사 밸런스 · ER-SDE 30스텝';
+        summary = 'MOSS 계열 커스텀 체크포인트로 애니메이션과 반실사 색감을 부드럽게 표현합니다.';
+        bestFor = '분위기·그림체 바꾸기, 화풍 전환, 자연스러운 리터칭';
+        speedLabel = '표준 속도 (30스텝 · CFG 4.0)';
+      } else if (base.includes('base')) {
+        shortTag = '원본 보존·SnapRef 호환 Base';
+        summary = 'MOSS 공식 Base 모델로 원본 구도와 인물의 정체성을 가장 안정적으로 유지합니다.';
+        bestFor = '다듬기, 인물의 옷·포즈를 지키면서 조명/품질 개선';
+        speedLabel = '정밀 (50스텝 · CFG 3.0)';
+      } else {
+        shortTag = '자연어 지시 우수 · 기본 MOSS';
+        summary = '긴 영문/한국어 AI 변환 자연어 이해력이 뛰어나 전반적인 재구성과 조명에 강합니다.';
+        bestFor = '자연어 기반 전체 분위기 바꾸기, 배경/조명 변경, 많이 바꾸기';
+        speedLabel = '정밀 (50스텝 · CFG 3.0)';
+      }
+    } else if (meta.family === 'anima') {
+      if (base.includes('turbo') && base.includes('1.2b')) {
+        shortTag = '초고속 · 중립 애니 화풍';
+        summary = '특정 작가 화풍 편향이 적은 중립적 고속 모델이라 원본 화풍을 망가뜨리지 않고 부분 수정하기 좋습니다.';
+        bestFor = '부분 수정(옷·표정·소품 교체), 빠른 시안 테스트';
+        speedLabel = '매우 빠름 (8스텝 · CFG 1.0)';
+      } else if (base.includes('turbo')) {
+        shortTag = '초고속 8스텝 · 선명한 애니';
+        summary = '8스텝만으로 선명한 애니 일러스트를 빠르게 생성합니다(CFG 1이라 네거티브 영향 적음).';
+        bestFor = '다듬기, 빠른 분위기 변경, 태그 기반 신속 재생성';
+        speedLabel = '매우 빠름 (8스텝 · CFG 1.0)';
+      } else {
+        shortTag = '고화질 정밀 · Danbooru 태그';
+        summary = 'Danbooru 태그 해석이 가장 정확하고 디테일·네거티브 제어가 확실한 Anima 표준 모델입니다.';
+        bestFor = '태그 조합으로 정밀한 의상·머리·배경 수정, 고품질 다듬기';
+        speedLabel = '고화질 (30스텝 · CFG 4.5)';
+      }
+    } else if (meta.family === 'real') {
+      if (base.includes('coloss')) {
+        shortTag = '성인/강한 실사 표현 · 고속';
+        summary = '실사 피부 질감·인체 디테일과 대담한 노출/질감 표현에 특화된 Krea2 기반 고속 모델입니다.';
+        bestFor = '실사/반실사 전환, 인물 피부·조명 질감 보강';
+        speedLabel = '빠름 (8스텝 · CFG 1.0)';
+      } else if (base.includes('anime_tuned')) {
+        shortTag = '2.5D·애니 튜닝 실사';
+        summary = 'Krea2 실사 엔진에 애니메이션 감각을 튜닝해 2.5D/반실사 일러스트 변환에 유리합니다.';
+        bestFor = '애니 그림을 2.5D·입체 일러스트로 분위기 바꾸기';
+        speedLabel = '빠름 (8스텝 · CFG 1.0)';
+      } else if (base.includes('krea2anime')) {
+        shortTag = '애니 특화 Krea2 v30';
+        summary = '애니메이션 캐릭터와 선화를 깔끔하게 재해석하면서도 입체감 있는 명암을 만들어 줍니다.';
+        bestFor = '실사/일반 그림을 고밀도 애니 일러스트로 변환, 분위기 바꾸기';
+        speedLabel = '빠름 (8스텝 · CFG 1.0)';
+      } else {
+        shortTag = '실사 표준 · 피부·사진 질감';
+        summary = '자연스러운 사진광, 실제 사물 재질, 현실적인 인체 비율과 피부 표현이 강점입니다.';
+        bestFor = '실사풍 변환(실사풍 칩), 인물 사진 보정, 실사 배경 합성';
+        speedLabel = '빠름 (8스텝 · CFG 1.0)';
+      }
+    } else {
+      if (base.includes('noctq')) {
+        shortTag = 'Qwen 커스텀 · 야경·감성 화풍';
+        summary = 'Qwen 2.1 기반 NoctQ 모델로 몽환적 조명, 어두운 야경, 일러스트 감성 표현이 돋보입니다.';
+        bestFor = '밤/노을/네온 분위기 바꾸기, 일러스트 색감 재해석';
+        speedLabel = '정밀 (25스텝 · CFG 1.0)';
+      } else if (base.includes('uc')) {
+        shortTag = 'Qwen 무검열(UC) · 자유 편집';
+        summary = 'Qwen Image 2.1의 비제한 변형으로 복잡한 지시 이행력과 자유로운 의상·장면 편집에 유리합니다.';
+        bestFor = '의상·장면 지시 편집, 제약 적은 분위기/구성 변경';
+        speedLabel = '정밀 (25스텝 · CFG 1.0)';
+      } else if (base.includes('step90000')) {
+        shortTag = 'Qwen 90K 고학습 · 디테일';
+        summary = '추가 학습(90k step)으로 세부 묘사와 텍스트/사물 지시 정확도를 높인 Qwen 2.1 모델입니다.';
+        bestFor = '복잡한 배경 수정, 사물 추가·변경 지시 이행';
+        speedLabel = '정밀 (25스텝 · CFG 1.0)';
+      } else {
+        shortTag = '지시 이행력 최강 · 참조 편집';
+        summary = '참조 이미지 + 텍스트 편집 지시 이해력이 매우 높아 문자/구도/세부 요구사항을 잘 따릅니다.';
+        bestFor = '복잡한 수정 지시("배경만 비 오는 거리로"), 구도 유지 편집';
+        speedLabel = '정밀 (25스텝 · CFG 1.0)';
+      }
+    }
+
+    return {
+      name: raw,
+      family: meta.family,
+      dialect: meta.dialect,
+      steps: meta.steps,
+      cfg: meta.cfg,
+      sampler: meta.sampler,
+      shortTag,
+      summary,
+      bestFor,
+      speedLabel
+    };
+  }
+
   function detectModelFamily(modelName = '', explicitFamily = '') {
     const raw = String(modelName || '').trim();
     const low = raw.toLowerCase();
@@ -829,6 +933,7 @@
     STYLE_CHIPS,
     RESIZE_MODES,
     detectModelFamily,
+    describeModel,
     purposePreset,
     styleChipText,
     styleOf,

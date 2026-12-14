@@ -440,3 +440,44 @@ test('img2img-workflow parity: 18 STYLE_CHIPS, RESIZE_MODES, styleOf, Refiner, O
   assert.match(uiJs, /늘려 맞추기 \(Just resize\)/);
   assert.match(uiJs, /채워서 맞추기 \(Resize and fill\)/);
 });
+
+test('model descriptions, catalog enrichment, dialog tag autocomplete, and hidden CSS override', () => {
+  const Img2Img = require(path.join(srcDir, 'img2img-workflow.js'));
+  const acText = fs.readFileSync(path.join(srcDir, 'booru-autocomplete.js'), 'utf8');
+  const uiText = fs.readFileSync(path.join(srcDir, 'image-workbench-ui.js'), 'utf8');
+  const cssText = fs.readFileSync(path.join(srcDir, 'image-workbench.css'), 'utf8');
+
+  for (const [name, expectedFamily, expectedTag] of [
+    ['moss_image_sft_int8_convrot.safetensors', 'moss', /자연어/],
+    ['MossYume_v02_int8_convrot.safetensors', 'moss', /ER-SDE/],
+    ['anima-turbo-v1.2b.safetensors', 'anima', /중립/],
+    ['anima-base-v1.0.safetensors', 'anima', /Danbooru/],
+    ['krea2_coloss_turbo_nsfw_int8_convrot.safetensors', 'real', /성인/],
+    ['NoctQ_V4_int8_convrot.safetensors', 'qwen', /야경/],
+    ['qwen-image-2.1-UC-int8_convrot.safetensors', 'qwen', /무검열/]
+  ]) {
+    const desc = Img2Img.describeModel(name);
+    assert.equal(desc.family, expectedFamily);
+    assert.match(desc.shortTag, expectedTag);
+    assert.ok(desc.summary.length > 10);
+    assert.ok(desc.bestFor.length > 5);
+  }
+
+  const enriched = MainWorkbench.filterImg2ImgCatalogEntries({
+    anima: [{ name: 'anima-turbo-v1.2b.safetensors', isDefault: false }]
+  });
+  assert.equal(enriched.length, 1);
+  assert.match(enriched[0].label, /중립 애니 화풍/);
+  assert.ok(enriched[0].bestFor);
+
+  assert.match(acText, /popupId/);
+  assert.match(acText, /mountEl/);
+  assert.match(acText, /destroy:/);
+  assert.match(acText, /textarea\.tagName === 'INPUT'/);
+
+  assert.match(uiText, /wbI2IBooruAc/);
+  assert.match(uiText, /wbI2IModelGuide/);
+  assert.match(uiText, /refreshActiveStyleChips/);
+  assert.match(cssText, /\.wb-i2i-section\[hidden\]/);
+  assert.match(cssText, /\.wb-i2i-model-guide/);
+});

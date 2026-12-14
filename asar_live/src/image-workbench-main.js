@@ -43,11 +43,15 @@ function filterImg2ImgCatalogEntries(rawModelsByFamily = {}) {
       const actualFamily = classifyImg2ImgModelFamily(name);
       if (!actualFamily) continue;
       seen.add(key);
-      const tag = order.find(([id]) => id === actualFamily)?.[1] || actualFamily;
+      const info = Img2ImgWorkflow.describeModel(name, actualFamily);
       buckets[actualFamily].push({
         name,
         family: actualFamily,
-        label: `${name} (${tag})`,
+        shortTag: info.shortTag,
+        summary: info.summary,
+        bestFor: info.bestFor,
+        speedLabel: info.speedLabel,
+        label: `${name} · ${info.shortTag}`,
         isDefault: Boolean(m?.isDefault)
       });
     }
@@ -57,7 +61,15 @@ function filterImg2ImgCatalogEntries(rawModelsByFamily = {}) {
   for (const [family] of order) {
     buckets[family].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
     for (const entry of buckets[family]) {
-      out.push({ name: entry.name, family: entry.family, label: entry.label });
+      out.push({
+        name: entry.name,
+        family: entry.family,
+        label: entry.label,
+        shortTag: entry.shortTag,
+        summary: entry.summary,
+        bestFor: entry.bestFor,
+        speedLabel: entry.speedLabel
+      });
     }
   }
   return out;

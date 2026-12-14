@@ -3077,6 +3077,7 @@
                     <option value="">모델 목록을 불러오는 중…</option>
                   </select>
                 </label>
+                <div id="wbI2IModelGuide" class="wb-i2i-model-guide">모델 설명을 불러오는 중…</div>
 
                 <div style="display:flex;flex-direction:column;gap:6px;" id="wbI2ISizeGroup">
                   <div class="wb-toolbar-row" style="gap:10px;font-size:12px;">
@@ -3365,8 +3366,10 @@
     let srcPanX = 0;
     let srcPanY = 0;
     let unsubProgress = null;
+    let i2iAcCtrl = null;
 
     const cleanup = () => {
+      if (i2iAcCtrl) { i2iAcCtrl.destroy?.(); i2iAcCtrl = null; }
       if (unsubProgress) { unsubProgress(); unsubProgress = null; }
       if (busy) wbApi()?.img2imgCancel?.().catch?.(() => {});
     };
@@ -3456,6 +3459,38 @@
 
     // Build 18 TagCanvas STYLE_CHIPS inside 4-col grid
     const chipsGrid = q('#wbI2IStyleChipsGrid');
+    const chipButtons = [];
+    const refreshActiveStyleChips = () => {
+      const mInfo = selectedModelInfo();
+      const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
+      const curLow = changePromptEl.value.toLowerCase();
+      for (const { btn, chip } of chipButtons) {
+        const text = Img2Img.styleChipText(chip, meta.dialect).toLowerCase();
+        const alt = Img2Img.styleChipText(chip, meta.dialect === 'tag' ? 'natural' : 'tag').toLowerCase();
+        const active = Boolean((text && curLow.includes(text)) || (alt && curLow.includes(alt)));
+        btn.classList.toggle('is-active', active);
+      }
+    };
+
+    const renderModelGuide = (modelName, explicitFamily) => {
+      const box = q('#wbI2IModelGuide');
+      if (!box) return;
+      const info = Img2Img.describeModel(modelName, explicitFamily);
+      const famLabels = { moss: 'MOSS 계열', anima: 'Anima 계열', real: 'Krea2 실사 계열', qwen: 'Qwen 2.1 계열' };
+      const dialectLabel = info.dialect === 'tag' ? 'Danbooru 태그형' : '영문 자연어형';
+      box.innerHTML = '';
+      const badges = el('div', 'wb-i2i-model-badges');
+      badges.append(
+        el('span', 'wb-i2i-model-badge', famLabels[info.family] || info.family),
+        el('span', 'wb-i2i-model-badge', dialectLabel),
+        el('span', 'wb-i2i-model-badge', info.speedLabel)
+      );
+      const sumEl = el('div', '', info.summary);
+      const bestEl = el('div', '', `유리한 용도: ${info.bestFor}`);
+      bestEl.style.opacity = '0.88';
+      box.append(badges, sumEl, bestEl);
+    };
+
     for (const chip of Img2Img.STYLE_CHIPS) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -3466,13 +3501,32 @@
         const mInfo = selectedModelInfo();
         const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
         const addition = Img2Img.styleChipText(chip, meta.dialect);
-        const cur = changePromptEl.value.trim().replace(/[,\s]+$/, '');
-        changePromptEl.value = cur ? `${cur}, ${addition}` : addition;
+        const parts = Img2Img.splitTags(changePromptEl.value);
+        const addParts = Img2Img.splitTags(addition);
+        const existsAll = addParts.every(ap => parts.some(p => p.toLowerCase() === ap.toLowerCase()));
+        let nextParts;
+        if (existsAll) {
+          const dropSet = new Set(addParts.map(a => a.toLowerCase()));
+          nextParts = parts.filter(p => !dropSet.has(p.toLowerCase()));
+        } else {
+          const seen = new Set(parts.map(p => p.toLowerCase()));
+          nextParts = [...parts];
+          for (const ap of addParts) {
+            if (!seen.has(ap.toLowerCase())) {
+              seen.add(ap.toLowerCase());
+              nextParts.push(ap);
+            }
+          }
+        }
+        changePromptEl.value = nextParts.join(', ');
         lastTranslatedChange = '';
-        if (!sendPromptDirty) syncSendPrompt(false);
+        sendPromptDirty = false;
+        syncSendPrompt(true);
+        refreshActiveStyleChips();
         changePromptEl.focus();
       });
       chipsGrid.append(btn);
+      chipButtons.push({ btn, chip });
     }
 
     const syncSendPrompt = (force = false) => {
@@ -3581,6 +3635,8 @@
       }
 
       fillRefinerOptions(meta.family);
+      renderModelGuide(mInfo.name, mInfo.family);
+      refreshActiveStyleChips();
 
       const isInpaint = purpose === 'inpaint';
       q('#wbI2IStyleChipsBox').style.display = purpose === 'restyle' ? 'flex' : 'none';
@@ -3590,7 +3646,7 @@
 
       syncEraseBox();
       syncSizePlan();
-      syncSendPrompt(false);
+      syncSendPrompt(true);
     };
 
     const syncSizePlan = () => {
@@ -4035,31 +4091,51 @@
 
     dlg.querySelectorAll('input[name="wbI2IPurpose"]').forEach(r => r.addEventListener('change', () => {
       strengthByUser = false;
+      sendPromptDirty = false;
+      lastTranslatedChange = '';
       syncPurposeAndSampling();
     }));
     dlg.querySelectorAll('input[name="wbI2IEraseMode"]').forEach(r => r.addEventListener('change', () => {
       strengthByUser = false;
+      sendPromptDirty = false;
       syncPurposeAndSampling();
     }));
     dlg.querySelectorAll('input[name="wbI2ISizeChoice"]').forEach(r => r.addEventListener('change', syncSizePlan));
     dlg.querySelectorAll('input[name="wbI2IUpscaleMode"]').forEach(r => r.addEventListener('change', syncSizePlan));
     modelSelect.addEventListener('change', () => {
       userPickedModel = true;
+      sendPromptDirty = false;
       syncPurposeAndSampling();
     });
 
-    origPromptEl.addEventListener('input', () => syncSendPrompt(false));
+    origPromptEl.addEventListener('input', () => {
+      sendPromptDirty = false;
+      syncSendPrompt(true);
+    });
     changePromptEl.addEventListener('input', () => {
       if (changePromptEl.value.trim() !== lastTranslatedChange) {
         lastTranslatedChange = '';
-        if (!sendPromptDirty) syncSendPrompt(false);
-        else if (!Img2Img.hasKorean(changePromptEl.value)) syncSendPrompt(false);
       }
+      sendPromptDirty = false;
+      syncSendPrompt(true);
+      refreshActiveStyleChips();
     });
     sendPromptEl.addEventListener('input', () => {
       sendPromptDirty = sendPromptEl.value.trim().length > 0;
     });
     q('#wbI2ITranslateBtn').addEventListener('click', translateAndComposePrompt);
+
+    if (root.BooruAutoComplete && root.gemma?.booruDb?.search) {
+      i2iAcCtrl = root.BooruAutoComplete.init({
+        popupId: 'wbI2IBooruAc',
+        mountEl: dlg,
+        search: (query, opts) => root.gemma.booruDb.search(query, opts),
+        listWildcards: () => root.gemma?.wildcards?.list?.(),
+        isEnabled: () => true,
+        getKind: () => selectedModelInfo().family || 'anima',
+        fieldIds: ['wbI2IChangePrompt', 'wbI2IOrigPrompt', 'wbI2ISendPrompt', 'wbI2INegative']
+      });
+    }
 
     denoiseRange.addEventListener('input', () => {
       strengthByUser = true;

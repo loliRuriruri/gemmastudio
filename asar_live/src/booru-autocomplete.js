@@ -125,8 +125,8 @@
     const style = window.getComputedStyle(textarea);
     div.style.position = 'absolute';
     div.style.visibility = 'hidden';
-    div.style.whiteSpace = 'pre-wrap';
-    div.style.wordWrap = 'break-word';
+    div.style.whiteSpace = textarea.tagName === 'INPUT' ? 'pre' : 'pre-wrap';
+    div.style.wordWrap = textarea.tagName === 'INPUT' ? 'normal' : 'break-word';
     for (const prop of FIELD_MIRROR_STYLE_PROPS) {
       div.style[prop] = style[prop];
     }
@@ -151,6 +151,8 @@
     const isEnabled = typeof options.isEnabled === 'function' ? options.isEnabled : () => true;
     const getKind = typeof options.getKind === 'function' ? options.getKind : () => 'anima';
     const fieldIds = Array.isArray(options.fieldIds) ? options.fieldIds : [];
+    const popupId = String(options.popupId || 'gsBooruAutocomplete');
+    const mountEl = options.mountEl || document.body;
 
     let wildcardCache = null;
     let wildcardCacheAt = 0;
@@ -183,15 +185,17 @@
         }));
     }
 
-    let pop = document.getElementById('gsBooruAutocomplete');
+    let pop = document.getElementById(popupId);
     if (!pop) {
       pop = document.createElement('div');
-      pop.id = 'gsBooruAutocomplete';
+      pop.id = popupId;
       pop.className = 'gs-booru-ac';
       pop.hidden = true;
       pop.setAttribute('role', 'listbox');
       pop.setAttribute('aria-label', 'Danbooru 태그 자동완성');
-      document.body.appendChild(pop);
+      mountEl.appendChild(pop);
+    } else if (pop.parentElement !== mountEl) {
+      mountEl.appendChild(pop);
     }
 
     let activeField = null;
@@ -370,6 +374,7 @@
           acceptIndex(activeIndex);
         } else if (event.key === 'Escape') {
           event.preventDefault();
+          event.stopPropagation();
           close();
         }
       });
@@ -385,17 +390,23 @@
       });
     }
 
-    document.addEventListener('mousedown', event => {
+    const onDocMouseDown = event => {
       if (pop.hidden) return;
       if (pop.contains(event.target) || (activeField && event.target === activeField)) return;
       close();
-    });
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
 
     return {
       close,
       refreshWildcards: () => {
         wildcardCache = null;
         wildcardCacheAt = 0;
+      },
+      destroy: () => {
+        close();
+        document.removeEventListener('mousedown', onDocMouseDown);
+        if (options.popupId || options.mountEl) pop.remove();
       }
     };
   }
