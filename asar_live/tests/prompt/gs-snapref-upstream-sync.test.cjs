@@ -278,19 +278,39 @@ test('Section 21: Independent Anima/MOSS change, repo HEAD unchanged guard, part
 test('Section 9 & 16: Real pinned revision & partial-patch detection + DOCS/MINOR/FEATURE/MAJOR classifier', () => {
   const env = createTempEnv();
   try {
-    // Reproduce exact production MOSS partial-patch state (core/compat.py at a2980cf5, README/tests at 0e54128b)
-    const mossDir = path.join(env.customNodesRoot, 'snapref_moss');
-    const prodMoss = 'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\Creator\\ComfyUI\\custom_nodes\\snapref_moss';
-    if (fs.existsSync(prodMoss)) {
-      fs.cpSync(prodMoss, mossDir, {
-        recursive: true,
-        filter: src => !src.includes('__pycache__') && !src.includes('.pytest_cache')
-      });
-      const sync = SnapRefSync.createSnapRefSync(env);
-      const mossInfo = sync.inspectComponent('moss');
-      assert.equal(mossInfo.versionMatrix.installIntegrityStatus, 'partial-patch');
-      assert.ok(mossInfo.versionMatrix.partiallyPatchedFiles.includes('core/compat.py'));
+    // Hermetic partial-patch check (0e54128b base with core/compat.py upgraded to a2980cf5)
+    const mossRevPr10 = SnapRefSync.KNOWN_REVISIONS.moss[0];
+    const mossRevBase = SnapRefSync.KNOWN_REVISIONS.moss[1];
+    assert.equal(mossRevPr10.revision, MOSS_PR10_SHA);
+    assert.equal(mossRevBase.revision, MOSS_BASE_SHA);
+    const partialScanFiles = {};
+    for (const [rel, blob] of Object.entries(mossRevBase.blobs)) {
+      partialScanFiles[rel] = { blob, blobLf: blob };
     }
+    partialScanFiles['core/compat.py'] = {
+      blob: mossRevPr10.blobs['core/compat.py'],
+      blobLf: mossRevPr10.blobs['core/compat.py']
+    };
+    const partialMatch = SnapRefSync.matchInstalledRevision('moss', { exists: true, files: partialScanFiles, extraFiles: {} });
+    assert.equal(partialMatch.status, 'partial-patch');
+    assert.equal(partialMatch.baseRevision, MOSS_BASE_SHA);
+    assert.ok(partialMatch.partiallyPatchedFiles.includes('core/compat.py'));
+
+    // Hermetic CRLF-normalization check against staged MOSS a2980cf5 candidate
+    const repoRoot = path.resolve(root, '..');
+    const stagedMoss = path.join(repoRoot, 'deploy', 'snapref-candidates', 'moss-a2980cf5');
+    const mossDir = path.join(env.customNodesRoot, 'snapref_moss');
+    fs.cpSync(stagedMoss, mossDir, {
+      recursive: true,
+      filter: src => !src.includes('__pycache__') && !src.includes('.pytest_cache')
+    });
+    const rtPath = path.join(mossDir, 'core', 'runtime.py');
+    const rtRaw = fs.readFileSync(rtPath, 'utf8');
+    fs.writeFileSync(rtPath, rtRaw.replace(/\r?\n/g, '\r\n'), 'utf8');
+    const sync = SnapRefSync.createSnapRefSync(env);
+    const mossInfo = sync.inspectComponent('moss');
+    assert.equal(mossInfo.versionMatrix.installIntegrityStatus, 'exact');
+    assert.equal(mossInfo.versionMatrix.installedNodeRevision, MOSS_PR10_SHA);
 
     // Classifier tests
     assert.equal(SnapRefSync.classifyUpdate({ component: 'anima', changedFiles: ['README.md', 'figures/hero.jpg'] }).type, 'DOCS');
