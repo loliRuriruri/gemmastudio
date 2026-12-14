@@ -1264,7 +1264,7 @@ function creatorSafetyScopeDecision(input) {
   const guiderless = ['basic_guider', 'unused_guider'].includes(String(source.negativeMode || ''));
   const cfg = Number(source.cfg);
   let reason = '';
-  if (!negativeKinds.includes(kind) || guiderless) reason = '이 모델 구성은 네거티브 분기를 쓰지 않습니다';
+  if (!negativeKinds.includes(kind) || guiderless) reason = '이 모델 구성은 네거티브 프롬프트를 쓰지 않습니다';
   else if (!(cfg > 1)) reason = `CFG ${Number.isFinite(cfg) ? cfg : 1}에서는 샘플러가 네거티브를 건너뜁니다`;
   else if (source.convertedNegative !== true) reason = '"변환 네거티브 자동 적용"이 꺼져 있어 수위 네거티브가 전송되지 않습니다';
   if (reason) {
@@ -1291,7 +1291,7 @@ function creatorConvertedNegativeEffect(input) {
   if (!['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind)) return { applies: true, reason: '' };
   if (source.translate !== true) return { applies: false, reason: '자동 변환이 꺼져 있어 변환 네거티브가 만들어지지 않습니다' };
   if (kind === 'ming' || ['basic_guider', 'unused_guider'].includes(String(source.negativeMode || ''))) {
-    return { applies: false, reason: '이 모델 구성은 네거티브 분기를 쓰지 않습니다' };
+    return { applies: false, reason: '이 모델 구성은 네거티브 프롬프트를 쓰지 않습니다' };
   }
   const cfg = Number(source.cfg);
   if (!(cfg > 1)) return { applies: false, reason: `CFG ${Number.isFinite(cfg) ? cfg : 1}에서는 샘플러가 네거티브를 건너뜁니다` };

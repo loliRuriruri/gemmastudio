@@ -39,7 +39,8 @@ test('GS108 v1.8.2 Phase 1: Legacy Anima IP-Adapter completely removed & SnapRef
 });
 
 test('GS108 v1.8.2 Phase 3 & 5: i2i Denoise user-priority & prompt policy separation', () => {
-  assert.equal(PromptExtractor.PROMPT_POLICY_REVISION, 'gs108-official-presets-v3.2-20261204');
+  // Audit B4 (2026-12-14) bumped the revision to invalidate cached conversions.
+  assert.equal(PromptExtractor.PROMPT_POLICY_REVISION, 'gs108-official-presets-v3.3-20261214');
 
   for (const modelName of ['', 'anima-aesthetic-v1.1.safetensors', 'anima-turbo-v1.2.safetensors', 'anima-turbo-v1.2b.safetensors']) {
     const rec = ModelPresets.getEffectiveRecommendation({ kind: 'anima', modelName, mode: 'image' }, {}, 'full');

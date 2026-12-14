@@ -220,7 +220,8 @@ test('stamps, quotes, excluded score, and manual score stay in the queued positi
   }, extractor);
   assert.equal(stampedAgain.text, stamped.text);
   assert.equal(stamped.text.includes('(@wlop:1.2)'), true);
-  assert.equal(stamped.text.includes('(genshin_impact:1.1)'), true);
+  // Audit B6 (2026-12-14): Anima work/general tags use the space form with escaped parentheses.
+  assert.equal(stamped.text.includes('(genshin impact:1.1)'), true);
   assert.equal(stamped.text.includes('solo'), true);
   assert.equal(stamped.text.includes('2girls'), true);
   const queued = trace.captureSubmission(clipGraph(stamped.text, 'blurry', 4.5), { requestId: 'stamps', submitKey: 'sampling' });
