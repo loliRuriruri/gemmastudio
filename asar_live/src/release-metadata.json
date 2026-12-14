@@ -1,18 +1,24 @@
 {
   "appVersion": "0.2.0",
-  "latestRelease": "v0.2.0 · 2026-12-14",
-  "commitHash": "079af87",
+  "latestRelease": "v0.2.0 · SnapRef Sync v1.0 · 2026-12-14",
+  "commitHash": "f0d2eb8",
   "channel": "stable",
   "channelLabel": "Stable",
   "repoUrl": "https://github.com/loliRuriruri/gemmastudio",
   "links": {
     "repo": "https://github.com/loliRuriruri/gemmastudio",
     "releases": "https://github.com/loliRuriruri/gemmastudio/releases",
-    "changelog": "https://github.com/loliRuriruri/gemmastudio/commits/fix/active-llm-autoconnect-20261214",
-    "commit": "https://github.com/loliRuriruri/gemmastudio/commit/079af87",
+    "changelog": "https://github.com/loliRuriruri/gemmastudio/commits/feat/snapref-upstream-sync-v1",
+    "commit": "https://github.com/loliRuriruri/gemmastudio/commit/f0d2eb8",
     "docs": "https://github.com/loliRuriruri/gemmastudio#readme"
   },
   "notices": [
+    {
+      "id": "notice-snapref-sync-v1",
+      "level": "ok",
+      "title": "SnapRef Upstream Sync v1.0 & Update Center 적용",
+      "body": "Anima SnapRef PR #12/#13 (faabbf73) 및 MOSS PR #10 (a2980cf5) 동기화, 공식 13종 워크플로우 라이브러리, Fast Track 검증·롤백 체계를 통합했습니다."
+    },
     {
       "id": "notice-camera",
       "level": "ok",
@@ -33,6 +39,15 @@
     }
   ],
   "changes": [
+    {
+      "id": "chg-snapref-sync-v1",
+      "category": "stability",
+      "categoryLabel": "안정화",
+      "date": "2026-12-14",
+      "commit": "f0d2eb8",
+      "title": "SnapRef Upstream Sync v1.0 (Anima faabbf73 · MOSS a2980cf5 · Update Center)",
+      "summary": "Anima PR #12/#13 최적화, Anima/MOSS 독립 추적·롤백, 공식 13종 워크플로우 라이브러리, 오프라인 지연 검증 게이트 통합"
+    },
     {
       "id": "chg-camera-fix",
       "category": "camera",
@@ -68,15 +83,6 @@
       "commit": "gemmastudio-prompt-studio-v3",
       "title": "TagCanvas 자세·카메라 카드 및 Booru 자동완성/와일드카드 도입",
       "summary": "4K 반화면 단일 열 UI 정돈, 호버 도움말 팝오버 및 TagCanvas 포즈 탐색기 통합"
-    },
-    {
-      "id": "chg-snapref-v3",
-      "category": "stability",
-      "categoryLabel": "안정화",
-      "date": "2026-12-13",
-      "commit": "gemmastudio-snapref-v3-complete",
-      "title": "SnapRef v3 8슬롯 참조 계약 및 Compare/세트 기능 완성",
-      "summary": "최대 8슬롯 역할별 강도, 참조 세트 저장·복원, 고정 시드 비교 생성 지원"
     }
   ]
 }
