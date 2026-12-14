@@ -3255,6 +3255,13 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       });
       animaModelRef = creatorRef(61, 0);
     }
+    // Restored: f3998ac (2026-12-14) dropped this, so PromptTrace, the inspector and the
+    // "[Anima Camera Debug]" log lost the camera plan on the single-character path.
+    animaCameraDebug = {
+      ...cameraPlan,
+      loraName: appliedLoraName.replace(/\\/g, '/'),
+      nodeClass: appliedLoraName ? 'LoraLoaderModelOnly' : 'none'
+    };
   } else if (cameraExtra && !useRsSampler && graph['4']?.inputs) {
     graph['4'].inputs.text = [cameraExtra, String(graph['4'].inputs.text || '').trim()].filter(Boolean).join(', ');
   }
