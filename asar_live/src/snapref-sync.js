@@ -593,7 +593,7 @@ function createSnapRefSync(config = {}) {
   const stateFile = path.join(dataDir, 'snapref-sync-state.json');
   const stagedRoot = path.join(dataDir, 'snapref-sync', 'staged');
   const appVersion = String(config.appVersion || '1.0.0');
-  const gemmaIntegrationRevision = String(config.gemmaIntegrationRevision || 'snapref-upstream-sync-v1.0');
+  const gemmaIntegrationRevision = String(config.gemmaIntegrationRevision || 'snapref-upstream-sync-v1.0.2');
   const comfyControl = config.comfyControl || {};
   const execPythonCompile = config.execPythonCompile || null;
   const weightShaCache = new Map();
@@ -1123,13 +1123,44 @@ function createSnapRefSync(config = {}) {
     };
   }
 
-  function buildVerificationStages({ pyRes, contract, schemaDiff, officialTestsRes, isolatedGenRes, evidence = {} }) {
+  function validateBoundStageEvidence(stageEvidence, fallbackBinding, targetRevision, treeHash, stageLabel) {
+    if (!stageEvidence || stageEvidence.passed !== true) return null;
+    const detail = String(stageEvidence.detail || stageEvidence.summary || '').trim();
+    if (!detail) return null;
+    const boundRev = String(stageEvidence.targetRevision || stageEvidence.revision || fallbackBinding?.targetRevision || fallbackBinding?.revision || '').trim();
+    const boundHash = String(stageEvidence.treeHash || fallbackBinding?.treeHash || '').trim();
+    const expRev = String(targetRevision || '').trim();
+    const expHash = String(treeHash || '').trim();
+    if (!expRev || !expHash || boundRev !== expRev || boundHash !== expHash) {
+      return {
+        matched: false,
+        stage: {
+          status: 'unverified',
+          detail: `${stageLabel} 검증 증거의 대상 커밋(targetRevision) 또는 후보 파일 해시(treeHash)가 일치하지 않습니다.`
+        }
+      };
+    }
+    return {
+      matched: true,
+      stage: {
+        status: 'passed',
+        detail,
+        targetRevision: expRev,
+        treeHash: expHash,
+        recordedAt: String(stageEvidence.recordedAt || new Date(now()).toISOString())
+      }
+    };
+  }
+
+  function buildVerificationStages({ pyRes, contract, schemaDiff, officialTestsRes, isolatedGenRes, evidence = {}, targetRevision = '', treeHash = '' }) {
     const syntax = typeof execPythonCompile === 'function'
       ? {
           status: pyRes?.skipped ? 'skipped' : (pyRes?.ok ? 'passed' : 'failed'),
-          detail: pyRes?.skipped ? 'Python 컴파일러 건너뜀' : (pyRes?.ok ? `Python 구문 검증 통과 (${pyRes.compiledCount || 0}개 파일)` : String(pyRes?.error || 'Python 구문 오류'))
+          detail: pyRes?.skipped
+            ? 'Python 컴파일러 건너뜀 (Fast Track 차단: 구문 검증 passed 필수)'
+            : (pyRes?.ok ? `Python 구문 검증 통과 (${pyRes.compiledCount || 0}개 파일)` : String(pyRes?.error || 'Python 구문 오류'))
         }
-      : { status: 'skipped', detail: 'Python 컴파일러 미연결' };
+      : { status: 'skipped', detail: 'Python 컴파일러 미연결 (Fast Track 차단: 구문 검증 passed 필수)' };
 
     const incompatible = Boolean(schemaDiff?.removedNodeClass || schemaDiff?.removedInput || schemaDiff?.newRequiredInput);
     const nodeCompatibility = {
@@ -1141,54 +1172,79 @@ function createSnapRefSync(config = {}) {
       schemaDiff
     };
 
+    const recordedAt = new Date(now()).toISOString();
     let officialTests;
     if (officialTestsRes) {
-      officialTests = {
-        status: officialTestsRes.ok ? 'passed' : 'failed',
-        detail: String(officialTestsRes.detail || officialTestsRes.summary || (officialTestsRes.ok ? '공식 테스트 통과' : officialTestsRes.error || '공식 테스트 실패'))
-      };
-    } else if (evidence?.officialTests?.passed === true && (evidence.officialTests.detail || evidence.officialTests.summary)) {
-      officialTests = {
-        status: 'passed',
-        detail: String(evidence.officialTests.detail || evidence.officialTests.summary)
-      };
+      officialTests = officialTestsRes.ok
+        ? {
+            status: 'passed',
+            detail: String(officialTestsRes.detail || officialTestsRes.summary || '공식 테스트 통과'),
+            targetRevision: String(targetRevision || ''),
+            treeHash: String(treeHash || ''),
+            recordedAt
+          }
+        : {
+            status: 'failed',
+            detail: String(officialTestsRes.detail || officialTestsRes.summary || officialTestsRes.error || '공식 테스트 실패')
+          };
     } else {
-      officialTests = {
-        status: 'unverified',
-        detail: '공식 테스트 미실행 (Fast Track 적용 전 검증 필요)'
-      };
+      const boundOfficial = validateBoundStageEvidence(evidence?.officialTests, evidence, targetRevision, treeHash, '공식 테스트');
+      officialTests = boundOfficial
+        ? boundOfficial.stage
+        : {
+            status: 'unverified',
+            detail: '공식 테스트 미실행 (Fast Track 적용 전 대상 커밋·해시 검증 증거 필요)'
+          };
     }
 
     let isolatedGeneration;
     if (isolatedGenRes) {
-      isolatedGeneration = {
-        status: isolatedGenRes.ok ? 'passed' : 'failed',
-        detail: String(isolatedGenRes.detail || isolatedGenRes.summary || (isolatedGenRes.ok ? '격리 실생성 검증 통과' : isolatedGenRes.error || '격리 실생성 실패'))
-      };
-    } else if (evidence?.isolatedGeneration?.passed === true && (evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)) {
-      isolatedGeneration = {
-        status: 'passed',
-        detail: String(evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)
-      };
+      isolatedGeneration = isolatedGenRes.ok
+        ? {
+            status: 'passed',
+            detail: String(isolatedGenRes.detail || isolatedGenRes.summary || '격리 실생성 검증 통과'),
+            targetRevision: String(targetRevision || ''),
+            treeHash: String(treeHash || ''),
+            recordedAt
+          }
+        : {
+            status: 'failed',
+            detail: String(isolatedGenRes.detail || isolatedGenRes.summary || isolatedGenRes.error || '격리 실생성 실패')
+          };
     } else {
-      isolatedGeneration = {
-        status: 'unverified',
-        detail: '격리 실생성 미실행 (Fast Track 적용 전 검증 필요)'
-      };
+      const boundIsolated = validateBoundStageEvidence(evidence?.isolatedGeneration, evidence, targetRevision, treeHash, '격리 실생성');
+      isolatedGeneration = boundIsolated
+        ? boundIsolated.stage
+        : {
+            status: 'unverified',
+            detail: '격리 실생성 미실행 (Fast Track 적용 전 대상 커밋·해시 검증 증거 필요)'
+          };
     }
 
     return { syntax, nodeCompatibility, officialTests, isolatedGeneration };
   }
 
-  function isFastTrackEligibleAndVerified({ classification, weightChanged, verification }) {
+  function isFastTrackEligibleAndVerified({ classification, weightChanged, verification, targetRevision = '', treeHash = '' }) {
+    const expRev = String(targetRevision || '').trim();
+    const expHash = String(treeHash || '').trim();
+    const officialBoundOk = !expRev || !expHash || (
+      verification?.officialTests?.targetRevision === expRev
+      && verification?.officialTests?.treeHash === expHash
+    );
+    const isolatedBoundOk = !expRev || !expHash || (
+      verification?.isolatedGeneration?.targetRevision === expRev
+      && verification?.isolatedGeneration?.treeHash === expHash
+    );
     return Boolean(
       classification?.type === 'MINOR'
       && classification?.fastTrackEligible === true
       && !weightChanged
-      && verification?.syntax?.status !== 'failed'
+      && verification?.syntax?.status === 'passed'
       && verification?.nodeCompatibility?.status === 'passed'
       && verification?.officialTests?.status === 'passed'
+      && officialBoundOk
       && verification?.isolatedGeneration?.status === 'passed'
+      && isolatedBoundOk
     );
   }
 
@@ -1303,15 +1359,24 @@ function createSnapRefSync(config = {}) {
         throw new Error(`격리 실생성 검증 실패: ${isolatedGenRes.error || 'isolated generation failed'}`);
       }
 
+      const treeHash = computeTreeHash(stagedManifest.files);
       const verification = buildVerificationStages({
         pyRes,
         contract,
         schemaDiff,
         officialTestsRes,
         isolatedGenRes,
-        evidence: opts.verificationEvidence
+        evidence: opts.verificationEvidence,
+        targetRevision,
+        treeHash
       });
-      const fastTrackReady = isFastTrackEligibleAndVerified({ classification, weightChanged, verification });
+      const fastTrackReady = isFastTrackEligibleAndVerified({
+        classification,
+        weightChanged,
+        verification,
+        targetRevision,
+        treeHash
+      });
 
       recordVerifiedRevision(state, component, {
         revision: targetRevision,
@@ -1320,7 +1385,7 @@ function createSnapRefSync(config = {}) {
         blobs: stagedManifest.files
       });
 
-      stagedManifest.treeHash = computeTreeHash(stagedManifest.files);
+      stagedManifest.treeHash = treeHash;
       stagedManifest.changedFiles = changedFiles;
       stagedManifest.weightChanged = weightChanged;
       stagedManifest.classification = classification;
@@ -1360,33 +1425,41 @@ function createSnapRefSync(config = {}) {
     if (!prepared || !prepared.stageDir || !fs.existsSync(prepared.stageDir)) {
       return { ok: false, error: '준비된 후보가 없습니다.' };
     }
-    const nextVerification = { ...(prepared.verification || {}) };
-    if (evidence.officialTests?.passed === true && (evidence.officialTests.detail || evidence.officialTests.summary)) {
-      nextVerification.officialTests = {
-        status: 'passed',
-        detail: String(evidence.officialTests.detail || evidence.officialTests.summary)
-      };
+    const manifestPath = path.join(prepared.stageDir, 'staged-manifest.json');
+    if (!fs.existsSync(manifestPath)) {
+      return { ok: false, error: '후보 매니페스트(staged-manifest.json)가 없어 검증 증거를 등록할 수 없습니다.' };
     }
-    if (evidence.isolatedGeneration?.passed === true && (evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)) {
-      nextVerification.isolatedGeneration = {
-        status: 'passed',
-        detail: String(evidence.isolatedGeneration.detail || evidence.isolatedGeneration.summary)
-      };
+    const stagedManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (stagedManifest.targetRevision !== prepared.targetRevision || stagedManifest.treeHash !== prepared.treeHash) {
+      return { ok: false, error: '준비 상태와 후보 매니페스트의 커밋/트리 해시가 일치하지 않습니다.' };
+    }
+    const nextVerification = { ...(prepared.verification || {}) };
+    if (evidence.officialTests?.passed === true) {
+      const boundOfficial = validateBoundStageEvidence(evidence.officialTests, evidence, prepared.targetRevision, prepared.treeHash, '공식 테스트');
+      if (!boundOfficial || !boundOfficial.matched) {
+        return { ok: false, error: '검증 증거는 준비된 후보의 targetRevision 및 treeHash와 정확히 일치해야 합니다 (공식 테스트).' };
+      }
+      nextVerification.officialTests = boundOfficial.stage;
+    }
+    if (evidence.isolatedGeneration?.passed === true) {
+      const boundIsolated = validateBoundStageEvidence(evidence.isolatedGeneration, evidence, prepared.targetRevision, prepared.treeHash, '격리 실생성');
+      if (!boundIsolated || !boundIsolated.matched) {
+        return { ok: false, error: '검증 증거는 준비된 후보의 targetRevision 및 treeHash와 정확히 일치해야 합니다 (격리 실생성).' };
+      }
+      nextVerification.isolatedGeneration = boundIsolated.stage;
     }
     const fastTrackReady = isFastTrackEligibleAndVerified({
       classification: prepared.classification,
       weightChanged: prepared.weightChanged,
-      verification: nextVerification
+      verification: nextVerification,
+      targetRevision: prepared.targetRevision,
+      treeHash: prepared.treeHash
     });
     prepared.verification = nextVerification;
     prepared.fastTrackReady = fastTrackReady;
-    const manifestPath = path.join(prepared.stageDir, 'staged-manifest.json');
-    if (fs.existsSync(manifestPath)) {
-      const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      m.verification = nextVerification;
-      m.fastTrackReady = fastTrackReady;
-      fs.writeFileSync(manifestPath, JSON.stringify(m, null, 2), 'utf8');
-    }
+    stagedManifest.verification = nextVerification;
+    stagedManifest.fastTrackReady = fastTrackReady;
+    fs.writeFileSync(manifestPath, JSON.stringify(stagedManifest, null, 2), 'utf8');
     saveState(state);
     return { ok: true, prepared, status: getStatus() };
   }
@@ -1497,7 +1570,8 @@ function createSnapRefSync(config = {}) {
     const cfg = COMPONENT_CONFIG[component];
     if (!cfg) return { ok: false, error: `지원하지 않는 컴포넌트입니다: ${component}` };
     if (opts.verificationEvidence) {
-      recordVerificationEvidence(component, opts.verificationEvidence);
+      const evRes = recordVerificationEvidence(component, opts.verificationEvidence);
+      if (!evRes.ok) return evRes;
     }
     const state = loadState();
     const prepared = state.components?.[component]?.prepared;
@@ -1518,17 +1592,33 @@ function createSnapRefSync(config = {}) {
       return { ok: false, error: `MINOR 등급만 Fast Track 적용이 허용됩니다 (현재: ${clsType || 'UNKNOWN'}).` };
     }
     const verification = prepared.verification || {};
-    if (verification.syntax?.status === 'failed' || verification.nodeCompatibility?.status !== 'passed') {
-      return { ok: false, error: '구문 검증 또는 노드 호환성 검증을 통과하지 못했습니다.' };
-    }
-    if (verification.officialTests?.status !== 'passed' || verification.isolatedGeneration?.status !== 'passed') {
-      return { ok: false, error: '공식 테스트 및 격리 실생성 검증 완료(또는 검증 증거)가 없어 Fast Track 적용을 차단했습니다.' };
+    if (verification.syntax?.status !== 'passed' || verification.nodeCompatibility?.status !== 'passed') {
+      return { ok: false, error: `구문 검증(passed 필수, 현재: ${verification.syntax?.status || 'unknown'}) 또는 노드 호환성 검증을 통과하지 못했습니다.` };
     }
     const manifestPath = path.join(prepared.stageDir, 'staged-manifest.json');
     if (!fs.existsSync(manifestPath)) {
       return { ok: false, error: '후보 매니페스트가 손상되었습니다.' };
     }
     const stagedManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (stagedManifest.targetRevision !== prepared.targetRevision || stagedManifest.treeHash !== prepared.treeHash) {
+      return { ok: false, error: '준비된 후보와 스테이징 매니페스트의 커밋/해시가 일치하지 않습니다.' };
+    }
+    if (
+      verification.officialTests?.status !== 'passed'
+      || verification.officialTests?.targetRevision !== stagedManifest.targetRevision
+      || verification.officialTests?.treeHash !== stagedManifest.treeHash
+      || verification.isolatedGeneration?.status !== 'passed'
+      || verification.isolatedGeneration?.targetRevision !== stagedManifest.targetRevision
+      || verification.isolatedGeneration?.treeHash !== stagedManifest.treeHash
+    ) {
+      return { ok: false, error: '대상 커밋 및 후보 파일 해시에 연결된 공식 테스트·격리 실생성 검증 증거가 없어 Fast Track 적용을 차단했습니다.' };
+    }
+    for (const [rel, meta] of Object.entries(stagedManifest.files || {})) {
+      const stagedFile = resolveInsideDir(prepared.stageDir, rel);
+      if (!fs.existsSync(stagedFile) || sha256(fs.readFileSync(stagedFile)) !== meta?.sha256) {
+        return { ok: false, error: `검증 후 후보 파일(${rel})이 변경되거나 누락되어 적용을 차단했습니다.` };
+      }
+    }
 
     activeMutation = { action: 'apply', component, startedAt: new Date(now()).toISOString() };
     let queueCheck;

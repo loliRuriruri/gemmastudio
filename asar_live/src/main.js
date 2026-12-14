@@ -2474,7 +2474,7 @@ function creatorSnapRefMossFiles() {
 
 const SNAPREF_UPSTREAM_REVISION = '50403066f6f157a65457a4a9d872d6491cc3d276';
 const SNAPREF_V3_UPSTREAM_REVISION = 'faabbf73fc62a34d56dc89b22f9af5d93e342b18';
-const SNAPREF_INTEGRATION_REVISION = 'snapref-upstream-sync-v1.0';
+const SNAPREF_INTEGRATION_REVISION = 'snapref-upstream-sync-v1.0.2';
 const snapRefShaCache = new Map();
 let snapRefAutoCheckTimer = null;
 let creatorComfyVersionObserved = '';

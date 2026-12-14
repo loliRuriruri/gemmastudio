@@ -381,6 +381,7 @@ test('Section 17, 18 & 21: Corrupted candidate rejection, active queue block, Fa
 
     const sync = SnapRefSync.createSnapRefSync({
       ...env,
+      execPythonCompile: async () => ({ ok: true, compiledCount: 6 }),
       fetchImpl: validFetch,
       comfyControl: {
         getVersionInfo: () => ({ comfyuiVersion: '0.46.3' }),
@@ -395,13 +396,15 @@ test('Section 17, 18 & 21: Corrupted candidate rejection, active queue block, Fa
       }
     });
 
+    const prep = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prep.ok, true);
+    assert.equal(prep.prepared.classification.type, 'MINOR');
     const mockEvidence = {
+      targetRevision: ANIMA_LATEST_SHA,
+      treeHash: prep.prepared.treeHash,
       officialTests: { passed: true, detail: 'mock 167/170' },
       isolatedGeneration: { passed: true, detail: 'mock 5090' }
     };
-    const prep = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA, verificationEvidence: mockEvidence });
-    assert.equal(prep.ok, true);
-    assert.equal(prep.prepared.classification.type, 'MINOR');
 
     // Unattended apply without confirmApply=true must fail
     const noConfirm = await sync.applyPreparedUpdate('anima', {});
@@ -423,8 +426,12 @@ test('Section 17, 18 & 21: Corrupted candidate rejection, active queue block, Fa
 
     // Clean apply + manual rollback restores exact hash
     returnBadObjectInfo = false;
-    await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA, verificationEvidence: mockEvidence });
-    const okApply = await sync.applyPreparedUpdate('anima', { confirmApply: true, adapterName: 'snapref_v3.safetensors', verificationEvidence: mockEvidence });
+    const prep2 = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    const okApply = await sync.applyPreparedUpdate('anima', {
+      confirmApply: true,
+      adapterName: 'snapref_v3.safetensors',
+      verificationEvidence: { ...mockEvidence, treeHash: prep2.prepared.treeHash }
+    });
     assert.equal(okApply.ok, true);
     assert.notEqual(okApply.status.anima.versionMatrix.installedNodeTreeHash, beforeHash);
 
@@ -630,6 +637,7 @@ test('Remediation regression: real candidates contract, offline ComfyUI apply/ro
       modelsRoot,
       dataDir,
       backupRoot,
+      execPythonCompile: async () => ({ ok: true, compiledCount: 6 }),
       fetchImpl: offlineFetch,
       comfyControl: {
         getQueue: async () => ({ ok: true, comfyRunning: false, running: 0, pending: 0 }),
@@ -637,13 +645,15 @@ test('Remediation regression: real candidates contract, offline ComfyUI apply/ro
       }
     });
 
+    const prep = await offlineSync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prep.ok, true);
+    assert.ok(prep.prepared.changedFiles.includes('obsolete_helper.py'), 'Deleted upstream file must be included in changedFiles');
     const mockEvidence = {
+      targetRevision: ANIMA_LATEST_SHA,
+      treeHash: prep.prepared.treeHash,
       officialTests: { passed: true, detail: 'mock offline' },
       isolatedGeneration: { passed: true, detail: 'mock offline' }
     };
-    const prep = await offlineSync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA, verificationEvidence: mockEvidence });
-    assert.equal(prep.ok, true);
-    assert.ok(prep.prepared.changedFiles.includes('obsolete_helper.py'), 'Deleted upstream file must be included in changedFiles');
 
     const offlineApply = await offlineSync.applyPreparedUpdate('anima', { confirmApply: true, verificationEvidence: mockEvidence });
     assert.equal(offlineApply.ok, true, `Offline apply failed: ${offlineApply.error}`);
@@ -780,6 +790,7 @@ test('Offline deferred verification blocks generation until verified and auto-ro
     });
     const sync = SnapRefSync.createSnapRefSync({
       ...env,
+      execPythonCompile: async () => ({ ok: true, compiledCount: 6 }),
       fetchImpl,
       comfyControl: {
         getQueue: async () => ({ ok: true, comfyRunning: inspectPhase === 'online', running: 0, pending: 0 }),
@@ -794,12 +805,14 @@ test('Offline deferred verification blocks generation until verified and auto-ro
     assert.deepEqual(sync.getPendingDeferredComponents(), []);
 
     // Offline prepare + apply puts component into deferred startup verification pending state
+    const prep = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prep.ok, true);
     const mockEvidence = {
+      targetRevision: ANIMA_LATEST_SHA,
+      treeHash: prep.prepared.treeHash,
       officialTests: { passed: true, detail: 'mock deferred' },
       isolatedGeneration: { passed: true, detail: 'mock deferred' }
     };
-    const prep = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA, verificationEvidence: mockEvidence });
-    assert.equal(prep.ok, true);
     const applyRes = await sync.applyPreparedUpdate('anima', { confirmApply: true, verificationEvidence: mockEvidence });
     assert.equal(applyRes.ok, true);
     assert.equal(applyRes.deferredObjectInfoCheck, true);
@@ -821,8 +834,11 @@ test('Offline deferred verification blocks generation until verified and auto-ro
 
     // Offline apply again -> next startup with VALID /object_info clears pending and marks verified
     inspectPhase = 'offline';
-    await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA, verificationEvidence: mockEvidence });
-    await sync.applyPreparedUpdate('anima', { confirmApply: true, verificationEvidence: mockEvidence });
+    const prep2 = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    await sync.applyPreparedUpdate('anima', {
+      confirmApply: true,
+      verificationEvidence: { ...mockEvidence, treeHash: prep2.prepared.treeHash }
+    });
     assert.equal(sync.getPendingDeferredComponents().length, 1);
     inspectPhase = 'online';
     const okStartup = await sync.verifyDeferredOnStartup(validObjectInfo, { adapters: { anima: 'snapref_v3.safetensors' } });
@@ -902,12 +918,9 @@ test('v1.0.1 Dynamic Official Revision Registry: persists verified official revi
       }
     });
 
-    const mockEvidence = {
-      officialTests: { passed: true, detail: 'upstream tests pass' },
-      isolatedGeneration: { passed: true, detail: '5090 pass' }
-    };
     const sync1 = SnapRefSync.createSnapRefSync({
       ...env,
+      execPythonCompile: async () => ({ ok: true, compiledCount: 6 }),
       fetchImpl: mockFetch,
       comfyControl: {
         getVersionInfo: () => ({ comfyuiVersion: '0.46.3' }),
@@ -920,9 +933,18 @@ test('v1.0.1 Dynamic Official Revision Registry: persists verified official revi
     assert.equal(chk.ok, true);
     assert.equal(chk.status.anima.latestUpstreamRevision, NEW_OFFICIAL_SHA);
 
-    const prep = await sync1.prepareUpdate('anima', { targetRevision: NEW_OFFICIAL_SHA, verificationEvidence: mockEvidence });
+    const prep = await sync1.prepareUpdate('anima', { targetRevision: NEW_OFFICIAL_SHA });
     assert.equal(prep.ok, true);
-    const applyRes = await sync1.applyPreparedUpdate('anima', { confirmApply: true, adapterName: 'snapref_v3.safetensors', verificationEvidence: mockEvidence });
+    const applyRes = await sync1.applyPreparedUpdate('anima', {
+      confirmApply: true,
+      adapterName: 'snapref_v3.safetensors',
+      verificationEvidence: {
+        targetRevision: NEW_OFFICIAL_SHA,
+        treeHash: prep.prepared.treeHash,
+        officialTests: { passed: true, detail: 'upstream tests pass' },
+        isolatedGeneration: { passed: true, detail: '5090 pass' }
+      }
+    });
     assert.equal(applyRes.ok, true);
 
     // Simulate app restart completely offline (fetch throws) — dynamic revision registry must identify NEW_OFFICIAL_SHA as exact!
@@ -1063,17 +1085,19 @@ test('v1.0.1 Fast Track Gate & 4-stage Verification: blocks non-MINOR, weight ch
     const weightApply = await sync.applyPreparedUpdate('anima', { confirmApply: true });
     assert.equal(weightApply.ok, false);
 
-    // 5. MINOR with clean weights + explicit evidence unlocks Fast Track and applies cleanly
+    // 5. MINOR with clean weights + commit/hash-bound evidence unlocks Fast Track and applies cleanly
     dynamicWeightChanged = false;
     await sync.checkForUpdates({ force: true });
-    const okPrep = await sync.prepareUpdate('anima', {
+    const okPrep = await sync.prepareUpdate('anima', { targetRevision: REV_MINOR });
+    assert.equal(okPrep.prepared.fastTrackReady, false);
+    const evRec = sync.recordVerificationEvidence('anima', {
       targetRevision: REV_MINOR,
-      verificationEvidence: {
-        officialTests: { passed: true, detail: 'pytest 12/12' },
-        isolatedGeneration: { passed: true, detail: '5090 seed 42 OK' }
-      }
+      treeHash: okPrep.prepared.treeHash,
+      officialTests: { passed: true, detail: 'pytest 12/12' },
+      isolatedGeneration: { passed: true, detail: '5090 seed 42 OK' }
     });
-    assert.equal(okPrep.prepared.fastTrackReady, true);
+    assert.equal(evRec.ok, true);
+    assert.equal(evRec.prepared.fastTrackReady, true);
     const okApply = await sync.applyPreparedUpdate('anima', { confirmApply: true, adapterName: 'snapref_v3.safetensors' });
     assert.equal(okApply.ok, true);
   } finally {
@@ -1133,6 +1157,7 @@ test('v1.0.1 Queue Safety Guard, Confirmed-Stopped Offline Check & Mutation Mute
 
     const sync = SnapRefSync.createSnapRefSync({
       ...env,
+      execPythonCompile: async () => ({ ok: true, compiledCount: 6 }),
       fetchImpl: mockFetch,
       comfyControl: {
         getVersionInfo: () => ({ comfyuiVersion: '0.46.3' }),
@@ -1155,12 +1180,16 @@ test('v1.0.1 Queue Safety Guard, Confirmed-Stopped Offline Check & Mutation Mute
       }
     });
 
+    const prepAnima = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prepAnima.ok, true);
     const evidence = {
+      targetRevision: ANIMA_LATEST_SHA,
+      treeHash: prepAnima.prepared.treeHash,
       officialTests: { passed: true, detail: 'mock official pytest pass' },
       isolatedGeneration: { passed: true, detail: 'mock isolated 5090 pass' }
     };
-    const prepAnima = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA, verificationEvidence: evidence });
-    assert.equal(prepAnima.ok, true);
+    const recAnima = sync.recordVerificationEvidence('anima', evidence);
+    assert.equal(recAnima.ok, true);
 
     // 1. Fail closed on queue throw, error response, and malformed counts
     for (const mode of ['throw', 'fail', 'malformed']) {
@@ -1179,7 +1208,9 @@ test('v1.0.1 Queue Safety Guard, Confirmed-Stopped Offline Check & Mutation Mute
     assert.equal(sync.inspectComponent('anima').versionMatrix.installedNodeTreeHash, beforeHash);
 
     // 3. Re-prepare Anima & prepare MOSS, hold slow restart in flight, verify mutex blocks concurrent prepare/apply/rollback
-    await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA, verificationEvidence: evidence });
+    const prepAnima2 = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prepAnima2.ok, true);
+    assert.equal(sync.recordVerificationEvidence('anima', { ...evidence, treeHash: prepAnima2.prepared.treeHash }).ok, true);
     restartBehavior = 'slow';
     const inFlightApply = sync.applyPreparedUpdate('anima', { confirmApply: true, adapterName: 'snapref_v3.safetensors' });
     await new Promise(resolve => setTimeout(resolve, 30));
@@ -1278,6 +1309,173 @@ test('v1.0.1 Dynamic Workflow Catalog: flags new/modified workflows UNVERIFIED u
     await sync.checkForUpdates({ force: true });
     const reDowngraded = sync.getWorkflowCatalog().workflows.find(w => w.filename === 'snapref_v3.json');
     assert.equal(reDowngraded.effectiveSupportStatus, 'UNVERIFIED');
+  } finally {
+    fs.rmSync(env.tmp, { recursive: true, force: true });
+  }
+});
+
+test('v1.0.2 Strict Fast Track: enforces passed syntax only, commit/hash-bound evidence, and staged file integrity', async () => {
+  const env = createTempEnv();
+  const fx = makeFixtureRepoFiles();
+  try {
+    writeFiles(path.join(env.customNodesRoot, 'snapref'), fx.animaBase);
+    writeFiles(path.join(env.customNodesRoot, 'snapref_moss'), fx.mossBase);
+
+    const buildTreeItems = (prefix, map) => Object.entries(map).map(([rel, buf]) => ({
+      type: 'blob',
+      path: `${prefix}${rel}`,
+      sha: gitBlob(buf),
+      size: buf.length
+    }));
+    const validObjectInfo = {
+      SnapRef: { input: { optional: { two_characters: ['BOOLEAN'] } } },
+      SnapRefMixSockets: { input: { required: {} } },
+      SnapRefSimple: {
+        input: {
+          required: {
+            model: ['MODEL'], clip: ['CLIP'], vae: ['VAE'],
+            adapter: [['snapref_v3.safetensors']],
+            reference: [['a.png']],
+            mode: [['Character & Style', 'Character', 'Style', 'Mix']],
+            strength: ['FLOAT'], fidelity: ['FLOAT']
+          },
+          optional: {
+            mix_roles: ['STRING'], two_characters: ['BOOLEAN'],
+            ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [[`reference_${i + 2}`, [['a.png']]], [`strength_${i + 2}`, ['FLOAT']]]).flat())
+          }
+        }
+      }
+    };
+
+    const mockFetch = makeMockFetch({
+      animaCommits: [{ sha: ANIMA_LATEST_SHA, commit: { committer: { date: '2026-12-15T04:00:00Z' }, tree: { sha: `tree-${ANIMA_LATEST_SHA}` }, message: 'opt' } }],
+      mossCommits: [{ sha: MOSS_BASE_SHA, commit: { committer: { date: '2026-12-05T00:00:00Z' }, tree: { sha: 'tBase' }, message: 'base' } }],
+      trees: {
+        [`tree-${ANIMA_LATEST_SHA}`]: [...buildTreeItems('comfyui_nodes/snapref/', fx.animaNew), ...buildTreeItems('comfyui_nodes/snapref_moss/', fx.mossBase)]
+      },
+      raw: {
+        [ANIMA_LATEST_SHA]: Object.fromEntries(Object.entries(fx.animaNew).map(([rel, buf]) => [`comfyui_nodes/snapref/${rel}`, buf]))
+      }
+    });
+
+    // 1. Missing execPythonCompile -> syntax skipped -> blocked even with valid commit/hash evidence
+    const syncNoPy = SnapRefSync.createSnapRefSync({
+      ...env,
+      fetchImpl: mockFetch,
+      comfyControl: {
+        getVersionInfo: () => ({ comfyuiVersion: '0.46.3' }),
+        getQueue: async () => ({ ok: true, comfyRunning: true, running: 0, pending: 0 }),
+        restartAndInspect: async () => ({ ok: true, objectInfo: validObjectInfo })
+      }
+    });
+    const prepSkipMissing = await syncNoPy.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prepSkipMissing.ok, true);
+    assert.equal(prepSkipMissing.prepared.verification.syntax.status, 'skipped');
+    assert.equal(prepSkipMissing.prepared.fastTrackReady, false);
+    const applySkipMissing = await syncNoPy.applyPreparedUpdate('anima', {
+      confirmApply: true,
+      verificationEvidence: {
+        targetRevision: ANIMA_LATEST_SHA,
+        treeHash: prepSkipMissing.prepared.treeHash,
+        officialTests: { passed: true, detail: 'pytest ok' },
+        isolatedGeneration: { passed: true, detail: '5090 ok' }
+      }
+    });
+    assert.equal(applySkipMissing.ok, false);
+    assert.match(applySkipMissing.error, /passed 필수/);
+
+    // 2. execPythonCompile returning skipped: true -> syntax skipped -> blocked
+    const syncPySkipped = SnapRefSync.createSnapRefSync({
+      ...env,
+      execPythonCompile: async () => ({ ok: true, skipped: true }),
+      fetchImpl: mockFetch,
+      comfyControl: {
+        getVersionInfo: () => ({ comfyuiVersion: '0.46.3' }),
+        getQueue: async () => ({ ok: true, comfyRunning: true, running: 0, pending: 0 }),
+        restartAndInspect: async () => ({ ok: true, objectInfo: validObjectInfo })
+      }
+    });
+    const prepPySkipped = await syncPySkipped.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prepPySkipped.prepared.verification.syntax.status, 'skipped');
+    assert.equal(prepPySkipped.prepared.fastTrackReady, false);
+    assert.equal((await syncPySkipped.applyPreparedUpdate('anima', { confirmApply: true })).ok, false);
+
+    // 3. Passing execPythonCompile -> verify commit/hash binding + unverified syntax rejection + stage tamper guard
+    const sync = SnapRefSync.createSnapRefSync({
+      ...env,
+      execPythonCompile: async () => ({ ok: true, compiledCount: 6 }),
+      fetchImpl: mockFetch,
+      comfyControl: {
+        getVersionInfo: () => ({ comfyuiVersion: '0.46.3' }),
+        getQueue: async () => ({ ok: true, comfyRunning: true, running: 0, pending: 0 }),
+        restartAndInspect: async () => ({ ok: true, objectInfo: validObjectInfo })
+      }
+    });
+    const prep = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prep.prepared.verification.syntax.status, 'passed');
+
+    // Missing or mismatched targetRevision / treeHash must be rejected
+    assert.equal(sync.recordVerificationEvidence('anima', {
+      officialTests: { passed: true, detail: 'unbound' },
+      isolatedGeneration: { passed: true, detail: 'unbound' }
+    }).ok, false);
+    assert.equal(sync.recordVerificationEvidence('anima', {
+      targetRevision: '0000000000000000000000000000000000000000',
+      treeHash: prep.prepared.treeHash,
+      officialTests: { passed: true, detail: 'wrong rev' },
+      isolatedGeneration: { passed: true, detail: 'wrong rev' }
+    }).ok, false);
+    assert.equal(sync.recordVerificationEvidence('anima', {
+      targetRevision: ANIMA_LATEST_SHA,
+      treeHash: 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+      officialTests: { passed: true, detail: 'wrong hash' },
+      isolatedGeneration: { passed: true, detail: 'wrong hash' }
+    }).ok, false);
+
+    const badApplyEvidence = await sync.applyPreparedUpdate('anima', {
+      confirmApply: true,
+      verificationEvidence: {
+        targetRevision: ANIMA_LATEST_SHA,
+        treeHash: 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        officialTests: { passed: true, detail: 'wrong hash' },
+        isolatedGeneration: { passed: true, detail: 'wrong hash' }
+      }
+    });
+    assert.equal(badApplyEvidence.ok, false);
+
+    // Tampered unverified syntax in state file must block applyPreparedUpdate
+    const beforeLiveHash = sync.inspectComponent('anima').versionMatrix.installedNodeTreeHash;
+    const validEv = {
+      targetRevision: ANIMA_LATEST_SHA,
+      treeHash: prep.prepared.treeHash,
+      officialTests: { passed: true, detail: 'bound tests pass' },
+      isolatedGeneration: { passed: true, detail: 'bound isolated 5090 pass' }
+    };
+    const recOk = sync.recordVerificationEvidence('anima', validEv);
+    assert.equal(recOk.ok, true);
+    assert.equal(recOk.prepared.fastTrackReady, true);
+    // Recording evidence alone must NEVER mutate live files
+    assert.equal(sync.inspectComponent('anima').versionMatrix.installedNodeTreeHash, beforeLiveHash);
+
+    const statePath = path.join(env.dataDir, 'snapref-sync-state.json');
+    const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    saved.components.anima.prepared.verification.syntax.status = 'unverified';
+    fs.writeFileSync(statePath, JSON.stringify(saved, null, 2));
+    const unverifiedSyntaxApply = await sync.applyPreparedUpdate('anima', { confirmApply: true });
+    assert.equal(unverifiedSyntaxApply.ok, false);
+    assert.match(unverifiedSyntaxApply.error, /passed 필수/);
+
+    // Restore syntax=passed, tamper staged file after verification -> must abort before mutating liveDir
+    saved.components.anima.prepared.verification.syntax.status = 'passed';
+    fs.writeFileSync(statePath, JSON.stringify(saved, null, 2));
+    fs.appendFileSync(path.join(prep.prepared.stageDir, '__init__.py'), '\n# post-verify tamper\n');
+    const tamperedStageApply = await sync.applyPreparedUpdate('anima', { confirmApply: true });
+    assert.equal(tamperedStageApply.ok, false);
+    assert.equal(sync.inspectComponent('anima').versionMatrix.installedNodeTreeHash, beforeLiveHash);
+
+    // Confirm main.js & release-metadata sync string for v1.0.2 integration revision
+    const mainSrc = fs.readFileSync(path.join(srcDir, 'main.js'), 'utf8');
+    assert.ok(mainSrc.includes("SNAPREF_INTEGRATION_REVISION = 'snapref-upstream-sync-v1.0.2'"));
   } finally {
     fs.rmSync(env.tmp, { recursive: true, force: true });
   }
