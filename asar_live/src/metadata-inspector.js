@@ -148,6 +148,17 @@
     row('CFG', gen.cfg);
     row('샘플러', gen.sampler);
     row('스케줄러', gen.scheduler);
+    if (gen.snapRefMeta) {
+      const sr = gen.snapRefMeta;
+      row('SnapRef 버전', sr.modelVersion);
+      row('SnapRef 가중치', sr.adapterName);
+      row('SnapRef 노드 리비전', sr.officialNodeRevision);
+      row('SnapRef 통합 리비전', sr.gemmaIntegrationRevision);
+      row('SnapRef 모드', sr.twoCharacters ? `${sr.mode} · 두 캐릭터` : sr.mode);
+      if (sr.fidelity != null) row('SnapRef 유지도', sr.fidelity);
+      row('SnapRef 공식 프리셋', sr.officialPresetUsed ? '예' : '아니오');
+      row('SnapRef 워크플로우', sr.workflowId);
+    }
     for (const resource of (gen.resources || []).slice(0, 12)) {
       const name = leaf(resource.name);
       if (name && resource.used !== false) row('모델·LoRA', name);
@@ -257,6 +268,16 @@
     body.append(row('형식', report.format), row('크기', (report.width || '—') + ' × ' + (report.height || '—')));
     body.append(row('생성 정보', report.generation && report.generation.kind !== 'none' ? report.generation.kind : '없음'));
     body.append(row('시드', report.generation && report.generation.seed !== '' ? report.generation.seed : '없음'));
+    const sr = report.generation && report.generation.snapRefMeta;
+    if (sr) {
+      body.append(
+        row('SnapRef 버전', sr.modelVersion || '—'),
+        row('SnapRef 어댑터', sr.adapterName ? `${sr.adapterName}${sr.adapterSha256 ? ` (${sr.adapterSha256.slice(0, 12)})` : ''}` : '—'),
+        row('SnapRef 노드 리비전', sr.officialNodeRevision || '—'),
+        row('SnapRef 통합 리비전', sr.gemmaIntegrationRevision || '—'),
+        row('SnapRef 모드/워크플로우', [sr.mode, sr.twoCharacters ? 'two_characters' : '', sr.workflowId].filter(Boolean).join(' · ') || '—')
+      );
+    }
     if (report.video) body.append(row('영상', [report.video.codec, report.video.fps ? report.video.fps + ' fps' : '', report.video.frames ? report.video.frames + '프레임' : '', report.video.duration ? report.video.duration.toFixed(2) + '초' : ''].filter(Boolean).join(' · ') || '컨테이너 정보 없음'));
     if (report.generation && report.generation.missing) body.append(el('p', 'meta-missing', '메타데이터가 없습니다. 아래 추정은 파일에 들어 있던 값이 아닙니다.'));
     for (const warning of report.warnings || []) body.append(el('p', 'meta-missing', warning));

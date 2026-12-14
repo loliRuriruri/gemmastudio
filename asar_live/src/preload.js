@@ -65,6 +65,17 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
     checkUpdate: () => ipcRenderer.invoke('booru-db:check-update'),
     update: options => ipcRenderer.invoke('booru-db:update', options || {})
   },
+  snapRefSync: {
+    status: () => ipcRenderer.invoke('snapref-sync:status'),
+    check: options => ipcRenderer.invoke('snapref-sync:check', options || {}),
+    prepare: payload => ipcRenderer.invoke('snapref-sync:prepare', payload || {}),
+    apply: payload => ipcRenderer.invoke('snapref-sync:apply', payload || {}),
+    rollback: payload => ipcRenderer.invoke('snapref-sync:rollback', payload || {}),
+    workflows: () => ipcRenderer.invoke('snapref-sync:workflows'),
+    presets: () => ipcRenderer.invoke('snapref-sync:presets'),
+    openUrl: url => ipcRenderer.invoke('snapref-sync:open-url', url)
+  },
+  onSnapRefSyncStatus: callback => subscribe('snapref-sync:status', callback),
   wildcards: {
     list: () => ipcRenderer.invoke('wildcards:list'),
     read: name => ipcRenderer.invoke('wildcards:read', { name }),

@@ -34,6 +34,8 @@ const Ming = require('./ming-workflow');
 const AnimaPipeline = require('./anima-pipeline');
 const AnimaCameraAngle = require('./anima-camera-angle');
 const SnapRefReference = require('./snapref-reference');
+const SnapRefWorkflows = require('./snapref-workflows');
+const SnapRefSync = require('./snapref-sync');
 const BooruTagDb = require('./booru-tag-db');
 const DynamicPrompts = require('./dynamic-prompts');
 const PoseCatalog = require('./pose-catalog');
@@ -606,6 +608,8 @@ const defaults = {
   // GS-48: 단부루 외형이 비면 로컬 fcdb-characters.csv 에서 채운다.
   creatorFcdbAppearance: false,
   creatorBooruAutocomplete: true,
+  snapRefAutoCheckEnabled: true,
+  snapRefCheckIntervalHours: 6,
   imageSearchProvider: 'yandex',
   workspacePath: rootDir,
   trustedCreatorOutputRoots: [],
@@ -1084,8 +1088,17 @@ function saveSettings(next, opts = {}) {
     ? payload.creatorModelRecommendations
     : settings.creatorModelRecommendations;
   clean.creatorModelRecommendations = ModelPresets.sanitizeUserStore(recStoreCandidate);
+  clean.snapRefAutoCheckEnabled = payload.snapRefAutoCheckEnabled !== undefined
+    ? payload.snapRefAutoCheckEnabled !== false
+    : settings.snapRefAutoCheckEnabled !== false;
+  clean.snapRefCheckIntervalHours = clampInt(
+    payload.snapRefCheckIntervalHours ?? settings.snapRefCheckIntervalHours ?? 6,
+    0,
+    168
+  );
   settings = clean;
   fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), 'utf8');
+  if (typeof scheduleSnapRefAutoCheck === 'function') scheduleSnapRefAutoCheck();
   return settings;
 }
 
@@ -2111,6 +2124,10 @@ async function startCreatorHub(runtimeOptions = {}) {
     const cacheNodes = await (await creatorFetch('object_info/MiniMaxH3BlockCacheT8')).json();
     if (lifecycle !== creatorLifecycle) return creatorStatus();
     creatorH3BlockCacheAvailable = Boolean(cacheNodes.MiniMaxH3BlockCacheT8);
+    try {
+      const sysStats = await (await creatorFetch('system_stats', { signal: AbortSignal.timeout(3000) })).json();
+      if (sysStats?.system?.comfyui_version) creatorComfyVersionObserved = String(sysStats.system.comfyui_version);
+    } catch {}
     creatorState = 'running';
     creatorStartProgress = 100;
     scheduleCreatorModelUnload();
@@ -2429,8 +2446,91 @@ function creatorSnapRefMossFiles() {
 }
 
 const SNAPREF_UPSTREAM_REVISION = '50403066f6f157a65457a4a9d872d6491cc3d276';
-const SNAPREF_V3_UPSTREAM_REVISION = 'a8e5b05e19408e40054068c4eca46d623b4fbeb4';
+const SNAPREF_V3_UPSTREAM_REVISION = 'faabbf73fc62a34d56dc89b22f9af5d93e342b18';
+const SNAPREF_INTEGRATION_REVISION = 'snapref-upstream-sync-v1.0';
 const snapRefShaCache = new Map();
+let snapRefAutoCheckTimer = null;
+let creatorComfyVersionObserved = '';
+
+function creatorSnapRefBackupsRoot() {
+  return path.join(creatorRoot, 'SnapRefBackups');
+}
+
+const snapRefSync = SnapRefSync.createSnapRefSync({
+  customNodesRoot: path.join(creatorComfyRoot, 'custom_nodes'),
+  modelsRoot: path.join(creatorComfyRoot, 'models'),
+  dataDir,
+  backupRoot: creatorSnapRefBackupsRoot(),
+  appVersion: APP_VERSION,
+  gemmaIntegrationRevision: SNAPREF_INTEGRATION_REVISION,
+  execPythonCompile: async stageDir => {
+    if (!fs.existsSync(creatorPython)) return { ok: true, skipped: true };
+    const pyFiles = [];
+    const walk = cur => {
+      for (const ent of fs.readdirSync(cur, { withFileTypes: true })) {
+        if (ent.name === '__pycache__') continue;
+        const full = path.join(cur, ent.name);
+        if (ent.isDirectory()) walk(full);
+        else if (ent.isFile() && ent.name.endsWith('.py')) pyFiles.push(full);
+      }
+    };
+    walk(stageDir);
+    if (!pyFiles.length) return { ok: true };
+    return await new Promise(resolve => {
+      const { execFile } = require('child_process');
+      execFile(creatorPython, ['-m', 'py_compile', ...pyFiles], { windowsHide: true, timeout: 15000 }, (err, _out, stderr) => {
+        if (err) resolve({ ok: false, error: stderr || err.message });
+        else resolve({ ok: true, compiledCount: pyFiles.length });
+      });
+    });
+  },
+  comfyControl: {
+    getVersionInfo: () => ({ comfyuiVersion: creatorComfyVersionObserved }),
+    getQueue: async () => {
+      if (!creatorProcess || creatorProcess.exitCode !== null) return { ok: true, running: 0, pending: 0 };
+      try {
+        const res = await creatorFetch('queue', { signal: AbortSignal.timeout(4000) });
+        if (!res.ok) return { ok: false, running: 0, pending: 0 };
+        const q = await res.json();
+        return {
+          ok: true,
+          running: Array.isArray(q.queue_running) ? q.queue_running.length : 0,
+          pending: Array.isArray(q.queue_pending) ? q.queue_pending.length : 0
+        };
+      } catch {
+        return { ok: false, running: 0, pending: 0 };
+      }
+    },
+    restartAndInspect: async () => {
+      if (!creatorProcess || creatorProcess.exitCode !== null) {
+        return { ok: true, skippedRestart: true, objectInfo: null };
+      }
+      await stopCreatorHub();
+      const started = await startCreatorHub();
+      if (!started || started.state !== 'running') {
+        return { ok: false, error: started?.error || 'Creator ComfyUI 재시작 실패' };
+      }
+      const oiRes = await creatorFetch('object_info', { signal: AbortSignal.timeout(10000) });
+      if (!oiRes.ok) return { ok: false, error: `ComfyUI /object_info 조회 실패 (HTTP ${oiRes.status})` };
+      return { ok: true, objectInfo: await oiRes.json() };
+    }
+  }
+});
+
+function scheduleSnapRefAutoCheck() {
+  if (snapRefAutoCheckTimer) {
+    clearInterval(snapRefAutoCheckTimer);
+    snapRefAutoCheckTimer = null;
+  }
+  if (QA_MODE || SELF_TEST || settings.snapRefAutoCheckEnabled === false) return;
+  const hours = clampInt(settings.snapRefCheckIntervalHours ?? 6, 0, 168);
+  if (hours <= 0) return;
+  snapRefAutoCheckTimer = setInterval(() => {
+    snapRefSync.checkForUpdates()
+      .then(result => { emit('snapref-sync:status', result?.status || snapRefSync.getStatus()); })
+      .catch(() => {});
+  }, hours * 3600 * 1000);
+}
 
 function readSnapRefAdapterSha256(filePath) {
   try {
@@ -2470,15 +2570,24 @@ function creatorSnapRefNodeInfo() {
         && /\["two_characters"\]\s*=\s*\("BOOLEAN"/.test(simpleSource);
     }
   } catch {}
+  let verifiedRev = '';
+  let integrityStatus = '';
+  let treeHash = '';
+  try {
+    const inspected = snapRefSync.inspectComponent('anima');
+    verifiedRev = inspected.versionMatrix?.installedNodeRevision || '';
+    integrityStatus = inspected.versionMatrix?.installIntegrityStatus || '';
+    treeHash = inspected.versionMatrix?.installedNodeTreeHash || '';
+  } catch {}
   return {
     installed: hasInit,
     mixSupported: hasInit && hasMix && hasSimple,
     twoCharacters,
     v3Mix,
     v3Simple,
-    revision: twoCharacters
-      ? (initSha.toLowerCase() === '767ad31db5194584f6625f4643306b518fcad77bf03a25fa074dd1309166813a' ? SNAPREF_V3_UPSTREAM_REVISION : 'v3-capable')
-      : (hasInit && hasMix ? SNAPREF_UPSTREAM_REVISION : (hasInit ? '0bf68558b01d58e0b0be5392ade77abdefae66dd' : '')),
+    revision: verifiedRev || (twoCharacters ? 'v3-capable' : (hasInit && hasMix ? SNAPREF_UPSTREAM_REVISION : (hasInit ? '0bf68558b01d58e0b0be5392ade77abdefae66dd' : ''))),
+    integrityStatus,
+    treeHash,
     sha256: {
       init: initSha,
       mix: readSnapRefAdapterSha256(path.join(dir, 'mix.py')),
@@ -4748,13 +4857,72 @@ async function generateCreator(options = {}) {
     }
     // GS-10: PNG 에 프롬프트 정보를 기록한다
     if (typeof globalThis.GemmaAttachMeta === 'function') {
+      let snapRefMeta = null;
+      if (useSnapRef || useMossSnapRef) {
+        try {
+          const compId = useMossSnapRef ? 'moss' : 'anima';
+          const inspected = snapRefSync.inspectComponent(compId);
+          const adapterName = path.basename(String(options.snapRefAdapter || submission?.snapRef?.adapter || ''));
+          const adapterSha256 = adapterName ? findCreatorSnapRefAdapterSha256(adapterName, useMossSnapRef) : '';
+          const weights = Array.isArray(submission?.snapRef?.weights)
+            ? submission.snapRef.weights.map(w => ({
+              slot: w.slot,
+              role: w.role || (useMossSnapRef ? 'moss' : options.snapRefMode || 'cs'),
+              strength: w.weight != null ? w.weight : w.strength
+            }))
+            : [];
+          const workflowId = String(options.snapRefWorkflowId || '').trim() || (useMossSnapRef
+            ? 'snapref_moss_advanced'
+            : (options.snapRefTwoCharacters && options.snapRefMode === 'mix'
+              ? 'snapref_v3_two_characters_mix'
+              : (options.snapRefTwoCharacters
+                ? 'snapref_v3_two_characters'
+                : (options.snapRefMode === 'mix'
+                  ? 'snapref_v3_mix'
+                  : (options.snapRefMode === 'style'
+                    ? 'snapref_v3_style'
+                    : (options.snapRefMode === 'char' ? 'snapref_v3_character_mode' : 'snapref_v3_simple'))))));
+          if (submission?.snapRef) {
+            submission.snapRef.officialNodeRevision = inspected.versionMatrix?.installedNodeRevision || '';
+            submission.snapRef.workflowId = workflowId;
+          }
+          const isOfficialAnimaPreset = !useMossSnapRef
+            && options.snapRefOfficialPresetUsed === true
+            && Number(options.steps) === 28
+            && Number(options.cfg) === 4.5
+            && /anima-base-v1\.0/i.test(String(built?.graph?.['1']?.inputs?.unet_name || options.modelName || ''));
+          const isOfficialMossPreset = useMossSnapRef
+            && options.snapRefOfficialPresetUsed === true
+            && Number(options.steps) === 28
+            && Number(options.cfg) === 4
+            && /moss_image_base_bf16/i.test(String(built?.graph?.['1']?.inputs?.unet_name || options.modelName || ''));
+          snapRefMeta = {
+            component: compId,
+            modelVersion: inspected.versionMatrix?.officialModelVersion || (useMossSnapRef ? 'SnapRef Moss v1 PRE1' : 'SnapRef v3'),
+            adapterName,
+            adapterSha256,
+            officialNodeRevision: inspected.versionMatrix?.installedNodeRevision || '',
+            gemmaIntegrationRevision: SNAPREF_INTEGRATION_REVISION,
+            mode: String(options.snapRefMode || (useMossSnapRef ? 'moss' : 'cs')),
+            twoCharacters: Boolean(!useMossSnapRef && options.snapRefTwoCharacters),
+            strength: useMossSnapRef
+              ? (options.snapRefStrength ?? 1)
+              : (submission?.snapRef?.strength ?? null),
+            fidelity: options.snapRefFidelity ?? 1,
+            weights,
+            officialPresetUsed: isOfficialAnimaPreset || isOfficialMossPreset,
+            workflowId
+          };
+        } catch {}
+      }
       const outputOptions = {
         ...options,
         ...(built.generationWidth ? {
           width: built.width, height: built.height,
           generationSize: built.generationWidth + 'x' + built.generationHeight
         } : {}),
-        ...(built.animaQuality ? { animaQuality: built.animaQuality } : {})
+        ...(built.animaQuality ? { animaQuality: built.animaQuality } : {}),
+        ...(snapRefMeta ? { snapRefMeta } : {})
       };
       try { globalThis.GemmaAttachMeta(item, outputOptions); } catch (attachError) {}
     }
@@ -9926,6 +10094,91 @@ ipcMain.handle('booru-db:status', () => booruTagDb.status());
 ipcMain.handle('booru-db:search', (_, payload) => booruTagDb.search(payload?.query, payload || {}));
 ipcMain.handle('booru-db:check-update', () => booruTagDb.checkForUpdate());
 ipcMain.handle('booru-db:update', (_, opts) => booruTagDb.updateFromHuggingFace(opts || {}));
+ipcMain.handle('snapref-sync:status', () => snapRefSync.getStatus());
+ipcMain.handle('snapref-sync:check', async (_, opts) => {
+  const result = await snapRefSync.checkForUpdates(opts || {});
+  emit('snapref-sync:status', result?.status || snapRefSync.getStatus());
+  return result;
+});
+ipcMain.handle('snapref-sync:prepare', async (_, payload) => {
+  const component = String(payload?.component || '').trim();
+  const result = await snapRefSync.prepareUpdate(component, payload || {});
+  emit('snapref-sync:status', result?.status || snapRefSync.getStatus());
+  return result;
+});
+ipcMain.handle('snapref-sync:apply', async (_, payload) => {
+  const component = String(payload?.component || '').trim();
+  const result = await snapRefSync.applyPreparedUpdate(component, { confirmApply: payload?.confirmApply === true, adapterName: payload?.adapterName || '' });
+  emit('snapref-sync:status', result?.status || snapRefSync.getStatus());
+  return result;
+});
+ipcMain.handle('snapref-sync:rollback', async (_, payload) => {
+  const component = String(payload?.component || '').trim();
+  const result = await snapRefSync.rollbackComponent(component, String(payload?.backupId || ''));
+  emit('snapref-sync:status', result?.status || snapRefSync.getStatus());
+  return result;
+});
+ipcMain.handle('snapref-sync:workflows', async () => {
+  const syncStatus = snapRefSync.getStatus();
+  const snapInfo = creatorSnapRefNodeInfo();
+  const v3 = findCreatorSnapRefV3Adapter();
+  const env = {
+    snapRefSimpleNode: Boolean(snapInfo.v3Simple),
+    snapRefV3Duo: Boolean(snapInfo.twoCharacters && v3?.summary?.duo),
+    snapRefMossNode: Boolean(syncStatus.moss?.versionMatrix?.installIntegrityStatus && syncStatus.moss.versionMatrix.installIntegrityStatus !== 'missing'),
+    installedMossModels: syncStatus.moss?.installedCheckpoints || []
+  };
+  return {
+    ok: true,
+    animaRevision: SnapRefWorkflows.ANIMA_WORKFLOW_REVISION,
+    mossRevision: SnapRefWorkflows.MOSS_WORKFLOW_REVISION,
+    lastVerifiedDate: SnapRefWorkflows.LAST_VERIFIED_DATE,
+    workflows: SnapRefWorkflows.listWorkflows(env)
+  };
+});
+ipcMain.handle('snapref-sync:presets', () => {
+  const syncStatus = snapRefSync.getStatus();
+  return {
+    ok: true,
+    presets: SnapRefWorkflows.OFFICIAL_REFERENCE_PRESETS,
+    availability: {
+      animaOfficial: SnapRefWorkflows.resolvePresetAvailability('animaOfficial', syncStatus.anima?.installedCheckpoints || []),
+      mossOfficial: SnapRefWorkflows.resolvePresetAvailability('mossOfficial', syncStatus.moss?.installedCheckpoints || [])
+    }
+  };
+});
+function isAllowedSnapRefExternalUrl(rawUrl) {
+  const target = String(rawUrl || '').trim();
+  if (!target || /[\x00-\x1f\x7f\\]/.test(target)) return false;
+  let parsed;
+  try {
+    parsed = new URL(target);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return false;
+  const host = parsed.hostname.toLowerCase();
+  let decodedPath = parsed.pathname;
+  try { decodedPath = decodeURIComponent(parsed.pathname); } catch { return false; }
+  const segments = [...parsed.pathname.split('/'), ...decodedPath.split('/')];
+  if (segments.some(seg => seg === '.' || seg === '..' || seg.includes('..'))) return false;
+  if (host === 'github.com') {
+    return /^\/ArcAnima\/SnapRef(?:\/.*)?$/i.test(parsed.pathname);
+  }
+  if (host === 'huggingface.co') {
+    return /^\/0ppxnhximxr\/(?:snapref-v3|SnapRef-Moss-PRE1)(?:\/.*)?$/i.test(parsed.pathname);
+  }
+  return false;
+}
+
+ipcMain.handle('snapref-sync:open-url', (_, rawUrl) => {
+  const target = String(rawUrl || '').trim();
+  if (!isAllowedSnapRefExternalUrl(target)) {
+    return { ok: false, error: '허용되지 않은 외부 URL입니다.' };
+  }
+  shell.openExternal(target);
+  return { ok: true };
+});
 
 const STARTER_WILDCARDS = {
   pose: ['# 포즈 (Pose)', 'standing', 'sitting', 'lying on back', 'leaning forward', 'hand on hip', 'arms behind back', 'looking back', 'jumping', 'kneeling', 'crouching'],
@@ -10605,6 +10858,8 @@ ipcMain.handle('creator:feature-status', async () => {
     };
   }
   const animaQualityCaps = await resolveAnimaQualityCaps();
+  let mossInspected = null;
+  try { mossInspected = snapRefSync.inspectComponent('moss'); } catch {}
   return {
     snapRefNode: snapNodeInfo.installed,
     snapRefSimpleNode: snapNodeInfo.installed && snapNodeInfo.mixSupported,
@@ -10615,6 +10870,7 @@ ipcMain.handle('creator:feature-status', async () => {
     snapRefV3Mix: Boolean(snapNodeInfo.v3Mix && v3?.summary.duo),
     snapRefV3Simple: Boolean(snapNodeInfo.v3Simple && v3),
     snapRefNodeRevision: snapNodeInfo.revision,
+    snapRefNodeIntegrity: snapNodeInfo.integrityStatus || '',
     snapRefNodeSha256: snapNodeInfo.sha256,
     snapRefAdapter,
     snapRefAdapterSha256: findCreatorSnapRefAdapterSha256(snapRefAdapter, false),
@@ -10622,6 +10878,8 @@ ipcMain.handle('creator:feature-status', async () => {
     snapRefStyleAdapterSha256: findCreatorSnapRefAdapterSha256(snapRefStyleAdapter, false),
     snapRefAdapters,
     snapRefMossNode: fs.existsSync(path.join(creatorComfyRoot, 'custom_nodes', 'snapref_moss', '__init__.py')),
+    snapRefMossNodeRevision: mossInspected?.versionMatrix?.installedNodeRevision || '',
+    snapRefMossNodeIntegrity: mossInspected?.versionMatrix?.installIntegrityStatus || '',
     snapRefMossAdapter,
     snapRefMossAdapterSha256: findCreatorSnapRefAdapterSha256(snapRefMossAdapter, true),
     snapRefMossIsnetis: fs.existsSync(path.join(creatorComfyRoot, 'models', 'snapref_moss', 'isnetis.onnx')),
@@ -10890,6 +11148,23 @@ ipcMain.handle('theme:apply', (_, theme) => {
         q.refinerSwapped && q.refinerModel ? `refiner=${q.refinerModel}` : ''
       ].filter(Boolean).join(' / '));
       if (Array.isArray(q.nodes) && q.nodes.length) add('anima quality nodes', q.nodes.join(', '));
+    }
+    if (meta.snapRefMeta && typeof meta.snapRefMeta === 'object') {
+      const sr = meta.snapRefMeta;
+      add('snapref version', sr.modelVersion);
+      add('snapref adapter', sr.adapterName);
+      add('snapref adapter sha256', sr.adapterSha256);
+      add('snapref node revision', sr.officialNodeRevision);
+      add('snapref integration', sr.gemmaIntegrationRevision);
+      add('snapref mode', sr.twoCharacters ? `${sr.mode} (two_characters)` : sr.mode);
+      if (sr.strength !== undefined && sr.strength !== null) add('snapref strength', sr.strength);
+      if (sr.fidelity !== undefined && sr.fidelity !== null) add('snapref fidelity', sr.fidelity);
+      if (Array.isArray(sr.weights) && sr.weights.length) {
+        add('snapref weights', sr.weights.map(w => `#${w.slot}:${w.role}=${w.strength}`).join(', '));
+      }
+      add('snapref official preset', sr.officialPresetUsed ? 'true' : 'false');
+      add('snapref workflow', sr.workflowId);
+      chunks.push({ keyword: 'gemma_snapref', text: JSON.stringify(sr) });
     }
     if (meta.positive) {
       summary.push('');
@@ -11383,6 +11658,7 @@ const meta = (payload && payload.meta) || {};
         size: (opt.width && opt.height) ? (opt.width + 'x' + opt.height) : '',
         generationSize: opt.generationSize,
         animaQuality: opt.animaQuality,
+        snapRefMeta: opt.snapRefMeta || null,
         positive: String(opt.prompt || '').trim(),
         negative: String(opt.negativePrompt || opt.negative || '').trim(),
         memo: String(opt.memo || '').trim(),
@@ -11461,11 +11737,24 @@ else {
   }
   if (IMAGE_SEARCH_TEST) return runImageSearchSelfTest();
   if (SEARCH_TEST) return runSearchSelfTest();
+  scheduleSnapRefAutoCheck();
+  if (!QA_MODE && !SELF_TEST && settings.snapRefAutoCheckEnabled !== false) {
+    setTimeout(() => {
+      if (appQuitting) return;
+      snapRefSync.checkForUpdates()
+        .then(result => { emit('snapref-sync:status', result?.status || snapRefSync.getStatus()); })
+        .catch(() => {});
+    }, 15000);
+  }
   return createWindow();
 });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   app.on('before-quit', () => {
     appQuitting = true;
+    if (snapRefAutoCheckTimer) {
+      clearInterval(snapRefAutoCheckTimer);
+      snapRefAutoCheckTimer = null;
+    }
     clearTimeout(remoteReconnectTimer);
     remoteReconnectTimer = null;
     clearTimeout(serverRestartTimer);

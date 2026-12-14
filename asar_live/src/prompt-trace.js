@@ -153,7 +153,9 @@
           strength: null,
           ...(snapInputs.two_characters === true ? { twoCharacters: true } : {}),
           fidelity: snapInputs.fidelity != null ? Number(snapInputs.fidelity) : null,
-          background: ''
+          background: '',
+          ...(source.snapRefNodeRevision ? { officialNodeRevision: String(source.snapRefNodeRevision) } : {}),
+          ...(source.snapRefWorkflowId ? { workflowId: String(source.snapRefWorkflowId) } : {})
         };
       } else {
         if (snapAnima) {
@@ -174,7 +176,9 @@
           strength: snapInputs.strength != null ? Number(snapInputs.strength) : null,
           ...(snapAnima && snapInputs.two_characters === true ? { twoCharacters: true } : {}),
           fidelity: snapInputs.fidelity != null ? Number(snapInputs.fidelity) : null,
-          background: snapMoss ? textOf(snapInputs.background || 'auto') : ''
+          background: snapMoss ? textOf(snapInputs.background || 'auto') : '',
+          ...(source.snapRefNodeRevision ? { officialNodeRevision: String(source.snapRefNodeRevision) } : {}),
+          ...(source.snapRefWorkflowId ? { workflowId: String(source.snapRefWorkflowId) } : {})
         };
       }
     }

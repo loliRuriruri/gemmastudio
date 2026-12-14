@@ -6549,18 +6549,20 @@ function renderCreatorAnimaSnapRefMix() {
   const form = creatorAnimaSnapRefV3Form();
   const slots = form.references || [];
   renderAnimaSnapRefCardStatus();
-  while (list.firstChild) list.firstChild.remove();
   const roleLabels = { char: '캐릭터 (Char)', style: '화풍 (Style)', cs: '캐릭터+화풍 (C&S)' };
-  slots.forEach((slot, index) => {
+  const existingById = new Map();
+  for (const child of Array.from(list.children || [])) {
+    if (child?.dataset?.slotId) existingById.set(child.dataset.slotId, child);
+  }
+
+  const createCard = (slotId) => {
     const card = document.createElement('div');
-    const isInactive = Number(slot.strength) <= 0;
-    card.className = `creator-snapref-mix-card${isInactive ? ' is-inactive' : ''}`;
     card.draggable = true;
-    card.dataset.mixIndex = String(index);
-    card.dataset.mixRole = slot.role;
+    card.dataset.slotId = slotId;
     card.ondragstart = event => {
-      animaSnapRefMixDraggedIndex = index;
-      event.dataTransfer.setData('application/x-gemma-snapmix-order', String(index));
+      const idx = Number(card.dataset.mixIndex);
+      animaSnapRefMixDraggedIndex = idx;
+      event.dataTransfer.setData('application/x-gemma-snapmix-order', String(idx));
       event.dataTransfer.effectAllowed = 'move';
       card.classList.add('is-dragging');
     };
@@ -6572,8 +6574,9 @@ function renderCreatorAnimaSnapRefMix() {
       if (animaSnapRefMixDraggedIndex === null) return;
       event.preventDefault();
       event.stopPropagation();
+      const idx = Number(card.dataset.mixIndex);
       list.querySelectorAll('.is-drop-target').forEach(el => el.classList.remove('is-drop-target'));
-      if (animaSnapRefMixDraggedIndex !== index) card.classList.add('is-drop-target');
+      if (animaSnapRefMixDraggedIndex !== idx) card.classList.add('is-drop-target');
     };
     card.ondrop = event => {
       const fromText = event.dataTransfer?.getData('application/x-gemma-snapmix-order');
@@ -6582,22 +6585,20 @@ function renderCreatorAnimaSnapRefMix() {
       event.preventDefault();
       event.stopPropagation();
       animaSnapRefMixDraggedIndex = null;
-      moveAnimaSnapRefMixSlot(from, index);
+      moveAnimaSnapRefMixSlot(from, Number(card.dataset.mixIndex));
     };
 
     const top = document.createElement('div');
     top.className = 'creator-snapref-mix-card-top';
     const badge = document.createElement('span');
-    badge.className = `creator-snapref-mix-badge role-${slot.role}`;
-    badge.textContent = `${index + 1}번 · ${roleLabels[slot.role] || slot.role}${isInactive ? ' (비활성)' : ''}`;
     const replaceBtn = document.createElement('button');
     replaceBtn.type = 'button';
     replaceBtn.textContent = '교체';
-    replaceBtn.setAttribute('aria-label', `${index + 1}번 참조 이미지 교체`);
     replaceBtn.addEventListener('click', async () => {
       try {
         const selected = await window.gemma.pickCreatorImage();
-        const target = state.creatorAnimaSnapRefReferences.find(entry => entry.id === slot.id);
+        const curIdx = Number(card.dataset.mixIndex);
+        const target = state.creatorAnimaSnapRefReferences.find(entry => entry.id === slotId) || state.creatorAnimaSnapRefReferences[curIdx];
         if (!selected || !target) return;
         target.path = selected;
         creatorConversionEpoch += 1;
@@ -6610,10 +6611,9 @@ function renderCreatorAnimaSnapRefMix() {
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
     removeBtn.textContent = '삭제';
-    removeBtn.setAttribute('aria-label', `${index + 1}번 참조 이미지 삭제`);
     removeBtn.addEventListener('click', event => {
       event.stopPropagation();
-      removeAnimaSnapRefMixSlot(index);
+      removeAnimaSnapRefMixSlot(Number(card.dataset.mixIndex));
     });
     const actions = document.createElement('div');
     actions.className = 'creator-snapref-mix-move';
@@ -6623,22 +6623,21 @@ function renderCreatorAnimaSnapRefMix() {
     const preview = document.createElement('button');
     preview.type = 'button';
     preview.className = 'creator-snapref-thumbnail-button';
-    preview.setAttribute('aria-label', `${index + 1}번 참조 이미지 확대`);
     const img = document.createElement('img');
     img.className = 'creator-snapref-mix-thumb';
     img.alt = '';
-    img.src = typeof mingPathToFileUrl === 'function' ? mingPathToFileUrl(slot.path) : `file:///${String(slot.path).replace(/\\/g, '/')}`;
+    img.decoding = 'async';
+    img.loading = 'lazy';
     preview.append(img);
     preview.addEventListener('click', () => {
       if (typeof openCreatorLightbox === 'function') {
-        openCreatorLightbox({ url: img.src, name: creatorFileLabel(slot.path), isVideo: false });
+        const curPath = card.dataset.slotPath || '';
+        openCreatorLightbox({ url: img.src, name: creatorFileLabel(curPath), isVideo: false });
       }
     });
 
     const nameEl = document.createElement('div');
     nameEl.className = 'creator-snapref-mix-name';
-    nameEl.textContent = creatorFileLabel(slot.path);
-    nameEl.title = slot.path;
 
     const controls = document.createElement('div');
     controls.className = 'creator-snapref-mix-controls';
@@ -6648,16 +6647,15 @@ function renderCreatorAnimaSnapRefMix() {
     const roleLabel = document.createElement('span');
     roleLabel.textContent = '역할';
     const roleSelect = document.createElement('select');
-    roleSelect.setAttribute('aria-label', `${index + 1}번 슬롯 역할`);
     for (const [val, text] of [['char', 'Char (캐릭터)'], ['style', 'Style (화풍)'], ['cs', 'C&S (둘 다)']]) {
       const opt = document.createElement('option');
       opt.value = val;
       opt.textContent = text;
-      if (slot.role === val) opt.selected = true;
       roleSelect.appendChild(opt);
     }
     roleSelect.addEventListener('change', () => {
-      const target = state.creatorAnimaSnapRefReferences[index];
+      const curIdx = Number(card.dataset.mixIndex);
+      const target = state.creatorAnimaSnapRefReferences[curIdx];
       if (!target) return;
       target.role = roleSelect.value;
       creatorConversionEpoch += 1;
@@ -6670,7 +6668,6 @@ function renderCreatorAnimaSnapRefMix() {
     const strengthRow = document.createElement('div');
     strengthRow.className = 'creator-snapref-mix-row';
     const strengthLabel = document.createElement('span');
-    strengthLabel.textContent = isInactive ? '강도 (0=제외)' : '강도 (0~2)';
     const strengthWrap = document.createElement('div');
     strengthWrap.className = 'creator-snapref-mix-strength-wrap';
     const strengthRange = document.createElement('input');
@@ -6679,17 +6676,14 @@ function renderCreatorAnimaSnapRefMix() {
     strengthRange.min = '0';
     strengthRange.max = '2';
     strengthRange.step = '0.05';
-    strengthRange.value = String(slot.strength);
-    strengthRange.setAttribute('aria-label', `${index + 1}번 슬롯 강도 슬라이더`);
     const strengthInput = document.createElement('input');
     strengthInput.type = 'number';
     strengthInput.min = '0';
     strengthInput.max = '2';
     strengthInput.step = '0.05';
-    strengthInput.value = String(slot.strength);
-    strengthInput.setAttribute('aria-label', `${index + 1}번 슬롯 선형 강도`);
     const applyStrength = rawVal => {
-      const target = state.creatorAnimaSnapRefReferences[index];
+      const curIdx = Number(card.dataset.mixIndex);
+      const target = state.creatorAnimaSnapRefReferences[curIdx];
       if (!target) return;
       const wasActive = Number(target.strength) > 0;
       const parsed = Number(rawVal);
@@ -6700,7 +6694,8 @@ function renderCreatorAnimaSnapRefMix() {
       const nowActive = nextVal > 0;
       card.classList.toggle('is-inactive', !nowActive);
       strengthLabel.textContent = nowActive ? '강도 (0~2)' : '강도 (0=제외)';
-      badge.textContent = `${index + 1}번 · ${roleLabels[slot.role]}${nowActive ? '' : ' (비활성)'}`;
+      const roleNow = target.role || card.dataset.mixRole || 'cs';
+      badge.textContent = `${curIdx + 1}번 · ${roleLabels[roleNow] || roleNow}${nowActive ? '' : ' (비활성)'}`;
       renderAnimaSnapRefCardStatus();
       if (wasActive !== nowActive) {
         creatorConversionEpoch += 1;
@@ -6722,7 +6717,8 @@ function renderCreatorAnimaSnapRefMix() {
       applyStrength(strengthInput.value);
     });
     strengthInput.addEventListener('change', () => {
-      strengthInput.value = String(state.creatorAnimaSnapRefReferences[index]?.strength ?? slot.strength);
+      const curIdx = Number(card.dataset.mixIndex);
+      strengthInput.value = String(state.creatorAnimaSnapRefReferences[curIdx]?.strength ?? strengthRange.value);
       renderAnimaSnapRefCardStatus();
       saveCreatorForm();
       if (typeof updateAnimaCompareSummary === 'function') updateAnimaCompareSummary();
@@ -6737,25 +6733,84 @@ function renderCreatorAnimaSnapRefMix() {
     const leftBtn = document.createElement('button');
     leftBtn.type = 'button';
     leftBtn.textContent = '◀';
-    leftBtn.disabled = index === 0;
     leftBtn.title = '앞으로 이동';
-    leftBtn.addEventListener('click', () => moveAnimaSnapRefMixSlot(index, index - 1));
+    leftBtn.addEventListener('click', () => {
+      const curIdx = Number(card.dataset.mixIndex);
+      moveAnimaSnapRefMixSlot(curIdx, curIdx - 1);
+    });
     const rightBtn = document.createElement('button');
     rightBtn.type = 'button';
     rightBtn.textContent = '▶';
-    rightBtn.disabled = index === slots.length - 1;
     rightBtn.title = '뒤로 이동';
-    rightBtn.addEventListener('click', () => moveAnimaSnapRefMixSlot(index, index + 1));
+    rightBtn.addEventListener('click', () => {
+      const curIdx = Number(card.dataset.mixIndex);
+      moveAnimaSnapRefMixSlot(curIdx, curIdx + 1);
+    });
     moveBtns.append(leftBtn, rightBtn);
-    const metaInfo = state.creatorAnimaSnapRefMixMeta?.[slot.path];
     const dimTag = document.createElement('span');
-    dimTag.textContent = metaInfo?.width && metaInfo?.height ? `${metaInfo.width}×${metaInfo.height}` : `#${index + 1}`;
     moveRow.append(moveBtns, dimTag);
 
-    if (form.mix) controls.append(roleRow);
-    controls.append(strengthRow, moveRow);
+    controls.append(roleRow, strengthRow, moveRow);
     card.append(top, preview, nameEl, controls);
-    list.appendChild(card);
+    card._refs = { badge, replaceBtn, removeBtn, preview, img, nameEl, roleRow, roleSelect, strengthLabel, strengthRange, strengthInput, leftBtn, rightBtn, dimTag };
+    return card;
+  };
+
+  const keptCards = [];
+  const usedIds = new Set();
+  slots.forEach((slot, index) => {
+    const slotId = String(slot.id || `slot-${index}`);
+    usedIds.add(slotId);
+    let card = existingById.get(slotId);
+    if (!card || !card._refs) {
+      card = createCard(slotId);
+    }
+    const r = card._refs;
+    const isInactive = Number(slot.strength) <= 0;
+    card.className = `creator-snapref-mix-card${isInactive ? ' is-inactive' : ''}`;
+    card.dataset.mixIndex = String(index);
+    card.dataset.mixRole = slot.role;
+    card.dataset.slotPath = slot.path;
+
+    r.badge.className = `creator-snapref-mix-badge role-${slot.role}`;
+    r.badge.textContent = `${index + 1}번 · ${roleLabels[slot.role] || slot.role}${isInactive ? ' (비활성)' : ''}`;
+    r.replaceBtn.setAttribute('aria-label', `${index + 1}번 참조 이미지 교체`);
+    r.removeBtn.setAttribute('aria-label', `${index + 1}번 참조 이미지 삭제`);
+    r.preview.setAttribute('aria-label', `${index + 1}번 참조 이미지 확대`);
+
+    const nextUrl = typeof mingPathToFileUrl === 'function' ? mingPathToFileUrl(slot.path) : `file:///${String(slot.path).replace(/\\/g, '/')}`;
+    if (r.img.dataset.srcUrl !== nextUrl) {
+      r.img.dataset.srcUrl = nextUrl;
+      r.img.src = nextUrl;
+    }
+
+    r.nameEl.textContent = creatorFileLabel(slot.path);
+    r.nameEl.title = slot.path;
+    r.roleRow.hidden = !form.mix;
+    r.roleSelect.setAttribute('aria-label', `${index + 1}번 슬롯 역할`);
+    r.roleSelect.value = slot.role;
+
+    r.strengthLabel.textContent = isInactive ? '강도 (0=제외)' : '강도 (0~2)';
+    r.strengthRange.setAttribute('aria-label', `${index + 1}번 슬롯 강도 슬라이더`);
+    if (document.activeElement !== r.strengthRange) r.strengthRange.value = String(slot.strength);
+    r.strengthInput.setAttribute('aria-label', `${index + 1}번 슬롯 선형 강도`);
+    if (document.activeElement !== r.strengthInput) r.strengthInput.value = String(slot.strength);
+
+    r.leftBtn.disabled = index === 0;
+    r.rightBtn.disabled = index === slots.length - 1;
+    const metaInfo = state.creatorAnimaSnapRefMixMeta?.[slot.path];
+    r.dimTag.textContent = metaInfo?.width && metaInfo?.height ? `${metaInfo.width}×${metaInfo.height}` : `#${index + 1}`;
+    keptCards.push(card);
+  });
+
+  for (const child of Array.from(list.children || [])) {
+    if (!usedIds.has(child?.dataset?.slotId)) child.remove();
+  }
+  keptCards.forEach((card, idx) => {
+    const curAtIdx = list.children[idx];
+    if (curAtIdx !== card) {
+      list.insertBefore(card, curAtIdx || null);
+    }
   });
 }
 
@@ -7245,6 +7300,40 @@ function renderCreatorFeatureTests(forceRefresh = false) {
 
 let creatorLastFeatureStatus = null;
 let lastMossSnapRefRuntime = null;
+
+function getCreatorSnapRefRuntimeHints() {
+  return {
+    animaAdapter: creatorLastFeatureStatus?.snapRefV3Adapter || '',
+    mossAdapter: creatorLastFeatureStatus?.snapRefMossAdapter || ''
+  };
+}
+
+function applyCreatorOfficialSnapRefPresetState(opts = {}) {
+  const comp = opts?.component === 'moss' ? 'moss' : 'anima';
+  state.creatorSnapRefOfficialPresetUsed = Boolean(opts?.officialPresetUsed);
+  state.creatorSnapRefWorkflowId = String(opts?.workflowId || '');
+  if (comp === 'anima') {
+    if (elements?.creatorAnimaMode) elements.creatorAnimaMode.value = 'text';
+    const legacyEl = document.getElementById('creatorAnimaSnapRefLegacy');
+    if (legacyEl) legacyEl.checked = false;
+  } else {
+    const mossModeEl = document.getElementById('creatorMossMode');
+    if (mossModeEl) mossModeEl.value = 'text';
+  }
+  if (typeof creatorUsesRecommendedSampler === 'function' && creatorUsesRecommendedSampler()) {
+    const toggle = document.getElementById('creatorSamplerRecommendToggle');
+    const settingsBox = document.getElementById('creatorSamplerRecommendInput');
+    if (toggle) toggle.checked = false;
+    if (settingsBox) settingsBox.checked = false;
+    if (state.settings && typeof state.settings === 'object') {
+      state.settings.creatorUseRecommendedSampler = false;
+    }
+    if (typeof queueCreatorSettingsSave === 'function') {
+      Promise.resolve(queueCreatorSettingsSave({ creatorUseRecommendedSampler: false }, { affectConversion: false })).catch(() => {});
+    }
+    if (typeof syncCreatorSamplerRecommend === 'function') syncCreatorSamplerRecommend();
+  }
+}
 
 function mossCheckpointCompatInfo(modelName, choices = creatorModelChoicesCache?.moss) {
   const defaultModel = String(choices?.defaultModel || 'moss_image_sft_int8_convrot.safetensors');
@@ -8336,6 +8425,8 @@ function creatorGenerationOptions() {
       snapRefStrength: numOr('creatorMossSnapRefStrength', 1),
       snapRefFidelity: numOr('creatorMossSnapRefFidelity', 1),
       snapRefBackground: ['auto', 'remove', 'keep'].includes(creatorInputValue('creatorMossSnapRefBackground')) ? creatorInputValue('creatorMossSnapRefBackground') : 'auto',
+      snapRefOfficialPresetUsed: Boolean(state.creatorSnapRefOfficialPresetUsed),
+      snapRefWorkflowId: state.creatorSnapRefWorkflowId || '',
       useRsSampler: mossText && !useMossSnapRef && creatorChecked('creatorMossUseRsSampler'), rsCommonPrompt: creatorInputValue('creatorMossRsCommon'),
       useCamera: mossText && !useMossSnapRef && creatorChecked('creatorMossUseCamera'), cameraAzimuth: Number(creatorInputValue('creatorMossCameraAzimuth')), cameraElevation: Number(creatorInputValue('creatorMossCameraElevation')), cameraDistance: Number(creatorInputValue('creatorMossCameraDistance')), cameraRoll: Number(creatorInputValue('creatorMossCameraRoll')), cameraStrength: Number(creatorInputValue('creatorMossCameraStrength')), cameraLoraStrength: Number(creatorInputValue('creatorMossCameraLora')), cameraAllowDownload: true,
       modelName: creatorModelSelection.moss
@@ -8460,7 +8551,9 @@ function creatorGenerationOptions() {
         snapRefVersion: 'v3',
         snapRefAdapter: creatorLastFeatureStatus?.snapRefV3Adapter || '',
         ...(v3.legacy ? {} : { snapRefReferences: v3.references }),
-        snapRefCount: creatorInputValue('creatorAnimaSnapRefCount')
+        snapRefCount: creatorInputValue('creatorAnimaSnapRefCount'),
+        snapRefOfficialPresetUsed: Boolean(state.creatorSnapRefOfficialPresetUsed),
+        snapRefWorkflowId: state.creatorSnapRefWorkflowId || ''
       } : {}),
     ...(v3.twoCharacters ? { snapRefTwoCharacters: true } : {}),
     snapRefImage: (v3.mix || v3.twoCharacters) ? v3.image1 : (state.creatorAnimaSnapRefImage || ''),

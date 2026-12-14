@@ -600,6 +600,26 @@
     const fooocus = parseFooocus(commentJson) || parseFooocus(parameterJson);
     const invokeRaw = byKey.invokeai_metadata || byKey['sd-metadata'] || '';
     const invoke = invokeRaw ? parseInvoke(parseJson(invokeRaw, warnings, 'invokeai')) : null;
+    const gemmaSnapRefRaw = byKey.gemma_snapref ? parseJson(byKey.gemma_snapref, warnings, 'gemma_snapref') : null;
+    const snapRefMeta = gemmaSnapRefRaw && typeof gemmaSnapRefRaw === 'object' && !Array.isArray(gemmaSnapRefRaw)
+      ? {
+        component: String(gemmaSnapRefRaw.component || ''),
+        modelVersion: String(gemmaSnapRefRaw.modelVersion || ''),
+        adapterName: String(gemmaSnapRefRaw.adapterName || '').split(/[\\/]/).pop(),
+        adapterSha256: String(gemmaSnapRefRaw.adapterSha256 || ''),
+        officialNodeRevision: String(gemmaSnapRefRaw.officialNodeRevision || ''),
+        gemmaIntegrationRevision: String(gemmaSnapRefRaw.gemmaIntegrationRevision || ''),
+        mode: String(gemmaSnapRefRaw.mode || ''),
+        twoCharacters: Boolean(gemmaSnapRefRaw.twoCharacters),
+        strength: gemmaSnapRefRaw.strength != null ? gemmaSnapRefRaw.strength : null,
+        fidelity: gemmaSnapRefRaw.fidelity != null ? gemmaSnapRefRaw.fidelity : null,
+        weights: Array.isArray(gemmaSnapRefRaw.weights)
+          ? gemmaSnapRefRaw.weights.map(w => ({ slot: w.slot, role: String(w.role || ''), strength: w.strength }))
+          : [],
+        officialPresetUsed: Boolean(gemmaSnapRefRaw.officialPresetUsed),
+        workflowId: String(gemmaSnapRefRaw.workflowId || '')
+      }
+      : null;
     let chosen = null;
     if (api) {
       chosen = {
@@ -654,6 +674,7 @@
       nodeTypes,
       prompt: api,
       workflow,
+      snapRefMeta,
       fields: chosen && chosen.fields ? chosen.fields : null,
       missing: !chosen && !texts.length
     };
@@ -1443,6 +1464,7 @@
         samplers: generation.samplers,
         resources: generation.resources,
         nodeTypes: generation.nodeTypes,
+        snapRefMeta: generation.snapRefMeta || null,
         missing: stripped,
         hasPromptJson: Boolean(generation.prompt),
         hasWorkflowJson: Boolean(generation.workflow)

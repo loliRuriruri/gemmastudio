@@ -2360,6 +2360,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
             <span>MiniMax H3 영상</span><span>Real 실사</span><span>Anima 2D</span><span>Qwen 생성·편집</span><span>Ming 디자인</span>
           </div>
           <div class="creator-engine-status">
+            <button type="button" class="creator-sync-btn" id="creatorSnapRefSyncButton" title="Anima / MOSS SnapRef 업데이트 및 공식 워크플로우"><span>SnapRef 업데이트</span><i class="creator-sync-dot" id="creatorSnapRefSyncBadge" hidden></i></button>
             <i id="creatorPageDot"></i>
             <span class="creator-engine-status-copy">
               <span id="creatorPageStatus">엔진 대기 중</span>
@@ -2553,6 +2554,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
       <button class="creator-lora-add" id="creatorMossSnapRefRecommended" type="button">MOSS SnapRef 권장값 적용</button>
       <small>28스텝 · CFG 4 · Euler · Simple · SLG(22블록) · 강도/유지도 1 · 배경 자동 (끄면 기본 50/3 유지)</small>
       <small id="creatorMossSnapRefStatus" role="status">MOSS SnapRef 상태 확인 중</small>
+      <button class="creator-lora-add" id="creatorMossOpenUpdateCenter" type="button">MOSS SnapRef 업데이트 · 공식 워크플로우</button>
       <small id="creatorMossSnapRefDiagnostics" class="creator-model-note" role="status"></small>
       <small id="creatorMossSnapRefWarning" class="creator-model-note" role="alert" hidden></small>
     </div>
@@ -3254,6 +3256,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                         </div>
                       </details>
                       <small id="creatorAnimaSnapRefStatus" role="status">가중치 확인 중</small>
+                      <button class="creator-lora-add" id="creatorAnimaOpenUpdateCenter" type="button">Anima SnapRef 업데이트 · 공식 워크플로우</button>
                       <button class="creator-lora-add" id="creatorOpenSnapRefWeights" type="button" hidden>SnapRef 가중치 페이지 열기</button>
                     </div>
                   </section>
@@ -4211,6 +4214,23 @@ spellcheck="false" autocomplete="off">
       <div class="creator-lightbox-zoom-hint" id="creatorLightboxZoomHint"><strong id="creatorLightboxZoom">100%</strong> · 휠 확대/축소(50~800%) · 드래그 이동 · 더블클릭 초기화</div>
     </div>
   </div>
+  <dialog id="snapRefUpdateCenterModal" class="sr-uc-dialog" aria-labelledby="snapRefUpdateCenterTitle">
+    <div class="sr-uc-shell">
+      <header class="sr-uc-header">
+        <div>
+          <h3 id="snapRefUpdateCenterTitle">SnapRef Update Center</h3>
+          <small>Anima SnapRef v3 및 MOSS SnapRef 공식 동기화 · 워크플로우 · 복구</small>
+        </div>
+        <button type="button" id="snapRefUpdateCenterClose" aria-label="닫기">✕</button>
+      </header>
+      <nav class="sr-uc-tabs" role="tablist">
+        <button type="button" class="active" role="tab" aria-selected="true" data-sruc-tab="status">업데이트 현황</button>
+        <button type="button" role="tab" aria-selected="false" data-sruc-tab="workflows">공식 워크플로우 라이브러리</button>
+        <button type="button" role="tab" aria-selected="false" data-sruc-tab="presets">공식 프리셋 &amp; 가이드</button>
+      </nav>
+      <div class="sr-uc-body" id="snapRefUpdateCenterBody"></div>
+    </div>
+  </dialog>
   <div id="gsHelpPopover" class="gs-help-popover" role="tooltip" hidden></div>
   <script src="creator-estimates.js"></script>
   <script src="finev4-crop-ui.js"></script>
@@ -4224,6 +4244,8 @@ spellcheck="false" autocomplete="off">
   <script src="style-dna-ui.js"></script>
   <script src="snapref-sets.js"></script>
   <script src="snapref-compare.js"></script>
+  <script src="snapref-workflows.js"></script>
+  <script src="snapref-update-center-ui.js"></script>
   <script src="booru-autocomplete.js"></script>
   <script src="dynamic-prompts.js"></script>
   <script src="pose-catalog.js"></script>
