@@ -1526,7 +1526,8 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
 }
 @media (min-width: 1120px) {
   .creator-actionbar-controls {
-    flex-wrap: nowrap !important;
+    /* C1: wrap to a second row only when the window is too narrow, instead of running past the edge. */
+    flex-wrap: wrap !important;
     gap: 4px 6px !important;
   }
 }
@@ -2382,7 +2383,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
             <div><h2>Creator Hub</h2><p>ComfyUI 기반 로컬 이미지·영상 스튜디오</p></div>
           </div>
           <div class="creator-capabilities" aria-label="생성 기능">
-            <span>MiniMax H3 영상</span><span>Real 실사</span><span>Anima 2D</span><span>Qwen 생성·편집</span><span>Ming 디자인</span>
+            <span>MiniMax H3 영상</span><span>Real 실사</span><span>Anima 2D</span><span>MOSS 이미지</span><span>Qwen 생성·편집</span><span>Ming 디자인</span>
           </div>
           <div class="creator-engine-status">
             <button type="button" class="creator-sync-btn" id="creatorSnapRefSyncButton" title="Anima / MOSS SnapRef 업데이트 및 공식 워크플로우"><span>SnapRef 업데이트</span><i class="creator-sync-dot" id="creatorSnapRefSyncBadge" hidden></i></button>
@@ -2698,7 +2699,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
   <div class="qwen-readiness" role="status"><span id="creatorQwenReadiness">모델 준비 상태 확인 중</span><button id="creatorQwenSetup" data-deployment-only>모델 관리</button></div>
   <div class="creator-field-grid qwen-generate">
     <label>작업<select id="creatorQwenMode"><option value="text">이미지 생성</option><option value="image">이미지 편집</option><option value="composite">이미지 합성</option></select></label>
-    <label>생성 해상도<select id="creatorQwenSize"><option>1024x1024</option><option>1536x1024</option><option>1024x1536</option><option>2048x2048</option></select></label>
+    <label>생성 해상도<select id="creatorQwenSize"><option value="1024x1024">1024 × 1024 · 1:1 · 빠름</option><option value="1536x1536" selected>1536 × 1536 · 1:1 · 권장</option><option value="2048x2048">2048 × 2048 · 1:1 · 2K 네이티브(느림)</option><option value="1536x1024">1536 × 1024 · 3:2 가로</option><option value="1024x1536">1024 × 1536 · 2:3 세로</option><option value="1536x1152">1536 × 1152 · 4:3 가로</option><option value="1152x1536">1152 × 1536 · 3:4 세로</option><option value="1536x864">1536 × 864 · 16:9 가로</option><option value="864x1536">864 × 1536 · 9:16 세로</option><option value="2048x1152">2048 × 1152 · 16:9 · 2K(느림)</option><option value="1152x2048">1152 × 2048 · 9:16 · 2K(느림)</option></select></label>
     <label>스텝<input id="creatorQwenSteps" type="number" min="1" max="80" value="25"></label>
     <label id="creatorQwenCfgField" hidden>CFG<input id="creatorQwenCfg" type="number" min="1" max="5" step="0.5" value="1"></label>
     <label>스케줄러<select id="creatorQwenScheduler"><option value="simple" selected>Simple · 권장 · 공식 템플릿</option><option value="beta">Beta</option><option value="sgm_uniform">SGM Uniform</option><option value="normal">Normal</option></select></label>
@@ -3462,6 +3463,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     </div>
                     <span class="u001-live" aria-live="polite"></span>
                   </div>
+                  <small class="creator-generate-reason" id="creatorGenerateReason" aria-live="polite" hidden></small>
                 </div>
                 <div class="creator-preview-heading"><div><strong>최근 결과</strong><small id="creatorPreviewKind">아직 생성된 결과가 없습니다.</small></div><div class="creator-preview-actions"><button type="button" id="creatorCompareSourceButton" hidden>원본 비교</button><button id="creatorOpenFolder">폴더 열기</button></div></div>
                 <div class="creator-preview-stage" id="creatorPreviewStage">
@@ -3539,14 +3541,15 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <input type="checkbox" id="creatorPromptTranslateToggle" checked>
                 <span>자동 변환</span>
               </label>
-              <label class="creator-safety" data-hover-help-title="수위 설정 (Safety Level)" data-hover-help="• 전체이용가(safe) / 약한 노출(sensitive) / 성인(questionable) / 노골적(explicit) 등급을 제어합니다.\n• Anima 모델에는 안전 태그로도 직접 반영됩니다.">
+              <label class="creator-safety" data-hover-help-title="수위 설정 (Safety Level)" data-hover-help="• 전체이용가(safe) / 약한 노출(sensitive) / 성인(nsfw) / 노골적(explicit) 등급을 제어합니다.\n• Anima 모델에는 안전 태그로도 직접 반영됩니다.">
                 <span>수위</span>
                 <select id="creatorSafetyLevelSelect">
                   <option value="sfw">전체이용가 (Safe)</option>
                   <option value="mild">약한 노출 (Sensitive)</option>
-                  <option value="nsfw">성인 (Questionable)</option>
+                  <option value="nsfw">성인 (NSFW)</option>
                   <option value="explicit">노골적 (Explicit)</option>
                 </select>
+                <span class="creator-safety-scope" id="creatorSafetyScope" hidden></span>
               </label>
               <label class="creator-safety" data-hover-help-title="변환 충실도 (Fidelity)" data-hover-help="• 설명 충실: 사용자가 적은 장면·의상만 정확히 태그화합니다.\n• 균형: 자연스러운 보조 디테일을 약간 더합니다.\n• 창작 확장: 풍성한 분위기·배경 묘사를 추가합니다. (Turbo 모델은 밀도 높은 태그형 유지)">
                 <span>변환</span>
@@ -3556,15 +3559,17 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <option value="creative">창작 확장</option>
                 </select>
               </label>
-              <label class="creator-prompt-translate" data-hover-help-title="변환 네거티브 자동 적용" data-hover-help="켜면 자동 변환 시 모델·프로필에 맞는 추천 네거티브 프롬프트를 함께 생성해 적용합니다.">
+              <label class="creator-prompt-translate" id="creatorConvertedNegativeField" data-hover-help-title="변환 네거티브 자동 적용" data-hover-help="• 켜면 자동 변환 시 모델·프로필에 맞는 추천 네거티브를 만들어, 탭의 네거티브 입력칸 뒤에 겹치지 않는 단어만 더합니다.\n• 수위(전체이용가·약한 노출)의 차단 단어도 이 네거티브에 들어갑니다. 끄면 수위는 변환 문장으로만 제어됩니다.\n• CFG 1 모델은 네거티브를 쓰지 않습니다.">
                 <input type="checkbox" id="creatorConvertedNegativeToggle">
                 <span>변환 네거티브</span>
               </label>
+              <span class="creator-actionbar-sep" aria-hidden="true" title="수치"></span>
               <label class="creator-prompt-translate" id="creatorSamplerRecommendField" data-hover-help-title="모델별 권장 수치 자동 사용" data-hover-help="입력칸의 수치를 덮어쓰지 않고, 이번 생성에만 모델·체크포인트·모드별 권장 스텝/CFG/샘플러를 적용합니다.">
                 <input type="checkbox" id="creatorSamplerRecommendToggle">
                 <span id="creatorSamplerRecommendText">추천 수치</span>
               </label>
               <button type="button" class="creator-preset-open-btn" id="creatorOpenPresetManager" data-hover-help-title="권장값 프리셋 관리" data-hover-help="모델·체크포인트별 권장 스텝·CFG·샘플러·스케줄러 프리셋을 확인하거나 사용자 값으로 저장합니다.">권장값</button>
+              <span class="creator-actionbar-sep" aria-hidden="true" title="캐릭터"></span>
               <label class="creator-prompt-translate" id="creatorCharacterAppearanceField" data-hover-help-title="단부루 외형 태그 자동 보강" data-hover-help="• 캐릭터 이름을 감지하면 머리색·눈색·특징 태그를 자동으로 채웁니다.\n• SnapRef 캐릭터 참조를 켠 상태에서는 이미지 외형을 우선하므로 캐릭터 외형 자동 추가를 건너뜁니다.">
                 <input type="checkbox" id="creatorCharacterAppearanceToggle">
                 <span>외형 자동</span>
@@ -3578,6 +3583,7 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                 <input type="checkbox" id="creatorFindOtherNamesToggle">
                 <span>이름 탐색</span>
               </label>
+              <span class="creator-actionbar-sep" aria-hidden="true" title="도구"></span>
               <label class="creator-prompt-translate" id="creatorBooruAutocompleteField" data-hover-help-title="오프라인 Danbooru 자동완성" data-hover-help="• 입력 중 커서 위치 아래에 154,958개 단부루 태그 추천 팝업을 띄웁니다.\n• 영문·한글 캐릭터명, @작가 검색, __와일드카드__ 자동완성을 모두 지원합니다.">
                 <input type="checkbox" id="creatorBooruAutocompleteToggle" checked>
                 <span>자동완성</span>
@@ -3626,6 +3632,15 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <section class="cpi-block cpi-result">
                     <h4>변환된 영문 프롬프트 <span class="cpi-via" id="cpiVia"></span></h4>
                     <pre id="cpiPromptText"></pre>
+                    <p class="cpi-origin-legend" id="cpiOriginLegend" hidden>
+                      <span class="cpi-o-user">직접 입력</span>
+                      <span class="cpi-o-llm">LLM 변환</span>
+                      <span class="cpi-o-profile">프로필 (품질 · 수위)</span>
+                      <span class="cpi-o-appearance">단부루 외형</span>
+                      <span class="cpi-o-snapref">SnapRef</span>
+                      <span class="cpi-lint-unknown">DB에 없는 표현</span>
+                      <span class="cpi-lint-weak">약한 태그</span>
+                    </p>
                   </section>
                   <section class="cpi-block cpi-looks" id="cpiLooksBlock" hidden>
                     <h4>단부루 외형</h4>
@@ -3634,6 +3649,10 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <section class="cpi-block cpi-negative" id="cpiNegativeBlock" hidden>
                     <h4>네거티브 프롬프트</h4>
                     <pre id="cpiNegativeText"></pre>
+                  </section>
+                  <section class="cpi-block cpi-lint" id="cpiLintBlock" hidden>
+                    <h4>태그 검사 (로컬 Danbooru DB)</h4>
+                    <pre id="cpiLintText"></pre>
                   </section>
                   <section class="cpi-block cpi-audio" id="cpiAudioBlock" hidden>
                     <h4>오디오 프롬프트</h4>
@@ -3823,7 +3842,7 @@ spellcheck="false" autocomplete="off">
               <select id="chatSafetyLevel">
                 <option value="sfw">전체이용가 (Safe)</option>
                 <option value="mild">약한 노출 (Sensitive)</option>
-                <option value="nsfw">성인 (Questionable)</option>
+                <option value="nsfw">성인 (NSFW)</option>
                 <option value="explicit">노골적 (Explicit)</option>
               </select>
             </label>
@@ -3997,11 +4016,11 @@ spellcheck="false" autocomplete="off">
             </span>
             <small class="gs-tip-migrated">한글 요청을 모델별 공식 영문 프롬프트로 바꿉니다. 직접 태그 입력 시 끄세요.</small>
           </label>
-          <label class="full-label">콘텐츠 수위<button type="button" class="gs-help-btn" data-help-title="콘텐츠 수위 등급" data-help="프롬프트 변환 지침과 네거티브 프롬프트에 수위 기준이 반영됩니다.\n• Anima 모델은 선택한 수위에 맞춰 safe / sensitive / questionable / explicit 태그가 자동 삽입됩니다." aria-label="수위 도움말" aria-expanded="false">?</button>
+          <label class="full-label">콘텐츠 수위<button type="button" class="gs-help-btn" data-help-title="콘텐츠 수위 등급" data-help="프롬프트 변환 지침과 네거티브 프롬프트에 수위 기준이 반영됩니다.\n• Anima 모델은 선택한 수위에 맞춰 safe / sensitive / nsfw / explicit 태그가 자동 삽입됩니다." aria-label="수위 도움말" aria-expanded="false">?</button>
             <select id="creatorSafetyLevelInput">
               <option value="sfw">전체이용가 (Safe) · 노출·성적 표현 없음</option>
               <option value="mild">약한 노출 (Sensitive) · 수영복 등, 성적 행위 없음</option>
-              <option value="nsfw">성인 (Questionable) · 성인 대상 노출·선정적 표현</option>
+              <option value="nsfw">성인 (NSFW) · 성인 대상 노출·선정적 표현</option>
               <option value="explicit">노골적 (Explicit) · 노골적 성적 묘사</option>
             </select>
             <small class="gs-tip-migrated">프롬프트 변환과 Anima 안전 태그(safe~explicit)에 반영됩니다.</small>
@@ -4017,7 +4036,7 @@ spellcheck="false" autocomplete="off">
           <label class="full-label creator-translate-setting">
             <span class="toggle-row">
               <input type="checkbox" id="creatorConvertedNegativeInput">
-              <span>이미지 생성에 변환 네거티브 적용<button type="button" class="gs-help-btn" data-help-title="변환 네거티브 자동 적용" data-help="켜면 자동 변환 시 모델·수위에 맞춰 추천한 네거티브 프롬프트를 생성에 적용합니다.\n• 끄면 각 탭의 네거티브 입력칸 값(또는 기본값)을 그대로 사용합니다." aria-label="변환 네거티브 도움말" aria-expanded="false">?</button></span>
+              <span>이미지 생성에 변환 네거티브 적용<button type="button" class="gs-help-btn" data-help-title="변환 네거티브 자동 적용" data-help="켜면 자동 변환 시 모델·수위에 맞춰 추천한 네거티브 단어를 각 탭의 네거티브 입력칸 뒤에 더해 생성에 적용합니다(이미 있는 단어는 건너뜀).\n• 끄면 각 탭의 네거티브 입력칸 값(또는 기본값)을 그대로 사용합니다." aria-label="변환 네거티브 도움말" aria-expanded="false">?</button></span>
             </span>
             <small class="gs-tip-migrated">켜면 자동 변환이 추천한 네거티브를 생성에 넣습니다. 끄면 각 탭 입력칸을 씁니다.</small>
           </label>

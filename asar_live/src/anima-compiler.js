@@ -152,12 +152,16 @@
       : kept;
     const ordered = head.concat(visible);
     let text = '';
+    // C7: character ranges of each rendered part in the final text, for the inspector's origin colours.
+    const marks = [];
+    const mark = (item, start, length) => marks.push({ s: start, e: start + length, o: item.origin || '', ...(item.lint ? { l: item.lint } : {}) });
     for (let i = 0; i < ordered.length; i += 1) {
       const item = ordered[i];
       const rendered = item.kind === 'tag' ? renderTag(item, policy) : String(item.text || '').trim();
       if (!rendered) continue;
       if (!text) {
         text = rendered;
+        mark(item, 0, rendered.length);
         continue;
       }
       const isProse = item.kind === 'opaque' && item.sourceRef === 'hybrid-prose';
@@ -172,13 +176,17 @@
       } else {
         text += ', ' + rendered;
       }
+      mark(item, text.length - rendered.length, rendered.length);
     }
+    // Trimming before prose may shorten the previous part; clamp each range to the next one.
+    const segments = marks.map((m, i) => Object.assign({}, m, { e: Math.min(m.e, i + 1 < marks.length ? marks[i + 1].s : text.length, text.length) }))
+      .filter(m => m.e > m.s);
     const notices = [];
     if (profile.dropAutoScore) {
       const manualScore = ordered.find(item => item.kind === 'tag' && isScore(item) && MANUAL.has(item.origin));
       if (manualScore) notices.push(`수동 점수 ${displayTag(manualScore)} 는 Aesthetic 자동 점수와 별도로 유지됩니다.`);
     }
-    return { text, parts: ordered, reasons, notices, profile: profile.id };
+    return { text, parts: ordered, reasons, notices, profile: profile.id, segments };
   }
 
   function selectNegative(input) {
@@ -413,6 +421,54 @@
     return /^(?:brown|black|blonde|white|silver|blue|red|pink|green|purple)\s+hair\s+and\s+(?:[a-z]+\s+)*eyes$/i.test(norm);
   }
 
+  // Post-conversion tag linter (B4). Checks LLM-written tags against the local Danbooru DB through an
+  // injected lookup: aliases become canonical tags, artist tags get '@', literal parentheses are marked for
+  // escaping, character/series/artist tags move ahead of general tags, and tags missing from the DB or with
+  // few posts are reported. Unknown tags are kept: they may be short natural-language phrases.
+  const LINT_WEAK_BELOW = 50;
+  const LINT_RANK = { 4: 0, 3: 1, 1: 2 };
+  function lintLlmSceneParts(items, lookup) {
+    const report = { checked: 0, weakBelow: LINT_WEAK_BELOW, aliases: [], artists: [], escaped: [], unknown: [], weak: [], reordered: false };
+    for (const item of items) {
+      if (!item || item.kind !== 'tag' || item.origin !== 'llm' || item.weightText) continue;
+      const raw = String(item.canonicalTag || item.text || '').trim();
+      if (!raw || /^score_\d+/i.test(raw)) continue;
+      let hit = null;
+      try { hit = lookup(raw); } catch { hit = null; }
+      report.checked += 1;
+      const before = displayTag(item);
+      if (!hit || !hit.tag) {
+        item.lint = 'unknown';
+        report.unknown.push(before);
+        continue;
+      }
+      const display = String(hit.tag).replace(/_/g, ' ');
+      if (hit.alias) report.aliases.push({ from: before.replace(/^@/, ''), to: display });
+      item.category = Number(hit.category) || 0;
+      if (item.category === 1) {
+        if (!raw.startsWith('@')) report.artists.push(display);
+        item.text = '@' + display;
+        item.canonicalTag = '@' + hit.tag;
+      } else {
+        item.text = display;
+        item.canonicalTag = hit.tag;
+      }
+      if (/[()]/.test(display)) {
+        item.characterParen = true;
+        report.escaped.push(display);
+      }
+      if (Number(hit.count) < LINT_WEAK_BELOW) {
+        item.lint = 'weak';
+        report.weak.push({ tag: display, count: Number(hit.count) || 0 });
+      }
+    }
+    const rank = item => (item && item.kind === 'tag' && item.origin === 'llm' && Object.prototype.hasOwnProperty.call(LINT_RANK, item.category)) ? LINT_RANK[item.category] : 3;
+    const sorted = items.map((item, index) => ({ item, index })).sort((a, b) => (rank(a.item) - rank(b.item)) || (a.index - b.index)).map(entry => entry.item);
+    report.reordered = sorted.some((item, index) => item !== items[index]);
+    items.splice(0, items.length, ...sorted);
+    return report;
+  }
+
   function assembleConvertedAnima(input) {
     const source = input || {};
     const profile = profileOf(source);
@@ -537,6 +593,8 @@
       }
     }
 
+    const tagLint = typeof source.tagLookup === 'function' ? lintLlmSceneParts(llmSceneParts, source.tagLookup) : null;
+
     const baseParts = partsApi.collectPromptParts({
       profile,
       llmParts: [],
@@ -560,7 +618,7 @@
       .concat(appParts)
       .concat(llmSceneParts)
       .concat(llmProseParts);
-    return Object.assign(compileAnimaParts(orderedInput, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores });
+    return Object.assign(compileAnimaParts(orderedInput, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores, tagLint });
   }
 
   function routeAssembly(kind, animaText, originalText) {

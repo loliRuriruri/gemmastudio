@@ -289,7 +289,8 @@ function createBooruTagDb(options = {}) {
     sha256: '',
     updatedAt: '',
     entries: [],
-    byTag: new Map()
+    byTag: new Map(),
+    byAlias: null
   };
 
   function readManifest() {
@@ -388,9 +389,39 @@ function createBooruTagDb(options = {}) {
       sha256,
       updatedAt,
       entries,
-      byTag
+      byTag,
+      byAlias: null
     };
     return state;
+  }
+
+  // Alias index is built on first lookup; entries are sorted by post count, so the most used target wins.
+  function aliasIndex(loaded) {
+    if (loaded.byAlias) return loaded.byAlias;
+    const byAlias = new Map();
+    for (const entry of loaded.entries) {
+      for (const alias of entry.aliases) {
+        const key = alias.toLowerCase();
+        if (key && !loaded.byTag.has(key) && !byAlias.has(key)) byAlias.set(key, entry);
+      }
+    }
+    loaded.byAlias = byAlias;
+    return byAlias;
+  }
+
+  function lookupKey(name) {
+    return String(name || '').trim().toLowerCase().replace(/^@/, '').replace(/\\([()])/g, '$1').replace(/\s+/g, '_');
+  }
+
+  // Exact tag lookup for the post-conversion linter: canonical hit, alias hit (with its canonical tag) or null.
+  function lookupTag(name) {
+    const loaded = ensureLoaded();
+    const key = lookupKey(name);
+    if (!key || !loaded.entries.length) return null;
+    const hit = loaded.byTag.get(key);
+    if (hit) return { tag: hit.tag, category: hit.category, count: hit.count, alias: false };
+    const target = aliasIndex(loaded).get(key);
+    return target ? { tag: target.tag, category: target.category, count: target.count, alias: true } : null;
   }
 
   function status() {
@@ -496,7 +527,12 @@ function createBooruTagDb(options = {}) {
       else if (matchedTier === 4 && t4Substr.length < cap) t4Substr.push(wrapped);
     }
 
-    const items = [...t0Exact, ...t1Prefix, ...t2WordOrKo, ...t3Alias, ...t4Substr].slice(0, limit);
+    // byPopularity (B5 action-bar search): rank prefix and word matches together by post count, like Danbooru
+    // autocomplete, so 'miku' finds hatsune_miku first. Each tier keeps its highest-count matches, so this is exact.
+    const middle = opts.byPopularity === true
+      ? [...t1Prefix, ...t2WordOrKo].sort((a, b) => b.count - a.count)
+      : [...t1Prefix, ...t2WordOrKo];
+    const items = [...t0Exact, ...middle, ...t3Alias, ...t4Substr].slice(0, limit);
     return {
       ok: true,
       query: trimmed,
@@ -603,6 +639,7 @@ function createBooruTagDb(options = {}) {
     ensureLoaded,
     status,
     search,
+    lookupTag,
     checkForUpdate,
     updateFromHuggingFace
   };

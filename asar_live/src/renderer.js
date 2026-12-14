@@ -328,7 +328,8 @@ let state = {
   promptConversions: loadPromptConversions(),
   promptConversionSlots: loadPromptConversionSlots(),
   promptInspectorKind: 'real',
-  promptInspectorOpen: true,
+  // C5: the inspector starts folded to its header row; the choice is remembered.
+  promptInspectorOpen: (() => { try { return localStorage.getItem('gemma-studio-cpi-open') === '1'; } catch { return false; } })(),
   promptInspectorPinned: false,
   streamFrame: 0,
   followOutput: true,
@@ -1199,6 +1200,25 @@ function updateCreatorCommandMessage(content, { pending = false, phase = '', med
   if (state.activeId === conversation.id) renderAll();
 }
 
+// The tab's own negative stays first; terms the conversion adds (content-rating words, model defaults)
+// follow, skipping ones already there. Same term in another spelling or weight counts as present.
+function mergeCreatorNegatives(userText, convertedText) {
+  const split = value => String(value || '').split(',').map(item => item.trim()).filter(Boolean);
+  const key = term => term.toLowerCase().replace(/\\([()])/g, '$1').replace(/^\((.+):-?\d+(?:\.\d+)?\)$/, '$1').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  const user = split(userText);
+  const seen = new Set(user.map(key));
+  const added = [];
+  for (const term of split(convertedText)) {
+    const k = key(term);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    added.push(term);
+  }
+  const text = user.concat(added).join(', ').slice(0, 4000);
+  const source = !added.length ? 'user' : (user.length ? 'merged' : 'converted');
+  return { text, source };
+}
+
 function creatorUsesConvertedNegative() {
   return state.settings.creatorUseConvertedNegative === true;
 }
@@ -1208,7 +1228,7 @@ function creatorUsesCharacterAppearance() {
 }
 
 function creatorAppearanceOption(kind) {
-  return kind === 'anima' || creatorUsesCharacterAppearance();
+  return creatorUsesCharacterAppearance();
 }
 
 function syncCreatorCharacterAppearance() {
@@ -1223,6 +1243,119 @@ function syncCreatorFcdbAppearance() {
   const toggle = document.getElementById('creatorFcdbAppearanceToggle');
   if (toggle) toggle.checked = state.settings?.creatorFcdbAppearance === true;
 }
+
+// B3: how the chosen content rating actually reaches the sampler for the current tab. The safety negative
+// is only sent when auto-convert and "변환 네거티브 자동 적용" are both on, the model has a negative branch
+// and the effective CFG is above 1. Pure, so it can be tested without the DOM.
+function creatorSafetyScopeDecision(input) {
+  const source = input || {};
+  const kind = String(source.kind || '');
+  const safety = String(source.safety || 'sfw');
+  if (!['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind) || !['sfw', 'mild'].includes(safety)) return { state: 'hidden' };
+  if (source.translate !== true) {
+    return {
+      state: 'none',
+      label: '⚠ 수위 미적용',
+      title: '자동 변환이 꺼져 있어 수위 설정이 프롬프트와 네거티브 어디에도 반영되지 않습니다. 입력한 프롬프트 그대로 생성됩니다.'
+    };
+  }
+  const positive = kind === 'anima' ? '변환 문장과 safe 계열 등급 태그' : '변환 문장(LLM 지시)';
+  const negativeKinds = ['real', 'anima', 'qwen', 'moss'];
+  const guiderless = ['basic_guider', 'unused_guider'].includes(String(source.negativeMode || ''));
+  const cfg = Number(source.cfg);
+  let reason = '';
+  if (!negativeKinds.includes(kind) || guiderless) reason = '이 모델 구성은 네거티브 분기를 쓰지 않습니다';
+  else if (!(cfg > 1)) reason = `CFG ${Number.isFinite(cfg) ? cfg : 1}에서는 샘플러가 네거티브를 건너뜁니다`;
+  else if (source.convertedNegative !== true) reason = '"변환 네거티브 자동 적용"이 꺼져 있어 수위 네거티브가 전송되지 않습니다';
+  if (reason) {
+    return { state: 'positive', label: '긍정 표현만', title: `수위는 ${positive}로만 제어됩니다. ${reason}.` };
+  }
+  return { state: 'full', label: '네거티브 포함', title: `수위는 ${positive}와 수위 네거티브(CFG ${cfg})로 제어됩니다.` };
+}
+
+function creatorEffectiveCfg(kind, rec) {
+  if (kind === 'real') {
+    const resolved = window.ModelPresets?.resolveModelKey?.('real', creatorModelSelection.real);
+    if (resolved?.baseModelKey !== 'real:raw') return 1;
+  }
+  if (creatorUsesRecommendedSampler() && rec && rec.cfg != null) return Number(rec.cfg);
+  const field = { real: 'creatorRealCfg', anima: 'creatorAnimaCfg', qwen: 'creatorQwenCfg', moss: 'creatorMossCfg', ming: 'creatorMingCfg' }[kind];
+  const value = field ? Number(creatorInputValue(field)) : NaN;
+  return Number.isFinite(value) ? value : (rec && rec.cfg != null ? Number(rec.cfg) : 1);
+}
+
+// B9: whether the converted negative can reach the sampler on this tab at all, whatever the toggle says.
+function creatorConvertedNegativeEffect(input) {
+  const source = input || {};
+  const kind = String(source.kind || '');
+  if (!['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind)) return { applies: true, reason: '' };
+  if (source.translate !== true) return { applies: false, reason: '자동 변환이 꺼져 있어 변환 네거티브가 만들어지지 않습니다' };
+  if (kind === 'ming' || ['basic_guider', 'unused_guider'].includes(String(source.negativeMode || ''))) {
+    return { applies: false, reason: '이 모델 구성은 네거티브 분기를 쓰지 않습니다' };
+  }
+  const cfg = Number(source.cfg);
+  if (!(cfg > 1)) return { applies: false, reason: `CFG ${Number.isFinite(cfg) ? cfg : 1}에서는 샘플러가 네거티브를 건너뜁니다` };
+  return { applies: true, reason: '' };
+}
+
+function syncCreatorConvertedNegativeField(effect) {
+  const field = document.getElementById('creatorConvertedNegativeField');
+  const toggle = document.getElementById('creatorConvertedNegativeToggle');
+  if (!field || !toggle) return;
+  const inert = Boolean(effect && effect.applies === false);
+  field.classList.toggle('is-inert', inert);
+  toggle.disabled = inert;
+  field.title = inert ? `현재 탭에서는 효과 없음: ${effect.reason}. 설정 값은 그대로 유지되며 다른 탭에 적용됩니다.` : '';
+}
+
+let creatorSafetyScopeWarned = false;
+function syncCreatorSafetyScope() {
+  const badge = document.getElementById('creatorSafetyScope');
+  if (!badge) return;
+  const kind = state.creatorTab;
+  let decision = { state: 'hidden' };
+  let negativeEffect = { applies: true, reason: '' };
+  try {
+    const rec = ['real', 'anima', 'qwen', 'moss', 'ming'].includes(kind) ? creatorSamplerRecommendation(kind) : null;
+    negativeEffect = creatorConvertedNegativeEffect({
+      kind,
+      translate: document.getElementById('creatorPromptTranslateToggle')?.checked !== false,
+      negativeMode: rec?.negativeSupport?.mode || '',
+      cfg: rec ? creatorEffectiveCfg(kind, rec) : 1
+    });
+    decision = creatorSafetyScopeDecision({
+      kind,
+      safety: state.settings?.creatorSafetyLevel || 'sfw',
+      translate: document.getElementById('creatorPromptTranslateToggle')?.checked !== false,
+      convertedNegative: creatorUsesConvertedNegative(),
+      negativeMode: rec?.negativeSupport?.mode || '',
+      cfg: rec ? creatorEffectiveCfg(kind, rec) : 1
+    });
+  } catch {
+    decision = { state: 'hidden' };
+    negativeEffect = { applies: true, reason: '' };
+  }
+  syncCreatorConvertedNegativeField(negativeEffect);
+  badge.hidden = decision.state === 'hidden';
+  badge.dataset.scope = decision.state;
+  badge.textContent = decision.label || '';
+  badge.title = decision.title || '';
+  if (decision.state === 'none' && !creatorSafetyScopeWarned && typeof showToast === 'function') {
+    creatorSafetyScopeWarned = true;
+    showToast('자동 변환이 꺼져 있어 수위 설정이 생성에 반영되지 않습니다.');
+  }
+}
+let creatorSafetyScopeFrame = 0;
+function scheduleCreatorSafetyScope() {
+  if (creatorSafetyScopeFrame) return;
+  creatorSafetyScopeFrame = requestAnimationFrame(() => {
+    creatorSafetyScopeFrame = 0;
+    syncCreatorSafetyScope();
+  });
+}
+// Tab, model, mode, CFG and toggle changes all arrive as change/input events; settings saves update state first.
+document.addEventListener('change', scheduleCreatorSafetyScope, true);
+document.addEventListener('input', event => { if (/Cfg$/.test(String(event.target?.id || ''))) scheduleCreatorSafetyScope(); }, true);
 
 function creatorUsesRecommendedSampler() {
   return state.settings?.creatorUseRecommendedSampler === true;
@@ -1991,6 +2124,7 @@ function applyCreatorStatus(status) {
   const capabilityKey = state.creatorTab === 'moss' ? 'moss' : state.creatorTab === 'qwen' ? 'qwen' : state.creatorTab === 'ming' ? 'ming' : state.creatorTab === 'real' ? 'realistic' : state.creatorTab === 'anima' ? 'image' : state.creatorTab === 'video' ? 'video' : '';
   const capabilityReady = !capabilityKey || Boolean(state.creator.capabilities?.[capabilityKey]);
   elements.creatorGenerateButton.disabled = state.creatorGenerating || !capabilityReady || !['ready', 'running'].includes(state.creator.state);
+  if (typeof syncCreatorGenerateReason === 'function') syncCreatorGenerateReason();
   syncCreatorHiresFixButton();
   if (running) {
     elements.creatorJobStatus.textContent = state.creatorGenerating ? elements.creatorJobStatus.textContent : '대기 중';
@@ -3885,6 +4019,52 @@ async function reconvertCreatorPrompt({ bypassCache = true } = {}) {
   return startCreatorGeneration({ convertOnly: true, forceReconvert: true, bypassCache: bypassCache !== false });
 }
 
+// C7: colour each part of the converted prompt by where it came from. Falls back to plain text when the
+// recorded prompt is not the text the ranges were computed on (edited, merged or another model).
+const CPI_ORIGIN_LABELS = { user: '직접 입력', 'user-chip': '직접 입력 (칩)', llm: 'LLM 변환', profile: '프로필 (품질 · 수위)', appearance: '단부루 외형', snapref: 'SnapRef' };
+const CPI_LINT_LABELS = { unknown: 'DB에 없는 표현', weak: '게시물이 적은 약한 태그' };
+function renderCpiPromptText(el, record, conversion) {
+  const text = String(record.prompt || '');
+  const legend = $('#cpiOriginLegend');
+  const data = conversion && conversion.promptSegments;
+  const items = data && data.text === text && Array.isArray(data.items) ? data.items : null;
+  const valid = Boolean(text && items && items.length) && items.every((seg, i) => Number.isInteger(seg.s) && Number.isInteger(seg.e)
+    && seg.s >= 0 && seg.s < seg.e && seg.e <= text.length && (i === 0 || seg.s >= items[i - 1].e));
+  if (legend) legend.hidden = !valid;
+  if (!valid) {
+    el.textContent = text || '(변환 결과 없음)';
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  let at = 0;
+  for (const seg of items) {
+    if (seg.s > at) frag.append(text.slice(at, seg.s));
+    const span = document.createElement('span');
+    const origin = seg.o === 'user-chip' ? 'user' : (CPI_ORIGIN_LABELS[seg.o] ? seg.o : 'llm');
+    span.className = `cpi-o-${origin}${seg.l && CPI_LINT_LABELS[seg.l] ? ` cpi-lint-${seg.l}` : ''}`;
+    span.title = `출처: ${CPI_ORIGIN_LABELS[seg.o] || CPI_ORIGIN_LABELS.llm}${seg.l && CPI_LINT_LABELS[seg.l] ? ` · ${CPI_LINT_LABELS[seg.l]}` : ''}`;
+    span.textContent = text.slice(seg.s, seg.e);
+    frag.append(span);
+    at = seg.e;
+  }
+  if (at < text.length) frag.append(text.slice(at));
+  el.replaceChildren(frag);
+}
+
+// B4: plain-language summary of the Anima tag linter result kept with the conversion.
+function creatorTagLintLines(lint) {
+  if (!lint || !Number(lint.checked)) return [];
+  const lines = [`LLM이 쓴 태그 ${lint.checked}개를 확인했습니다.`];
+  if (lint.aliases?.length) lines.push(`별칭을 정식 태그로 바꿈: ${lint.aliases.map(item => `${item.from} → ${item.to}`).join(', ')}`);
+  if (lint.artists?.length) lines.push(`작가 태그에 @를 붙임: ${lint.artists.join(', ')}`);
+  if (lint.escaped?.length) lines.push(`괄호를 가중치로 읽지 않게 처리: ${lint.escaped.join(', ')}`);
+  if (lint.reordered) lines.push('캐릭터 · 작품 · 작가 태그를 일반 태그 앞으로 옮김');
+  if (lint.weak?.length) lines.push(`게시물이 ${lint.weakBelow || 50}개 미만이라 효과가 약할 수 있는 태그: ${lint.weak.map(item => `${item.tag} (${item.count})`).join(', ')}`);
+  if (lint.unknown?.length) lines.push(`DB에 없는 표현 (그대로 둠, 자연어 구절이거나 LLM이 지어낸 태그일 수 있음): ${lint.unknown.join(', ')}`);
+  if (lines.length === 1) lines.push('모두 DB에 있는 정식 태그입니다.');
+  return lines;
+}
+
 function renderPromptInspector() {
   const root = $('#creatorPromptInspector');
   if (!root) return;
@@ -3892,7 +4072,7 @@ function renderPromptInspector() {
   $('#cpiToggle')?.setAttribute('aria-expanded', String(state.promptInspectorOpen));
 
   // 첫 렌더에서만 데이터가 있는 모델로 이동합니다. 사용자가 고른 탭은 존중합니다.
-  if (!state.promptInspectorPinned && !state.promptConversions[state.promptInspectorKind]) {
+  if (!state.promptInspectorPinned && !state.promptConversions[state.promptInspectorKind] && state.promptInspectorKind !== state.creatorTab) {
     const withData = PROMPT_INSPECTOR_KINDS.find(item => state.promptConversions[item]);
     if (withData) state.promptInspectorKind = withData;
   }
@@ -3929,7 +4109,7 @@ function renderPromptInspector() {
   const conversion = record.conversion || {};
   if ($('#cpiStamp')) $('#cpiStamp').textContent = new Date(record.at).toLocaleTimeString('ko-KR');
   if ($('#cpiSourceText')) $('#cpiSourceText').textContent = record.source || '(입력 없음)';
-  if ($('#cpiPromptText')) $('#cpiPromptText').textContent = record.prompt || '(변환 결과 없음)';
+  if ($('#cpiPromptText')) renderCpiPromptText($('#cpiPromptText'), record, conversion);
   const submitBlock = $('#cpiSubmitBlock');
   if (submitBlock) {
     const submitted = record.submission && record.submission.positive != null ? String(record.submission.positive) : '';
@@ -3946,6 +4126,12 @@ function renderPromptInspector() {
     negativeBlock.hidden = !record.negativePrompt;
     if ($('#cpiNegativeText')) $('#cpiNegativeText').textContent = record.negativePrompt || '';
   }
+  const lintBlock = $('#cpiLintBlock');
+  if (lintBlock) {
+    const lintLines = creatorTagLintLines(conversion.tagLint);
+    lintBlock.hidden = lintLines.length === 0;
+    if ($('#cpiLintText')) $('#cpiLintText').textContent = lintLines.join('\n');
+  }
   const audioBlock = $('#cpiAudioBlock');
   if (audioBlock) {
     audioBlock.hidden = !record.audioPrompt;
@@ -3958,6 +4144,13 @@ function renderPromptInspector() {
       const series = hit.copyright ? ' · ' + hit.copyright : '';
       return (hit.name || hit.tag) + series + '\n' + (Array.isArray(hit.traits) ? hit.traits.join(', ') : '');
     });
+    // B5: say when the online appearance lookup failed instead of silently dropping the character.
+    const issueReason = { 'rate-limited': '요청 제한 (429)', timeout: '응답 시간 초과', network: '연결 실패' };
+    const issueFallback = { saved: '저장된 외형으로 대체', fcdb: '로컬 FCDB 외형으로 대체 시도', none: '외형 생략됨' };
+    const issues = Array.isArray(conversion.appearanceIssues) ? conversion.appearanceIssues : [];
+    if (issues.length) {
+      lines.push(issues.map(item => `⚠ 단부루 외형 조회 실패 · ${item.name || item.tag}: ${issueReason[item.reason] || (/^http-/.test(item.reason) ? `서버 응답 ${item.reason.slice(5)}` : item.reason)} → ${issueFallback[item.fallback] || item.fallback}`).join('\n'));
+    }
     looksBlock.hidden = lines.length === 0;
     if ($('#cpiLooksText')) $('#cpiLooksText').textContent = lines.join('\n\n');
   }
@@ -4131,6 +4324,38 @@ function renderPromptInspector() {
 
 // ── 프롬프트 변환 결과 인스펙터 끝 ───────────────────────────────────────────
 
+// C6: say why the generate button is unavailable right below it, not only in the page header.
+function creatorGenerateReasonText(input) {
+  const { generating, engineState, progress, capabilityReady, featureReady, hidden } = input || {};
+  if (generating || hidden) return '';
+  if (engineState === 'starting') return `엔진 준비 중 ${Math.max(0, Math.min(100, Math.round(Number(progress) || 0)))}% · 끝나면 생성할 수 있습니다`;
+  if (engineState === 'stopping') return '엔진 종료 중입니다';
+  if (engineState === 'missing') return '생성 엔진 구성요소가 없습니다 · 상단 "모델 다운로드"에서 설치';
+  if (engineState === 'error') return '엔진 시작 오류 · 위의 "다시 시도"를 눌러 주세요';
+  if (!['ready', 'running'].includes(engineState)) return '엔진 상태를 확인하는 중입니다';
+  if (capabilityReady === false || featureReady === false) return '이 탭의 모델이 설치되지 않았습니다 · 상단 "모델 다운로드"에서 설치';
+  return '';
+}
+
+function syncCreatorGenerateReason() {
+  const el = document.getElementById('creatorGenerateReason');
+  if (!el) return;
+  const tab = state.creatorTab;
+  const featureId = tab === 'moss' ? 'moss' : tab === 'qwen' ? 'qwen' : tab === 'ming' ? 'ming' : tab === 'real' ? 'realistic' : tab === 'anima' ? 'image' : tab === 'video' ? 'video' : '';
+  const feature = featureId ? state.models?.features?.find(item => item.id === featureId) : null;
+  const reason = creatorGenerateReasonText({
+    generating: state.creatorGenerating,
+    engineState: state.creator?.state,
+    progress: state.creator?.progress,
+    capabilityReady: featureId ? Boolean(state.creator?.capabilities?.[featureId]) : true,
+    featureReady: deploymentUi && featureId ? Boolean(feature?.ready) : true,
+    hidden: ['gallery', 'comic', 'meta'].includes(tab)
+  });
+  el.hidden = !reason;
+  el.textContent = reason;
+  if (reason) elements.creatorGenerateButton.title = reason;
+}
+
 function setCreatorTab(tab) {
   const next = ['video', 'real', 'anima', 'qwen', 'moss', 'ming', 'comic', 'gallery', 'meta'].includes(tab) ? tab : 'video';
   const changed = state.creatorTab !== next;
@@ -4143,6 +4368,13 @@ function setCreatorTab(tab) {
   $$('[data-creator-panel]').forEach(panel => { panel.hidden = panel.dataset.creatorPanel !== next; });
   elements.creatorStudioMain?.classList.toggle('comic-mode', next === 'comic');
   document.getElementById('creatorAmbient')?.setAttribute('data-tab', next);
+  // C2: the conversion inspector shows the current tab's record; its own tabs stay for looking at others.
+  if (changed && PROMPT_INSPECTOR_KINDS.includes(next) && state.promptInspectorKind !== next) {
+    state.promptInspectorKind = next;
+    state.promptInspectorPinned = false;
+    if (typeof renderPromptInspector === 'function') renderPromptInspector();
+  }
+  if (typeof scheduleCreatorSafetyScope === 'function') scheduleCreatorSafetyScope();
   const previewGenerate = document.getElementById('creatorPreviewGenerate');
   const hideGenerate = next === 'gallery' || next === 'comic' || next === 'meta';
   const quickBar = document.getElementById('creatorPromptQuickBar');
@@ -4170,6 +4402,7 @@ function setCreatorTab(tab) {
     elements.creatorGenerateButton.disabled = true;
     elements.creatorJobStatus.textContent = '기본 모델 다운로드 후 생성할 수 있습니다';
   }
+  if (typeof syncCreatorGenerateReason === 'function') syncCreatorGenerateReason();
   if (next === 'qwen') syncQwenFields();
   if (next === 'moss') { syncMossReadiness(); syncMossFields(); }
   if (next === 'ming' && typeof syncMingFields === 'function') { syncMingReadiness(); syncMingFields(); }
@@ -4691,10 +4924,15 @@ function markCreatorArtistActive(index) {
   });
 }
 
-function creatorArtistWeight(value) {
+// B11: Anima allows up to 2.2 (its model card asks for stronger weights than SDXL); other models stay at 1.8.
+function creatorArtistWeightMax(kind) {
+  return kind === 'anima' ? 2.2 : 1.8;
+}
+
+function creatorArtistWeight(value, kind) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 1;
-  return Math.max(0.5, Math.min(1.8, Math.round(n * 10) / 10));
+  return Math.max(0.5, Math.min(creatorArtistWeightMax(kind), Math.round(n * 10) / 10));
 }
 
 function loadCreatorArtists() {
@@ -4705,7 +4943,7 @@ function loadCreatorArtists() {
         .map(item => ({
           tag: String(item.tag || ''),
           name: String(item.name || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim(),
-          weight: creatorArtistWeight(item.weight)
+          weight: creatorArtistWeight(item.weight, kind)
         }))
         .filter(item => /^[a-z0-9_]+$/.test(item.tag) && item.name)
         .slice(0, 6);
@@ -4722,8 +4960,9 @@ function renderCreatorArtistPicks() {
   const hint = document.getElementById('creatorArtistHint');
   const kind = state.creatorTab;
   if (hint) {
-    hint.textContent = kind === 'anima' ? '@작가 · 0.5–1.8' : '작가 문장 · 0.5–1.8';
-    hint.title = '변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~1.8.';
+    const max = creatorArtistWeightMax(kind).toFixed(1);
+    hint.textContent = kind === 'anima' ? `@작가 · 0.5–${max}` : `작가 문장 · 0.5–${max}`;
+    hint.title = `변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~${max}.${kind === 'anima' ? ' Anima는 SDXL보다 높은 가중치가 필요해 상한이 2.2입니다.' : ''}`;
   }
   if (!box) return;
   box.replaceChildren();
@@ -4739,7 +4978,7 @@ function renderCreatorArtistPicks() {
     name.textContent = pick.name;
     const weight = document.createElement('b');
     weight.className = 'creator-artist-weight';
-    weight.textContent = creatorArtistWeight(pick.weight).toFixed(1);
+    weight.textContent = creatorArtistWeight(pick.weight, kind).toFixed(1);
     const up = document.createElement('button');
     up.type = 'button';
     up.textContent = '+';
@@ -4762,7 +5001,7 @@ function renderCreatorArtistPicks() {
 function stepCreatorArtistWeight(kind, tag, delta) {
   const pick = (creatorArtistPicks[kind] || []).find(item => item.tag === tag);
   if (!pick) return;
-  pick.weight = creatorArtistWeight((Number(pick.weight) || 1) + delta);
+  pick.weight = creatorArtistWeight((Number(pick.weight) || 1) + delta, kind);
   saveCreatorArtists();
   renderCreatorArtistPicks();
 }
@@ -5114,7 +5353,7 @@ function loadCreatorStyles() {
         .map(item => ({
           tag: String(item.tag || ''),
           name: String(item.name || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim(),
-          weight: creatorArtistWeight(item.weight)
+          weight: creatorArtistWeight(item.weight, kind)
         }))
         .filter(item => /^[a-z0-9_()]+$/.test(item.tag) && item.name)
         .slice(0, 4);
@@ -5131,8 +5370,9 @@ function renderCreatorStylePicks() {
   const hint = document.getElementById('creatorStyleHint');
   const kind = state.creatorTab;
   if (hint) {
-    hint.textContent = kind === 'anima' ? '작품·시리즈 태그 · 0.5–1.8' : '작품·시리즈 문장 · 0.5–1.8';
-    hint.title = '변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~1.8.';
+    const max = creatorArtistWeightMax(kind).toFixed(1);
+    hint.textContent = kind === 'anima' ? `작품·시리즈 태그 · 0.5–${max}` : `작품·시리즈 문장 · 0.5–${max}`;
+    hint.title = `변환 뒤에 붙습니다. − + 로 0.1씩, 기본 1.0, 범위 0.5~${max}.`;
   }
   if (!box) return;
   box.replaceChildren();
@@ -5148,7 +5388,7 @@ function renderCreatorStylePicks() {
     name.textContent = pick.name;
     const weight = document.createElement('b');
     weight.className = 'creator-artist-weight';
-    weight.textContent = creatorArtistWeight(pick.weight).toFixed(1);
+    weight.textContent = creatorArtistWeight(pick.weight, kind).toFixed(1);
     const up = document.createElement('button');
     up.type = 'button';
     up.textContent = '+';
@@ -5171,7 +5411,7 @@ function renderCreatorStylePicks() {
 function stepCreatorStyleWeight(kind, tag, delta) {
   const pick = (creatorStylePicks[kind] || []).find(item => item.tag === tag);
   if (!pick) return;
-  pick.weight = creatorArtistWeight((Number(pick.weight) || 1) + delta);
+  pick.weight = creatorArtistWeight((Number(pick.weight) || 1) + delta, kind);
   saveCreatorStyles();
   renderCreatorStylePicks();
 }
@@ -10374,6 +10614,8 @@ async function startCreatorGeneration(control = {}) {
             mingSize: currentConfig.mingSize || options.size || '1024x1024',
             layers: currentConfig.mingLayers || undefined
           } : {}),
+          // MOSS layout drafts are written on the generation canvas (hint only, not a cache key).
+          ...(options.kind === 'moss' ? { mossSize: options.size || '1024x1024' } : {}),
           pinPolicyVersion: creatorPinPolicyVersion(),
           ...(bypassCache ? { bypassCache: true } : {}),
           ...(mirroredAutoScores.length ? { mirroredAutoScores } : {})
@@ -10441,21 +10683,22 @@ async function startCreatorGeneration(control = {}) {
           options.prompt = finalPromptText;
           const recommended = String(negativeText || '').trim();
           if (creatorUsesConvertedNegative() && ['real', 'anima', 'qwen', 'moss'].includes(options.kind)) {
-            let chosenText = storedUserNegative;
-            let chosenSource = 'user';
+            let convertedText = recommended;
             if (options.kind === 'anima' && window.AnimaCompiler && typeof window.AnimaCompiler.selectNegative === 'function') {
+              // selectNegative still applies the profile rules (Aesthetic/Turbo drop auto score_* tags).
               const chosen = window.AnimaCompiler.selectNegative({
                 profile: creatorAnimaProfileId(),
-                userNegative: storedUserNegative,
+                userNegative: '',
                 convertedNegative: recommended,
                 useConverted: true
               });
-              chosenText = chosen.text;
-              chosenSource = chosen.source;
-            } else if (recommended) {
-              chosenText = recommended;
-              chosenSource = 'converted';
+              convertedText = chosen.source === 'converted' ? chosen.text : '';
             }
+            const merged = typeof mergeCreatorNegatives === 'function'
+              ? mergeCreatorNegatives(storedUserNegative, convertedText)
+              : (convertedText ? { text: convertedText, source: 'converted' } : { text: storedUserNegative, source: 'user' });
+            const chosenText = merged.text;
+            const chosenSource = merged.source;
             options.negativePrompt = chosenText;
             options.negative = chosenText;
             negativeChoiceSource = chosenSource;
@@ -11071,6 +11314,7 @@ async function openSettings() {
   const safety = ['sfw', 'mild', 'nsfw', 'explicit'].includes(state.settings.creatorSafetyLevel) ? state.settings.creatorSafetyLevel : 'sfw';
   $('#creatorSafetyLevelInput').value = safety;
   $('#creatorSafetyLevelSelect').value = safety;
+  if (typeof scheduleCreatorSafetyScope === 'function') scheduleCreatorSafetyScope();
   const fidelity = ['strict', 'balanced', 'creative'].includes(state.settings.creatorFidelityLevel) ? state.settings.creatorFidelityLevel : 'balanced';
   $('#creatorFidelityLevelInput').value = fidelity;
   $('#creatorFidelityLevelSelect').value = fidelity;
@@ -12104,7 +12348,11 @@ document.getElementById('creatorAnimaSnapRefCompareRun')?.addEventListener('clic
           snapRefCount: snapMeta.snapRefCount
         });
         if (expanded?.prompt) job.options.prompt = expanded.prompt;
-        if (expanded?.negativePrompt && creatorUsesConvertedNegative()) job.options.negativePrompt = expanded.negativePrompt;
+        if (expanded?.negativePrompt && creatorUsesConvertedNegative()) {
+          job.options.negativePrompt = typeof mergeCreatorNegatives === 'function'
+            ? mergeCreatorNegatives(job.options.negativePrompt != null ? job.options.negativePrompt : job.options.negative, expanded.negativePrompt).text
+            : expanded.negativePrompt;
+        }
       }
       if (typeof applyCreatorGenerationStamps === 'function') applyCreatorGenerationStamps(job.options);
       job.options.trace = {
@@ -13289,6 +13537,7 @@ $$('input[name="searchProvider"]').forEach(input => input.addEventListener('chan
 // ── 프롬프트 변환 결과 인스펙터 UI ────────────────────────────────────────────
 $('#cpiToggle')?.addEventListener('click', () => {
   state.promptInspectorOpen = !state.promptInspectorOpen;
+  try { localStorage.setItem('gemma-studio-cpi-open', state.promptInspectorOpen ? '1' : '0'); } catch {}
   renderPromptInspector();
 });
 $$('#cpiTabs [data-cpi-kind]').forEach(button => {
@@ -13365,7 +13614,7 @@ $('#creatorCharacterAppearanceToggle')?.addEventListener('change', async event =
   if ($('#creatorCharacterAppearanceInput')) $('#creatorCharacterAppearanceInput').checked = enabled;
   syncCreatorCharacterAppearance();
   await queueCreatorSettingsSave({ creatorUseCharacterAppearance: enabled });
-  showToast(enabled ? '단부루 외형 자동을 켰습니다. 캐릭터 이름을 찾아 머리·눈·의상을 붙입니다.' : '단부루 외형 자동을 껐습니다. Anima는 그대로 반영합니다.');
+  showToast(enabled ? '단부루 외형 자동을 켰습니다. 캐릭터 이름을 찾아 머리·눈·의상을 붙입니다.' : '단부루 외형 자동을 껐습니다.');
 });
 
 $('#creatorFcdbAppearanceToggle')?.addEventListener('change', async event => {
@@ -13991,7 +14240,7 @@ function chooseChatImageModel(command) {
   return new Promise(resolve => {
     dialog.addEventListener('close', () => {
       const selected = dialog.returnValue;
-      resolve((command.promptExtraction ? ['real','anima','qwen','ming','video'] : ['real','anima','qwen','moss','ming']).includes(selected) ? selected : null);
+      resolve((command.promptExtraction ? ['real','anima','qwen','moss','ming','video'] : ['real','anima','qwen','moss','ming']).includes(selected) ? selected : null);
       if (!selected) elements.prompt.focus();
     }, {once:true});
     dialog.showModal();
@@ -17725,7 +17974,7 @@ document.getElementById('creatorMingRegionClear')?.addEventListener('click', () 
       var translateInput = $('creatorPromptTranslateInput');
       var autoConvert = (translate && translate.checked !== false) || (translateInput && translateInput.checked !== false);
       if (autoConvert && !force) return null;
-      var wants = (kind === 'anima')
+      var wants = (typeof creatorUsesCharacterAppearance === 'function' && creatorUsesCharacterAppearance())
         || ($('creatorCharacterAppearanceInput') && $('creatorCharacterAppearanceInput').checked === true)
         || ($('creatorCharacterAppearanceToggle') && $('creatorCharacterAppearanceToggle').checked === true);
       if (!wants) return null;

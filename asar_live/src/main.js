@@ -593,9 +593,12 @@ const defaults = {
   creatorSafetyLevel: 'sfw',
   // How far the rewriter may go beyond the description: strict | balanced | creative.
   creatorFidelityLevel: 'balanced',
-  // When true, image generation uses the negative written by prompt conversion.
-  // When false, the tab's own ComfyUI negative field is sent unchanged.
-  creatorUseConvertedNegative: false,
+  // When true, terms from the negative written by prompt conversion (it carries the content-rating
+  // terms) are added after the tab's own negative field. When false, the field is sent unchanged.
+  // On by default since 2026-12-14 (audit B3): with it off the rating never reached the negative.
+  creatorUseConvertedNegative: true,
+  // Marks settings that already went through the one-time switch of the default above.
+  creatorConvertedNegativeDefaultOn: true,
   // When true, image and video generation use the ComfyUI template steps and CFG.
   // The form fields stay as the user left them.
   creatorUseRecommendedSampler: false,
@@ -1002,6 +1005,13 @@ function readSettings() {
     const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     const merged = { ...defaults, ...saved };
     merged.trustedCreatorOutputRoots = sanitizeTrustedOutputRootsList(saved?.trustedCreatorOutputRoots);
+    // Settings saved before 2026-12-14 hold an explicit creatorUseConvertedNegative:false from the old
+    // default. Turn it on once; a later manual off is kept because the marker is then present.
+    if (saved && typeof saved === 'object' && saved.creatorConvertedNegativeDefaultOn !== true) {
+      merged.creatorUseConvertedNegative = true;
+      merged.creatorConvertedNegativeDefaultOn = true;
+      try { fs.writeFileSync(settingsFile, JSON.stringify(merged, null, 2), 'utf8'); } catch {}
+    }
     if (DEPLOYMENT_MODE && saved.modelPath && isBundledModelPath(saved.modelPath)) {
       const relocatedModel = path.join(modelDir, path.basename(String(saved.modelPath)));
       if (path.resolve(String(saved.modelPath)) !== path.resolve(relocatedModel)) {
@@ -7731,7 +7741,7 @@ const PROMPT_PROFILES = {
   video: { label: 'MiniMax H3', guidance: '시간 흐름·카메라·조명 영문 묘사(<Picture 1>/<Video 1>/<Audio 1>) · BasicGuider 네거티브 미사용 · 오디오 분리' },
   real: { label: 'Krea 2 (Real)', guidance: '자연어 한 단락 · 계획 태그/품질 부스터 금지 · Turbo CFG=1 가이던스 OFF(네거티브 무시) / Raw CFG 3.5 활성' },
   anima: { label: 'Anima 2D', guidance: 'Base/Aesthetic 품질태그 적용 · Aesthetic은 score_* 금지 · Turbo v1.2 / v1.2b는 8스텝 Shift 3 & 자동 품질태그 OFF' },
-  moss: { label: 'MOSS-Image', guidance: '영문 캡션 산문(배치 시 xyxy Layout JSON) · Shift 5 · SLG 22 · SnapRef Base 28스텝/CFG 4 & SNAPREF_CONCISE' },
+  moss: { label: 'MOSS-Image', guidance: '영문 캡션 산문(배치 시 Layout 초안 → 공식 abs_centralized·yxyx 자동 변환) · Shift 5 · SLG 22 · SnapRef Base 28스텝/CFG 4 & SNAPREF_CONCISE' },
   qwen: { label: 'Qwen Image 2.1', guidance: '관찰자 시점 장문(위치 ~1/3 · 별도 조명) · 공식 템플릿 25스텝/CFG=1(Noct-Q 파생 CFG 3 네거티브 활성)' },
   ming: { label: 'Ming-Image 0.2 Design', guidance: '자연어·Figma 구조화 JSON(canvas_settings/layers/coordinates/color_specs) · T2I Euler / Edit SamplerLCM · 12스텝 · BasicGuider CFG=1(네거티브 미적용) · RGBA 투명 지원' }
 };
@@ -7965,8 +7975,16 @@ function getCharacterAppearanceIndex() {
       break;
     }
   }
-  const tagsFile = path.join(modelDir, 'wd-swinv2-v2', 'selected_tags.csv');
-  const generalTags = fs.existsSync(tagsFile) ? fs.readFileSync(tagsFile, 'utf8') : '';
+  const tagsCandidates = [
+    path.join(modelDir, 'wd-swinv2-v2', 'selected_tags.csv'),
+    path.join(bundleDir, 'prompt-v2', 'danbooru-tags', 'active', 'danbooru-tags.csv'),
+    path.join(dataDir, 'prompt-v2', 'danbooru-tags', 'active', 'danbooru-tags.csv')
+  ];
+  const generalTags = tagsCandidates
+    .filter(p => p && fs.existsSync(p))
+    .map(p => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } })
+    .filter(Boolean)
+    .join('\n');
   characterAppearanceIndex = PromptExtractor.buildCharacterIndex(csv, generalTags);
   return characterAppearanceIndex;
 }
@@ -8020,9 +8038,15 @@ function noteDanbooruResponse(response) {
     retryAfter: typeof response.headers?.get === 'function' ? response.headers.get('retry-after') : undefined
   });
 }
+// B5: why the last online appearance lookup returned nothing ('' when the tag simply has no usable traits).
+let lastAppearanceLookupError = '';
 async function lookupCharacterAppearance(tag, name) {
+  lastAppearanceLookupError = '';
   if (characterAppearanceCache.has(tag)) return characterAppearanceCache.get(tag);
-  if (danbooruBlocked()) return null;
+  if (danbooruBlocked()) {
+    lastAppearanceLookupError = 'rate-limited';
+    return null;
+  }
   const timer = appearanceAbort(8000);
   try {
     const response = await fetch(
@@ -8033,7 +8057,10 @@ async function lookupCharacterAppearance(tag, name) {
       }
     );
     noteDanbooruResponse(response);
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (response.status !== 404) lastAppearanceLookupError = response.status === 429 ? 'rate-limited' : `http-${response.status}`;
+      return null;
+    }
     const body = await response.json();
     if (body?.tag?.category !== 4) return null;
     const picked = PromptExtractor.traitsFromRelated(body.related_tags || []);
@@ -8046,11 +8073,35 @@ async function lookupCharacterAppearance(tag, name) {
     };
     characterAppearanceCache.set(tag, hit);
     return hit;
-  } catch {
+  } catch (error) {
+    lastAppearanceLookupError = error && error.name === 'AbortError' ? 'timeout' : 'network';
     return null;
   } finally {
     timer.done();
   }
+}
+
+// B5: the action-bar searches read the same local Danbooru DB as prompt autocomplete (offline, Korean
+// keywords included). danbooru.donmai.us is only a fallback when that DB is missing.
+function localTagDbReady() {
+  try {
+    return booruTagDb.ensureLoaded().entries.length > 0;
+  } catch {
+    return false;
+  }
+}
+function localTagRows(needle, category, limit = 25) {
+  const found = booruTagDb.search(needle, category == null ? { limit, byPopularity: true } : { category, limit, byPopularity: true });
+  return (found.items || []).map(item => ({ value: item.tag, label: item.tag, category: item.category, post_count: item.count }));
+}
+function localPopularRows(category, limit = 20) {
+  const rows = [];
+  for (const entry of booruTagDb.ensureLoaded().entries) {
+    if (entry.category !== category) continue;
+    rows.push({ value: entry.tag, label: entry.tag, category, post_count: entry.count });
+    if (rows.length >= limit) break;
+  }
+  return rows;
 }
 
 let danbooruArtistAbort = null;
@@ -8110,6 +8161,7 @@ async function fetchDanbooruPopular(kind, controller) {
 async function searchDanbooruArtists(query) {
   const needle = PromptExtractor.artistQuery('anima', query);
   if (danbooruArtistAbort) danbooruArtistAbort.abort();
+  if (typeof localTagDbReady === 'function' && localTagDbReady()) return PromptExtractor.artistSuggestions(needle ? localTagRows(needle, 1) : localPopularRows(1));
   if (needle && danbooruBlocked()) return [];
   if (!needle) {
     const controller = new AbortController();
@@ -8153,6 +8205,7 @@ async function searchDanbooruArtists(query) {
 async function searchDanbooruTags(query) {
   const needle = PromptExtractor.tagQuery(query);
   if (danbooruTagAbort) danbooruTagAbort.abort();
+  if (needle && typeof localTagDbReady === 'function' && localTagDbReady()) return PromptExtractor.tagSuggestions(localTagRows(needle, null));
   if (!needle || danbooruBlocked()) return [];
   const controller = new AbortController();
   danbooruTagAbort = controller;
@@ -8183,6 +8236,7 @@ async function searchDanbooruTags(query) {
 async function searchDanbooruStyles(query) {
   const needle = PromptExtractor.tagQuery(query);
   if (danbooruStyleAbort) danbooruStyleAbort.abort();
+  if (typeof localTagDbReady === 'function' && localTagDbReady()) return PromptExtractor.styleSuggestions(needle ? localTagRows(needle, 3) : localPopularRows(3));
   if (needle && danbooruBlocked()) return [];
   if (!needle) {
     const controller = new AbortController();
@@ -8265,6 +8319,17 @@ async function searchDanbooruTagsV2(request) {
   }
   const found = await PromptSearch.searchTagsV2(request, {
     online: async query => {
+      if (typeof localTagDbReady === 'function' && localTagDbReady()) {
+        const category = { artist: 1, work: 3, character: 4 }[query.kind];
+        const items = localTagRows(String(query.query || ''), category).map(row => ({
+          canonicalTag: row.value,
+          category: row.category,
+          label: String(row.value).replace(/_/g, ' '),
+          postCount: row.post_count,
+          sourceRef: 'local-db'
+        }));
+        return { source: 'local-db', state: 'ok', items };
+      }
       if (danbooruBlocked()) {
         return {
           source: 'autocomplete',
@@ -8714,8 +8779,10 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
       csv: csvProfile && csvProfile.traits
     });
     let onlineHit = null;
+    let appearanceLookupError = '';
     if (localPlan.needsOnline) {
       onlineHit = await lookupCharacterAppearance(character.tag, known?.name || character.name);
+      appearanceLookupError = onlineHit ? '' : lastAppearanceLookupError;
       if (onlineHit) {
         store.writeSuccess(character.tag, {
           traits: onlineHit.traits,
@@ -8750,6 +8817,14 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
       if (resolved.sources.some(item => item.source === 'success-cache' || item.source === 'stale-success-cache')) {
         hit.fromSuccessCache = true;
       }
+    }
+    if (appearanceLookupError && Array.isArray(appearanceOptions.issues)) {
+      appearanceOptions.issues.push({
+        tag: character.tag,
+        name: known?.name || character.name || character.sourceName || character.tag,
+        reason: appearanceLookupError,
+        fallback: hit ? 'saved' : (useFcdb ? 'fcdb' : 'none')
+      });
     }
     if (hit) {
       hit.subjectId = character.subjectId;
@@ -8860,9 +8935,19 @@ function peelAnimaPerson(text) {
   return tidyRsText(AnimaCompiler.peelAutomaticPrefix(text).rest);
 }
 
+// B4: exact lookup into the local Danbooru DB for the Anima tag linter; undefined when the DB is missing.
+function animaTagLookup() {
+  try {
+    return booruTagDb.ensureLoaded().entries.length ? name => booruTagDb.lookupTag(name) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function finishAnimaScene(scene, animaProfile, safety, request) {
   return AnimaCompiler.assembleConvertedAnima({
     llmText: scene,
+    tagLookup: typeof animaTagLookup === 'function' ? animaTagLookup() : undefined,
     profile: animaProfile.id,
     safety: animaSafetyTag(safety),
     userText: '',
@@ -9189,6 +9274,7 @@ async function expandCreatorPrompt(payload = {}) {
     ? PromptExtractor.mossProfile(modelName)
     : '';
   let looks = [];
+  const appearanceIssues = [];
   let writerIdentity = '';
   const contextHash = PromptContract.browserHash ? PromptContract.browserHash(context) : '';
   const snapAppearanceAllowed = snapRefV3Policy
@@ -9225,6 +9311,9 @@ async function expandCreatorPrompt(payload = {}) {
       contextHash,
       subjectIds: Array.isArray(result.subjectIds) ? result.subjectIds : looks.map(hit => hit.subjectId).filter(Boolean),
       autoScores: Array.isArray(result.autoScores) ? result.autoScores : [],
+      tagLint: result.tagLint || null,
+      appearanceIssues: appearanceIssues.length ? appearanceIssues.slice() : null,
+      promptSegments: result.promptSegments && Array.isArray(result.promptSegments.items) ? result.promptSegments : null,
       animaProfile: kind === 'anima' ? animaProfile.id : '',
       modelProfile: kind === 'anima' ? animaProfile.id : (kind === 'moss' ? resolvedMossProfile : ''),
       modelName,
@@ -9269,6 +9358,7 @@ async function expandCreatorPrompt(payload = {}) {
     try {
       looks = await findCharacterAppearance(request, {
         pinPolicyVersion: payload.pinPolicyVersion,
+        issues: appearanceIssues,
         limit: rsPeopleV2 ? 6 : (snapRefV3Policy?.snapRefTextCompanion ? 1 : 3),
         subjects: rsPlan.length >= 2 ? rsPlan : undefined
       });
@@ -9287,8 +9377,15 @@ async function expandCreatorPrompt(payload = {}) {
   }
   if (rsPeopleV2 && rsPlan.length >= 2) looks = alignRsLooks(rsPlan, looks);
   const appearanceText = PromptExtractor.appearanceBlock(looks);
+  // Layout drafts are written on the actual generation canvas so boxes keep their shape;
+  // the draft records width/height and moss-layout rescales if the size changes later.
+  const mossCanvas = (() => {
+    const m = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(String(payload.mossSize || ''));
+    const w = m ? Number(m[1]) : 1024, h = m ? Number(m[2]) : 1024;
+    return [w, h].every(v => Number.isInteger(v) && v >= 256 && v <= 2048) ? { w, h } : { w: 1024, h: 1024 };
+  })();
   const schemas = {
-    moss: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS-Image 프롬프트를 작성하세요. 기본은 캡션(자연스러운 영문 산문, 공간 관계는 문장으로, 화면에 보일 문자는 정확히 인용)입니다. 사용자가 포스터·다중 패널·문자/객체 배치를 명시한 경우에만 같은 줄에 Layout JSON({"summary":{...},"items":[{"type":"text"|"image","text":"...","bbox":[x_min,y_min,x_max,y_max]}],"width":1024,"height":1024})을 출력하고, bbox는 좌상단 기준 실제 픽셀 xyxy로 적으세요. 캡션에는 좌표나 layout 필드를 절대 넣지 마세요. 품질 태그(masterpiece 등)를 남발하지 말고, 사용자의 피사체·개수·관계·매체·스타일·제외 조건·표시 문구를 보존하세요.',
+    moss: `JSON 한 줄로만 답하세요: {"prompt":"..."}. MOSS-Image 프롬프트를 작성하세요. 기본은 캡션(자연스러운 영문 산문, 공간 관계는 문장으로, 화면에 보일 문자는 정확히 인용)입니다. 사용자가 포스터·다중 패널·문자/객체 배치를 명시한 경우에만 prompt 값에 Layout 초안 JSON 문자열({"summary":{"meta":["poster"],"canvas":"single","caption":"전체 장면·스타일 영문 설명"},"items":[{"label":"text","caption":"요소 모양·위치 영문 설명","text":"화면에 쓸 문구","bbox":[x_min,y_min,x_max,y_max]},{"label":"object","caption":"...","bbox":[...]}],"width":${mossCanvas.w},"height":${mossCanvas.h}})을 넣으세요. 초안은 ${mossCanvas.w}×${mossCanvas.h} 생성 캔버스 기준 좌상단 원점 픽셀 xyxy로 적고, 앱이 생성 해상도에 맞춰 MOSS 공식 형식(중심 원점·yxyx)으로 자동 변환하니 직접 변환하지 마세요. 화면에 쓸 문구는 text에만 그대로 넣고, caption에는 그 요소의 모양·색·위치를 영문으로 적으세요. 캡션에는 좌표나 layout 필드를 절대 넣지 마세요. 품질 태그(masterpiece 등)를 남발하지 말고, 사용자의 피사체·개수·관계·매체·스타일·제외 조건·표시 문구를 보존하세요.`,
     qwen: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Qwen Image 2.1 프롬프트를 작성하세요. 생성 요청이면 완성된 화면을 관찰자가 보고 묘사하듯 영문 장문 한 단락으로 쓰세요: 첫 문장에 매체·스타일·피사체·배경 팔레트를 밝히고, 이후 배경→상단→좌/중앙/우→하단(또는 배경→포즈·위치→얼굴→의상→소지품→가장자리) 순으로 훑으며 문장의 약 3분의 1은 위치 표현으로 시작하세요. 조명은 반드시 별도 문장으로 방향·성질·그림자까지 서술하고, 보이는 문자는 위치·모양과 함께 정확히 큰따옴표로 인용하며 원문 문자 체계를 유지하세요. masterpiece·8K·highly detailed 같은 품질 표현과 "create/make sure" 같은 지시 동사, 해상도·비율 언급은 금지입니다. 마지막은 전체 구도·팔레트·분위기를 정리하는 한 문장으로 닫으세요. 편집 요청이면 지시문 형태로: 사용자가 지목한 속성만 강하게 바꾸고 나머지는 입력 충실도로 유지, 유지할 것은 외형을 다시 묘사하지 말고 유형·위치·역할로만 지칭, 얼굴 정체성·제품 디자인·원본 매체는 암묵적 불변, 요청하지 않은 수정이나 결함 정리는 금지, 렌더링될 문자는 정확히 인용, 참조 이미지가 2장 이상이면 <image1>, <image2>로 지칭하고 각 이미지의 역할(캔버스/소재)을 명시하세요.',
     ming: (() => {
       if (mingFormat === 'json' && effMingMode === 'text') {
@@ -9307,11 +9404,11 @@ async function expandCreatorPrompt(payload = {}) {
       return `JSON 한 줄로만 답하세요: {"prompt":"..."}. Ming-Image 0.2 Design 자연어 디자인 영문 프롬프트를 작성하세요. 레이아웃·섹션·타이포그래피·배경·색상·조명을 구체적으로 적고, 이미지 안에 렌더링될 텍스트("...")는 원문 언어 그대로 정확히 큰따옴표로 인용하세요. BasicGuider CFG=1 단일 분기이므로 배제 조건은 긍정 서술로 표현하세요.${mingRegions ? ` 사용자 지정 영역/배치: ${mingRegions}.` : ''}${transparentBg ? ' 투명 배경(RGBA)이 켜졌으므로 첫머리에 공식 구문 "RGBA, 4-channel, transparent background" 1개만 넣고, white/studio/backdrop/table/floor 같은 불투명 배경·바닥·그림자 묘사는 절대 넣지 말고 고립된 피사체만 간결히 묘사하세요.' : ''}`;
     })(),
     real: 'JSON 한 줄로만 답하세요: {"prompt":"..."}. Krea 2 프롬프트를 작성하세요. 충실성 우선: 사용자의 피사체·행동·색·공간 관계를 모두 보존하고, 명시되지 않은 사물·소품·인물·동물·의상·재질·장면 디테일을 새로 만들지 마세요. 텍스트→이미지 모델이 깔끔하게 파싱하도록 피사체별로 속성과 행동을 묶고 포즈·상호작용·배치는 구체적으로 서술하세요. 스타일·매체·구도·조명은 내부적으로만 결정하고 결과 문단에 계획 태그를 노출하지 마세요. 화면에 표시할 문구가 있으면 정확한 문자열을 큰따옴표로 감싸세요. 사용자가 매체를 지정했으면("사진", "일러스트", "3D 렌더" 등) 그대로 따르고 다른 매체로 바꾸지 마세요. 이미 상세한 요청은 크게 확장하지 말고 다듬어 완성하세요. 최종 출력은 불릿·JSON·마크다운 없는 하나의 응집된 영문 단락입니다. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 확정·수정된 프롬프트를 기반으로 하고 관련 없는 피사체를 새로 만들지 마세요.',
-    anima: 'JSON 한 줄로만 답하세요: {"prompt":"...","negativePrompt":"..."}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/questionable/explicit)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요.',
+    anima: 'JSON 한 줄로만 답하세요: {"prompt":"...","negativePrompt":"..."}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요.',
     video: 'JSON 한 줄로만 답하세요: {"prompt":"...","audioPrompt":"..."}. MiniMax H3 영상용으로 인물·장소·행동의 시간 흐름, 카메라 이동, 조명과 움직임을 구체화(<Picture 1>/<Video 1>/<Audio 1> 구분, BasicGuider 네거티브 미사용이므로 원치 않는 요소는 긍정 조건으로 회피)하고, audioPrompt에는 환경음과 효과음을 별도로 작성하세요. 대사나 내레이션은 사용자가 명시한 경우에만 포함하세요. 현재 요청이 이전 프롬프트를 지칭하면 대화 맥락에서 가장 최근에 사용자가 확정하거나 수정한 프롬프트를 우선하세요.'
   };
   if (rsLayout) {
-    schemas.anima = 'JSON 한 줄로만 답하세요: {"people":["...","..."],"scene":"...","negativePrompt":"..."}. 다인 샘플러용으로 인물을 나눕니다. people는 2개 이상 6개 이하입니다. 각 항목은 서로 다른 한 사람만 담습니다. 소문자 쉼표 태그로 그 사람의 이름, 작품, 1girl 또는 1boy, 위치, 행동만 적으세요. 다른 사람의 이름이나 특징은 같은 항목에 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 시간, 모두가 함께 있는 상황만 적고 캐릭터 이름, 머리, 눈, 옷은 넣지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"이며 사용자 고유 결함만 추가하세요.';
+    schemas.anima = 'JSON 한 줄로만 답하세요: {"people":["...","..."],"scene":"...","negativePrompt":"..."}. 다인 샘플러용으로 인물을 나눕니다. people는 2개 이상 6개 이하입니다. 각 항목은 서로 다른 한 사람만 담습니다. 소문자 쉼표 태그로 그 사람의 이름, 작품, 1girl 또는 1boy, 위치, 행동만 적으세요. 다른 사람의 이름이나 특징은 같은 항목에 넣지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 시간, 모두가 함께 있는 상황만 적고 캐릭터 이름, 머리, 눈, 옷은 넣지 마세요. negativePrompt 기본값은 "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts"이며 사용자 고유 결함만 추가하세요.';
     schemas.moss = 'JSON 한 줄로만 답하세요: {"people":["...","..."],"scene":"..."}. 다인 샘플러용으로 인물을 나눕니다. people는 2개 이상 6개 이하의 영문 산문입니다. 각 항목은 서로 다른 한 사람의 정체, 위치, 행동만 담고 다른 사람을 언급하지 마세요. 세미콜론은 쓰지 마세요. scene은 배경, 조명, 공유 상황만 영문 산문으로 적고 특정 인물의 외모는 넣지 마세요.';
   } else if (rsSceneOnly) {
     schemas.anima = 'JSON 한 줄로만 답하세요: {"prompt":"..."}. 다인 샘플러의 공통 장면만 소문자 쉼표 태그로 적으세요. 배경, 조명, 시간, 구도, 모두가 공유하는 상황만 포함하고 캐릭터 이름, 머리, 눈, 옷, 1girl, 1boy는 빼세요. 세미콜론은 쓰지 마세요.';
@@ -9662,6 +9759,7 @@ async function expandCreatorPrompt(payload = {}) {
     const compiledAnima = kind === 'anima'
       ? AnimaCompiler.assembleConvertedAnima({
         llmText: writerLlmText,
+        tagLookup: typeof animaTagLookup === 'function' ? animaTagLookup() : undefined,
         profile: animaProfile.id,
         safety: animaSafetyTag(safety),
         appearance: animaLooksForCompiler(looks),
@@ -9693,6 +9791,9 @@ async function expandCreatorPrompt(payload = {}) {
       contractCode: 'ok',
       dataRevision,
       autoScores,
+      ...(compiledAnima?.tagLint ? { tagLint: compiledAnima.tagLint } : {}),
+      // C7: origin ranges plus the text they index, so the inspector can tell if the prompt changed later.
+      ...(Array.isArray(compiledAnima?.segments) ? { promptSegments: { text: compiledAnima.text, items: compiledAnima.segments } } : {}),
       subjectIds: looks.map(hit => hit.subjectId).filter(Boolean),
       ...(kind === 'video'
         ? { audioPrompt: Object.prototype.hasOwnProperty.call(parsed, 'audioPrompt') ? parsed.audioPrompt : fallback.audioPrompt }
@@ -9739,7 +9840,7 @@ async function routeCreatorRequest(payload = {}) {
       body: JSON.stringify({
         model: await gs20ActiveModel(),
         messages: [
-          { role: 'system', content: '사용자의 마지막 문장이 로컬 이미지·영상 결과물을 지금 실제로 만들라는 명령인지 판정하세요. "생성"이라는 단어가 있다는 이유만으로 route=true로 판정하면 안 됩니다. 생성 기능·코드·라우터·버그·설정에 관한 대화, 프롬프트 생성·작성, 기능 질문, 설명·분석, 이미지 분석 요청은 항상 route=false입니다. 장면이나 피사체가 있고 결과 이미지를 만들어 달라는 명확한 명령, 또는 이전 실제 생성 작업을 가리키는 짧은 후속 명령(그걸 해줘, 다시 만들어, 진행해, 실제로 보여줘)만 route=true입니다. JSON 한 줄만 출력하세요: {"route":true|false,"kind":"real|anima|qwen|ming|video","prompt":"현재 생성 지시 또는 이어서 사용할 프롬프트"}.' },
+          { role: 'system', content: '사용자의 마지막 문장이 로컬 이미지·영상 결과물을 지금 실제로 만들라는 명령인지 판정하세요. "생성"이라는 단어가 있다는 이유만으로 route=true로 판정하면 안 됩니다. 생성 기능·코드·라우터·버그·설정에 관한 대화, 프롬프트 생성·작성, 기능 질문, 설명·분석, 이미지 분석 요청은 항상 route=false입니다. 장면이나 피사체가 있고 결과 이미지를 만들어 달라는 명확한 명령, 또는 이전 실제 생성 작업을 가리키는 짧은 후속 명령(그걸 해줘, 다시 만들어, 진행해, 실제로 보여줘)만 route=true입니다. kind는 사용자가 모델을 지목하면 그 모델(실사·사진=real, 애니·2D=anima, Qwen=qwen, MOSS·모스=moss, Ming·디자인=ming, 영상=video)이고, 지목이 없으면 직전 생성 종류를 따르세요. JSON 한 줄만 출력하세요: {"route":true|false,"kind":"real|anima|qwen|moss|ming|video","prompt":"현재 생성 지시 또는 이어서 사용할 프롬프트"}.' },
           { role: 'user', content: `직전 생성 종류: ${contextKind || '없음'}\n저장된 마지막 생성 프롬프트: ${savedPrompt || '없음'}\n최근 대화:\n${context || '없음'}\n\n판정할 마지막 사용자 문장:\n${request}` }
         ],
         stream: false,
@@ -10632,6 +10733,7 @@ ipcMain.handle('prompt:extract', async (event, payload = {}) => {
       const animaProfile = PromptExtractor.animaProfile(payload.animaProfile);
       result.prompt = AnimaCompiler.assembleConvertedAnima({
         llmText: result.prompt,
+        tagLookup: typeof animaTagLookup === 'function' ? animaTagLookup() : undefined,
         profile: animaProfile.id,
         safety: animaSafetyTag(safety),
         appearance: payload.appearance === true ? animaLooksForCompiler(chatLooks) : [],

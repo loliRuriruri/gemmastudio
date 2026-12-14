@@ -335,6 +335,13 @@
         ...(value.negativePrompt == null ? {} : { negativePrompt: value.negativePrompt })
       });
     }
+    if (name === 'moss') {
+      // A layout may arrive as an object inside "prompt"; keep it as a JSON string.
+      // A bare root-level layout without "prompt" stays a contract failure.
+      const layoutObject = value && value.prompt && typeof value.prompt === 'object' && !Array.isArray(value.prompt)
+        && Array.isArray(value.prompt.items) && value.prompt.items.length > 0 ? value.prompt : null;
+      if (layoutObject) return pass({ prompt: JSON.stringify(layoutObject) });
+    }
     if (name === 'real' || name === 'qwen' || name === 'moss' || name === 'rs-scene') {
       const prompt = requireString(value.prompt, 'prompt');
       if (prompt) return fail(prompt);

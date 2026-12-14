@@ -1,5 +1,6 @@
 
 'use strict';
+const MossLayout = require('./moss-layout');
 // Official MOSS inference recipe, with Comfy-Org INT8 weights for 12 GB GPUs.
 const files = [
   ['diffusion_models', 'moss_image_sft_int8_convrot.safetensors'],
@@ -47,12 +48,20 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
   const rawPrompt = String(options.prompt || '').trim();
   if (!rawPrompt) throw new Error('프롬프트를 입력해 주세요.');
   const cameraExtra = mode === 'text' ? String(options.cameraExtra || '').trim() : '';
-  const prompt = [cameraExtra, rawPrompt].filter(Boolean).join(', ');
+  let prompt = [cameraExtra, rawPrompt].filter(Boolean).join(', ');
   const number = (value, fallback, min, max) => value === undefined || value === '' || !Number.isFinite(Number(value)) ? fallback : Math.max(min, Math.min(max, Number(value)));
   const dimensions = /^(\d+)x(\d+)$/.exec(String(options.size || '1024x1024'));
   if (!dimensions) throw new Error('해상도 형식을 확인해 주세요.');
   const [width, height] = dimensions.slice(1).map(v => Number(v));
   if ([width, height].some(v => v < 256 || v > 2048 || v % 16) || width * height > 4194304) throw new Error('해상도는 256~2048 범위의 16 배수여야 합니다.');
+  // Layout prompts must reach the encoder as pure JSON in MOSS's own coordinate space
+  // (centre origin, yxyx). Drafts written top-left/xyxy are compiled and scaled here.
+  if (MossLayout.detectLayout(rawPrompt)) {
+    if (options.useRsSampler === true || options.useCamera === true) throw new Error('MOSS 레이아웃 JSON은 다인 샘플러·카메라 테스트와 함께 사용할 수 없습니다. 둘 중 하나를 꺼 주세요.');
+    const layout = MossLayout.compileMossLayout(rawPrompt, width, height, { captionExtra: cameraExtra });
+    if (!layout.ok) throw new Error('MOSS 레이아웃 JSON에 유효한 bbox 항목이 없습니다. items[].bbox를 확인해 주세요.');
+    prompt = layout.prompt;
+  }
   const seed = options.randomSeed || options.seed === '' || options.seed == null ? require('crypto').randomInt(0, 2 ** 48 - 1) : Math.floor(number(options.seed, 1, 0, Number.MAX_SAFE_INTEGER));
   const node = (class_type, inputs) => ({class_type, inputs});
   const sampler = options.sampler || 'euler', scheduler = options.scheduler || 'sgm_uniform';
@@ -225,4 +234,4 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
   graph['7'].inputs.model = ['11', 0];
   return {graph, seed, width, height};
 }
-module.exports = {files, build};
+module.exports = {files, build, compileLayout: MossLayout.compileMossLayout};

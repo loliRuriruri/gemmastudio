@@ -5,8 +5,8 @@
 //   Qwen 2.1 : prompt_rewrite/prompts/system_prompt_t2i.txt & system_prompt_edit.txt
 //   Anima    : model card "Prompting" section (circlestone-labs/Anima)
 (function (root) {
-  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3.2-20261204';
-  const ANIMA_PROMPT_POLICY_REVISION = 'gs108-anima-hybrid-v2.1-20261213';
+  const PROMPT_POLICY_REVISION = 'gs108-official-presets-v3.3-20261214';
+  const ANIMA_PROMPT_POLICY_REVISION = 'gs108-anima-hybrid-v2.3-taglint-20261214';
   const MOSS_YUME_POLICY_REVISION = 'gs108-mossyume-v1.10-20261206';
 
   function mossProfile(modelName) {
@@ -97,7 +97,7 @@
         'Do not invent factual event logistics or specifications as if the user supplied them.',
         'Describe visible choices only: subject and action, appearance, setting, camera/framing, medium, lighting, materials, palette and mood.',
         'Avoid redundant quality tags ("masterpiece", "best quality") and unrequested style changes.',
-        'If the user explicitly asks for a poster, several panels, or precise text/object placement, output a Layout JSON on one line instead: {"summary":{...},"items":[{"type":"text"|"image","text":"...","bbox":[x_min,y_min,x_max,y_max]}],"width":1024,"height":1024}. Boxes must be actual pixel coordinates in xyxy order from the top-left, and marker lines must not be drawn as borders.',
+        'If the user explicitly asks for a poster, several panels, or precise text/object placement, put a one-line Layout draft JSON string in the prompt instead: {"summary":{"meta":["poster"],"canvas":"single","caption":"overall scene and style"},"items":[{"label":"text","caption":"look and position of this element","text":"exact words to render","bbox":[x_min,y_min,x_max,y_max]},{"label":"object","caption":"...","bbox":[...]}],"width":1024,"height":1024}. Draft boxes are pixel xyxy from the top-left of a 1024x1024 canvas; the app converts them to MOSS\'s official centre-origin yxyx format at the generation size, so do not convert them yourself. Put rendered words only in "text"; describe the element in "caption". Marker lines must not be drawn as borders.',
         'Never put coordinates or layout fields into a caption.'
       ].join(' '),
       negative: ''
@@ -237,9 +237,9 @@
       negative: 'nude, naked, topless, bottomless, genitalia, sex, penetration, explicit, erotic, orgasm'
     },
     nsfw: {
-      label: '성인 (Questionable / NSFW)',
+      label: '성인 (NSFW)',
       hint: '성인 대상 노출·성적 표현 허용',
-      animaTag: 'questionable',
+      animaTag: 'nsfw',
       guidance: 'Adult rating enabled: nudity or sensual themes are permitted ONLY if the user explicitly requests them. For ordinary, clothed, or swimwear scenes, keep the scene faithful and natural without injecting unrequested nudity, sexualized posing, or anatomical focus.',
       negative: 'bad anatomy, extra limbs'
     },
@@ -856,21 +856,73 @@
       if (!buckets.has(bucket)) buckets.set(bucket, []);
       buckets.get(bucket).push(entry);
     }
-    const generalNames = new Set(['lantern']);
+    const generalNames = new Set(['lantern', 'double', 'single', 'triple']);
     for (const row of String(generalTagCsv || '').split(/\r?\n/)) {
-      const [, name, category] = row.split(',');
-      if (category === '0' && name) generalNames.add(toDanbooruTag(name));
+      if (!row || row.startsWith('tag_id,')) continue;
+      const m = /^([^,]+),([^,]+),([^,]*)(?:,(.*))?$/.exec(row);
+      if (!m) continue;
+      const [, c0, c1, c2, c3 = ''] = m;
+      if (c2 === '0' && c1 && /^\d+$/.test(c0)) {
+        generalNames.add(toDanbooruTag(c1));
+      } else if (c1 === '0' && c0) {
+        generalNames.add(toDanbooruTag(c0));
+        if (c3) {
+          const cleanAliases = c3.replace(/^"|"$/g, '');
+          for (const alias of cleanAliases.split(',')) {
+            const trimmed = alias.trim();
+            if (!trimmed || trimmed.startsWith('/')) continue;
+            const norm = toDanbooruTag(trimmed);
+            if (norm.length >= 2) generalNames.add(norm);
+          }
+        }
+      }
     }
     return { byTag, buckets, generalNames };
+  }
+
+  const ATTRIBUTE_MODIFIER_HEAD = /^(?:hair|eyes|skin|lips|nails|dress|shirt|skirt|bra|panties|underwear|lingerie|pantyhose|stockings|thighhighs|socks|gloves|boots|shoes|coat|jacket|hoodie|cloak|cape|hat|ribbon|bow|tie|necktie|choker|collar|earrings|jewelry|bun|buns|braid|braids|ponytail|twintails|bangs|tail|ears|wings|horns|background|lighting|aura|glow|dress|armor|suit|uniform|bikini|swimsuit)$/i;
+
+  function enclosingGeneralTagMatch(text, at, key, general, hasFranchise) {
+    const end = at + key.length;
+    const normKey = toDanbooruTag(key);
+    const segStart = Math.max(
+      text.lastIndexOf(',', at - 1),
+      text.lastIndexOf(';', at - 1),
+      text.lastIndexOf('\n', at - 1)
+    ) + 1;
+    let segEnd = text.length;
+    for (const sep of [',', ';', '\n']) {
+      const idx = text.indexOf(sep, end);
+      if (idx >= 0 && idx < segEnd) segEnd = idx;
+    }
+    const seg = text.slice(segStart, segEnd).trim().replace(/^\(+/, '').replace(/(?::[-+]?\d+(?:\.\d+)?)?\)+$/, '').trim();
+    const segTag = toDanbooruTag(seg);
+    const leftMatch = text.slice(Math.max(0, at - 40), at).match(/([a-z0-9_-]+)\s+$/i);
+    const rightMatch = text.slice(end, end + 40).match(/^\s+([a-z0-9_-]+)/i);
+    const leftWord = leftMatch ? toDanbooruTag(leftMatch[1]) : '';
+    const rightWord = rightMatch ? toDanbooruTag(rightMatch[1]) : '';
+    if (general && general.size) {
+      if (segTag && segTag !== normKey && segTag.includes(normKey) && general.has(segTag)) {
+        return true;
+      }
+      if (rightWord && general.has(`${normKey}_${rightWord}`)) return true;
+      if (leftWord && general.has(`${leftWord}_${normKey}`)) return true;
+      if (leftWord && rightWord && general.has(`${leftWord}_${normKey}_${rightWord}`)) return true;
+    }
+    if (hasFranchise && /^[a-z0-9_-]+$/i.test(key) && rightWord && ATTRIBUTE_MODIFIER_HEAD.test(rightWord)) {
+      return true;
+    }
+    return false;
   }
 
   function candidateHasCharacterContext(text, at, key, tag, index) {
     const [bare, franchise = ''] = toDanbooruTag(tag).split('_(');
     const general = index?.generalNames;
-    if (!general?.has(toDanbooruTag(key)) && !general?.has(bare) && bare !== 'lantern') return true;
+    if (franchise && toDanbooruTag(key) === toDanbooruTag(tag)) return true;
+    const inCompoundGeneral = enclosingGeneralTagMatch(text, at, key, general, Boolean(franchise));
+    if (!inCompoundGeneral && !general?.has(toDanbooruTag(key)) && !general?.has(bare) && bare !== 'lantern') return true;
     const before = text.slice(Math.max(0, at - 35), at);
     const after = text.slice(at + key.length, at + key.length + 70);
-    if (franchise && toDanbooruTag(key) === toDanbooruTag(tag)) return true;
     if (/(?:\b(?:character|named)\s*[:：]?|캐릭터\s*[:：]|인물\s*[:：])\s*$/.test(before)
         || /^\s*(?:캐릭터|이라는\s*인물|the character\b)/.test(after)) return true;
     if (!franchise) return false;
@@ -1268,16 +1320,18 @@
     return mode === 'anima' ? '@' + spaced : spaced;
   }
 
-  function artistWeight(value) {
+  // B11: Anima's model card asks for stronger weights than SDXL (e.g. (chibi:2)), so its ceiling is 2.2.
+  function artistWeight(value, kind) {
     const n = Number(value);
     if (!Number.isFinite(n)) return 1;
-    return Math.max(0.5, Math.min(1.8, Math.round(n * 10) / 10));
+    const max = kind === 'anima' ? 2.2 : 1.8;
+    return Math.max(0.5, Math.min(max, Math.round(n * 10) / 10));
   }
 
   function artistToken(item, kind) {
     const name = String((item && (item.name || item.tag)) || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
     if (!name) return '';
-    const weight = artistWeight(item && item.weight);
+    const weight = artistWeight(item && item.weight, kind);
     const weighted = Math.abs(weight - 1) >= 0.001;
     if (kind === 'anima') {
       const plain = name.replace(/\\([()])/g, '$1');
@@ -1340,10 +1394,19 @@
     return out;
   }
 
+  // Anima card: lowercase, spaces instead of underscores (score_* keeps them), and
+  // literal parentheses must be escaped or ComfyUI reads them as emphasis groups.
+  function animaBooruToken(tag) {
+    const raw = String(tag || '').trim();
+    if (/^score_\d+(?:_(?:up|down))?$/i.test(raw)) return raw.toLowerCase();
+    return raw.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+      .replace(/\\([()])/g, '$1').replace(/[()]/g, mark => '\\' + mark);
+  }
+
   function tagToken(item, kind) {
     const tag = String((item && item.tag) || '').trim();
     if (!/^[a-z0-9_()]+$/.test(tag)) return '';
-    if (kind === 'anima') return tag;
+    if (kind === 'anima') return animaBooruToken(tag);
     return String((item && item.name) || tag).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
@@ -1418,9 +1481,12 @@
   function styleToken(item, kind) {
     const tag = String((item && item.tag) || '').trim();
     if (!/^[a-z0-9_().\/-]+$/.test(tag)) return '';
-    const weight = artistWeight(item && item.weight);
+    const weight = artistWeight(item && item.weight, kind);
     const weighted = Math.abs(weight - 1) >= 0.001;
-    if (kind === 'anima') return weighted ? '(' + tag + ':' + weight.toFixed(1) + ')' : tag;
+    if (kind === 'anima') {
+      const token = animaBooruToken(tag);
+      return weighted ? '(' + token + ':' + weight.toFixed(1) + ')' : token;
+    }
     const name = String((item && item.name) || tag).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
     return weighted ? '(' + name + ':' + weight.toFixed(1) + ')' : name;
   }

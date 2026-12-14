@@ -89,9 +89,11 @@
 
     const category = Number(item.category);
     if (kind === 'anima') {
+      // Every category can carry literal parentheses (e.g. "fate (series)"); unescaped
+      // they become ComfyUI emphasis groups, so escape all of them except score tags.
       if (category === 1) {
         body = `@${escapeAnimaParens(body)}`;
-      } else if (category === 4) {
+      } else if (!isScore) {
         body = escapeAnimaParens(body);
       }
     } else if (options.artistMode || item.insertPrefix === '@') {
