@@ -5,6 +5,7 @@ const { spawn } = require('child_process');
 const { pathToFileURL, fileURLToPath } = require('url');
 const AnalysisCore = require('./image-analysis-core');
 const Img2ImgWorkflow = require('./img2img-workflow');
+const DynamicPrompts = require('./dynamic-prompts');
 
 const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const TEXT_CHUNK_TYPES = new Set(['tEXt', 'iTXt', 'zTXt']);
@@ -394,22 +395,27 @@ function registerImageWorkbenchIpc(deps) {
 
   function resolveBgModels() {
     const models = [];
+    const rootData = path.resolve(creatorComfyRoot, '..', '..');
     const isnetCandidates = [
       path.join(creatorComfyRoot, 'models', 'snapref_moss', 'isnetis.onnx'),
       path.join(dataDir, 'models', 'background_removal', 'isnetis.onnx'),
+      path.join(rootData, 'models', 'background_removal', 'isnetis.onnx'),
       'I:\\TagCanvas Studio\\TagCanvasStudio_data\\models\\background_removal\\isnetis.onnx'
     ];
     const isnetPath = isnetCandidates.find(p => p && fs.existsSync(p)) || '';
     if (isnetPath) {
-      models.push({ id: 'isnet-anime', label: '애니·일러스트 (ISNet-Anime)', path: isnetPath });
+      models.push({ id: 'isnet-anime', label: '애니·일러스트', path: isnetPath });
     }
     const birefCandidates = [
       path.join(dataDir, 'models', 'background_removal', 'birefnet_lite.onnx'),
+      path.join(rootData, 'models', 'background_removal', 'birefnet_lite.onnx'),
+      path.join(creatorComfyRoot, 'models', 'snapref_moss', 'birefnet_lite.onnx'),
+      'I:\\GemmaStudio_Deployment\\GemmaStudio_Data\\models\\background_removal\\birefnet_lite.onnx',
       'I:\\TagCanvas Studio\\TagCanvasStudio_data\\models\\background_removal\\birefnet_lite.onnx'
     ];
     const birefPath = birefCandidates.find(p => p && fs.existsSync(p)) || '';
     if (birefPath) {
-      models.push({ id: 'birefnet-lite', label: '사진·일반 (BiRefNet-Lite)', path: birefPath });
+      models.push({ id: 'birefnet-lite', label: '사진·일반', path: birefPath });
     }
     return models;
   }
@@ -940,19 +946,31 @@ function registerImageWorkbenchIpc(deps) {
     try {
       const modelMeta = Img2ImgWorkflow.detectModelFamily(payload.modelName, payload.family);
       const dialect = payload.dialect === 'tag' || payload.dialect === 'natural' ? payload.dialect : modelMeta.dialect;
+      const purpose = payload.purpose || 'refine';
+      const originalPrompt = String(payload.originalPrompt || '');
+      const changeRequest = String(payload.changeRequest || '');
       const messages = Img2ImgWorkflow.buildPromptComposeMessages({
-        originalPrompt: payload.originalPrompt || '',
-        changeRequest: payload.changeRequest || '',
-        purpose: payload.purpose || 'refine',
+        originalPrompt,
+        changeRequest,
+        purpose,
         dialect,
         modelName: modelMeta.modelName
       });
       const reply = await modelCompletion(messages, controller.signal, { maxTokens: 900, temperature: 0.2 });
-      const cleaned = Img2ImgWorkflow.sanitizeComposedPrompt(reply);
-      if (!cleaned) {
-        throw new Error('영문 프롬프트를 생성하지 못했습니다. 내용을 조금 더 구체적으로 적어 주세요.');
-      }
-      return { ok: true, prompt: cleaned, dialect };
+      const parsed = Img2ImgWorkflow.parsePromptComposeAnswer(reply, {
+        originalPrompt,
+        changeRequest,
+        dialect,
+        purpose
+      });
+      return {
+        ok: true,
+        prompt: parsed.prompt,
+        add: parsed.add,
+        removed: parsed.remove,
+        repaint: Boolean(parsed.repaint),
+        dialect
+      };
     } finally {
       if (activeJobController === controller) activeJobController = null;
     }
@@ -990,11 +1008,63 @@ function registerImageWorkbenchIpc(deps) {
 
     const { inputPath, isTemp } = materializeInputFile(payload);
     let tempMaskPath = '';
+    const tempFilesToClean = [];
     try {
-      sendProgress({ state: 'preparing', percent: 2, message: 'Creator ComfyUI 엔진 상태를 확인하는 중…' });
+      let effectiveInputPath = inputPath;
+      let uploadedMask = '';
+      let inpaintMeta = null;
+      let prepMaskPath = '';
+
+      if (payload.purpose === 'inpaint') {
+        ensurePythonReady();
+        const worker = ensureWorkerScript();
+        const maskUrl = String(payload.maskDataUrl || '');
+        const maskBuf = parseDataUrlBuffer(maskUrl);
+        fs.mkdirSync(tempWorkDir, { recursive: true });
+        const stamp = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+        const rawMaskPath = path.join(tempWorkDir, `wb-rawmask-${stamp}.png`);
+        const prepImagePath = path.join(tempWorkDir, `wb-prepimg-${stamp}.png`);
+        prepMaskPath = path.join(tempWorkDir, `wb-prepmask-${stamp}.png`);
+        const prepMetaPath = path.join(tempWorkDir, `wb-prepmeta-${stamp}.json`);
+        fs.writeFileSync(rawMaskPath, maskBuf);
+        tempFilesToClean.push(rawMaskPath, prepImagePath, prepMaskPath, prepMetaPath);
+
+        if (payload.eraseMode) {
+          sendProgress({ state: 'preparing', percent: 3, message: '칠한 곳을 주변처럼 지우고 정리하는 중… (이 PC에서 처리)' });
+        } else {
+          sendProgress({ state: 'preparing', percent: 3, message: '부분 수정 마스크와 영역을 준비하는 중…' });
+        }
+
+        const prepMode = payload.eraseMode
+          ? 'erase'
+          : (['original', 'fill', 'latent_nothing'].includes(payload.maskedContent) ? payload.maskedContent : 'original');
+        inpaintMeta = await spawnPythonWorker(creatorPython, worker, [
+          'inpaint-prepare',
+          '--input', inputPath,
+          '--mask', rawMaskPath,
+          '--out-image', prepImagePath,
+          '--out-mask', prepMaskPath,
+          '--out-meta', prepMetaPath,
+          '--mode', prepMode,
+          '--invert', payload.inpaintInvert ? '1' : '0',
+          '--blur', String(Math.max(0, Math.round(Number(payload.maskBlur ?? 8)))),
+          '--only-masked', payload.inpaintArea === 'only_masked' ? '1' : '0',
+          '--padding', String(Math.max(0, Math.round(Number(payload.inpaintPadding || 0))))
+        ], controller.signal);
+        inpaintMeta.metaPath = prepMetaPath;
+        effectiveInputPath = prepImagePath;
+
+        fs.mkdirSync(creatorInputRoot, { recursive: true });
+        const maskFileName = `wb-i2i-mask-${crypto.randomUUID()}.png`;
+        tempMaskPath = path.join(creatorInputRoot, maskFileName);
+        fs.copyFileSync(prepMaskPath, tempMaskPath);
+        uploadedMask = maskFileName;
+      }
+
+      sendProgress({ state: 'preparing', percent: 5, message: 'Creator ComfyUI 엔진 상태를 확인하는 중…' });
       let ready = await checkCreatorServer();
       if (!ready && typeof startCreatorHub === 'function') {
-        sendProgress({ state: 'preparing', percent: 4, message: 'Creator 엔진을 시작하는 중…' });
+        sendProgress({ state: 'preparing', percent: 6, message: 'Creator 엔진을 시작하는 중…' });
         const hub = await startCreatorHub();
         if (hub && hub.error) throw new Error(hub.error);
         ready = await checkCreatorServer();
@@ -1002,39 +1072,35 @@ function registerImageWorkbenchIpc(deps) {
       if (!ready) throw new Error('Creator ComfyUI 엔진이 실행되지 않았습니다.');
 
       controller.signal.throwIfAborted();
-      sendProgress({ state: 'preparing', percent: 6, message: '원본 이미지를 업로드하는 중…' });
-      const uploadedImage = await uploadCreatorFile(inputPath, controller.signal, 'image');
+      sendProgress({ state: 'preparing', percent: 7, message: '원본 이미지를 업로드하는 중…' });
+      const uploadedImage = await uploadCreatorFile(effectiveInputPath, controller.signal, 'image');
 
-      let uploadedMask = '';
-      if (payload.purpose === 'inpaint') {
-        const maskUrl = String(payload.maskDataUrl || '');
-        const maskBuf = parseDataUrlBuffer(maskUrl);
-        fs.mkdirSync(creatorInputRoot, { recursive: true });
-        const maskFileName = `wb-i2i-mask-${crypto.randomUUID()}.png`;
-        tempMaskPath = path.join(creatorInputRoot, maskFileName);
-        fs.writeFileSync(tempMaskPath, maskBuf);
-        uploadedMask = maskFileName;
-      }
-
-      const imgMeta = await loadImageFile(inputPath, { maxSide: 0 });
+      const imgMeta = await loadImageFile(effectiveInputPath, { maxSide: 0 });
       const origSize = imgMeta && !imgMeta.isEmpty() ? imgMeta.getSize() : { width: 1024, height: 1024 };
 
       const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
       const familyHint = Img2ImgWorkflow.detectModelFamily(payload.modelName, payload.family).family;
       const prefix = `CreatorHub/Img2Img_${familyHint}_${stamp}`;
 
+      let effectivePrompt = String(payload.prompt || '').trim();
+      if (payload.purpose === 'inpaint' && payload.eraseMode && !effectivePrompt) {
+        effectivePrompt = Img2ImgWorkflow.styleOf(payload.originalPrompt || '') || 'high quality, seamless natural texture';
+      }
+
       const built = Img2ImgWorkflow.buildImg2ImgGraph(
         {
           ...payload,
-          origWidth: Number(payload.origWidth) || origSize.width,
-          origHeight: Number(payload.origHeight) || origSize.height
+          prompt: effectivePrompt,
+          origWidth: inpaintMeta?.w || Number(payload.origWidth) || origSize.width,
+          origHeight: inpaintMeta?.h || Number(payload.origHeight) || origSize.height
         },
         {
           uploadedImage,
           uploadedMask,
           prefix,
           fineV4: FineV4,
-          qwenWorkflow: QwenWorkflow
+          qwenWorkflow: QwenWorkflow,
+          dynamicPrompts: DynamicPrompts
         }
       );
 
@@ -1061,8 +1127,28 @@ function registerImageWorkbenchIpc(deps) {
         tracker.close();
       }
 
-      sendProgress({ state: 'finishing', percent: 98, message: '결과 이미지를 저장하는 중…' });
+      sendProgress({ state: 'finishing', percent: 97, message: '결과 이미지를 저장하는 중…' });
       const saved = await copyCreatorResult(resultFile, familyHint, payload.outputDir || '');
+
+      let finalWidth = built.width;
+      let finalHeight = built.height;
+      if (inpaintMeta && inpaintMeta.cropped && saved?.path && fs.existsSync(saved.path)) {
+        sendProgress({ state: 'finishing', percent: 99, message: '칠한 부분을 원래 그림에 자연스럽게 합치는 중…' });
+        const worker = ensureWorkerScript();
+        const compRes = await spawnPythonWorker(creatorPython, worker, [
+          'inpaint-composite',
+          '--base', inputPath,
+          '--patch', saved.path,
+          '--mask', prepMaskPath,
+          '--meta', inpaintMeta.metaPath,
+          '--output', saved.path,
+          '--blur', String(Math.max(0, Math.round(Number(payload.maskBlur ?? 8)))),
+          '--soft', payload.softInpainting ? '1' : '0'
+        ], controller.signal);
+        finalWidth = compRes.width || inpaintMeta.origW || finalWidth;
+        finalHeight = compRes.height || inpaintMeta.origH || finalHeight;
+      }
+
       let dataUrl = '';
       try {
         if (saved?.path && fs.existsSync(saved.path)) {
@@ -1077,18 +1163,22 @@ function registerImageWorkbenchIpc(deps) {
         name: saved.name,
         url: `${saved.url}?t=${Date.now()}`,
         dataUrl,
-        width: built.width,
-        height: built.height,
+        width: finalWidth,
+        height: finalHeight,
         seed: built.seed,
         denoise: built.denoise,
         modelName: payload.modelName || '',
         family: built.family,
+        usedPrompt: built.usedPrompt || effectivePrompt,
         durationMs: Date.now() - startedAt
       };
     } finally {
       if (activeImg2ImgController === controller) activeImg2ImgController = null;
       if (isTemp) try { fs.unlinkSync(inputPath); } catch {}
       if (tempMaskPath) try { fs.unlinkSync(tempMaskPath); } catch {}
+      for (const fp of tempFilesToClean) {
+        try { fs.unlinkSync(fp); } catch {}
+      }
     }
   });
 }

@@ -2774,6 +2774,223 @@
   // IMG2IMG STUDIO (TAGCANVAS-INSPIRED COMFYUI WORKFLOW)
   // =========================================================================
 
+  const IMG2IMG_HELP_CHAPTERS = [
+    {
+      id: 'tour',
+      title: '창 둘러보기',
+      html: `<h4>img2img 창 둘러보기</h4>
+        <p>왼쪽 설정과 오른쪽 그림으로 나뉩니다. 위에서부터 번호 순서대로 고르면 됩니다.</p>
+        <ol>
+          <li><b>[간단] · [상세]</b>: 간단은 자주 쓰는 설정만 보여 주고, 상세는 WebUI / ComfyUI와 같은 세부 설정까지 보여 줍니다.</li>
+          <li><b>① 바꿀 그림 고르기</b>: 갤러리, 파일 선택, 드래그·붙여넣기로 그림을 불러옵니다.</li>
+          <li><b>② 어떻게 바꿀지 고르기</b>: 다듬기, 분위기·그림체 바꾸기, 부분 수정, 많이 바꾸기 4가지 중 목적을 고릅니다.</li>
+          <li><b>불러온 그림</b>: 마우스 휠 확대 / Space+드래그 이동을 지원하며, 부분 수정 시 여기서 붓·요술봉·인물 선택으로 영역을 칠합니다.</li>
+          <li><b>결과 및 아래 버튼</b>: 그리기, 취소, 덜/더 바뀌게 다시, 새 파일 저장, 결과 재수정, 업스케일로 보내기를 쓸 수 있습니다.</li>
+        </ol>`
+    },
+    {
+      id: 'refine',
+      title: '다듬기',
+      html: `<h4>다듬기 (Refine)</h4>
+        <p>원본의 구도, 인물 외형, 배경 배치를 최대한 유지하면서 선과 디테일·해상감을 또렷하게 다시 그립니다.</p>
+        <p>변화 정도를 <b>0.15~0.40</b> 사이로 두면 원본과 거의 같은 구도를 유지하며 품질만 개선됩니다.</p>`
+    },
+    {
+      id: 'restyle',
+      title: '분위기·그림체 바꾸기',
+      html: `<h4>분위기·그림체 바꾸기 (Restyle)</h4>
+        <p>구도는 유지한 채 수채화, 유화, 90년대 애니, 실사풍, 밤, 노을, 비 등 18가지 프리셋 칩이나 원하는 한글/영문 설명으로 색감·조명·화풍을 바꿉니다.</p>
+        <p>한글로 적어도 AI가 선택한 모델 형식(Anima 태그 / MOSS·Qwen 자연어)에 맞춰 영문 프롬프트로 자동 변환하고 모순되는 기존 태그를 정리합니다.</p>`
+    },
+    {
+      id: 'inpaint',
+      title: '부분 수정: 바꾸기',
+      html: `<h4>부분 수정: 바꾸기</h4>
+        <p>고치고 싶은 부분만 붓이나 요술봉·인물 선택·배경 선택으로 칠한 뒤, 칠한 곳에 새로 들어갈 모습만 적습니다.</p>
+        <ul>
+          <li>칠한 영역 외부는 원래 그림이 그대로 유지되며, 원래 설명에서는 그림체(화풍·작가 태그)만 함께 전달됩니다.</li>
+          <li>상세 설정의 <b>칠한 곳만 크게 그리기 (Only masked)</b>를 켜면 칠한 부분만 크게 확대해 그린 뒤 원래 그림과 자연스럽게 합성합니다.</li>
+        </ul>`
+    },
+    {
+      id: 'erase',
+      title: '부분 수정: 지우기',
+      html: `<h4>부분 수정: 지우기</h4>
+        <p>원하지 않는 소품, 글자, 사람 등을 붓으로 칠하고 <b>[지우기]</b>를 선택하면 별도 프롬프트 없이 주변 배경처럼 자연스럽게 지운 뒤 그림체에 맞춰 살짝 다듬습니다.</p>`
+    },
+    {
+      id: 'background',
+      title: '배경 바꾸기',
+      html: `<h4>인물만 두고 배경 바꾸기</h4>
+        <p>부분 수정에서 <b>[배경 선택]</b> 버튼을 누르면 AI가 인물을 제외한 배경 영역만 한 번에 칠해 줍니다. 그 상태에서 바꾸고 싶은 배경 설명을 적고 그리면 됩니다.</p>`
+    },
+    {
+      id: 'reimagine',
+      title: '많이 바꾸기',
+      html: `<h4>많이 바꾸기 (Reimagine)</h4>
+        <p>높은 변화 정도(0.75~0.90)로 원본을 느슨한 구도 가이드로 삼아 새로운 그림에 가깝게 다시 구성합니다.</p>`
+    },
+    {
+      id: 'detail',
+      title: '[상세] 설정',
+      html: `<h4>[상세] 설정 안내</h4>
+        <ul>
+          <li><b>부분 수정 세부 (Inpaint)</b>: 칠한 곳 채우기 방식(원래 남기기/주변 색/빈 바탕), 그릴 범위(칠한 곳만/전체), 둘레 패딩, 마스크 경계 흐림, 마스크 반전(칠하지 않은 곳 그리기), 부드러운 합성을 조절합니다.</li>
+          <li><b>크기 맞추기 (Resize mode)</b>: 늘려 맞추기 / 잘라서 맞추기 / 채워서 맞추기 / 비율 지키기 4종을 선택합니다.</li>
+          <li><b>샘플링 (Sampling)</b>: Sampler, Scheduler, Steps, CFG scale, Seed를 직접 지정할 수 있습니다. (CFG 1에서는 네거티브 프롬프트가 무시됩니다.)</li>
+          <li><b>다른 모델로 마무리 (Refiner)</b>: 같은 계열의 다른 체크포인트로 후반 스텝을 마무리합니다.</li>
+          <li><b>와일드카드 펼치기</b>: <code>{a|b}</code>, <code>__name__</code> 구문을 실행 시 무작위 전개합니다.</li>
+        </ul>`
+    },
+    {
+      id: 'trouble',
+      title: '잘 안 될 때',
+      html: `<h4>자주 겪는 문제 해결</h4>
+        <ul>
+          <li><b>바꾸고 싶은 부분이 덜 바뀔 때</b>: <b>[더 바뀌게 다시]</b>를 누르거나 변화 정도를 0.5~0.75로 올려 보세요.</li>
+          <li><b>인물 얼굴·몸까지 너무 변할 때</b>: <b>[덜 바뀌게 다시]</b>를 누르거나 [부분 수정]으로 고칠 곳만 칠하세요.</li>
+          <li><b>메모리가 부족하거나 느릴 때</b>: 결과 크기를 <b>[작은 크기]</b>나 <b>[작은 크기 업스케일]</b>로 선택하세요.</li>
+        </ul>`
+    }
+  ];
+
+  function openImg2ImgHelpDialog(startChapter = 'tour') {
+    let hdlg = $('wbImg2ImgHelpDialog');
+    if (hdlg) hdlg.remove();
+    hdlg = document.createElement('dialog');
+    hdlg.id = 'wbImg2ImgHelpDialog';
+    hdlg.className = 'wb-dialog';
+    hdlg.innerHTML = `
+      <div class="wb-dialog-shell">
+        <header class="wb-dialog-header">
+          <h3>img2img 도움말</h3>
+          <button type="button" class="wb-btn" data-wb-close>✕</button>
+        </header>
+        <div class="wb-dialog-body">
+          <div class="wb-help-layout">
+            <div class="wb-help-chapters" id="wbHelpChapters"></div>
+            <div class="wb-help-body" id="wbHelpBody"></div>
+          </div>
+        </div>
+        <footer class="wb-dialog-footer">
+          <button type="button" class="wb-btn primary" data-wb-close>닫기</button>
+        </footer>
+      </div>
+    `;
+    document.body.append(hdlg);
+    hdlg.querySelectorAll('[data-wb-close]').forEach(b => b.addEventListener('click', () => hdlg.close()));
+
+    const chapEl = hdlg.querySelector('#wbHelpChapters');
+    const bodyEl = hdlg.querySelector('#wbHelpBody');
+    const selectChapter = (id) => {
+      const ch = IMG2IMG_HELP_CHAPTERS.find(c => c.id === id) || IMG2IMG_HELP_CHAPTERS[0];
+      bodyEl.innerHTML = ch.html;
+      chapEl.querySelectorAll('button').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.chap === ch.id);
+      });
+    };
+    for (const ch of IMG2IMG_HELP_CHAPTERS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.chap = ch.id;
+      btn.textContent = ch.title;
+      btn.addEventListener('click', () => selectChapter(ch.id));
+      chapEl.append(btn);
+    }
+    selectChapter(startChapter);
+    hdlg.showModal();
+  }
+
+  function floodFillWandMask(imgData, width, height, startX, startY, tolerance = 32, spread = 2) {
+    const px = Math.max(0, Math.min(width - 1, Math.floor(startX)));
+    const py = Math.max(0, Math.min(height - 1, Math.floor(startY)));
+    const d = imgData.data;
+
+    // Median colour around clicked 3x3 patch (reduces single-pixel noise)
+    const rs = [], gs = [], bs = [];
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        const sx = Math.max(0, Math.min(width - 1, px + dx));
+        const sy = Math.max(0, Math.min(height - 1, py + dy));
+        const o = (sy * width + sx) * 4;
+        rs.push(d[o]);
+        gs.push(d[o + 1]);
+        bs.push(d[o + 2]);
+      }
+    }
+    rs.sort((a, b) => a - b);
+    gs.sort((a, b) => a - b);
+    bs.sort((a, b) => a - b);
+    const mid = Math.floor(rs.length / 2);
+    const refR = rs[mid], refG = gs[mid], refB = bs[mid];
+    const tol = Math.max(0, Math.min(255, Number(tolerance) || 32));
+
+    const match = idx => {
+      const o = idx * 4;
+      return Math.abs(d[o] - refR) <= tol && Math.abs(d[o + 1] - refG) <= tol && Math.abs(d[o + 2] - refB) <= tol;
+    };
+
+    const total = width * height;
+    const selected = new Uint8Array(total);
+    const startIdx = py * width + px;
+    if (!match(startIdx)) return selected;
+
+    // 4-connected scanline stack flood fill
+    const stack = [px, py];
+    while (stack.length) {
+      const y = stack.pop();
+      const x = stack.pop();
+      let lx = x;
+      while (lx > 0 && !selected[y * width + lx - 1] && match(y * width + lx - 1)) lx -= 1;
+      let rx = x;
+      while (rx < width - 1 && !selected[y * width + rx + 1] && match(y * width + rx + 1)) rx += 1;
+
+      let aboveOpen = false;
+      let belowOpen = false;
+      for (let cx = lx; cx <= rx; cx += 1) {
+        selected[y * width + cx] = 1;
+        if (y > 0) {
+          const up = (y - 1) * width + cx;
+          if (!selected[up] && match(up)) {
+            if (!aboveOpen) { stack.push(cx, y - 1); aboveOpen = true; }
+          } else {
+            aboveOpen = false;
+          }
+        }
+        if (y < height - 1) {
+          const dn = (y + 1) * width + cx;
+          if (!selected[dn] && match(dn)) {
+            if (!belowOpen) { stack.push(cx, y + 1); belowOpen = true; }
+          } else {
+            belowOpen = false;
+          }
+        }
+      }
+    }
+
+    // Morphological square grow (spread pixels, matching TagCanvas region_select.grow)
+    let cur = selected;
+    for (let step = 0; step < Math.max(0, Math.min(4, Number(spread) || 0)); step += 1) {
+      const next = new Uint8Array(cur);
+      for (let y = 0; y < height; y += 1) {
+        const y0 = Math.max(0, y - 1);
+        const y1 = Math.min(height - 1, y + 1);
+        const row = y * width;
+        for (let x = 0; x < width; x += 1) {
+          if (!cur[row + x]) continue;
+          const x0 = Math.max(0, x - 1);
+          const x1 = Math.min(width - 1, x + 1);
+          for (let ny = y0; ny <= y1; ny += 1) {
+            const nrow = ny * width;
+            for (let nx = x0; nx <= x1; nx += 1) next[nrow + nx] = 1;
+          }
+        }
+      }
+      cur = next;
+    }
+    return cur;
+  }
+
   async function openImg2ImgStudio(initialItem = null) {
     const Img2Img = root.GemmaImg2ImgWorkflow;
     if (!Img2Img) {
@@ -2804,14 +3021,14 @@
         <div class="wb-dialog-body" style="padding:12px 14px;">
           <div class="wb-i2i-grid">
             <div class="wb-i2i-left">
-              <div id="wbI2IDetailIntro" style="font-size:11.5px;opacity:0.8;" hidden>
-                ComfyUI 생성 설정을 아래에 더 보여 줍니다. 묶음마다 프로그램이 정하거나 직접 정합니다.
+              <div id="wbI2IModeNote" style="font-size:11.5px;opacity:0.82;">
+                자주 쓰는 설정만 보여 줍니다. 나머지는 프로그램이 정합니다.
               </div>
 
               <section class="wb-i2i-section">
                 <div class="wb-i2i-banner">
                   <span>▼ ① 바꿀 그림을 고르세요</span>
-                  <span style="opacity:0.85;font-weight:400;" title="갤러리, 탐색기, 클립보드 이미지를 불러올 수 있습니다.">?</span>
+                  <button type="button" class="wb-q-btn" id="wbI2IPicHelp" title="도움말">?</button>
                 </div>
                 <div class="wb-toolbar-row" style="justify-content:space-between;">
                   <span id="wbI2ISourceInfo" style="font-size:12px;opacity:0.9;word-break:break-all;">선택된 그림 없음</span>
@@ -2822,7 +3039,7 @@
               <section class="wb-i2i-section">
                 <div class="wb-i2i-banner">
                   <span>▼ ② 어떻게 바꿀지 고르세요</span>
-                  <span style="opacity:0.85;font-weight:400;" title="목적에 맞춰 디노이즈·샘플러·크기 전략이 자동 조정됩니다.">?</span>
+                  <button type="button" class="wb-q-btn" id="wbI2IHowHelp" title="도움말">?</button>
                 </div>
                 <div class="wb-toolbar-row" style="gap:10px;font-size:12px;">
                   <label class="wb-pill-check"><input type="radio" name="wbI2IPurpose" value="refine" checked> 다듬기</label>
@@ -2832,8 +3049,30 @@
                 </div>
                 <div id="wbI2IPurposeDesc" style="font-size:11.5px;opacity:0.82;">구도와 모습을 최대한 유지하면서 다시 그립니다.</div>
 
+                <div id="wbI2IEraseBox" style="display:none;flex-direction:column;gap:4px;padding:7px 9px;border-radius:7px;background:rgba(255,255,255,0.04);">
+                  <div class="wb-toolbar-row" style="gap:10px;font-size:12px;">
+                    <span style="opacity:0.86;">칠한 곳을</span>
+                    <label class="wb-pill-check"><input type="radio" name="wbI2IEraseMode" value="change" checked> 바꾸기</label>
+                    <label class="wb-pill-check"><input type="radio" name="wbI2IEraseMode" value="erase"> 지우기</label>
+                  </div>
+                  <div id="wbI2IEraseNote" style="font-size:11px;opacity:0.78;">칠한 곳에 들어갈 모습을 적어 주세요. 원래 설명에서는 그림체만 함께 보냅니다.</div>
+                </div>
+
+                <div id="wbI2IStyleChipsBox" style="display:none;flex-direction:column;gap:5px;">
+                  <div class="wb-i2i-chips" id="wbI2IStyleChipsGrid"></div>
+                </div>
+
+                <div class="wb-field-label" id="wbI2IChangeWrap" style="display:none;">
+                  <div class="wb-toolbar-row" style="justify-content:space-between;">
+                    <span>바꿀 내용</span>
+                    <button type="button" class="wb-btn" id="wbI2ITranslateBtn" style="padding:2px 8px;font-size:11px;">✨ AI 영문 변환</button>
+                  </div>
+                  <input id="wbI2IChangePrompt" class="wb-input" type="text" placeholder="예: 드레스를 파란색으로, 배경을 밤으로 (태그로 적어도 됩니다)">
+                  <small id="wbI2IChangeHint" style="font-size:11px;opacity:0.76;">한국어로 적으면 모델 형식(태그/영문)에 맞춰 AI가 자동 변환합니다.</small>
+                </div>
+
                 <label class="wb-field-label">
-                  <span>그림 모델</span>
+                  <span>그릴 모델</span>
                   <select id="wbI2IModelSelect" class="wb-select">
                     <option value="">모델 목록을 불러오는 중…</option>
                   </select>
@@ -2863,34 +3102,10 @@
                   <div id="wbI2ISizeAdvisory" style="font-size:11.5px;opacity:0.78;"></div>
                 </div>
 
-                <div id="wbI2IInpaintTools" style="padding:8px 10px;border-radius:7px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);display:none;flex-direction:column;gap:6px;">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;font-size:12px;">
-                    <strong>부분 수정 마스크 (오른쪽 위 그림에 직접 칠하기)</strong>
-                    <div class="wb-toolbar-row">
-                      <button type="button" class="wb-btn primary" id="wbI2IMaskPaintBtn">칠하기</button>
-                      <button type="button" class="wb-btn" id="wbI2IMaskEraseBtn">지우개</button>
-                      <button type="button" class="wb-btn" id="wbI2IMaskClearBtn">전체 지우기</button>
-                    </div>
-                  </div>
-                  <div class="wb-toolbar-row" style="gap:12px;font-size:11.5px;">
-                    <label>붓 크기 <input id="wbI2IMaskBrush" type="range" min="6" max="200" value="44"> <span id="wbI2IMaskBrushVal">44</span>px</label>
-                    <label>흐림 <input id="wbI2IMaskBlur" class="wb-input" type="number" min="0" max="32" value="8" style="width:56px;"></label>
-                  </div>
-                </div>
-
                 <label class="wb-field-label">
                   <span>원래 설명 (이 그림을 만들 때 쓴 프롬프트, 수정할 수 있습니다)</span>
-                  <textarea id="wbI2IOrigPrompt" class="wb-textarea" rows="2" placeholder="원본 그림 설명이나 태그를 입력하거나 수정하세요"></textarea>
+                  <textarea id="wbI2IOrigPrompt" class="wb-textarea" rows="3" placeholder="원본 그림 설명이나 태그를 입력하거나 수정하세요"></textarea>
                 </label>
-
-                <div class="wb-field-label">
-                  <div class="wb-toolbar-row" style="justify-content:space-between;">
-                    <span>바꾸고 싶은 내용 (선택 — 보낼 프롬프트에 자동 반영)</span>
-                    <button type="button" class="wb-btn" id="wbI2ITranslateBtn" style="padding:2px 8px;font-size:11px;">✨ AI 영문 변환</button>
-                  </div>
-                  <input id="wbI2IChangePrompt" class="wb-input" type="text" placeholder="예: 배경에 비가 옴, 조명 따뜻하게, 은발로 변경">
-                  <small style="font-size:11px;opacity:0.74;">한글 입력 시 [✨ AI 영문 변환] 또는 [그리기]에서 모델 형식(태그/영문)에 맞게 자동 변환됩니다.</small>
-                </div>
 
                 <label class="wb-field-label">
                   <span>보낼 프롬프트 (그릴 때 만들어집니다, 수정할 수 있습니다)</span>
@@ -2898,10 +3113,10 @@
                 </label>
 
                 <div class="wb-field-label">
-                  <span>변화 정도 (원본에서 얼마나 벗어나 다시 그릴지)</span>
+                  <span id="wbI2IDenoiseLabel">변화 정도 (원본에서 얼마나 벗어나 다시 그릴지)</span>
                   <div class="wb-toolbar-row" style="gap:8px;">
-                    <input id="wbI2IDenoiseRange" type="range" min="0.05" max="1.0" step="0.01" value="0.40" style="flex:1;">
-                    <input id="wbI2IDenoiseNum" class="wb-input" type="number" min="0.05" max="1.0" step="0.01" value="0.40" style="width:74px;">
+                    <input id="wbI2IDenoiseRange" type="range" min="0.10" max="1.0" step="0.01" value="0.40" style="flex:1;">
+                    <input id="wbI2IDenoiseNum" class="wb-input" type="number" min="0.10" max="1.0" step="0.01" value="0.40" style="width:74px;">
                     <span id="wbI2IDenoiseRec" style="font-size:11.5px;opacity:0.8;">권장 0.30~0.50</span>
                   </div>
                 </div>
@@ -2909,69 +3124,162 @@
                 <label class="wb-field-label">
                   <span>피하고 싶은 것 (네거티브)</span>
                   <textarea id="wbI2INegative" class="wb-textarea" rows="2" placeholder="제외하고 싶은 요소 (선택)"></textarea>
+                  <small id="wbI2INegNote" style="font-size:11px;opacity:0.75;" hidden></small>
                 </label>
               </section>
 
               <section class="wb-i2i-section" id="wbI2IDetailSection" hidden>
                 <strong style="font-size:13px;">상세 설정</strong>
-                <div style="font-size:11px;opacity:0.78;">[프로그램이 정하기]면 고른 모델과 바꿀 내용에 맞춰 자동 설정합니다. [직접 정하기]를 누르면 직접 고릅니다.</div>
+                <div style="font-size:11px;opacity:0.78;">WebUI / ComfyUI와 같은 칸입니다. [프로그램이 정하기]면 고른 모델과 바꿀 내용에 맞춰 자동 설정하고, [직접 정하기]를 누르면 적은 값 그대로 보냅니다.</div>
 
-                <div class="wb-toolbar-row" style="justify-content:space-between;">
-                  <strong style="font-size:12px;">크기 맞추기 (Resize mode)</strong>
-                  <div class="wb-i2i-seg">
-                    <button type="button" id="wbI2IResizeAutoBtn" class="is-active">프로그램이 정하기</button>
-                    <button type="button" id="wbI2IResizeManualBtn">직접 정하기</button>
+                <!-- 1. Inpaint Detail -->
+                <div class="wb-i2i-detail-group">
+                  <div class="wb-toolbar-row" style="justify-content:space-between;">
+                    <strong style="font-size:12px;">부분 수정 세부 (Inpaint)</strong>
+                    <div class="wb-toolbar-row" style="gap:5px;">
+                      <div class="wb-i2i-seg">
+                        <button type="button" id="wbI2IInpaintAutoBtn" class="is-active">프로그램이 정하기</button>
+                        <button type="button" id="wbI2IInpaintManualBtn">직접 정하기</button>
+                      </div>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpInpaint">?</button>
+                    </div>
+                  </div>
+                  <div style="font-size:11px;opacity:0.76;">부분 수정에서만 씁니다.</div>
+                  <div class="wb-field-grid">
+                    <label class="wb-field-label"><span>칠한 곳 채우기 (Masked content)</span>
+                      <select id="wbI2IMaskedContent" class="wb-select" disabled>
+                        <option value="original">원래 그림 남기기 (original)</option>
+                        <option value="fill">주변 색으로 메우기 (fill)</option>
+                        <option value="latent_nothing">빈 바탕에서 그리기 (latent nothing)</option>
+                      </select>
+                    </label>
+                    <label class="wb-field-label"><span>다시 그릴 범위 (Inpaint area)</span>
+                      <select id="wbI2IInpaintArea" class="wb-select" disabled>
+                        <option value="only_masked">칠한 곳만 크게 그리기 (Only masked)</option>
+                        <option value="whole">그림 전체 크기로 그리기 (Whole picture)</option>
+                      </select>
+                    </label>
+                    <label class="wb-field-label"><span>함께 볼 둘레 (Padding, px)</span>
+                      <input id="wbI2IInpaintPadding" class="wb-input" type="number" min="0" max="1024" step="8" value="0" placeholder="0=자동" disabled>
+                    </label>
+                    <label class="wb-field-label"><span>마스크 경계 흐림 (Mask blur)</span>
+                      <input id="wbI2IMaskBlur" class="wb-input" type="number" min="0" max="64" value="8" disabled>
+                    </label>
+                  </div>
+                  <div class="wb-toolbar-row" style="gap:12px;font-size:11.5px;">
+                    <label class="wb-pill-check"><input type="checkbox" id="wbI2IInpaintInvert" disabled> 칠한 곳 반대로 (Inpaint not masked)</label>
+                    <label class="wb-pill-check"><input type="checkbox" id="wbI2ISoftInpainting" disabled> 부드러운 부분 수정 (Soft inpainting)</label>
                   </div>
                 </div>
-                <label class="wb-field-label">
-                  <span>맞추는 방법</span>
-                  <select id="wbI2IResizeModeSelect" class="wb-select" disabled>
-                    <option value="preserve">비율 지키기 (Preserve aspect ratio)</option>
-                    <option value="crop">가운데 맞춰 자르기 (Crop and resize)</option>
-                  </select>
-                </label>
 
-                <div class="wb-toolbar-row" style="justify-content:space-between;margin-top:4px;">
-                  <strong style="font-size:12px;">샘플링 (Sampling)</strong>
-                  <div class="wb-i2i-seg">
-                    <button type="button" id="wbI2ISampAutoBtn" class="is-active">프로그램이 정하기</button>
-                    <button type="button" id="wbI2ISampManualBtn">직접 정하기</button>
+                <!-- 2. Resize Mode (All 4 modes from Screenshot 4) -->
+                <div class="wb-i2i-detail-group">
+                  <div class="wb-toolbar-row" style="justify-content:space-between;">
+                    <strong style="font-size:12px;">크기 맞추기 (Resize mode)</strong>
+                    <div class="wb-toolbar-row" style="gap:5px;">
+                      <div class="wb-i2i-seg">
+                        <button type="button" id="wbI2IResizeAutoBtn" class="is-active">프로그램이 정하기</button>
+                        <button type="button" id="wbI2IResizeManualBtn">직접 정하기</button>
+                      </div>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpResize">?</button>
+                    </div>
+                  </div>
+                  <div style="font-size:11px;opacity:0.76;">다듬기·분위기 바꾸기·많이 바꾸기에서 씁니다. 프로그램은 그림 비율을 지키며 그립니다.</div>
+                  <label class="wb-field-label">
+                    <span>맞추는 방법</span>
+                    <select id="wbI2IResizeModeSelect" class="wb-select" disabled>
+                      <option value="just_resize">늘려 맞추기 (Just resize)</option>
+                      <option value="crop">잘라서 맞추기 (Crop and resize)</option>
+                      <option value="fill">채워서 맞추기 (Resize and fill)</option>
+                      <option value="preserve" selected>비율 지키기 (Preserve aspect ratio)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <!-- 3. Sampling -->
+                <div class="wb-i2i-detail-group">
+                  <div class="wb-toolbar-row" style="justify-content:space-between;">
+                    <strong style="font-size:12px;">샘플링 (Sampling)</strong>
+                    <div class="wb-toolbar-row" style="gap:5px;">
+                      <div class="wb-i2i-seg">
+                        <button type="button" id="wbI2ISampAutoBtn" class="is-active">프로그램이 정하기</button>
+                        <button type="button" id="wbI2ISampManualBtn">직접 정하기</button>
+                      </div>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpSampling">?</button>
+                    </div>
+                  </div>
+                  <div class="wb-field-grid">
+                    <label class="wb-field-label">
+                      <span>샘플링 방법 (Sampler)</span>
+                      <select id="wbI2ISamplerSelect" class="wb-select" disabled>
+                        <option value="euler">euler</option>
+                        <option value="er_sde">er_sde</option>
+                        <option value="dpmpp_2m">dpmpp_2m</option>
+                        <option value="dpmpp_2m_sde">dpmpp_2m_sde</option>
+                        <option value="res_multistep">res_multistep</option>
+                      </select>
+                    </label>
+                    <label class="wb-field-label">
+                      <span>노이즈 일정 (Scheduler)</span>
+                      <select id="wbI2ISchedulerSelect" class="wb-select" disabled>
+                        <option value="simple">simple</option>
+                        <option value="sgm_uniform">sgm_uniform</option>
+                        <option value="normal">normal</option>
+                        <option value="karras">karras</option>
+                        <option value="beta">beta</option>
+                      </select>
+                    </label>
+                    <label class="wb-field-label">
+                      <span>샘플링 단계 (Steps)</span>
+                      <input id="wbI2IStepsInput" class="wb-input" type="number" min="1" max="100" value="30" disabled>
+                    </label>
+                    <label class="wb-field-label">
+                      <span>프롬프트 유도 강도 (CFG scale)</span>
+                      <input id="wbI2ICfgInput" class="wb-input" type="number" min="1" max="15" step="0.5" value="3.5" disabled>
+                    </label>
+                  </div>
+                  <label class="wb-field-label">
+                    <span>시드 (Seed · -1 = 무작위)</span>
+                    <input id="wbI2ISeedInput" class="wb-input" type="number" placeholder="-1 (무작위)">
+                  </label>
+                </div>
+
+                <!-- 4. Refiner -->
+                <div class="wb-i2i-detail-group">
+                  <div class="wb-toolbar-row" style="justify-content:space-between;">
+                    <strong style="font-size:12px;">다른 모델로 마무리 (Refiner)</strong>
+                    <div class="wb-toolbar-row" style="gap:5px;">
+                      <div class="wb-i2i-seg">
+                        <button type="button" id="wbI2IRefinerOffBtn" class="is-active">끄기</button>
+                        <button type="button" id="wbI2IRefinerOnBtn">켜기</button>
+                      </div>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpRefiner">?</button>
+                    </div>
+                  </div>
+                  <div class="wb-field-grid">
+                    <label class="wb-field-label"><span>마무리 모델 (Checkpoint)</span>
+                      <select id="wbI2IRefinerModelSelect" class="wb-select" disabled></select>
+                    </label>
+                    <label class="wb-field-label"><span>바꾸는 시점 (Switch at)</span>
+                      <input id="wbI2IRefinerSwitch" class="wb-input" type="number" min="0.20" max="0.95" step="0.05" value="0.80" disabled>
+                    </label>
                   </div>
                 </div>
-                <div class="wb-field-grid">
-                  <label class="wb-field-label">
-                    <span>샘플링 방법 (Sampler)</span>
-                    <select id="wbI2ISamplerSelect" class="wb-select" disabled>
-                      <option value="euler">euler</option>
-                      <option value="er_sde">er_sde</option>
-                      <option value="dpmpp_2m">dpmpp_2m</option>
-                      <option value="dpmpp_2m_sde">dpmpp_2m_sde</option>
-                      <option value="res_multistep">res_multistep</option>
-                    </select>
-                  </label>
-                  <label class="wb-field-label">
-                    <span>노이즈 일정 (Scheduler)</span>
-                    <select id="wbI2ISchedulerSelect" class="wb-select" disabled>
-                      <option value="simple">simple</option>
-                      <option value="sgm_uniform">sgm_uniform</option>
-                      <option value="normal">normal</option>
-                      <option value="karras">karras</option>
-                      <option value="beta">beta</option>
-                    </select>
-                  </label>
-                  <label class="wb-field-label">
-                    <span>스텝 (Steps)</span>
-                    <input id="wbI2IStepsInput" class="wb-input" type="number" min="1" max="100" value="30" disabled>
-                  </label>
-                  <label class="wb-field-label">
-                    <span>CFG</span>
-                    <input id="wbI2ICfgInput" class="wb-input" type="number" min="1" max="15" step="0.5" value="3.5" disabled>
-                  </label>
+
+                <!-- 5. Dynamic Prompts -->
+                <div class="wb-i2i-detail-group">
+                  <div class="wb-toolbar-row" style="justify-content:space-between;">
+                    <strong style="font-size:12px;">와일드카드 펼치기 (Dynamic Prompts)</strong>
+                    <div class="wb-toolbar-row" style="gap:5px;">
+                      <div class="wb-i2i-seg">
+                        <button type="button" id="wbI2IDynOffBtn">끄기</button>
+                        <button type="button" id="wbI2IDynOnBtn" class="is-active">켜기</button>
+                      </div>
+                      <button type="button" class="wb-q-btn" id="wbI2IHelpDynamic">?</button>
+                    </div>
+                  </div>
+                  <div style="font-size:11px;opacity:0.76;">{빨강|파랑}처럼 적은 글에서 하나를 골라 그립니다. 끄면 적은 글 그대로 보냅니다.</div>
                 </div>
-                <label class="wb-field-label">
-                  <span>시드 (Seed · -1 또는 비우면 매번 랜덤)</span>
-                  <input id="wbI2ISeedInput" class="wb-input" type="number" placeholder="-1 (랜덤)">
-                </label>
               </section>
             </div>
 
@@ -2979,11 +3287,25 @@
               <div class="wb-i2i-pane">
                 <div class="wb-i2i-pane-head">
                   <span>불러온 그림</span>
-                  <span id="wbI2ISourceBadge" style="font-size:11px;opacity:0.78;">드래그·붙여넣기 가능</span>
+                  <span id="wbI2ISourceBadge" style="font-size:11px;opacity:0.78;">휠 확대 · 드래그·붙여넣기</span>
+                </div>
+                <div class="wb-i2i-mask-bar" id="wbI2IMaskBar" style="display:none;">
+                  <button type="button" class="wb-btn primary" id="wbI2IToolBrush">붓</button>
+                  <button type="button" class="wb-btn" id="wbI2IToolEraser">지우개</button>
+                  <button type="button" class="wb-btn" id="wbI2IToolWand" title="클릭한 색과 비슷한 영역 선택 · Ctrl+클릭으로 빼기">요술봉</button>
+                  <span id="wbI2IBrushSizeWrap" style="display:inline-flex;align-items:center;gap:4px;">붓 크기 <input id="wbI2IMaskBrush" type="range" min="4" max="200" value="48" style="width:76px;"><span id="wbI2IMaskBrushVal">48</span>px</span>
+                  <span id="wbI2IWandTolWrap" style="display:none;align-items:center;gap:4px;">비슷한 색 범위 <input id="wbI2IWandTol" type="range" min="1" max="100" value="32" style="width:72px;"><span id="wbI2IWandTolVal">32</span></span>
+                  <button type="button" class="wb-btn" id="wbI2IPickFigureBtn">인물 선택</button>
+                  <button type="button" class="wb-btn" id="wbI2IPickBgBtn">배경 선택</button>
+                  <button type="button" class="wb-btn" id="wbI2IMaskUndoBtn" disabled>되돌리기</button>
+                  <button type="button" class="wb-btn" id="wbI2IMaskClearBtn">전체 지우기</button>
+                  <button type="button" class="wb-btn" id="wbI2IMaskFitBtn">화면에 맞춤</button>
+                  <label class="wb-pill-check"><input type="checkbox" id="wbI2IShowMaskChk" checked> 고른 영역 보기</label>
+                  <button type="button" class="wb-btn" id="wbI2ILoadMaskBtn">마스크 불러오기</button>
                 </div>
                 <div class="wb-i2i-pane-body" id="wbI2ISourceStage">
                   <span id="wbI2ISourceEmpty" style="font-size:12px;opacity:0.75;">왼쪽에서 그림을 선택하거나 여기에 끌어다 놓으세요</span>
-                  <div id="wbI2IImgWrap" style="position:relative;display:none;max-width:100%;max-height:100%;">
+                  <div id="wbI2IImgWrap" style="position:relative;display:none;max-width:100%;max-height:100%;transform-origin:center center;">
                     <img id="wbI2ISourceImg" alt="불러온 그림" style="display:block;max-width:100%;max-height:100%;object-fit:contain;">
                     <canvas id="wbI2IMaskCanvas" style="position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;display:none;"></canvas>
                   </div>
@@ -3004,7 +3326,7 @@
                 </div>
               </div>
 
-              <div id="wbI2IStatusText" style="font-size:12px;opacity:0.88;">이 그림에는 생성 정보가 없습니다. 어떤 그림인지 직접 적어 주세요.</div>
+              <div id="wbI2IStatusText" style="font-size:12px;opacity:0.88;">그림을 불러와 목적과 모델을 고른 뒤 [그리기]를 누르세요.</div>
               <progress id="wbI2IProgress" value="0" max="100" hidden style="width:100%;height:6px;"></progress>
 
               <div class="wb-i2i-footer-btns">
@@ -3025,14 +3347,23 @@
     document.body.append(dlg);
 
     let sourceItem = null;
+    let sourceImgData = null;
+    let cachedFigureAlpha = null; // ImageData matching sourceItem dimensions
+    let catalogModels = [];
     let resultItem = null;
     let sendPromptDirty = false;
+    let strengthByUser = false;
     let lastTranslatedChange = '';
+    let lastAiRepaint = false;
     let userPickedModel = false;
     let translatingPrompt = false;
     let busy = false;
-    let maskTool = 'paint';
+    let maskTool = 'brush'; // 'brush' | 'eraser' | 'wand'
     let hasPaintedMask = false;
+    const maskUndoStack = [];
+    let srcZoom = 1;
+    let srcPanX = 0;
+    let srcPanY = 0;
     let unsubProgress = null;
 
     const cleanup = () => {
@@ -3045,6 +3376,7 @@
     const q = sel => dlg.querySelector(sel);
     const modelSelect = q('#wbI2IModelSelect');
     const upscalerSelect = q('#wbI2IUpscalerSelect');
+    const refinerSelect = q('#wbI2IRefinerModelSelect');
     const origPromptEl = q('#wbI2IOrigPrompt');
     const changePromptEl = q('#wbI2IChangePrompt');
     const sendPromptEl = q('#wbI2ISendPrompt');
@@ -3063,10 +3395,15 @@
     const resEmpty = q('#wbI2IResultEmpty');
 
     const getPurpose = () => q('input[name="wbI2IPurpose"]:checked')?.value || 'refine';
+    const isEraseMode = () => getPurpose() === 'inpaint' && q('input[name="wbI2IEraseMode"]:checked')?.value === 'erase';
     const getSizeChoice = () => q('input[name="wbI2ISizeChoice"]:checked')?.value || 'small_upscale';
     const getUpscaleMode = () => q('input[name="wbI2IUpscaleMode"]:checked')?.value || 'hires';
-    const isResizeAuto = () => q('#wbI2IResizeAutoBtn').classList.contains('is-active');
-    const isSamplingAuto = () => q('#wbI2ISampAutoBtn').classList.contains('is-active');
+    const isDetailView = () => q('#wbI2IModeDetail').classList.contains('is-active');
+    const isInpaintAuto = () => !isDetailView() || q('#wbI2IInpaintAutoBtn').classList.contains('is-active');
+    const isResizeAuto = () => !isDetailView() || q('#wbI2IResizeAutoBtn').classList.contains('is-active');
+    const isSamplingAuto = () => !isDetailView() || q('#wbI2ISampAutoBtn').classList.contains('is-active');
+    const isRefinerOn = () => isDetailView() && q('#wbI2IRefinerOnBtn').classList.contains('is-active');
+    const isDynamicOn = () => !isDetailView() || q('#wbI2IDynOnBtn').classList.contains('is-active');
 
     const selectedModelInfo = () => {
       const opt = modelSelect.selectedOptions?.[0];
@@ -3076,12 +3413,92 @@
       };
     };
 
+    const applySrcTransform = () => {
+      imgWrap.style.transform = `translate(${srcPanX}px, ${srcPanY}px) scale(${srcZoom})`;
+    };
+
+    const refreshMaskPresence = () => {
+      if (!sourceItem || !maskCanvas.width) { hasPaintedMask = false; return; }
+      const d = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height).data;
+      let painted = false;
+      for (let i = 3; i < d.length; i += 4) {
+        if (d[i] > 10) { painted = true; break; }
+      }
+      hasPaintedMask = painted;
+      q('#wbI2IMaskUndoBtn').disabled = maskUndoStack.length === 0;
+      maskCanvas.style.opacity = q('#wbI2IShowMaskChk').checked ? '1' : '0';
+    };
+
+    const pushMaskUndo = () => {
+      if (!maskCanvas.width) return;
+      maskUndoStack.push(maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height));
+      if (maskUndoStack.length > 20) maskUndoStack.shift();
+      q('#wbI2IMaskUndoBtn').disabled = false;
+    };
+
+    const fillRefinerOptions = (family) => {
+      refinerSelect.textContent = '';
+      const sameFam = catalogModels.filter(m => m.family === family && m.name !== modelSelect.value);
+      if (!sameFam.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '같은 계열 모델 없음';
+        refinerSelect.append(opt);
+        return;
+      }
+      for (const m of sameFam) {
+        const opt = document.createElement('option');
+        opt.value = m.name;
+        opt.textContent = m.label || m.name;
+        refinerSelect.append(opt);
+      }
+    };
+
+    // Build 18 TagCanvas STYLE_CHIPS inside 4-col grid
+    const chipsGrid = q('#wbI2IStyleChipsGrid');
+    for (const chip of Img2Img.STYLE_CHIPS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wb-i2i-chip';
+      btn.textContent = chip.ko;
+      btn.title = `${chip.tag} / ${chip.natural}`;
+      btn.addEventListener('click', () => {
+        const mInfo = selectedModelInfo();
+        const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
+        const addition = Img2Img.styleChipText(chip, meta.dialect);
+        const cur = changePromptEl.value.trim().replace(/[,\s]+$/, '');
+        changePromptEl.value = cur ? `${cur}, ${addition}` : addition;
+        lastTranslatedChange = '';
+        if (!sendPromptDirty) syncSendPrompt(false);
+        changePromptEl.focus();
+      });
+      chipsGrid.append(btn);
+    }
+
     const syncSendPrompt = (force = false) => {
       if (sendPromptDirty && !force) return;
       const mInfo = selectedModelInfo();
       const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
+      const purpose = getPurpose();
       const chg = changePromptEl.value.trim();
       const orig = origPromptEl.value.trim();
+
+      if (purpose === 'inpaint') {
+        const styleOnly = Img2Img.styleOf(orig);
+        if (isEraseMode()) {
+          sendPromptEl.value = styleOnly || '';
+          return;
+        }
+        if (chg && Img2Img.hasKorean(chg)) {
+          sendPromptEl.value = styleOnly;
+          sendPromptEl.placeholder = '한글 수정 사항은 [✨ AI 영문 변환] 또는 [그리기] 시 영문으로 자동 변환됩니다.';
+          return;
+        }
+        sendPromptEl.placeholder = 'ComfyUI로 전송할 최종 프롬프트';
+        sendPromptEl.value = chg ? Img2Img.combinePrompts(chg, styleOnly, meta.dialect) : styleOnly;
+        return;
+      }
+
       if (chg && Img2Img.hasKorean(chg)) {
         sendPromptEl.value = orig;
         sendPromptEl.placeholder = '한글 수정 사항은 [✨ AI 영문 변환] 또는 [그리기] 시 영문으로 자동 변환됩니다.';
@@ -3091,58 +3508,61 @@
       sendPromptEl.value = Img2Img.combinePrompts(chg, orig, meta.dialect);
     };
 
-    const translateAndComposePrompt = async () => {
-      if (translatingPrompt) return false;
+    const syncEraseBox = () => {
+      const purpose = getPurpose();
+      const erase = isEraseMode();
       const mInfo = selectedModelInfo();
       const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
-      const changeReq = changePromptEl.value.trim();
-      const origPrompt = (origPromptEl.value || '').trim();
-      const fallbackBase = origPrompt || sendPromptEl.value.trim();
-      if (!changeReq && !Img2Img.hasKorean(fallbackBase)) {
-        return true;
-      }
-      const translateBtn = q('#wbI2ITranslateBtn');
-      translatingPrompt = true;
-      if (translateBtn) translateBtn.disabled = true;
-      statusText.textContent = '바꾸고 싶은 내용을 모델에 맞는 영문 프롬프트로 변환하는 중…';
-      try {
-        const res = await wbApi().img2imgComposePrompt({
-          originalPrompt: origPrompt || (!changeReq ? '' : ''),
-          changeRequest: changeReq || fallbackBase,
-          purpose: getPurpose(),
-          dialect: meta.dialect,
-          modelName: mInfo.name,
-          family: meta.family
-        });
-        if (!res?.ok || !res?.prompt) {
-          throw new Error(res?.error || '영문 프롬프트 변환 결과를 받지 못했습니다.');
+
+      q('#wbI2IEraseBox').style.display = purpose === 'inpaint' ? 'flex' : 'none';
+      if (purpose === 'inpaint') {
+        changePromptEl.disabled = erase;
+        q('#wbI2ITranslateBtn').disabled = erase || translatingPrompt;
+        q('#wbI2IDenoiseLabel').textContent = erase
+          ? '다듬는 정도 (메운 곳을 얼마나 다시 그릴지)'
+          : '변화 정도 (원본에서 얼마나 벗어나 다시 그릴지)';
+        q('#wbI2IEraseNote').textContent = erase
+          ? '칠한 곳을 주변(머리카락·배경)처럼 메운 뒤, 그림체에 맞게 살짝 다듬습니다. 적을 것은 없습니다.'
+          : '칠한 곳에 들어갈 모습을 적어 주세요. 원래 설명에서는 그림체만 함께 보냅니다.';
+        changePromptEl.placeholder = erase ? '지우기에서는 쓰지 않습니다' : '예: 은색 긴 머리카락';
+        const preset = Img2Img.purposePreset('inpaint', meta.dialect, erase);
+        if (!strengthByUser) {
+          denoiseRange.value = preset.defaultDenoise.toFixed(2);
+          denoiseNum.value = preset.defaultDenoise.toFixed(2);
         }
-        sendPromptEl.value = res.prompt;
-        sendPromptDirty = true;
-        lastTranslatedChange = changeReq;
-        statusText.textContent = meta.dialect === 'tag'
-          ? '모델 형식(Danbooru 태그)에 맞춰 영문 프롬프트로 변환했습니다.'
-          : '모델 형식(영문 자연어)에 맞춰 영문 프롬프트로 변환했습니다.';
-        return true;
-      } catch (err) {
-        statusText.textContent = `영문 프롬프트 변환 실패: ${err.message || err}`;
-        toast(`영문 변환 실패: ${err.message || err}`);
-        return false;
-      } finally {
-        translatingPrompt = false;
-        if (translateBtn) translateBtn.disabled = false;
+        denoiseRec.textContent = erase
+          ? '높이면 지운 것이 다시 생길 수 있습니다 (권장 0.20~0.40).'
+          : `권장 ${preset.range[0].toFixed(2)}~${preset.range[1].toFixed(2)}`;
+      } else {
+        changePromptEl.disabled = false;
+        q('#wbI2ITranslateBtn').disabled = translatingPrompt;
+        q('#wbI2IDenoiseLabel').textContent = '변화 정도 (원본에서 얼마나 벗어나 다시 그릴지)';
+        changePromptEl.placeholder = '예: 드레스를 파란색으로, 배경을 밤으로 (태그로 적어도 됩니다)';
       }
+
+      if (isInpaintAuto()) {
+        q('#wbI2IMaskedContent').value = (erase || meta.dialect === 'natural') ? 'original' : 'original';
+        q('#wbI2IInpaintArea').value = 'only_masked';
+        q('#wbI2IInpaintPadding').value = '0';
+        q('#wbI2IMaskBlur').value = '8';
+        q('#wbI2IInpaintInvert').checked = false;
+        q('#wbI2ISoftInpainting').checked = false;
+      }
+      q('#wbI2IChangeWrap').style.display = purpose === 'refine' ? 'none' : 'flex';
     };
 
     const syncPurposeAndSampling = () => {
       const purpose = getPurpose();
+      const erase = isEraseMode();
       const mInfo = selectedModelInfo();
       const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
-      const preset = Img2Img.purposePreset(purpose, meta.dialect);
+      const preset = Img2Img.purposePreset(purpose, meta.dialect, erase);
 
       q('#wbI2IPurposeDesc').textContent = preset.description;
-      denoiseRange.value = String(preset.defaultDenoise.toFixed(2));
-      denoiseNum.value = String(preset.defaultDenoise.toFixed(2));
+      if (!strengthByUser) {
+        denoiseRange.value = String(preset.defaultDenoise.toFixed(2));
+        denoiseNum.value = String(preset.defaultDenoise.toFixed(2));
+      }
       denoiseRec.textContent = `권장 ${preset.range[0].toFixed(2)}~${preset.range[1].toFixed(2)}`;
 
       if (isSamplingAuto()) {
@@ -3151,11 +3571,24 @@
         q('#wbI2IStepsInput').value = String(meta.steps);
         q('#wbI2ICfgInput').value = String(meta.cfg);
       }
+      const cfgVal = Number(q('#wbI2ICfgInput').value) || 1;
+      const negNote = q('#wbI2INegNote');
+      if (Math.abs(cfgVal - 1) <= 0.01) {
+        negNote.hidden = false;
+        negNote.textContent = '지금 설정은 유도 강도(CFG)가 1이라 네거티브를 거의 읽지 않습니다.';
+      } else {
+        negNote.hidden = true;
+      }
+
+      fillRefinerOptions(meta.family);
 
       const isInpaint = purpose === 'inpaint';
-      q('#wbI2IInpaintTools').style.display = isInpaint ? 'flex' : 'none';
+      q('#wbI2IStyleChipsBox').style.display = purpose === 'restyle' ? 'flex' : 'none';
+      q('#wbI2IMaskBar').style.display = isInpaint ? 'flex' : 'none';
       maskCanvas.style.display = isInpaint && sourceItem ? 'block' : 'none';
-      q('#wbI2ISizeGroup').style.opacity = isInpaint ? '0.55' : '1';
+      q('#wbI2ISizeGroup').style.display = isInpaint ? 'none' : 'flex';
+
+      syncEraseBox();
       syncSizePlan();
       syncSendPrompt(false);
     };
@@ -3177,6 +3610,55 @@
       q('#wbI2ISizeAdvisory').textContent = sourceItem ? plan.advisory : '그림을 고르면 계산된 출력 크기가 표시됩니다.';
     };
 
+    const translateAndComposePrompt = async () => {
+      if (translatingPrompt || isEraseMode()) return true;
+      const mInfo = selectedModelInfo();
+      const meta = Img2Img.detectModelFamily(mInfo.name, mInfo.family);
+      const changeReq = changePromptEl.value.trim();
+      const origPrompt = (origPromptEl.value || '').trim();
+      const fallbackBase = origPrompt || sendPromptEl.value.trim();
+      if (!changeReq && !Img2Img.hasKorean(fallbackBase)) {
+        return true;
+      }
+      const translateBtn = q('#wbI2ITranslateBtn');
+      translatingPrompt = true;
+      if (translateBtn) translateBtn.disabled = true;
+      statusText.textContent = '바꾸고 싶은 내용을 모델에 맞는 영문 프롬프트로 변환하는 중…';
+      try {
+        const res = await wbApi().img2imgComposePrompt({
+          originalPrompt: origPrompt,
+          changeRequest: changeReq || fallbackBase,
+          purpose: getPurpose(),
+          dialect: meta.dialect,
+          modelName: mInfo.name,
+          family: meta.family
+        });
+        if (!res?.ok || !res?.prompt) {
+          throw new Error(res?.error || '영문 프롬프트 변환 결과를 받지 못했습니다.');
+        }
+        sendPromptEl.value = res.prompt;
+        sendPromptDirty = true;
+        lastTranslatedChange = changeReq;
+        lastAiRepaint = Boolean(res.repaint);
+        if (getPurpose() === 'inpaint' && lastAiRepaint && !strengthByUser) {
+          const boost = meta.dialect === 'tag' ? 0.75 : 0.80;
+          denoiseRange.value = boost.toFixed(2);
+          denoiseNum.value = boost.toFixed(2);
+        }
+        statusText.textContent = meta.dialect === 'tag'
+          ? '모델 형식(Danbooru 태그)에 맞춰 영문 프롬프트로 변환했습니다.'
+          : '모델 형식(영문 자연어)에 맞춰 영문 프롬프트로 변환했습니다.';
+        return true;
+      } catch (err) {
+        statusText.textContent = `영문 프롬프트 변환 실패: ${err.message || err}`;
+        toast(`영문 변환 실패: ${err.message || err}`);
+        return false;
+      } finally {
+        translatingPrompt = false;
+        if (translateBtn) translateBtn.disabled = isEraseMode();
+      }
+    };
+
     const setBusy = (flag) => {
       busy = flag;
       q('#wbI2IRunBtn').disabled = flag;
@@ -3190,12 +3672,14 @@
       q('#wbI2ISendCompareBtn').disabled = !resultItem;
     };
 
-    const clearMask = () => {
+    const clearMask = (withUndo = true) => {
+      if (withUndo) pushMaskUndo();
       maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-      hasPaintedMask = false;
+      refreshMaskPresence();
     };
 
     const exportMaskDataUrl = () => {
+      refreshMaskPresence();
       if (!hasPaintedMask || !sourceItem) return '';
       const out = document.createElement('canvas');
       out.width = maskCanvas.width;
@@ -3220,7 +3704,32 @@
       return out.toDataURL('image/png');
     };
 
-    const loadSource = async (item) => {
+    const applyMaskBitmap = (boolArray, subtract = false) => {
+      if (!sourceItem) return;
+      pushMaskUndo();
+      const cur = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+      const d = cur.data;
+      let changed = 0;
+      for (let i = 0; i < boolArray.length; i += 1) {
+        if (!boolArray[i]) continue;
+        const o = i * 4;
+        if (subtract) {
+          if (d[o + 3] > 0) { d[o] = 0; d[o + 1] = 0; d[o + 2] = 0; d[o + 3] = 0; changed += 1; }
+        } else if (d[o + 3] === 0) {
+          d[o] = 239; d[o + 1] = 68; d[o + 2] = 68; d[o + 3] = 148; changed += 1;
+        }
+      }
+      if (!changed) {
+        maskUndoStack.pop();
+        statusText.textContent = '이미 그렇게 골라져 있습니다.';
+        refreshMaskPresence();
+        return;
+      }
+      maskCtx.putImageData(cur, 0, 0);
+      refreshMaskPresence();
+    };
+
+    const loadSource = async (item, { keepPrompts = false } = {}) => {
       if (!item) return;
       const src = item.dataUrl || item.url || fileUrlFromPath(item.path);
       if (!src) return;
@@ -3234,78 +3743,242 @@
           width: img.naturalWidth,
           height: img.naturalHeight
         };
+        cachedFigureAlpha = null;
+        const off = document.createElement('canvas');
+        off.width = img.naturalWidth;
+        off.height = img.naturalHeight;
+        const oCtx = off.getContext('2d');
+        oCtx.drawImage(img, 0, 0);
+        sourceImgData = oCtx.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
+
         srcImg.src = src;
         srcEmpty.hidden = true;
         imgWrap.style.display = 'inline-flex';
+        srcZoom = 1; srcPanX = 0; srcPanY = 0;
+        applySrcTransform();
+
         maskCanvas.width = img.naturalWidth;
         maskCanvas.height = img.naturalHeight;
-        clearMask();
+        maskUndoStack.length = 0;
+        maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+        refreshMaskPresence();
         maskCanvas.style.display = getPurpose() === 'inpaint' ? 'block' : 'none';
 
         q('#wbI2ISourceInfo').textContent = `${sourceItem.name} · ${sourceItem.width}×${sourceItem.height}`;
         syncSizePlan();
 
-        const embedded = await extractEmbeddedPrompt({ ...sourceItem, embeddedPrompt: item.embeddedPrompt || '' });
-        if (embedded) {
-          origPromptEl.value = embedded;
+        if (!keepPrompts) {
+          const embedded = await extractEmbeddedPrompt({ ...sourceItem, embeddedPrompt: item.embeddedPrompt || '' });
+          origPromptEl.value = embedded || '';
           sendPromptDirty = false;
           syncSendPrompt(true);
-          statusText.textContent = '그림에서 원래 프롬프트를 불러왔습니다. 필요한 부분만 수정하고 [그리기]를 누르세요.';
-        } else {
-          origPromptEl.value = '';
-          sendPromptDirty = false;
-          syncSendPrompt(true);
-          statusText.textContent = '이 그림에는 생성 정보가 없습니다. 어떤 그림인지 직접 적어 주세요.';
+          statusText.textContent = embedded
+            ? '그림에서 원래 프롬프트를 불러왔습니다. 필요한 부분만 수정하고 [그리기]를 누르세요.'
+            : '이 그림에는 생성 정보가 없습니다. 어떤 그림인지 직접 적어 주세요.';
         }
       } catch (err) {
         toast(`그림 불러오기 실패: ${err.message || err}`);
       }
     };
 
-    // Mask painting interaction
+    // Mask brush / eraser / wand + zoom & pan interaction
     let paintingMask = false;
+    let panningSrc = false;
+    let panStartX = 0, panStartY = 0, panOrigX = 0, panOrigY = 0;
+    const spaceHeld = { active: false };
+
+    const setMaskTool = (tool) => {
+      maskTool = tool;
+      q('#wbI2IToolBrush').classList.toggle('primary', tool === 'brush');
+      q('#wbI2IToolEraser').classList.toggle('primary', tool === 'eraser');
+      q('#wbI2IToolWand').classList.toggle('primary', tool === 'wand');
+      q('#wbI2IBrushSizeWrap').style.display = tool === 'wand' ? 'none' : 'inline-flex';
+      q('#wbI2IWandTolWrap').style.display = tool === 'wand' ? 'inline-flex' : 'none';
+      maskCanvas.style.cursor = tool === 'wand' ? 'crosshair' : 'crosshair';
+    };
+
     const paintMaskPt = (e) => {
       const rect = maskCanvas.getBoundingClientRect();
       if (rect.width < 4 || rect.height < 4) return;
       const x = ((e.clientX - rect.left) / rect.width) * maskCanvas.width;
       const y = ((e.clientY - rect.top) / rect.height) * maskCanvas.height;
-      const brushCss = Number(q('#wbI2IMaskBrush').value) || 44;
+      const brushCss = Number(q('#wbI2IMaskBrush').value) || 48;
       const radius = (brushCss / 2) * (maskCanvas.width / rect.width);
       maskCtx.save();
-      maskCtx.globalCompositeOperation = maskTool === 'erase' ? 'destination-out' : 'source-over';
+      maskCtx.globalCompositeOperation = maskTool === 'eraser' ? 'destination-out' : 'source-over';
       maskCtx.fillStyle = 'rgba(239, 68, 68, 0.58)';
       maskCtx.beginPath();
       maskCtx.arc(x, y, Math.max(2, radius), 0, Math.PI * 2);
       maskCtx.fill();
       maskCtx.restore();
-      if (maskTool === 'paint') hasPaintedMask = true;
     };
+
+    const srcStage = q('#wbI2ISourceStage');
+    srcStage.addEventListener('wheel', e => {
+      if (!sourceItem) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.15 : 0.87;
+      srcZoom = Math.max(0.5, Math.min(10, srcZoom * factor));
+      applySrcTransform();
+    }, { passive: false });
+    srcStage.addEventListener('contextmenu', e => e.preventDefault());
+    srcStage.addEventListener('pointerdown', e => {
+      if (!sourceItem) return;
+      const shouldPan = e.button === 1 || e.button === 2 || spaceHeld.active || getPurpose() !== 'inpaint';
+      if (shouldPan) {
+        panningSrc = true;
+        panStartX = e.clientX; panStartY = e.clientY;
+        panOrigX = srcPanX; panOrigY = srcPanY;
+        srcStage.setPointerCapture(e.pointerId);
+      }
+    });
+    srcStage.addEventListener('pointermove', e => {
+      if (!panningSrc) return;
+      srcPanX = panOrigX + (e.clientX - panStartX);
+      srcPanY = panOrigY + (e.clientY - panStartY);
+      applySrcTransform();
+    });
+    srcStage.addEventListener('pointerup', () => { panningSrc = false; });
+
+    dlg.addEventListener('keydown', e => { if (e.code === 'Space' && document.activeElement?.tagName !== 'TEXTAREA' && document.activeElement?.tagName !== 'INPUT') spaceHeld.active = true; });
+    dlg.addEventListener('keyup', e => { if (e.code === 'Space') spaceHeld.active = false; });
+
     maskCanvas.addEventListener('pointerdown', e => {
-      if (getPurpose() !== 'inpaint') return;
+      if (getPurpose() !== 'inpaint' || !sourceItem) return;
+      if (e.button === 1 || e.button === 2 || spaceHeld.active) return;
+      e.stopPropagation();
+      if (maskTool === 'wand') {
+        if (!sourceImgData) return;
+        const rect = maskCanvas.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) / rect.width) * maskCanvas.width;
+        const py = ((e.clientY - rect.top) / rect.height) * maskCanvas.height;
+        const tol = Number(q('#wbI2IWandTol').value) || 32;
+        const region = floodFillWandMask(sourceImgData, maskCanvas.width, maskCanvas.height, px, py, tol, 2);
+        applyMaskBitmap(region, e.ctrlKey || e.metaKey);
+        statusText.textContent = (e.ctrlKey || e.metaKey) ? '비슷한 색 영역을 뺐습니다.' : '비슷한 색 영역을 골랐습니다. 다른 곳을 클릭해 추가할 수 있습니다.';
+        return;
+      }
+      pushMaskUndo();
       paintingMask = true;
       maskCanvas.setPointerCapture(e.pointerId);
       paintMaskPt(e);
+      refreshMaskPresence();
     });
     maskCanvas.addEventListener('pointermove', e => {
       if (paintingMask) paintMaskPt(e);
     });
-    maskCanvas.addEventListener('pointerup', () => { paintingMask = false; });
+    maskCanvas.addEventListener('pointerup', () => {
+      if (paintingMask) {
+        paintingMask = false;
+        refreshMaskPresence();
+      }
+    });
 
     q('#wbI2IMaskBrush').addEventListener('input', e => { q('#wbI2IMaskBrushVal').textContent = e.target.value; });
-    q('#wbI2IMaskPaintBtn').addEventListener('click', () => {
-      maskTool = 'paint';
-      q('#wbI2IMaskPaintBtn').classList.add('primary');
-      q('#wbI2IMaskEraseBtn').classList.remove('primary');
+    q('#wbI2IWandTol').addEventListener('input', e => { q('#wbI2IWandTolVal').textContent = e.target.value; });
+    q('#wbI2IToolBrush').addEventListener('click', () => setMaskTool('brush'));
+    q('#wbI2IToolEraser').addEventListener('click', () => setMaskTool('eraser'));
+    q('#wbI2IToolWand').addEventListener('click', () => setMaskTool('wand'));
+    q('#wbI2IMaskUndoBtn').addEventListener('click', () => {
+      const prev = maskUndoStack.pop();
+      if (!prev) return;
+      maskCtx.putImageData(prev, 0, 0);
+      refreshMaskPresence();
     });
-    q('#wbI2IMaskEraseBtn').addEventListener('click', () => {
-      maskTool = 'erase';
-      q('#wbI2IMaskEraseBtn').classList.add('primary');
-      q('#wbI2IMaskPaintBtn').classList.remove('primary');
+    q('#wbI2IMaskClearBtn').addEventListener('click', () => clearMask(true));
+    q('#wbI2IMaskFitBtn').addEventListener('click', () => { srcZoom = 1; srcPanX = 0; srcPanY = 0; applySrcTransform(); });
+    q('#wbI2IShowMaskChk').addEventListener('change', refreshMaskPresence);
+
+    const pickFigureOrBg = async (selectBackground) => {
+      if (!sourceItem) return;
+      const figBtn = q('#wbI2IPickFigureBtn');
+      const bgBtn = q('#wbI2IPickBgBtn');
+      figBtn.disabled = true; bgBtn.disabled = true;
+      try {
+        if (!cachedFigureAlpha) {
+          statusText.textContent = '배경 지우기 모델로 인물과 배경을 나누는 중입니다…';
+          const res = await wbApi().bgRemove({
+            imagePath: sourceItem.path && !sourceItem.dataUrl ? sourceItem.path : '',
+            dataUrl: sourceItem.dataUrl || '',
+            modelKind: 'isnet-anime',
+            tidy: true
+          });
+          const aImg = await loadHtmlImage(res.alphaDataUrl);
+          const ac = document.createElement('canvas');
+          ac.width = sourceItem.width;
+          ac.height = sourceItem.height;
+          const actx = ac.getContext('2d');
+          actx.drawImage(aImg, 0, 0, sourceItem.width, sourceItem.height);
+          cachedFigureAlpha = actx.getImageData(0, 0, sourceItem.width, sourceItem.height);
+        }
+        const total = sourceItem.width * sourceItem.height;
+        const boolArr = new Uint8Array(total);
+        const ad = cachedFigureAlpha.data;
+        for (let i = 0; i < total; i += 1) {
+          const v = ad[i * 4];
+          boolArr[i] = selectBackground ? (v < 128 ? 1 : 0) : (v >= 128 ? 1 : 0);
+        }
+        applyMaskBitmap(boolArr, false);
+        statusText.textContent = selectBackground ? '배경을 골랐습니다.' : '인물을 골랐습니다.';
+      } catch (err) {
+        statusText.textContent = `선택 실패: ${err.message || err}`;
+      } finally {
+        figBtn.disabled = false; bgBtn.disabled = false;
+      }
+    };
+    q('#wbI2IPickFigureBtn').addEventListener('click', () => pickFigureOrBg(false));
+    q('#wbI2IPickBgBtn').addEventListener('click', () => pickFigureOrBg(true));
+
+    q('#wbI2ILoadMaskBtn').addEventListener('click', async () => {
+      if (!sourceItem) return;
+      const picked = await wbApi()?.pickImageFile?.();
+      if (!picked?.ok) return;
+      try {
+        const mImg = await loadHtmlImage(picked.url);
+        const srcRatio = sourceItem.width / sourceItem.height;
+        const mRatio = mImg.naturalWidth / mImg.naturalHeight;
+        if (Math.abs(srcRatio - mRatio) / Math.max(srcRatio, mRatio) > 0.02) {
+          toast(`마스크 비율(${mImg.naturalWidth}×${mImg.naturalHeight})이 그림(${sourceItem.width}×${sourceItem.height})과 다릅니다.`);
+          return;
+        }
+        const mc = document.createElement('canvas');
+        mc.width = sourceItem.width;
+        mc.height = sourceItem.height;
+        const mctx = mc.getContext('2d');
+        mctx.drawImage(mImg, 0, 0, mc.width, mc.height);
+        const md = mctx.getImageData(0, 0, mc.width, mc.height).data;
+        const total = mc.width * mc.height;
+        const boolArr = new Uint8Array(total);
+        let hasAlpha = false;
+        for (let i = 3; i < md.length; i += 4) { if (md[i] < 250) { hasAlpha = true; break; } }
+        let count = 0;
+        for (let i = 0; i < total; i += 1) {
+          const o = i * 4;
+          const lum = hasAlpha ? md[o + 3] : (md[o] * 0.299 + md[o + 1] * 0.587 + md[o + 2] * 0.114);
+          if (lum > 127) { boolArr[i] = 1; count += 1; }
+        }
+        if (!count) {
+          toast('불러온 마스크에 흰색(또는 칠한) 영역이 없습니다.');
+          return;
+        }
+        pushMaskUndo();
+        maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+        const cur = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+        for (let i = 0; i < total; i += 1) {
+          if (boolArr[i]) {
+            const o = i * 4;
+            cur.data[o] = 239; cur.data[o + 1] = 68; cur.data[o + 2] = 68; cur.data[o + 3] = 148;
+          }
+        }
+        maskCtx.putImageData(cur, 0, 0);
+        refreshMaskPresence();
+        statusText.textContent = `마스크를 불러왔습니다 (${Math.round((count / total) * 100)}% 칠해짐).`;
+      } catch (err) {
+        toast(`마스크 불러오기 실패: ${err.message || err}`);
+      }
     });
-    q('#wbI2IMaskClearBtn').addEventListener('click', clearMask);
 
     // Drag & drop onto source pane
-    const srcStage = q('#wbI2ISourceStage');
     srcStage.addEventListener('dragover', e => { e.preventDefault(); });
     srcStage.addEventListener('drop', async e => {
       e.preventDefault();
@@ -3325,24 +3998,49 @@
       if (picked?.ok) await loadSource(picked);
     });
 
+    const resetDetailToAuto = () => {
+      q('#wbI2IInpaintAutoBtn').click();
+      q('#wbI2IResizeAutoBtn').click();
+      q('#wbI2ISampAutoBtn').click();
+      q('#wbI2IRefinerOffBtn').click();
+      q('#wbI2IDynOnBtn').click();
+    };
+
     q('#wbI2IModeSimple').addEventListener('click', () => {
       q('#wbI2IModeSimple').classList.add('is-active');
       q('#wbI2IModeDetail').classList.remove('is-active');
       q('#wbI2IDetailSection').hidden = true;
-      q('#wbI2IDetailIntro').hidden = true;
+      q('#wbI2IModeNote').textContent = '자주 쓰는 설정만 보여 줍니다. 나머지는 프로그램이 정합니다.';
+      resetDetailToAuto();
     });
     q('#wbI2IModeDetail').addEventListener('click', () => {
       q('#wbI2IModeDetail').classList.add('is-active');
       q('#wbI2IModeSimple').classList.remove('is-active');
       q('#wbI2IDetailSection').hidden = false;
-      q('#wbI2IDetailIntro').hidden = false;
+      q('#wbI2IModeNote').textContent = 'ComfyUI/WebUI와 같은 설정을 아래에 더 보여 줍니다. 묶음마다 프로그램이 정하거나 직접 정합니다.';
     });
 
-    q('#wbI2IHelpBtn').addEventListener('click', () => {
-      toast('① 그림을 고르고 ② 다듬기·분위기 바꾸기·부분 수정·많이 바꾸기 중 하나를 선택한 뒤 [그리기]를 누르세요. [상세]에서 샘플러·스텝·시드까지 제어할 수 있습니다.');
+    // Help buttons
+    q('#wbI2IHelpBtn').addEventListener('click', () => openImg2ImgHelpDialog('tour'));
+    q('#wbI2IPicHelp').addEventListener('click', () => openImg2ImgHelpDialog('tour'));
+    q('#wbI2IHowHelp').addEventListener('click', () => {
+      const p = getPurpose();
+      openImg2ImgHelpDialog(p === 'inpaint' && isEraseMode() ? 'erase' : p);
     });
+    q('#wbI2IHelpInpaint').addEventListener('click', () => openImg2ImgHelpDialog('detail'));
+    q('#wbI2IHelpResize').addEventListener('click', () => openImg2ImgHelpDialog('detail'));
+    q('#wbI2IHelpSampling').addEventListener('click', () => openImg2ImgHelpDialog('detail'));
+    q('#wbI2IHelpRefiner').addEventListener('click', () => openImg2ImgHelpDialog('detail'));
+    q('#wbI2IHelpDynamic').addEventListener('click', () => openImg2ImgHelpDialog('detail'));
 
-    dlg.querySelectorAll('input[name="wbI2IPurpose"]').forEach(r => r.addEventListener('change', syncPurposeAndSampling));
+    dlg.querySelectorAll('input[name="wbI2IPurpose"]').forEach(r => r.addEventListener('change', () => {
+      strengthByUser = false;
+      syncPurposeAndSampling();
+    }));
+    dlg.querySelectorAll('input[name="wbI2IEraseMode"]').forEach(r => r.addEventListener('change', () => {
+      strengthByUser = false;
+      syncPurposeAndSampling();
+    }));
     dlg.querySelectorAll('input[name="wbI2ISizeChoice"]').forEach(r => r.addEventListener('change', syncSizePlan));
     dlg.querySelectorAll('input[name="wbI2IUpscaleMode"]').forEach(r => r.addEventListener('change', syncSizePlan));
     modelSelect.addEventListener('change', () => {
@@ -3363,10 +4061,32 @@
     });
     q('#wbI2ITranslateBtn').addEventListener('click', translateAndComposePrompt);
 
-    denoiseRange.addEventListener('input', () => { denoiseNum.value = Number(denoiseRange.value).toFixed(2); });
+    denoiseRange.addEventListener('input', () => {
+      strengthByUser = true;
+      denoiseNum.value = Number(denoiseRange.value).toFixed(2);
+    });
     denoiseNum.addEventListener('input', () => {
-      const v = Math.max(0.05, Math.min(1.0, Number(denoiseNum.value) || 0.4));
+      strengthByUser = true;
+      const v = Math.max(0.10, Math.min(1.0, Number(denoiseNum.value) || 0.4));
       denoiseRange.value = String(v);
+    });
+
+    // Detail groups toggles
+    const setInpaintControlsDisabled = (dis) => {
+      ['#wbI2IMaskedContent', '#wbI2IInpaintArea', '#wbI2IInpaintPadding', '#wbI2IMaskBlur', '#wbI2IInpaintInvert', '#wbI2ISoftInpainting'].forEach(sel => {
+        q(sel).disabled = dis;
+      });
+    };
+    q('#wbI2IInpaintAutoBtn').addEventListener('click', () => {
+      q('#wbI2IInpaintAutoBtn').classList.add('is-active');
+      q('#wbI2IInpaintManualBtn').classList.remove('is-active');
+      setInpaintControlsDisabled(true);
+      syncEraseBox();
+    });
+    q('#wbI2IInpaintManualBtn').addEventListener('click', () => {
+      q('#wbI2IInpaintManualBtn').classList.add('is-active');
+      q('#wbI2IInpaintAutoBtn').classList.remove('is-active');
+      setInpaintControlsDisabled(false);
     });
 
     q('#wbI2IResizeAutoBtn').addEventListener('click', () => {
@@ -3380,20 +4100,45 @@
       q('#wbI2IResizeAutoBtn').classList.remove('is-active');
       q('#wbI2IResizeModeSelect').disabled = false;
     });
+
     q('#wbI2ISampAutoBtn').addEventListener('click', () => {
       q('#wbI2ISampAutoBtn').classList.add('is-active');
       q('#wbI2ISampManualBtn').classList.remove('is-active');
-      ['#wbI2ISamplerSelect', '#wbI2ISchedulerSelect', '#wbI2IStepsInput', '#wbI2ICfgInput'].forEach(sel => {
-        q(sel).disabled = true;
-      });
+      ['#wbI2ISamplerSelect', '#wbI2ISchedulerSelect', '#wbI2IStepsInput', '#wbI2ICfgInput'].forEach(sel => { q(sel).disabled = true; });
       syncPurposeAndSampling();
     });
     q('#wbI2ISampManualBtn').addEventListener('click', () => {
       q('#wbI2ISampManualBtn').classList.add('is-active');
       q('#wbI2ISampAutoBtn').classList.remove('is-active');
-      ['#wbI2ISamplerSelect', '#wbI2ISchedulerSelect', '#wbI2IStepsInput', '#wbI2ICfgInput'].forEach(sel => {
-        q(sel).disabled = false;
-      });
+      ['#wbI2ISamplerSelect', '#wbI2ISchedulerSelect', '#wbI2IStepsInput', '#wbI2ICfgInput'].forEach(sel => { q(sel).disabled = false; });
+    });
+    q('#wbI2ICfgInput').addEventListener('input', () => {
+      const cfgVal = Number(q('#wbI2ICfgInput').value) || 1;
+      const negNote = q('#wbI2INegNote');
+      negNote.hidden = Math.abs(cfgVal - 1) > 0.01;
+      negNote.textContent = '지금 설정은 유도 강도(CFG)가 1이라 네거티브를 거의 읽지 않습니다.';
+    });
+
+    q('#wbI2IRefinerOffBtn').addEventListener('click', () => {
+      q('#wbI2IRefinerOffBtn').classList.add('is-active');
+      q('#wbI2IRefinerOnBtn').classList.remove('is-active');
+      refinerSelect.disabled = true;
+      q('#wbI2IRefinerSwitch').disabled = true;
+    });
+    q('#wbI2IRefinerOnBtn').addEventListener('click', () => {
+      q('#wbI2IRefinerOnBtn').classList.add('is-active');
+      q('#wbI2IRefinerOffBtn').classList.remove('is-active');
+      refinerSelect.disabled = false;
+      q('#wbI2IRefinerSwitch').disabled = false;
+    });
+
+    q('#wbI2IDynOffBtn').addEventListener('click', () => {
+      q('#wbI2IDynOffBtn').classList.add('is-active');
+      q('#wbI2IDynOnBtn').classList.remove('is-active');
+    });
+    q('#wbI2IDynOnBtn').addEventListener('click', () => {
+      q('#wbI2IDynOnBtn').classList.add('is-active');
+      q('#wbI2IDynOffBtn').classList.remove('is-active');
     });
 
     if (typeof wbApi()?.onImg2ImgProgress === 'function') {
@@ -3408,20 +4153,27 @@
     const executeRun = async (overrideDenoise = null) => {
       if (busy) return;
       if (!sourceItem) { toast('먼저 바꿀 그림을 선택해 주세요.'); return; }
+      const purpose = getPurpose();
+      const erase = isEraseMode();
       const chgTrim = changePromptEl.value.trim();
-      const needAutoTranslate =
-        (Img2Img.hasKorean(chgTrim) && chgTrim !== lastTranslatedChange) ||
-        Img2Img.hasKorean(sendPromptEl.value) ||
-        (Img2Img.hasKorean(origPromptEl.value) && !sendPromptDirty) ||
-        (chgTrim && !sendPromptDirty);
-      if (needAutoTranslate) {
-        const translatedOk = await translateAndComposePrompt();
-        if (!translatedOk) return;
+
+      if (!erase) {
+        const needAutoTranslate =
+          (Img2Img.hasKorean(chgTrim) && chgTrim !== lastTranslatedChange) ||
+          Img2Img.hasKorean(sendPromptEl.value) ||
+          (Img2Img.hasKorean(origPromptEl.value) && !sendPromptDirty) ||
+          (chgTrim && !sendPromptDirty);
+        if (needAutoTranslate) {
+          const translatedOk = await translateAndComposePrompt();
+          if (!translatedOk) return;
+        }
       }
 
-      const purpose = getPurpose();
       const mInfo = selectedModelInfo();
-      const prompt = (sendPromptEl.value || origPromptEl.value || '').trim();
+      let prompt = (sendPromptEl.value || (purpose === 'inpaint' ? Img2Img.styleOf(origPromptEl.value) : origPromptEl.value) || '').trim();
+      if (erase && !prompt) {
+        prompt = Img2Img.styleOf(origPromptEl.value) || 'high quality, seamless natural texture';
+      }
       if (!prompt) {
         toast('원래 설명 또는 보낼 프롬프트를 입력해 주세요.');
         origPromptEl.focus();
@@ -3432,15 +4184,23 @@
         toast('프롬프트에 한글이 남아 있습니다.');
         return;
       }
+
       let maskDataUrl = '';
       if (purpose === 'inpaint') {
-        maskDataUrl = exportMaskDataUrl();
+        if (q('#wbI2IInpaintInvert').checked && !erase) {
+          // If invert is on, ensure there's painted figure mask
+          maskDataUrl = exportMaskDataUrl();
+        } else {
+          maskDataUrl = exportMaskDataUrl();
+        }
         if (!maskDataUrl) {
-          toast('부분 수정을 위해 오른쪽 위 그림에 수정할 영역을 칠해 주세요.');
+          toast('바꿀 부분을 먼저 붓이나 요술봉·인물 선택으로 칠해 주세요.');
           return;
         }
       }
+
       if (overrideDenoise !== null) {
+        strengthByUser = true;
         denoiseNum.value = overrideDenoise.toFixed(2);
         denoiseRange.value = String(overrideDenoise.toFixed(2));
       }
@@ -3456,6 +4216,13 @@
           imagePath: sourceItem.path && !sourceItem.dataUrl ? sourceItem.path : '',
           dataUrl: sourceItem.dataUrl || (sourceItem.path ? '' : await itemToDataUrl(sourceItem)),
           maskDataUrl,
+          eraseMode: erase,
+          maskedContent: isInpaintAuto() ? 'original' : q('#wbI2IMaskedContent').value,
+          inpaintArea: isInpaintAuto() ? 'only_masked' : q('#wbI2IInpaintArea').value,
+          inpaintPadding: isInpaintAuto() ? 0 : (Number(q('#wbI2IInpaintPadding').value) || 0),
+          inpaintInvert: isInpaintAuto() ? false : (!erase && Boolean(q('#wbI2IInpaintInvert').checked)),
+          softInpainting: isInpaintAuto() ? false : Boolean(q('#wbI2ISoftInpainting').checked),
+          maskBlur: isInpaintAuto() ? 8 : (Number(q('#wbI2IMaskBlur').value) || 8),
           origWidth: sourceItem.width,
           origHeight: sourceItem.height,
           purpose,
@@ -3466,10 +4233,10 @@
           upscaler: upscalerSelect.value || '',
           hiresDenoise: Number(q('#wbI2IHiresDenoise').value) || 0.35,
           hiresSteps: Number(q('#wbI2IHiresSteps').value) || 0,
+          originalPrompt: origPromptEl.value.trim(),
           prompt,
           negative: negativeEl.value.trim(),
           denoise: Number(denoiseNum.value) || 0.4,
-          maskBlur: Number(q('#wbI2IMaskBlur').value) || 8,
           resizeMode: isResizeAuto() ? 'preserve' : q('#wbI2IResizeModeSelect').value,
           samplingAuto: isSamplingAuto(),
           sampler: q('#wbI2ISamplerSelect').value,
@@ -3477,7 +4244,11 @@
           steps: Number(q('#wbI2IStepsInput').value) || 30,
           cfg: Number(q('#wbI2ICfgInput').value) || 3.5,
           seed: seedVal,
-          randomSeed: seedVal === null
+          randomSeed: seedVal === null,
+          refinerEnabled: isRefinerOn(),
+          refinerModel: isRefinerOn() ? (refinerSelect.value || '') : '',
+          refinerSwitch: Number(q('#wbI2IRefinerSwitch').value) || 0.8,
+          dynamicPrompts: isDynamicOn()
         });
         resultItem = {
           path: res.path,
@@ -3493,13 +4264,13 @@
         resImg.hidden = false;
         resEmpty.hidden = true;
         progressEl.hidden = true;
-        statusText.textContent = `완료: ${res.name} · ${res.width}×${res.height} · seed ${res.seed} · denoise ${res.denoise.toFixed(2)} (${(res.durationMs / 1000).toFixed(1)}s)`;
+        statusText.textContent = `다 그렸습니다 · ${res.name} (${res.width}×${res.height}) · seed ${res.seed} · ${(res.durationMs / 1000).toFixed(1)}s`;
         await hooks().loadGallery?.();
       } catch (err) {
         progressEl.hidden = true;
         statusText.textContent = /aborted|중단|취소/i.test(String(err.message || err))
           ? 'img2img 작업이 취소되었습니다.'
-          : `실패: ${err.message || err}`;
+          : `그리지 못했습니다: ${err.message || err}`;
       } finally {
         setBusy(false);
       }
@@ -3526,7 +4297,7 @@
           saveAs: true
         });
         if (!saved?.canceled) {
-          toast(`저장되었습니다: ${saved.name}`);
+          toast(`저장했습니다: ${saved.name}`);
           await hooks().loadGallery?.();
         }
       } catch (err) {
@@ -3535,8 +4306,8 @@
     });
     q('#wbI2IReuseBtn').addEventListener('click', async () => {
       if (!resultItem) return;
-      await loadSource({ ...resultItem, embeddedPrompt: sendPromptEl.value || origPromptEl.value });
-      toast('생성된 결과를 새 원본으로 불러왔습니다.');
+      await loadSource({ ...resultItem }, { keepPrompts: true });
+      toast('결과 그림을 불러왔습니다. 이어서 수정할 수 있습니다.');
     });
     q('#wbI2IUpscaleBtn').addEventListener('click', () => {
       if (!resultItem) return;
@@ -3562,15 +4333,16 @@
     dlg.showModal();
 
     const applyFallbackCatalog = () => {
+      catalogModels = [
+        { name: 'moss_image_sft_int8_convrot.safetensors', label: 'moss_image_sft_int8_convrot.safetensors (MOSS)', family: 'moss' },
+        { name: 'anima-base-v1.0.safetensors', label: 'anima-base-v1.0.safetensors (Anima)', family: 'anima' }
+      ];
       modelSelect.textContent = '';
-      for (const [val, lbl, fam] of [
-        ['moss_image_sft_int8_convrot.safetensors', 'moss_image_sft_int8_convrot.safetensors (MOSS 기본)', 'moss'],
-        ['anima-base-v1.0.safetensors', 'anima-base-v1.0.safetensors (Anima)', 'anima']
-      ]) {
+      for (const m of catalogModels) {
         const opt = document.createElement('option');
-        opt.value = val;
-        opt.textContent = lbl;
-        opt.dataset.family = fam;
+        opt.value = m.name;
+        opt.textContent = m.label;
+        opt.dataset.family = m.family;
         modelSelect.append(opt);
       }
       upscalerSelect.textContent = '';
@@ -3597,8 +4369,9 @@
     try {
       const catalog = await wbApi().img2imgCatalog();
       if (!catalog?.ok) throw new Error(catalog?.error || '모델 목록 응답이 올바르지 않습니다.');
+      catalogModels = Array.isArray(catalog.models) ? catalog.models : [];
       modelSelect.textContent = '';
-      for (const m of (catalog.models || [])) {
+      for (const m of catalogModels) {
         const opt = document.createElement('option');
         opt.value = m.name;
         opt.textContent = m.label || m.name;

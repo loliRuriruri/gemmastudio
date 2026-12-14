@@ -228,8 +228,15 @@ test('img2img-workflow computes TagCanvas-style presets, size plans, prompt comb
   assert.equal(inpaintPlan.drawWidth, 1600);
   assert.equal(inpaintPlan.needsHiresPass, false);
 
-  // Prompt combining
-  assert.equal(Img2Img.combinePrompts('1girl, silver hair', '1girl, blue eyes, silver_hair', 'tag'), '1girl, silver hair, blue eyes');
+  // Prompt combining (TagCanvas (tag:1.2) emphasis + removeTags)
+  assert.equal(
+    Img2Img.combinePrompts('1girl, silver hair', '1girl, blue eyes, silver_hair', 'tag'),
+    '(1girl:1.2), (silver hair:1.2), blue eyes'
+  );
+  assert.equal(
+    Img2Img.combinePrompts('rain, overcast sky', '1girl, cafe, sunny, clear_sky', 'tag', ['sunny', 'clear_sky']),
+    '(rain:1.2), (overcast sky:1.2), 1girl, cafe'
+  );
   assert.equal(Img2Img.combinePrompts('warm sunset lighting', 'sitting in a red chair', 'natural'), 'warm sunset lighting. sitting in a red chair');
 
   // MOSS 2-pass hires graph
@@ -349,4 +356,87 @@ test('img2img-workflow handles MossYume/NoctQ detection, Korean prompt translati
     'NoctQ_V4_int8_convrot.safetensors'
   ]);
   assert.equal(filtered.find(x => x.name === 'NoctQ_V4_int8_convrot.safetensors')?.family, 'qwen');
+});
+
+test('img2img-workflow parity: 18 STYLE_CHIPS, RESIZE_MODES, styleOf, Refiner, Outpaint fill, DynamicPrompts, and UI parity', () => {
+  const Img2Img = require(path.join(srcDir, 'img2img-workflow.js'));
+  const DynamicPrompts = require(path.join(srcDir, 'dynamic-prompts.js'));
+  const uiJs = fs.readFileSync(path.join(srcDir, 'image-workbench-ui.js'), 'utf8');
+
+  assert.equal(Img2Img.STYLE_CHIPS.length, 18);
+  assert.equal(Img2Img.styleChipText('수채화', 'tag'), 'watercolor_(medium)');
+  assert.equal(Img2Img.styleChipText('수채화', 'natural'), 'watercolor painting');
+
+  assert.deepEqual(Img2Img.RESIZE_MODES.map(m => m.id), ['just_resize', 'crop', 'fill', 'preserve']);
+
+  const extractedStyle = Img2Img.styleOf('masterpiece, best quality, 1girl, cafe, sunny, watercolor_(medium), by alice');
+  assert.match(extractedStyle, /masterpiece/);
+  assert.match(extractedStyle, /watercolor_\(medium\)/);
+  assert.match(extractedStyle, /by alice/);
+  assert.doesNotMatch(extractedStyle, /1girl|cafe|sunny/);
+
+  const inpaintAns = Img2Img.parsePromptComposeAnswer(
+    '{"add": ["long_silver_hair"], "gone": ["brown_hair"], "repaint": true}',
+    { originalPrompt: 'masterpiece, 1girl, brown_hair, watercolor_(medium)', dialect: 'tag', purpose: 'inpaint' }
+  );
+  assert.equal(inpaintAns.repaint, true);
+  assert.match(inpaintAns.prompt, /\(long_silver_hair:1\.2\)/);
+  assert.match(inpaintAns.prompt, /watercolor_\(medium\)/);
+  assert.doesNotMatch(inpaintAns.prompt, /brown_hair/);
+
+  const tagAns = Img2Img.parsePromptComposeAnswer(
+    '{"add": ["rain", "wet_window"], "remove": ["sunny"]}',
+    { originalPrompt: '1girl, cafe, sunny', dialect: 'tag', purpose: 'restyle' }
+  );
+  assert.equal(tagAns.prompt, '(rain:1.2), (wet_window:1.2), 1girl, cafe');
+
+  const natAns = Img2Img.parsePromptComposeAnswer(
+    '{"prompt": "A girl sitting in a cozy cafe while rain falls outside."}',
+    { dialect: 'natural', purpose: 'restyle' }
+  );
+  assert.equal(natAns.prompt, 'A girl sitting in a cozy cafe while rain falls outside.');
+
+  // Refiner 2-pass KSamplerAdvanced graph
+  const refinerBuilt = Img2Img.buildImg2ImgGraph({
+    purpose: 'restyle',
+    modelName: 'moss_image_sft_int8_convrot.safetensors',
+    origWidth: 1024,
+    origHeight: 1024,
+    steps: 20,
+    samplingAuto: false,
+    denoise: 0.6,
+    refinerEnabled: true,
+    refinerModel: 'MossYume_v02_int8_convrot.safetensors',
+    refinerSwitch: 0.8,
+    prompt: '{warm|cool} lighting portrait'
+  }, { uploadedImage: 'src.png', prefix: 'Test/Refiner', dynamicPrompts: DynamicPrompts });
+  assert.equal(refinerBuilt.graph['7'].class_type, 'KSamplerAdvanced');
+  assert.equal(refinerBuilt.graph['7b'].class_type, 'KSamplerAdvanced');
+  assert.equal(refinerBuilt.graph['26'].class_type, 'UNETLoader');
+  assert.equal(refinerBuilt.graph['26'].inputs.unet_name, 'MossYume_v02_int8_convrot.safetensors');
+  assert.ok(/warm|cool/.test(refinerBuilt.usedPrompt));
+  assert.doesNotMatch(refinerBuilt.usedPrompt, /\{warm\|cool\}/);
+
+  // Resize fill -> ImagePadForOutpaint when target differs
+  const fillBuilt = Img2Img.buildImg2ImgGraph({
+    purpose: 'restyle',
+    modelName: 'anima-base-v1.0.safetensors',
+    origWidth: 1248,
+    origHeight: 832,
+    targetWidth: 1024,
+    targetHeight: 1024,
+    resizeMode: 'fill',
+    prompt: '1girl'
+  }, { uploadedImage: 'src.png', prefix: 'Test/Fill' });
+  assert.equal(fillBuilt.graph['13b'].class_type, 'ImagePadForOutpaint');
+
+  // UI completeness checks
+  assert.match(uiJs, /wbI2IStyleChipsGrid/);
+  assert.match(uiJs, /wbI2IMaskedContent/);
+  assert.match(uiJs, /wbI2IRefinerModelSelect/);
+  assert.match(uiJs, /wbI2IToolWand/);
+  assert.match(uiJs, /wbI2IPickFigureBtn/);
+  assert.match(uiJs, /openImg2ImgHelpDialog/);
+  assert.match(uiJs, /늘려 맞추기 \(Just resize\)/);
+  assert.match(uiJs, /채워서 맞추기 \(Resize and fill\)/);
 });

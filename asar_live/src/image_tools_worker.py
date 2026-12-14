@@ -26,8 +26,8 @@ def _bg_profile(model_kind, model_path):
         base = os.path.basename(model_path or "").lower()
         kind = "birefnet-lite" if "birefnet" in base else "isnet-anime"
     if kind == "birefnet-lite":
-        return {"id": "birefnet-lite", "fit": "stretch", "normalize": "imagenet", "sigmoid": True}
-    return {"id": "isnet-anime", "fit": "letterbox", "normalize": "unit", "sigmoid": False}
+        return {"id": "birefnet-lite", "fit": "stretch", "normalize": "imagenet", "sigmoid": True, "output": "output_image"}
+    return {"id": "isnet-anime", "fit": "letterbox", "normalize": "unit", "sigmoid": False, "output": "mask"}
 
 
 def _input_size(session):
@@ -124,7 +124,8 @@ def run_bg_remove(args):
     tensor = np.ascontiguousarray(np.transpose(data, (2, 0, 1))[np.newaxis, ...], dtype=np.float32)
 
     in_name = session.get_inputs()[0].name
-    out_name = session.get_outputs()[0].name
+    outputs = session.get_outputs()
+    out_name = next((o.name for o in outputs if o.name == profile.get("output")), outputs[0].name)
     output = np.asarray(session.run([out_name], {in_name: tensor})[0], dtype=np.float32)
 
     if output.ndim < 2 or not np.isfinite(output).all():
@@ -339,6 +340,122 @@ def run_upscale(args):
     })
 
 
+def run_inpaint_prepare(args):
+    import cv2
+    import numpy as np
+    from PIL import Image, ImageFilter, ImageOps
+
+    if not os.path.isfile(args.input):
+        raise FileNotFoundError(f"Input file not found: {args.input}")
+    if not os.path.isfile(args.mask):
+        raise FileNotFoundError(f"Mask file not found: {args.mask}")
+
+    base_img = ImageOps.exif_transpose(Image.open(args.input)).convert("RGB")
+    w, h = base_img.size
+
+    raw_mask = Image.open(args.mask).convert("L")
+    if raw_mask.size != (w, h):
+        raw_mask = raw_mask.resize((w, h), Image.Resampling.NEAREST)
+    hard_mask = raw_mask.point(lambda v: 255 if v > 127 else 0, mode="L")
+
+    if int(args.invert or 0):
+        hard_mask = ImageOps.invert(hard_mask)
+
+    mode = (args.mode or "original").strip().lower()
+    prepared_img = base_img
+    if mode in ("erase", "fill"):
+        # Dilate slightly like TagCanvas removal_mask so object boundary pixels are covered cleanly
+        fill_mask = hard_mask
+        if mode == "erase":
+            k = max(3, int(round(max(w, h) / 100.0)) * 2 + 1)
+            fill_mask = hard_mask.filter(ImageFilter.MaxFilter(size=k))
+        bgr = cv2.cvtColor(np.asarray(base_img, dtype=np.uint8), cv2.COLOR_RGB2BGR)
+        m_u8 = np.asarray(fill_mask, dtype=np.uint8)
+        radius = 7 if mode == "erase" else 5
+        inpainted = cv2.inpaint(bgr, m_u8, radius, cv2.INPAINT_TELEA)
+        prepared_img = Image.fromarray(cv2.cvtColor(inpainted, cv2.COLOR_BGR2RGB), mode="RGB")
+    elif mode == "latent_nothing":
+        arr = np.asarray(base_img, dtype=np.uint8).copy()
+        m_bool = np.asarray(hard_mask, dtype=np.uint8) > 127
+        arr[m_bool] = (128, 128, 128)
+        prepared_img = Image.fromarray(arr, mode="RGB")
+
+    blur = max(0, int(args.blur or 0))
+    soft_mask = hard_mask.filter(ImageFilter.GaussianBlur(radius=blur)) if blur > 0 else hard_mask
+
+    only_masked = bool(int(args.only_masked or 0))
+    bbox = hard_mask.getbbox()
+    meta = {"cropped": False, "x": 0, "y": 0, "w": w, "h": h, "origW": w, "origH": h}
+
+    if only_masked and bbox is not None:
+        pad = int(args.padding or 0)
+        if pad <= 0:
+            pad = max(64, int(round(max(w, h) * 0.2)))
+        x0 = max(0, bbox[0] - pad)
+        y0 = max(0, bbox[1] - pad)
+        x1 = min(w, bbox[2] + pad)
+        y1 = min(h, bbox[3] + pad)
+
+        min_box = 256
+        cw = max(min(w, min_box), x1 - x0)
+        ch = max(min(h, min_box), y1 - y0)
+        # Align crop box toward multiple of 16 while staying inside [0..w, 0..h]
+        cw = min(w, max(16, (cw + 15) // 16 * 16))
+        ch = min(h, max(16, (ch + 15) // 16 * 16))
+        cx = max(0, min(w - cw, (x0 + x1 - cw) // 2))
+        cy = max(0, min(h - ch, (y0 + y1 - ch) // 2))
+
+        if cw < w or ch < h:
+            prepared_img = prepared_img.crop((cx, cy, cx + cw, cy + ch))
+            soft_mask = soft_mask.crop((cx, cy, cx + cw, cy + ch))
+            meta = {"cropped": True, "x": int(cx), "y": int(cy), "w": int(cw), "h": int(ch), "origW": int(w), "origH": int(h)}
+
+    for p in (args.out_image, args.out_mask, args.out_meta):
+        if p:
+            os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+
+    prepared_img.save(args.out_image, format="PNG")
+    soft_mask.convert("RGB").save(args.out_mask, format="PNG")
+    if args.out_meta:
+        with open(args.out_meta, "w", encoding="utf-8") as f:
+            json.dump(meta, f)
+
+    emit({"ok": True, **meta, "mode": mode})
+
+
+def run_inpaint_composite(args):
+    from PIL import Image, ImageFilter, ImageOps
+
+    base = ImageOps.exif_transpose(Image.open(args.base)).convert("RGB")
+    patch = Image.open(args.patch).convert("RGB")
+    mask = Image.open(args.mask).convert("L")
+    with open(args.meta, "r", encoding="utf-8") as f:
+        meta = json.load(f)
+
+    x = int(meta.get("x", 0))
+    y = int(meta.get("y", 0))
+    w = int(meta.get("w", base.width))
+    h = int(meta.get("h", base.height))
+
+    if patch.size != (w, h):
+        patch = patch.resize((w, h), Image.Resampling.LANCZOS)
+    if mask.size != (w, h):
+        mask = mask.resize((w, h), Image.Resampling.BILINEAR)
+
+    if int(args.soft or 0):
+        r = max(2, int(round(max(1, int(args.blur or 8)) * 0.6)))
+        mask = mask.filter(ImageFilter.GaussianBlur(radius=r))
+
+    region_base = base.crop((x, y, x + w, y + h))
+    blended = Image.composite(patch, region_base, mask)
+    out = base.copy()
+    out.paste(blended, (x, y))
+
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    out.save(args.output, format="PNG")
+    emit({"ok": True, "width": out.width, "height": out.height, "output": args.output})
+
+
 def main():
     parser = argparse.ArgumentParser(description="Gemma Studio offline image tools worker")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -362,12 +479,37 @@ def main():
     p_up.add_argument("--fit", choices=("preserve", "crop"), default="preserve")
     p_up.add_argument("--tile", type=int, default=512)
 
+    p_ip = sub.add_parser("inpaint-prepare")
+    p_ip.add_argument("--input", required=True)
+    p_ip.add_argument("--mask", required=True)
+    p_ip.add_argument("--out-image", required=True)
+    p_ip.add_argument("--out-mask", required=True)
+    p_ip.add_argument("--out-meta", required=True)
+    p_ip.add_argument("--mode", choices=("original", "fill", "erase", "latent_nothing"), default="original")
+    p_ip.add_argument("--invert", type=int, default=0)
+    p_ip.add_argument("--blur", type=int, default=8)
+    p_ip.add_argument("--only-masked", type=int, default=1)
+    p_ip.add_argument("--padding", type=int, default=0)
+
+    p_ic = sub.add_parser("inpaint-composite")
+    p_ic.add_argument("--base", required=True)
+    p_ic.add_argument("--patch", required=True)
+    p_ic.add_argument("--mask", required=True)
+    p_ic.add_argument("--meta", required=True)
+    p_ic.add_argument("--output", required=True)
+    p_ic.add_argument("--blur", type=int, default=8)
+    p_ic.add_argument("--soft", type=int, default=0)
+
     args = parser.parse_args()
     try:
         if args.command == "bg-remove":
             run_bg_remove(args)
         elif args.command == "upscale":
             run_upscale(args)
+        elif args.command == "inpaint-prepare":
+            run_inpaint_prepare(args)
+        elif args.command == "inpaint-composite":
+            run_inpaint_composite(args)
     except Exception as exc:
         emit({"ok": False, "error": str(exc)})
         sys.exit(1)

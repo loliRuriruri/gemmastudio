@@ -16,25 +16,64 @@
     restyle: {
       id: 'restyle',
       label: '분위기·그림체 바꾸기',
-      description: '구도는 두고 색감, 조명, 그림체를 새롭게 바꿉니다.',
+      description: '원본 구도를 참고해 색감과 표현을 바꿉니다.',
       tag: { defaultDenoise: 0.55, range: [0.40, 0.65] },
-      natural: { defaultDenoise: 0.75, range: [0.65, 0.85] }
+      natural: { defaultDenoise: 0.80, range: [0.70, 0.85] }
     },
     inpaint: {
       id: 'inpaint',
       label: '부분 수정',
-      description: '그림 위에서 고칠 부분만 칠해서 부분적으로 다시 그립니다.',
+      description: '바꾸고 싶은 곳을 붓으로 칠하거나 요술봉·인물 선택·배경 선택으로 고른 뒤, 바꾸기나 지우기를 고르세요.',
       tag: { defaultDenoise: 0.75, range: [0.55, 0.90] },
-      natural: { defaultDenoise: 0.75, range: [0.50, 0.90] }
+      natural: { defaultDenoise: 0.60, range: [0.50, 0.90] },
+      erase: { defaultDenoise: 0.30, range: [0.20, 0.40] }
     },
     reimagine: {
       id: 'reimagine',
       label: '많이 바꾸기',
-      description: '전체 느낌이나 구도까지 크게 새로 구성합니다.',
+      description: '원본을 참고하되 새로운 그림에 가깝게 만듭니다.',
       tag: { defaultDenoise: 0.75, range: [0.65, 0.85] },
-      natural: { defaultDenoise: 0.85, range: [0.80, 0.95] }
+      natural: { defaultDenoise: 0.90, range: [0.85, 0.95] }
     }
   };
+
+  const STYLE_CHIPS = [
+    { id: 'watercolor', ko: '수채화', en: 'Watercolour', tag: 'watercolor_(medium)', natural: 'watercolor painting' },
+    { id: 'oil', ko: '유화', en: 'Oil painting', tag: 'oil_painting_(medium)', natural: 'oil painting' },
+    { id: 'pencil', ko: '색연필', en: 'Coloured pencil', tag: 'colored_pencil_(medium)', natural: 'colored pencil drawing' },
+    { id: 'ink', ko: '수묵화', en: 'Ink wash', tag: 'ink_wash_painting', natural: 'ink wash painting' },
+    { id: 'sketch', ko: '스케치', en: 'Sketch', tag: 'sketch, monochrome', natural: 'pencil sketch' },
+    { id: 'bw', ko: '흑백', en: 'Black and white', tag: 'monochrome, greyscale', natural: 'black and white' },
+    { id: 'pastel', ko: '파스텔', en: 'Pastel', tag: 'pastel_colors', natural: 'soft pastel colors' },
+    { id: 'cel', ko: '애니 채색', en: 'Anime colouring', tag: 'anime_coloring', natural: 'anime cel shading' },
+    { id: 'retro90', ko: '90년대 애니', en: '1990s anime', tag: '1990s_(style), retro_artstyle', natural: '1990s retro anime style' },
+    { id: 'pixel', ko: '픽셀 아트', en: 'Pixel art', tag: 'pixel_art', natural: 'pixel art' },
+    { id: 'realistic', ko: '실사풍', en: 'Realistic', tag: 'realistic, photorealistic', natural: 'photorealistic photo' },
+    { id: 'ukiyoe', ko: '우키요에', en: 'Ukiyo-e', tag: 'ukiyo-e', natural: 'ukiyo-e woodblock print' },
+    { id: 'night', ko: '밤', en: 'Night', tag: 'night, starry_sky', natural: 'at night' },
+    { id: 'sunset', ko: '노을', en: 'Sunset', tag: 'sunset, orange_sky', natural: 'at sunset' },
+    { id: 'rain', ko: '비', en: 'Rain', tag: 'rain, wet', natural: 'in the rain' },
+    { id: 'snow', ko: '눈 오는 겨울', en: 'Snowy winter', tag: 'snow, winter', natural: 'in a snowy winter' },
+    { id: 'sakura', ko: '벚꽃', en: 'Cherry blossoms', tag: 'cherry_blossoms, petals', natural: 'with cherry blossoms falling' },
+    { id: 'cyberpunk', ko: '사이버펑크', en: 'Cyberpunk', tag: 'cyberpunk, neon_lights', natural: 'cyberpunk city with neon lights' }
+  ];
+
+  const RESIZE_MODES = [
+    { id: 'just_resize', code: 0, label: '늘려 맞추기 (Just resize)' },
+    { id: 'crop', code: 1, label: '잘라서 맞추기 (Crop and resize)' },
+    { id: 'fill', code: 2, label: '채워서 맞추기 (Resize and fill)' },
+    { id: 'preserve', code: 4, label: '비율 지키기 (Preserve aspect ratio)' }
+  ];
+
+  const CHANGE_WEIGHT = 1.2;
+
+  function styleChipText(chipOrId, dialect = 'natural') {
+    const chip = typeof chipOrId === 'string'
+      ? STYLE_CHIPS.find(c => c.id === chipOrId || c.ko === chipOrId)
+      : chipOrId;
+    if (!chip) return '';
+    return dialect === 'tag' ? chip.tag : chip.natural;
+  }
 
   function detectModelFamily(modelName = '', explicitFamily = '') {
     const raw = String(modelName || '').trim();
@@ -96,8 +135,17 @@
     };
   }
 
-  function purposePreset(purpose = 'refine', dialect = 'natural') {
+  function purposePreset(purpose = 'refine', dialect = 'natural', erase = false) {
     const p = PURPOSES[purpose] || PURPOSES.refine;
+    if (purpose === 'inpaint' && erase && p.erase) {
+      return {
+        id: p.id,
+        label: p.label,
+        description: p.description,
+        defaultDenoise: p.erase.defaultDenoise,
+        range: p.erase.range
+      };
+    }
     const d = dialect === 'tag' ? p.tag : p.natural;
     return {
       id: p.id,
@@ -194,26 +242,127 @@
     return 'disabled';
   }
 
-  function combinePrompts(changeText, originalText, dialect = 'natural') {
+  function splitTags(text = '') {
+    const out = [];
+    let buf = '';
+    let depth = 0;
+    const str = String(text || '');
+    for (let i = 0; i < str.length; i += 1) {
+      const ch = str[i];
+      if (ch === '\\' && i + 1 < str.length) {
+        buf += ch + str[i + 1];
+        i += 1;
+        continue;
+      }
+      if ('([{<'.includes(ch)) depth += 1;
+      else if (')]}>'.includes(ch) && depth > 0) depth -= 1;
+      if (ch === ',' && depth === 0) {
+        const clean = buf.trim();
+        if (clean) out.push(clean);
+        buf = '';
+      } else {
+        buf += ch;
+      }
+    }
+    const tail = buf.trim();
+    if (tail) out.push(tail);
+    return out;
+  }
+
+  function tagKey(tag = '') {
+    let s = String(tag || '').trim();
+    const m = /^(?:\(+([^()[\]<>|:,\\]+?)(?::\s*[0-9.]+)?\s*\)+|\[+([^()[\]<>|:,\\]+?)\]+)$/.exec(s);
+    if (m) s = (m[1] || m[2] || s).trim();
+    return s.replace(/\\\(/g, '(').replace(/\\\)/g, ')').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function hasPromptSyntax(text = '') {
+    const s = String(text || '');
+    return /<\s*(?:lora|lyco|hypernet)\s*:|\{\s*[^}]*\|[^}]*\}|__[A-Za-z0-9가-힣_\-./ ]+__|\(\(|\[[^\]]+\]|:\s*-?\d+(?:\.\d+)?\s*\)/.test(s);
+  }
+
+  function literalBrackets(tag = '') {
+    return String(tag || '').replace(/(?<!\\)\(([^():\\]+)(?<!\\)\)/g, '\\($1\\)');
+  }
+
+  function joinNaturalText(first = '', second = '') {
+    const a = String(first || '').trim();
+    const b = String(second || '').trim();
+    if (!a) return b;
+    if (!b) return a;
+    const end = /[.!?。]$/.test(a) ? '' : '.';
+    return `${a}${end} ${b}`;
+  }
+
+  function combinePrompts(changeText, originalText, dialect = 'natural', removeTags = []) {
     const chg = String(changeText || '').trim();
     const orig = String(originalText || '').trim();
+    const removeKeys = new Set((Array.isArray(removeTags) ? removeTags : []).map(tagKey).filter(Boolean));
+
+    if (dialect === 'tag') {
+      const weightedChange = [];
+      const changedKeys = new Set();
+      for (const raw of splitTags(chg)) {
+        const key = tagKey(raw);
+        if (!key || changedKeys.has(key)) continue;
+        changedKeys.add(key);
+        if (hasPromptSyntax(raw) || /^[\[({<]/.test(raw)) {
+          weightedChange.push(raw);
+        } else {
+          const safe = literalBrackets(raw);
+          weightedChange.push(`(${safe}:${CHANGE_WEIGHT})`);
+        }
+      }
+      const keptOrig = [];
+      const seenOrig = new Set();
+      for (const raw of splitTags(orig)) {
+        const key = tagKey(raw);
+        if (!key || changedKeys.has(key) || removeKeys.has(key) || seenOrig.has(key)) continue;
+        seenOrig.add(key);
+        keptOrig.push(raw);
+      }
+      return [...weightedChange, ...keptOrig].join(', ');
+    }
+
     if (chg && !orig) return chg;
     if (orig && !chg) return orig;
-    if (!chg && !orig) return '';
-    if (dialect === 'tag') {
-      const seen = new Set();
-      const out = [];
-      for (const part of `${chg}, ${orig}`.split(',')) {
-        const clean = part.trim();
-        const key = clean.toLowerCase().replace(/_/g, ' ');
-        if (!clean || seen.has(key)) continue;
-        seen.add(key);
-        out.push(clean);
+    return joinNaturalText(chg, orig);
+  }
+
+  const _QUALITY_RE = /^(?:masterpiece|(?:best|high|amazing|great|good|normal|low|worst) quality|very aesthetic|aesthetic|absurdres|highres|high res|lowres|newest|recent|oldest|old|early|mid|late|very awa|score[ _]\d+(?:[ _]up)?|safe|sensitive|nsfw|explicit|questionable|general|year \d{4}|\d{4}s? \(style\)|(?:ultra|highly|very) detailed|detailed|official art|anime coloring|anime screencap|cel shading|flat color|flat colour|monochrome|greyscale|grayscale)$/i;
+  const _SHORT_STYLE_RE = /^(?:[a-z0-9'-]+ ){0,2}style$/i;
+  const _STYLE_KW_RE = /\b(?:art style|style|illustration|illustrated|painting|painted|drawing|drawn|rendered|rendering|shading|shaded|cel|lineart|line art|watercolou?r|oil paint\w*|sketch\w*|photograph\w*|photorealistic|realistic|colou?r palette|palette|dominant colou?rs|colou?r scheme|aesthetic|anime|pixel art|artstyle|ukiyo-e|woodblock|ink wash|medium)\b/i;
+  const _NAMED_ARTIST_RE = /^(?:by|style of) (?:\S+(?: \S+){0,2})$/i;
+  const _ARTWORK_BY_RE = /^(?:in )?(?:the )?(?:artwork|art|illustration|drawing|painting|style)s? by (?:\S+(?: \S+){0,2})$/i;
+  const _SUBJECT_RE = /\b(?:girls?|wom[ae]n|m[ae]n|boys?|lad(?:y|ies)|child(?:ren)?|kids?|person|people|character|figure|she|he|her|his|him|they|their|them|wears?|wearing|holds?|holding|sits?|sitting|stands?|standing)\b/i;
+
+  function styleOf(original = '') {
+    const src = String(original || '').trim();
+    if (!src) return '';
+    const keptTags = [];
+    const seen = new Set();
+    const loras = src.match(/<\s*(?:lora|lyco|locon|loha|lokr)\s*:[^<>]*>/gi) || [];
+    const body = src.replace(/<\s*(?:lora|lyco|locon|loha|lokr)\s*:[^<>]*>/gi, ' ');
+
+    const chunks = body.split(/(?<=[.!?])\s+/);
+    const styleSentences = [];
+    for (const chunk of chunks) {
+      const c = chunk.trim();
+      if (!c) continue;
+      if (splitTags(c).length >= 2) {
+        for (const t of splitTags(c)) {
+          const norm = tagKey(t);
+          if (!norm || seen.has(norm)) continue;
+          if (_QUALITY_RE.test(norm) || _SHORT_STYLE_RE.test(norm) || _NAMED_ARTIST_RE.test(norm) || _ARTWORK_BY_RE.test(norm) || _STYLE_KW_RE.test(norm)) {
+            seen.add(norm);
+            keptTags.push(t.trim());
+          }
+        }
+      } else if (_STYLE_KW_RE.test(c) && !_SUBJECT_RE.test(c) && styleSentences.length < 2) {
+        styleSentences.push(c);
       }
-      return out.join(', ');
     }
-    const end = /[.!?。]$/.test(chg) ? '' : '.';
-    return `${chg}${end} ${orig}`;
+    return [...keptTags, ...loras, ...styleSentences].filter(Boolean).join(', ');
   }
 
   function buildImg2ImgGraph(options = {}, ctx = {}) {
@@ -230,11 +379,20 @@
     const modelMeta = detectModelFamily(options.modelName, options.family);
     const family = modelMeta.family;
     const dialect = modelMeta.dialect;
-    const preset = purposePreset(purpose, dialect);
+    const preset = purposePreset(purpose, dialect, Boolean(options.eraseMode));
 
-    const promptText = String(options.prompt || '').trim();
+    let promptText = String(options.prompt || '').trim();
     if (!promptText) throw new Error('보낼 프롬프트 또는 원래 설명을 입력해 주세요.');
-    const negativeText = String(options.negative || '').trim();
+    let negativeText = String(options.negative || '').trim();
+
+    if (options.dynamicPrompts !== false && ctx.dynamicPrompts && typeof ctx.dynamicPrompts.expandDynamicPrompt === 'function') {
+      const expPos = ctx.dynamicPrompts.expandDynamicPrompt(promptText, { seed: options.seed });
+      if (expPos?.text) promptText = expPos.text;
+      if (negativeText) {
+        const expNeg = ctx.dynamicPrompts.expandDynamicPrompt(negativeText, { seed: options.seed });
+        if (expNeg?.text) negativeText = expNeg.text;
+      }
+    }
 
     const clamp = (val, min, max, fallback) => {
       const n = Number(val);
@@ -268,7 +426,9 @@
       purpose
     });
 
-    const resizeMode = ['preserve', 'crop', 'fill'].includes(options.resizeMode) ? options.resizeMode : 'preserve';
+    const resizeMode = ['preserve', 'just_resize', 'crop', 'fill'].includes(options.resizeMode)
+      ? options.resizeMode
+      : 'preserve';
     const upscalerName = String(options.upscaler || '').trim();
     const hiresDenoise = clamp(options.hiresDenoise, 0.05, 0.85, 0.35);
     const hiresSteps = Math.round(clamp(options.hiresSteps, 0, 60, 0)) || Math.max(4, Math.min(20, Math.round(steps * 0.5)));
@@ -293,7 +453,7 @@
         maskBlur: Number(options.maskBlur) || 8,
         modelName: modelMeta.modelName
       }, prefix, uploadedImage, uploadedMask);
-      return { ...built, family, dialect, denoise, steps, cfg, sizePlan };
+      return { ...built, family, dialect, denoise, steps, cfg, sizePlan, usedPrompt: promptText };
     }
 
     if (family === 'qwen' && ctx.qwenWorkflow && typeof ctx.qwenWorkflow.build === 'function') {
@@ -309,11 +469,14 @@
         randomSeed: false,
         modelName: modelMeta.modelName
       }, prefix, uploadedImage);
-      return { ...built, family, dialect, denoise, steps, cfg, sizePlan };
+      return { ...built, family, dialect, denoise, steps, cfg, sizePlan, usedPrompt: promptText };
     }
 
     const node = (class_type, inputs) => ({ class_type, inputs });
     const isMoss = family === 'moss';
+
+    const targetW = alignSide(options.targetWidth || sizePlan.drawWidth, 16);
+    const targetH = alignSide(options.targetHeight || sizePlan.drawHeight, 16);
 
     const graph = {
       '1': node('UNETLoader', { unet_name: modelMeta.modelName, weight_dtype: 'default' }),
@@ -327,29 +490,64 @@
       }),
       '4': node('CLIPTextEncode', { clip: ['2', 0], text: promptText }),
       '5': node('CLIPTextEncode', { clip: ['2', 0], text: negativeText }),
-      '12': node('LoadImage', { image: uploadedImage }),
-      '13': node('ImageScale', {
+      '12': node('LoadImage', { image: uploadedImage })
+    };
+
+    let scaledInputRef = ['13', 0];
+    if (resizeMode === 'fill' && (targetW !== sizePlan.drawWidth || targetH !== sizePlan.drawHeight)) {
+      const fitRatio = Math.min(targetW / Math.max(1, options.origWidth || targetW), targetH / Math.max(1, options.origHeight || targetH));
+      const innerW = alignSide(Math.round((options.origWidth || targetW) * fitRatio), 16, 64, targetW);
+      const innerH = alignSide(Math.round((options.origHeight || targetH) * fitRatio), 16, 64, targetH);
+      const padLeft = Math.floor((targetW - innerW) / 16) * 8;
+      const padRight = Math.max(0, targetW - innerW - padLeft);
+      const padTop = Math.floor((targetH - innerH) / 16) * 8;
+      const padBottom = Math.max(0, targetH - innerH - padTop);
+      graph['13'] = node('ImageScale', {
+        image: ['12', 0],
+        upscale_method: 'lanczos',
+        width: innerW,
+        height: innerH,
+        crop: 'disabled'
+      });
+      if (padLeft || padRight || padTop || padBottom) {
+        graph['13b'] = node('ImagePadForOutpaint', {
+          image: ['13', 0],
+          left: padLeft,
+          top: padTop,
+          right: padRight,
+          bottom: padBottom,
+          feathering: 24
+        });
+        scaledInputRef = ['13b', 0];
+      }
+    } else {
+      graph['13'] = node('ImageScale', {
         image: ['12', 0],
         upscale_method: 'lanczos',
         width: sizePlan.drawWidth,
         height: sizePlan.drawHeight,
         crop: resizeCropMode(resizeMode)
-      }),
-      '14': node('VAEEncode', { pixels: ['13', 0], vae: ['3', 0] })
-    };
+      });
+    }
 
-    let modelRef = ['1', 0];
-    if (isMoss) {
-      graph['10'] = node('ModelSamplingAuraFlow', { model: modelRef, shift: modelMeta.shift || 5 });
-      graph['11'] = node('SkipLayerGuidanceDiTSimple', {
-        model: ['10', 0],
+    graph['14'] = node('VAEEncode', { pixels: scaledInputRef, vae: ['3', 0] });
+
+    const attachMossPatches = (baseModelRef, baseId) => {
+      if (!isMoss) return baseModelRef;
+      const auraId = `${baseId}a`;
+      const slgId = `${baseId}s`;
+      graph[auraId] = node('ModelSamplingAuraFlow', { model: baseModelRef, shift: modelMeta.shift || 5 });
+      graph[slgId] = node('SkipLayerGuidanceDiTSimple', {
+        model: [auraId, 0],
         double_layers: '',
         single_layers: '22',
         start_percent: 0,
         end_percent: 1
       });
-      modelRef = ['11', 0];
-    }
+      return [slgId, 0];
+    };
+
+    let modelRef = attachMossPatches(['1', 0], '10');
 
     let latentInput = ['14', 0];
     if (purpose === 'inpaint') {
@@ -366,25 +564,69 @@
       latentInput = ['18', 0];
     }
 
-    graph['7'] = node('KSampler', {
-      model: modelRef,
-      positive: ['4', 0],
-      negative: ['5', 0],
-      latent_image: latentInput,
-      seed,
-      steps,
-      cfg,
-      sampler_name: samplerName,
-      scheduler,
-      denoise
-    });
+    const refinerName = options.refinerEnabled && options.refinerModel ? String(options.refinerModel).trim() : '';
+    let sampledLatentRef = ['7', 0];
 
-    graph['8'] = node('VAEDecode', { samples: ['7', 0], vae: ['3', 0] });
+    if (refinerName && refinerName !== modelMeta.modelName && steps >= 4) {
+      const switchRatio = clamp(options.refinerSwitch, 0.2, 0.95, 0.8);
+      const startStep = Math.max(0, Math.min(steps - 2, Math.round(steps * (1 - denoise))));
+      const switchStep = Math.max(startStep + 1, Math.min(steps - 1, Math.round(startStep + (steps - startStep) * switchRatio)));
+
+      graph['26'] = node('UNETLoader', { unet_name: refinerName, weight_dtype: 'default' });
+      const refinerModelRef = attachMossPatches(['26', 0], '27');
+
+      graph['7'] = node('KSamplerAdvanced', {
+        model: modelRef,
+        add_noise: 'enable',
+        noise_seed: seed,
+        steps,
+        cfg,
+        sampler_name: samplerName,
+        scheduler,
+        positive: ['4', 0],
+        negative: ['5', 0],
+        latent_image: latentInput,
+        start_at_step: startStep,
+        end_at_step: switchStep,
+        return_with_leftover_noise: 'enable'
+      });
+      graph['7b'] = node('KSamplerAdvanced', {
+        model: refinerModelRef,
+        add_noise: 'disable',
+        noise_seed: seed,
+        steps,
+        cfg,
+        sampler_name: samplerName,
+        scheduler,
+        positive: ['4', 0],
+        negative: ['5', 0],
+        latent_image: ['7', 0],
+        start_at_step: switchStep,
+        end_at_step: steps,
+        return_with_leftover_noise: 'disable'
+      });
+      sampledLatentRef = ['7b', 0];
+    } else {
+      graph['7'] = node('KSampler', {
+        model: modelRef,
+        positive: ['4', 0],
+        negative: ['5', 0],
+        latent_image: latentInput,
+        seed,
+        steps,
+        cfg,
+        sampler_name: samplerName,
+        scheduler,
+        denoise
+      });
+    }
+
+    graph['8'] = node('VAEDecode', { samples: sampledLatentRef, vae: ['3', 0] });
     let finalImageRef = ['8', 0];
 
     if (purpose === 'inpaint') {
       graph['19'] = node('ImageCompositeMasked', {
-        destination: ['13', 0],
+        destination: scaledInputRef,
         source: finalImageRef,
         mask: ['17', 0],
         x: 0,
@@ -439,7 +681,8 @@
       denoise,
       steps,
       cfg,
-      sizePlan
+      sizePlan,
+      usedPrompt: promptText
     };
   }
 
@@ -468,47 +711,135 @@
   } = {}) {
     const orig = String(originalPrompt || '').trim();
     const chg = String(changeRequest || '').trim();
-    const purposeMeta = PURPOSES[purpose] || PURPOSES.refine;
     const isTag = dialect === 'tag';
+    const isInpaint = purpose === 'inpaint';
 
-    const system = isTag
-      ? [
-          'You are an expert Stable Diffusion / Anima Danbooru-tag prompt editor for img2img.',
-          'Output ONLY the final English Danbooru tag prompt (lowercase comma-separated tags). Never output markdown, code fences, labels, Korean characters, or explanations.',
-          'Translate the user change request into precise English Danbooru tags (e.g., "raining outside, rain, wet window, overcast sky" for rain).',
-          'If an original prompt is given, merge the new tags cleanly into it, preserving character identity, pose, outfit, and scene unless contradicted by the change request; remove or replace directly contradicting tags.',
-          `Target editing goal: ${purposeMeta.label} (${purposeMeta.description}).`
-        ].join('\n')
-      : [
-          'You are an expert image-generation prompt editor for MOSS / Krea2 / Qwen natural-language img2img models.',
-          'Output ONLY the final English natural-language image prompt. Never output markdown, code fences, labels, Korean characters, or explanations.',
-          'Translate any Korean descriptions or requested edits into vivid, concrete English visual language.',
-          'If an original prompt is given, integrate the requested change seamlessly into a single coherent English description, preserving unaffected subjects and composition while updating or removing contradicting details.',
-          `Target editing goal: ${purposeMeta.label} (${purposeMeta.description}).`
-        ].join('\n');
-
-    const userParts = [
-      `Model: ${String(modelName || (isTag ? 'Anima (Danbooru tags)' : 'MOSS / Natural English'))}`,
-      `Original prompt: ${orig || '(none — describe the requested image concisely in English)'}`,
-      `Requested change (Korean or English): ${chg || '(refine and polish clean English prompt)'}`,
-      'Return ONLY the final English prompt:'
+    const lines = [
+      'You help a beginner change an existing AI-generated picture with img2img.',
+      "You get the picture's current prompt and what the user wants changed (often in Korean).",
+      'Answer with one JSON object only, no other text and no markdown code fences.'
     ];
+
+    if (isInpaint) {
+      lines.push(
+        'This is a partial edit: only the painted area is redrawn; the rest of the picture stays unchanged.',
+        isTag
+          ? 'Return {"add": ["tag1", ...], "gone": ["word1", ...], "repaint": true|false}.'
+          : 'Return {"add": "short English caption...", "gone": ["word1", ...], "repaint": true|false}.',
+        isTag
+          ? 'add: lowercase English Danbooru tags for ONLY what should be visible inside the painted part after the change (at most 12, no quality/style tags).'
+          : 'add: one or two short English sentences describing ONLY what should be visible inside the painted part after the change (never name the old removed look).',
+        'gone: English words/tags of things from the original prompt that should NO LONGER appear in the painted area (empty array if nothing removed). Never mention a gone item inside add.',
+        'repaint: true for big changes (different outfit/color/hair/background/object), false for light additions (glasses, hat, small expression).'
+      );
+    } else if (isTag) {
+      lines.push(
+        'Return {"add": ["tag1", ...], "remove": ["exact_tag_from_original", ...]}.',
+        'add: concise lowercase English Danbooru tags for what should appear after the change (at most 24, no quality or score tags).',
+        'remove: exact tags copied from the original prompt that directly contradict the change (e.g., sunny/clear sky when adding rain, red_dress when changed to blue_dress).'
+      );
+    } else {
+      lines.push(
+        'Return {"prompt": "full English natural-language prompt"}.',
+        'Rewrite or integrate the requested change seamlessly in vivid English while keeping all unaffected details from the original prompt.'
+      );
+    }
 
     return [
-      { role: 'system', content: system },
-      { role: 'user', content: userParts.join('\n') }
+      { role: 'system', content: lines.join('\n') },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          model: String(modelName || ''),
+          purpose,
+          dialect,
+          current_prompt: orig,
+          requested_change: chg
+        })
+      }
     ];
+  }
+
+  function _extractJsonObject(raw = '') {
+    let text = String(raw || '').trim();
+    text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const fence = /^```[a-zA-Z0-9_-]*\s*([\s\S]*?)\s*```$/.exec(text);
+    if (fence) text = fence[1].trim();
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const obj = JSON.parse(text.slice(start, end + 1));
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
+      } catch {}
+    }
+    return null;
+  }
+
+  function _stripGone(styleText = '', gone = []) {
+    const words = (Array.isArray(gone) ? gone : [])
+      .map(w => String(w || '').trim().toLowerCase())
+      .filter(Boolean);
+    if (!words.length || !styleText) return styleText;
+    const patterns = words.map(w => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '[ _]')}\\b`, 'i'));
+    const kept = splitTags(styleText).filter(part => !patterns.some(re => re.test(part)));
+    return kept.join(', ');
+  }
+
+  function parsePromptComposeAnswer(raw = '', { originalPrompt = '', changeRequest = '', dialect = 'natural', purpose = 'refine' } = {}) {
+    const obj = _extractJsonObject(raw);
+    const orig = String(originalPrompt || '').trim();
+    const isInpaint = purpose === 'inpaint';
+    const isTag = dialect === 'tag';
+
+    if (obj) {
+      if (isInpaint) {
+        const addVal = Array.isArray(obj.add) ? obj.add.map(s => String(s || '').trim()).filter(Boolean).join(', ') : String(obj.add || '').trim();
+        const gone = Array.isArray(obj.gone) ? obj.gone.map(s => String(s || '').trim()).filter(Boolean) : [];
+        const repaint = Boolean(obj.repaint);
+        const keptStyle = _stripGone(styleOf(orig), gone);
+        const prompt = isTag
+          ? combinePrompts(addVal, keptStyle, 'tag')
+          : joinNaturalText(addVal, keptStyle);
+        if (prompt) return { prompt, add: addVal, remove: gone, repaint };
+      } else if (isTag && (Array.isArray(obj.add) || typeof obj.add === 'string')) {
+        const addVal = Array.isArray(obj.add) ? obj.add.map(s => String(s || '').trim()).filter(Boolean).join(', ') : String(obj.add || '').trim();
+        const remove = Array.isArray(obj.remove) ? obj.remove.map(s => String(s || '').trim()).filter(Boolean) : [];
+        const prompt = combinePrompts(addVal, orig, 'tag', remove);
+        if (prompt) return { prompt, add: addVal, remove, repaint: false };
+      } else if (typeof obj.prompt === 'string' && obj.prompt.trim()) {
+        return { prompt: sanitizeComposedPrompt(obj.prompt), add: obj.prompt.trim(), remove: [], repaint: false };
+      }
+    }
+
+    const clean = sanitizeComposedPrompt(raw);
+    if (!clean) {
+      throw new Error('영문 프롬프트를 생성하지 못했습니다. 내용을 조금 더 구체적으로 적어 주세요.');
+    }
+    if (isInpaint) {
+      const keptStyle = styleOf(orig);
+      const prompt = isTag ? combinePrompts(clean, keptStyle, 'tag') : joinNaturalText(clean, keptStyle);
+      return { prompt, add: clean, remove: [], repaint: false, fallback: changeRequest };
+    }
+    return { prompt: clean, add: clean, remove: [], repaint: false };
   }
 
   const api = {
     PURPOSES,
+    STYLE_CHIPS,
+    RESIZE_MODES,
     detectModelFamily,
     purposePreset,
+    styleChipText,
+    styleOf,
     computeSizePlan,
+    splitTags,
     combinePrompts,
     hasKorean,
+    hasPromptSyntax,
     sanitizeComposedPrompt,
     buildPromptComposeMessages,
+    parsePromptComposeAnswer,
     buildImg2ImgGraph
   };
 
