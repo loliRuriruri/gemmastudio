@@ -169,5 +169,28 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
     importFile: () => ipcRenderer.invoke('style-dna:import-file'),
     exportFile: payload => ipcRenderer.invoke('style-dna:export-file', payload || {}),
     compile: payload => ipcRenderer.invoke('style-dna:compile', payload || {})
+  },
+  workbench: {
+    getViewerPrefs: () => ipcRenderer.invoke('workbench:get-viewer-prefs'),
+    saveViewerPrefs: payload => ipcRenderer.invoke('workbench:save-viewer-prefs', payload || {}),
+    pickExternalApp: () => ipcRenderer.invoke('workbench:pick-external-app'),
+    openSystem: payload => ipcRenderer.invoke('workbench:open-system', payload || {}),
+    openExternal: payload => ipcRenderer.invoke('workbench:open-external', payload || {}),
+    saveDerived: payload => ipcRenderer.invoke('workbench:save-derived', payload || {}),
+    pickImageFile: () => ipcRenderer.invoke('workbench:pick-image-file'),
+    bgStatus: () => ipcRenderer.invoke('workbench:bg-status'),
+    bgRemove: payload => ipcRenderer.invoke('workbench:bg-remove', payload || {}),
+    listUpscalers: () => ipcRenderer.invoke('workbench:list-upscalers'),
+    upscale: payload => ipcRenderer.invoke('workbench:upscale', payload || {}),
+    cancelJob: () => ipcRenderer.invoke('workbench:cancel-job'),
+    analyzeImage: payload => ipcRenderer.invoke('workbench:analyze-image', payload || {}),
+    rewriteCharacter: payload => ipcRenderer.invoke('workbench:rewrite-character', payload || {}),
+    recordsList: () => ipcRenderer.invoke('workbench:records-list'),
+    recordsGet: id => ipcRenderer.invoke('workbench:records-get', id),
+    recordsStar: payload => ipcRenderer.invoke('workbench:records-star', payload || {}),
+    recordsDelete: id => ipcRenderer.invoke('workbench:records-delete', id),
+    recordsClear: () => ipcRenderer.invoke('workbench:records-clear'),
+    recordsSetLimit: keepLimit => ipcRenderer.invoke('workbench:records-set-limit', keepLimit),
+    onAnalysisProgress: callback => subscribe('workbench:analysis-progress', callback)
   }
 });

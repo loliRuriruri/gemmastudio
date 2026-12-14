@@ -6375,29 +6375,7 @@ function creatorCameraProject(azimuth, elevation, distance) {
   };
 }
 
-function creatorCameraSceneSvg(azimuth, elevation, distance, roll) {
-  const ring = [];
-  for (let deg = 0; deg <= 360; deg += 6) ring.push(creatorCameraProject(deg, 0, distance));
-  const arc = [];
-  for (let deg = -90; deg <= 90; deg += 4) arc.push(creatorCameraProject(azimuth, deg, distance));
-  const cam = creatorCameraProject(azimuth, elevation, distance);
-  const shadow = creatorCameraProject(azimuth, 0, distance);
-  const head = { x: 50, y: 32 };
-  const aim = Math.atan2(head.y - cam.y, head.x - cam.x) * 180 / Math.PI + roll;
-  const fmt = points => points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
-  const camera = `<g class="creator-camera-glyph" transform="translate(${cam.x.toFixed(2)} ${cam.y.toFixed(2)}) rotate(${aim.toFixed(2)}) scale(${(cam.depth * 1.15).toFixed(3)})"><rect x="-4.6" y="-2.5" width="6.8" height="5" rx="1.05"/><circle cx="2.9" cy="0" r="1.45"/></g>`;
-  const subject = '<g class="creator-camera-figure"><ellipse cx="50" cy="48.2" rx="5.4" ry="1.25"/><rect x="46.2" y="36.4" width="7.6" height="11.2" rx="2.3"/><circle class="creator-camera-head" cx="50" cy="32" r="4.1"/><circle class="creator-camera-nose" cx="50" cy="35.2" r="0.85"/></g>';
-  const behind = cam.z < -0.05;
-  return [
-    '<ellipse class="creator-camera-floor" cx="50" cy="46" rx="34" ry="11"/>',
-    `<polyline class="creator-camera-orbit-line" points="${fmt(ring)}"/>`,
-    `<polyline class="creator-camera-meridian" points="${fmt(arc)}"/>`,
-    `<line class="creator-camera-stem" x1="${shadow.x.toFixed(2)}" y1="${shadow.y.toFixed(2)}" x2="${cam.x.toFixed(2)}" y2="${cam.y.toFixed(2)}"/>`,
-    `<line class="creator-camera-sight" x1="${head.x}" y1="${head.y}" x2="${cam.x.toFixed(2)}" y2="${cam.y.toFixed(2)}"/>`,
-    `<ellipse class="creator-camera-shadow" cx="${shadow.x.toFixed(2)}" cy="${shadow.y.toFixed(2)}" rx="${(2.1 * shadow.depth).toFixed(2)}" ry="${(0.75 * shadow.depth).toFixed(2)}"/>`,
-    behind ? camera + subject : subject + camera
-  ].join('');
-}
+const creatorCameraControllers = {};
 
 function syncCreatorCameraOrbit(prefix = 'creatorAnimaCamera') {
   const azimuth = creatorCameraNumber(`${prefix}Azimuth`, -180, 180, 0);
@@ -6407,14 +6385,34 @@ function syncCreatorCameraOrbit(prefix = 'creatorAnimaCamera') {
   const orbit = document.getElementById(`${prefix}Orbit`);
   const readout = document.getElementById(`${prefix}Readout`);
   if (!orbit || !readout) return;
-  const svg = orbit.querySelector('svg');
-  if (svg) svg.innerHTML = creatorCameraSceneSvg(azimuth, elevation, distance, roll);
+  if (creatorCameraControllers[prefix]) {
+    creatorCameraControllers[prefix].sync();
+  }
   readout.textContent = creatorCameraAngleLabel(prefix);
   orbit.setAttribute('aria-valuenow', String(Math.round(azimuth)));
   orbit.setAttribute('aria-valuetext', readout.textContent);
+
   const preview = document.getElementById(`${prefix}TokenPreview`);
-  if (preview && prefix === 'creatorAnimaCamera' && window.AnimaCameraAngle?.buildAnimaCameraPlan) {
-    const strength = creatorCameraNumber(`${prefix}Strength`, 0, 5, 1.2);
+  if (!preview) return;
+  const isAnima = prefix === 'creatorAnimaCamera';
+  const enabled = isAnima
+    ? creatorChecked('creatorAnimaUseCamera') && !(creatorChecked('creatorAnimaUseSnapRef') && creatorInputValue('creatorAnimaSnapRefMode') === 'mix')
+    : creatorChecked('creatorMossUseCamera');
+  const strength = creatorCameraNumber(`${prefix}Strength`, 0, 5, 1.2);
+  const extra = String(creatorInputValue(`${prefix}Extra`) || '').trim();
+
+  if (!enabled) {
+    if (extra) {
+      preview.textContent = `카메라 꺼짐 · 보조 태그: ${extra}`;
+      preview.classList.add('is-active');
+    } else {
+      preview.textContent = '카메라 꺼짐 · 태그 없음';
+      preview.classList.remove('is-active');
+    }
+    return;
+  }
+
+  if (isAnima && window.AnimaCameraAngle?.buildAnimaCameraPlan) {
     const loraStrength = creatorCameraNumber(`${prefix}Lora`, 0, 2, 0);
     const plan = window.AnimaCameraAngle.buildAnimaCameraPlan({
       cameraAzimuth: azimuth,
@@ -6423,14 +6421,29 @@ function syncCreatorCameraOrbit(prefix = 'creatorAnimaCamera') {
       cameraRoll: roll,
       cameraStrength: strength,
       cameraLoraStrength: loraStrength,
+      cameraExtra: extra,
       prompt: elements?.creatorAnimaPrompt?.value || '',
       negativePrompt: elements?.creatorAnimaNegative?.value || ''
     });
-    if (!plan.enabled) {
+    if (!plan.enabled && !plan.viewpointPrompt) {
       preview.textContent = '시점 강도 0 · 시점 토큰을 추가하지 않습니다.';
+      preview.classList.remove('is-active');
+    } else if (!plan.enabled && plan.viewpointPrompt) {
+      preview.textContent = `→ ${plan.viewpointPrompt}`;
+      preview.classList.add('is-active');
     } else {
       const guardText = plan.negativeGuardApplied ? `네거티브 자동 보호(${plan.negativeGuardTags.join(', ')})` : '사용자 카메라 소품 요청 보존';
-      preview.textContent = `적용 토큰: ${plan.viewpointPrompt || '(없음)'} · ${guardText}`;
+      preview.textContent = `→ ${plan.viewpointPrompt || '(없음)'} · ${guardText}`;
+      preview.classList.add('is-active');
+    }
+  } else if (!isAnima && window.GemmaCameraStageUI?.buildMossCameraPreviewTags) {
+    const tags = window.GemmaCameraStageUI.buildMossCameraPreviewTags({ azimuth, elevation, distance, roll }, strength, extra);
+    if (tags) {
+      preview.textContent = `→ ${tags}`;
+      preview.classList.add('is-active');
+    } else {
+      preview.textContent = '시점 강도 0 · 시점 토큰을 추가하지 않습니다.';
+      preview.classList.remove('is-active');
     }
   }
 }
@@ -8429,7 +8442,7 @@ function creatorGenerationOptions() {
       snapRefOfficialPresetUsed: Boolean(state.creatorSnapRefOfficialPresetUsed),
       snapRefWorkflowId: state.creatorSnapRefWorkflowId || '',
       useRsSampler: mossText && !useMossSnapRef && creatorChecked('creatorMossUseRsSampler'), rsCommonPrompt: creatorInputValue('creatorMossRsCommon'),
-      useCamera: mossText && !useMossSnapRef && creatorChecked('creatorMossUseCamera'), cameraAzimuth: Number(creatorInputValue('creatorMossCameraAzimuth')), cameraElevation: Number(creatorInputValue('creatorMossCameraElevation')), cameraDistance: Number(creatorInputValue('creatorMossCameraDistance')), cameraRoll: Number(creatorInputValue('creatorMossCameraRoll')), cameraStrength: Number(creatorInputValue('creatorMossCameraStrength')), cameraLoraStrength: Number(creatorInputValue('creatorMossCameraLora')), cameraAllowDownload: true,
+      useCamera: mossText && !useMossSnapRef && creatorChecked('creatorMossUseCamera'), cameraAzimuth: Number(creatorInputValue('creatorMossCameraAzimuth')), cameraElevation: Number(creatorInputValue('creatorMossCameraElevation')), cameraDistance: Number(creatorInputValue('creatorMossCameraDistance')), cameraRoll: Number(creatorInputValue('creatorMossCameraRoll')), cameraStrength: Number(creatorInputValue('creatorMossCameraStrength')), cameraLoraStrength: Number(creatorInputValue('creatorMossCameraLora')), cameraExtra: creatorInputValue('creatorMossCameraExtra'), cameraAllowDownload: true,
       modelName: creatorModelSelection.moss
     };
   }
@@ -8546,6 +8559,7 @@ function creatorGenerationOptions() {
     cameraRoll: Number(creatorInputValue('creatorAnimaCameraRoll')),
     cameraStrength: Number(creatorInputValue('creatorAnimaCameraStrength')),
     cameraLoraStrength: Number(creatorInputValue('creatorAnimaCameraLora')),
+    cameraExtra: creatorInputValue('creatorAnimaCameraExtra'),
     cameraAllowDownload: true,
     ...(elements.creatorAnimaMode.value === 'text' && creatorChecked('creatorAnimaUseSnapRef')
       ? {
@@ -8581,7 +8595,7 @@ const creatorPersistedIds = ['creatorMossMode','creatorMossDenoise','creatorMoss
   'creatorVideoStandardSteps', 'creatorVideoTurboSteps', 'creatorVideoReferenceSteps', 'creatorVideoControlStandardSteps', 'creatorVideoControlTurboSteps', 'creatorControlStrength',
   'creatorVideoMode', 'creatorVideoQuality', 'creatorVideoAspect', 'creatorVideoMegapixels', 'creatorVideoDuration', 'creatorVideoSeed', 'creatorTextVideoPrompt', 'creatorImageVideoPrompt', 'creatorAudioPrompt', 'creatorQwenCfg', 'creatorQwenNegative',
   'creatorDialogue', 'creatorVideoOutput', 'creatorRealMode', 'fineEditFidelity', 'fineEditGrounding', 'fineEditTask', 'fineEditPlacement', 'fineInpaintDenoise', 'fineInpaintInner', 'fineInpaintPromptMode', 'fineReferenceStrength', 'fineReferenceMethod', 'fineCropX', 'fineCropY', 'fineCropW', 'fineCropH', 'creatorRealSize', 'creatorRealWidth', 'creatorRealHeight', 'creatorRealSteps', 'creatorRealCfg', 'creatorRealSampler', 'creatorRealScheduler', 'creatorRealSeed', 'creatorRealPrompt', 'creatorRealMemo', 'creatorRealTextFusionStrength', 'creatorRealHiresUpscaler', 'creatorRealHiresDenoise', 'creatorRealHiresScale', 'creatorRealOutput',
-  'creatorAnimaMode', 'creatorAnimaDenoise', 'creatorAnimaImageSizeBasis', 'creatorAnimaImageFitMode', 'creatorAnimaSize', 'creatorAnimaWidth', 'creatorAnimaHeight', 'creatorAnimaSteps', 'creatorAnimaCfg', 'creatorAnimaSampler', 'creatorAnimaScheduler', 'creatorAnimaSeed', 'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNudePrompt', 'creatorAnimaNegative', 'creatorAnimaMemo', 'creatorAnimaOutput', 'creatorAnimaSnapRefMode', 'creatorAnimaSnapRefMixCharacterMode', 'creatorAnimaSnapRefMixCharacterStrength', 'creatorAnimaSnapRefMixStyleStrength', 'creatorAnimaSnapRefStrength', 'creatorAnimaSnapRefFidelity', 'creatorAnimaSnapRefCount', 'creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3', 'creatorAnimaRsCommon', 'creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorMossSnapRefStrength', 'creatorMossSnapRefFidelity', 'creatorMossSnapRefBackground', 'creatorMossSnapRefWeight1', 'creatorMossSnapRefWeight2', 'creatorMossSnapRefWeight3', 'creatorMossSnapRefWeight4', 'creatorMossRsCommon', 'creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora',
+  'creatorAnimaMode', 'creatorAnimaDenoise', 'creatorAnimaImageSizeBasis', 'creatorAnimaImageFitMode', 'creatorAnimaSize', 'creatorAnimaWidth', 'creatorAnimaHeight', 'creatorAnimaSteps', 'creatorAnimaCfg', 'creatorAnimaSampler', 'creatorAnimaScheduler', 'creatorAnimaSeed', 'creatorAnimaPrompt', 'creatorAnimaImagePrompt', 'creatorAnimaNudePrompt', 'creatorAnimaNegative', 'creatorAnimaMemo', 'creatorAnimaOutput', 'creatorAnimaSnapRefMode', 'creatorAnimaSnapRefMixCharacterMode', 'creatorAnimaSnapRefMixCharacterStrength', 'creatorAnimaSnapRefMixStyleStrength', 'creatorAnimaSnapRefStrength', 'creatorAnimaSnapRefFidelity', 'creatorAnimaSnapRefCount', 'creatorAnimaSnapRefWeight1', 'creatorAnimaSnapRefWeight2', 'creatorAnimaSnapRefWeight3', 'creatorAnimaRsCommon', 'creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorAnimaCameraExtra', 'creatorMossSnapRefStrength', 'creatorMossSnapRefFidelity', 'creatorMossSnapRefBackground', 'creatorMossSnapRefWeight1', 'creatorMossSnapRefWeight2', 'creatorMossSnapRefWeight3', 'creatorMossSnapRefWeight4', 'creatorMossRsCommon', 'creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora', 'creatorMossCameraExtra',
   'creatorGenerateCount', 'creatorAnimaPostprocess',
   'creatorAnimaQualityMode', 'creatorAnimaQualityMethod', 'creatorAnimaQualityScale', 'creatorAnimaQualityFacePolicy', 'creatorAnimaQualityScopeProfile', 'creatorAnimaQualityFaceSize', 'creatorAnimaHiresDenoise'
 ];
@@ -11478,14 +11492,34 @@ document.getElementById('creatorAnimaCameraFold').addEventListener('click', () =
   renderCreatorFeatureTests();
   saveCreatorForm();
 });
-document.getElementById('creatorAnimaCameraPresets').addEventListener('click', event => {
-  const button = event.target.closest('button[data-camera-azimuth]');
-  if (!button) return;
-  setCreatorCameraAngle(Number(button.dataset.cameraAzimuth), Number(button.dataset.cameraElevation || 0));
-  renderCreatorFeatureTests();
-  saveCreatorForm();
-});
 function bindCreatorCameraOrbit(pad, prefix) {
+  const isAnima = prefix === 'creatorAnimaCamera';
+  const refresh = isAnima ? renderCreatorFeatureTests : renderCreatorMossFeatureTests;
+  if (window.GemmaCameraStageUI?.createStageController) {
+    creatorCameraControllers[prefix] = window.GemmaCameraStageUI.createStageController({
+      prefix,
+      orbitId: `${prefix}Orbit`,
+      canvasId: `${prefix}Canvas`,
+      presetsId: `${prefix}Presets`,
+      chipsId: `${prefix}Chips`,
+      resetBtnId: `${prefix}Reset`,
+      onAutoEnable: () => {
+        const chk = document.getElementById(isAnima ? 'creatorAnimaUseCamera' : 'creatorMossUseCamera');
+        if (!chk || chk.checked) return;
+        if (isAnima && creatorChecked('creatorAnimaUseSnapRef') && creatorInputValue('creatorAnimaSnapRefMode') === 'mix') return;
+        chk.checked = true;
+        if (isAnima) state.creatorAnimaCameraFolded = false;
+        else state.creatorMossCameraFolded = false;
+        refresh();
+      },
+      onChange: ({ commit } = {}) => {
+        refresh();
+        if (commit) saveCreatorForm();
+        else scheduleCreatorFormSave();
+      }
+    });
+    return;
+  }
   let lastX = 0;
   let lastY = 0;
   pad.addEventListener('pointerdown', event => {
@@ -11527,7 +11561,7 @@ function bindCreatorCameraOrbit(pad, prefix) {
   });
 }
 bindCreatorCameraOrbit(document.getElementById('creatorAnimaCameraOrbit'), 'creatorAnimaCamera');
-for (const cameraId of ['creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora']) {
+for (const cameraId of ['creatorAnimaCameraAzimuth', 'creatorAnimaCameraElevation', 'creatorAnimaCameraDistance', 'creatorAnimaCameraRoll', 'creatorAnimaCameraStrength', 'creatorAnimaCameraLora', 'creatorAnimaCameraExtra']) {
   document.getElementById(cameraId).addEventListener('input', () => {
     renderCreatorFeatureTests();
     scheduleCreatorFormSave();
@@ -11677,15 +11711,8 @@ document.getElementById('creatorMossCameraFold').addEventListener('click', () =>
   renderCreatorMossFeatureTests();
   saveCreatorForm();
 });
-document.getElementById('creatorMossCameraPresets').addEventListener('click', event => {
-  const button = event.target.closest('button[data-camera-azimuth]');
-  if (!button) return;
-  setCreatorCameraAngle(Number(button.dataset.cameraAzimuth), Number(button.dataset.cameraElevation || 0), 'creatorMossCamera');
-  renderCreatorMossFeatureTests();
-  saveCreatorForm();
-});
 bindCreatorCameraOrbit(document.getElementById('creatorMossCameraOrbit'), 'creatorMossCamera');
-for (const cameraId of ['creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora']) {
+for (const cameraId of ['creatorMossCameraAzimuth', 'creatorMossCameraElevation', 'creatorMossCameraDistance', 'creatorMossCameraRoll', 'creatorMossCameraStrength', 'creatorMossCameraLora', 'creatorMossCameraExtra']) {
   document.getElementById(cameraId).addEventListener('input', () => {
     renderCreatorMossFeatureTests();
     scheduleCreatorFormSave();
@@ -12468,12 +12495,21 @@ elements.creatorGallery.addEventListener('click', event => {
   if (item) {
     const result = state.creatorGalleryItems?.[Number(item.dataset.creatorGalleryIndex)];
     showCreatorPreview(result);
-    openCreatorLightbox(result);
+    if (window.GemmaImageWorkbench?.handleImageLeftClick && result && !result.isVideo) {
+      window.GemmaImageWorkbench.handleImageLeftClick(result);
+    } else {
+      openCreatorLightbox(result);
+    }
   }
 });
 elements.creatorPreviewStage.addEventListener('click', event => {
   if (event.target.closest('video, .gs87-compare, .gs58-carousel')) return;
-  openCreatorLightbox(state.creatorLatestItem);
+  const item = state.creatorLatestItem;
+  if (window.GemmaImageWorkbench?.handleImageLeftClick && item && !item.isVideo) {
+    window.GemmaImageWorkbench.handleImageLeftClick(item);
+  } else {
+    openCreatorLightbox(item);
+  }
 });
 elements.creatorLightboxClose.addEventListener('click', closeCreatorLightbox);
 elements.creatorLightbox.addEventListener('click', event => {
@@ -12587,6 +12623,40 @@ function canReadCreatorResultMetadata(item) {
 }
 function openCreatorResultContextMenu(event, item) {
   if (!item?.path) return;
+  if (window.GemmaImageWorkbench?.openContextMenu) {
+    window.GemmaImageWorkbench.openContextMenu(event, item, {
+      onLegacyAction: async (action, targetItem) => {
+        if (action === 'metadata-view' || action === 'metadata-copy') {
+          if (!canReadCreatorResultMetadata(targetItem)) return;
+          if (action === 'metadata-view' && (creatorActiveRequestId || state.creatorGenerating)) {
+            showToast('생성 요청이 처리 중입니다. 잠시 후 이미지 정보를 열어 주세요.');
+            return;
+          }
+          const inspector = window.GemmaMetaInspector;
+          const handler = action === 'metadata-view' ? inspector?.openCreatorImage : inspector?.copyCreatorImage;
+          if (!handler) { showToast('이미지 정보 기능을 찾지 못했습니다.'); return; }
+          await handler(targetItem);
+          return;
+        }
+        if (action === 'snapref-char' || action === 'snapref-style' || action === 'snapref-add' || action === 'snapref-seed') {
+          if (!canReadCreatorResultMetadata(targetItem)) return;
+          if (typeof handleCreatorResultSnapRefAction === 'function') await handleCreatorResultSnapRefAction(action, targetItem);
+          return;
+        }
+        if (action === 'desktop') {
+          try {
+            const result = await window.gemma.copyCreatorOutputToDesktop({ path: targetItem.path, roots: creatorConfiguredRoots() });
+            showToast(`바탕화면에 저장했습니다: ${result.name}`);
+          } catch (error) {
+            showToast(`바탕화면 저장 실패: ${error.message}`);
+          }
+          return;
+        }
+        if (action === 'delete') await deleteCreatorGalleryItem(targetItem);
+      }
+    });
+    return;
+  }
   event.preventDefault();
   state.creatorResultContextItem = item;
   const menu = elements.creatorResultContextMenu;
@@ -20392,3 +20462,41 @@ function initGsHelpPopovers() {
   initGsHelpPopovers();
 })();
 /* ===== Lucian UX/UI Prompt #001 끝 ===== */
+
+window.GemmaRendererHooks = {
+  getState: () => state,
+  getElements: () => elements,
+  getLightboxView: () => creatorLightboxView,
+  applyLightboxView: () => applyCreatorLightboxView(),
+  fitLightboxImage: () => fitCreatorLightboxImage(),
+  resetLightboxView: () => resetCreatorLightboxView(),
+  showPreview: item => showCreatorPreview(item),
+  openLightbox: item => openCreatorLightbox(item),
+  closeLightbox: () => closeCreatorLightbox(),
+  loadGallery: opts => loadCreatorGallery(opts),
+  setCreatorTab: tab => setCreatorTab(tab),
+  saveCreatorForm: opts => saveCreatorForm(opts),
+  applyReferenceImage: (kind, filePath) => applyCreatorReferenceImage(kind, filePath),
+  setAnimaSourceImage: (filePath, opts) => {
+    if (elements.creatorAnimaMode) elements.creatorAnimaMode.value = 'image';
+    if (typeof syncCreatorImageModeFields === 'function') syncCreatorImageModeFields('anima');
+    setAnimaSourceImage(filePath, opts);
+    setCreatorTab('anima');
+  },
+  setMossSourceImage: (filePath) => {
+    state.creatorMossSourceImage = String(filePath || '');
+    const mode = document.getElementById('creatorMossMode');
+    if (mode && mode.value === 'text') mode.value = 'edit';
+    if (typeof syncMossFields === 'function') syncMossFields();
+    setCreatorTab('moss');
+    saveCreatorForm();
+  },
+  setMingSourceImage: (filePath) => {
+    state.creatorMingSourceImage = String(filePath || '');
+    const mode = document.getElementById('creatorMingMode');
+    if (mode && mode.value !== 'layer') mode.value = 'layer';
+    if (typeof syncMingFields === 'function') syncMingFields();
+    setCreatorTab('ming');
+    saveCreatorForm();
+  }
+};

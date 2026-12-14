@@ -267,13 +267,16 @@
     const loraStrength = finiteClamp(options.cameraLoraStrength, 0, 2, 0);
     const originalPositive = String(options.prompt || '').trim();
     const originalNegative = String(options.negativePrompt || '').trim();
+    const extraPrompt = sanitizeViewpointCaption(String(options.cameraExtra || '').trim());
 
     if (strength <= 0) {
+      const finalPositive = [extraPrompt, originalPositive].filter(Boolean).join(', ');
       return {
         enabled: false,
-        viewpointPrompt: '',
+        viewpointPrompt: extraPrompt,
+        extraPrompt,
         originalPositive,
-        finalPositive: originalPositive,
+        finalPositive,
         originalNegative,
         finalNegative: originalNegative,
         negativeGuardApplied: false,
@@ -287,13 +290,14 @@
     }
 
     const view = nearestSphereView(azimuth, elevation);
-    const viewpointPrompt = buildViewpointCaption(view, {
+    const baseViewpoint = buildViewpointCaption(view, {
       strength,
       distance,
       roll,
       syntax: options.syntax || 'ComfyUI',
       weighting: options.weighting || 'weighted'
     });
+    const viewpointPrompt = [baseViewpoint, extraPrompt].filter(Boolean).join(', ');
 
     let scene = originalPositive;
     let rearFaceFiltered = false;
@@ -315,6 +319,7 @@
     return {
       enabled: true,
       viewpointPrompt,
+      extraPrompt,
       originalPositive,
       finalPositive,
       originalNegative,

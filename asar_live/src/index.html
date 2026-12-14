@@ -9,6 +9,7 @@
   <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="image-workbench.css">
 <style>﻿/* GS-2: 罹먮┃??/ ?명삎 蹂寃???湲곗〈 cpi ?ㅽ??쇱쓣 洹몃?濡??곸냽?쒕떎 */
 
 .gs2-panel {
@@ -2582,24 +2583,38 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
       <small id="creatorMossRsStatus" role="status">노드 확인 중</small>
     </div>
   </section>
-  <section class="creator-anima-lora creator-feature-test" id="creatorMossCameraPanel">
+  <section class="creator-anima-lora creator-feature-test gs-cam3d-panel" id="creatorMossCameraPanel">
     <div class="creator-lora-head">
       <label class="creator-lora-master"><input id="creatorMossUseCamera" type="checkbox" aria-controls="creatorMossCameraSettings" aria-expanded="false"><span><strong>카메라 테스트</strong><small>끄면 기존 생성 그대로입니다. 켜면 v1.1.7 카메라가 시점 문장과 MOSS용 LoRA를 붙입니다. 다인 샘플러와 같이 쓸 수 있습니다.</small></span></label>
-      <button class="creator-fold" id="creatorMossCameraFold" type="button" hidden>접기</button>
+      <div class="gs-cam3d-head-actions">
+        <button class="gs-cam3d-reset-btn" id="creatorMossCameraReset" type="button">초기화</button>
+        <button class="creator-fold" id="creatorMossCameraFold" type="button" hidden>접기</button>
+      </div>
     </div>
     <small class="creator-fold-summary" id="creatorMossCameraSummary" hidden></small>
-    <div class="creator-lora-settings" id="creatorMossCameraSettings" hidden>
-      <div class="creator-camera-presets" id="creatorMossCameraPresets"><button type="button" data-camera-azimuth="0" data-camera-elevation="0">정면</button><button type="button" data-camera-azimuth="-90" data-camera-elevation="0">왼쪽</button><button type="button" data-camera-azimuth="90" data-camera-elevation="0">오른쪽</button><button type="button" data-camera-azimuth="180" data-camera-elevation="0">뒤</button><button type="button" data-camera-azimuth="0" data-camera-elevation="45">위에서</button><button type="button" data-camera-azimuth="0" data-camera-elevation="-35">아래에서</button></div>
-      <div class="creator-camera-stage" id="creatorMossCameraOrbit" tabindex="0" role="slider" aria-label="카메라 위치" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0">
-        <svg class="creator-camera-svg" viewBox="0 0 100 82" aria-hidden="true"></svg>
-        <span class="creator-camera-tick tick-back">뒤</span>
-        <span class="creator-camera-tick tick-front">정면</span>
-        <span class="creator-camera-tick tick-left">왼쪽</span>
-        <span class="creator-camera-tick tick-right">오른쪽</span>
+    <div class="creator-lora-settings gs-cam3d-card" id="creatorMossCameraSettings" hidden>
+      <div class="gs-cam3d-chips" id="creatorMossCameraChips">
+        <span class="gs-cam3d-chip">방향 <strong data-chip="az">0°</strong></span>
+        <span class="gs-cam3d-chip">높이 <strong data-chip="el">0°</strong></span>
+        <span class="gs-cam3d-chip">거리 <strong data-chip="dist">0.50</strong></span>
+        <span class="gs-cam3d-chip">기울기 <strong data-chip="roll">0°</strong></span>
       </div>
-      <p class="creator-camera-readout" id="creatorMossCameraReadout">정면 · 눈높이 · 중간 거리</p>
-      <small>화면을 드래그하면 카메라가 움직입니다. 가로로 끌면 인물 주위를 돌고, 세로로 끌면 높이가 바뀝니다. 얼굴은 가까운 아래쪽, 정면을 봅니다. 방향키로도 바꿀 수 있습니다.</small>
-      <div class="creator-field-grid four">
+      <div class="gs-cam3d-stage" id="creatorMossCameraOrbit" tabindex="0" role="slider" aria-label="카메라 위치" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0">
+        <canvas class="gs-cam3d-canvas" id="creatorMossCameraCanvas"></canvas>
+      </div>
+      <div class="gs-cam3d-legend">
+        <span><b>왼쪽 드래그·바닥 클릭</b> 카메라</span>
+        <span><b>오른쪽 드래그</b> 보는 각도</span>
+        <span><b>휠</b> 거리</span>
+        <span><b>더블클릭</b> 카메라 값 초기화 · <b>빈 곳</b> 시점 초기화</span>
+      </div>
+      <div class="gs-cam3d-presets" id="creatorMossCameraPresets"></div>
+      <div class="gs-cam3d-sliders">
+        <label class="gs-cam3d-slider-row"><span>높이</span><input id="creatorMossCameraElevationSlider" type="range" min="-90" max="90" step="1" value="0"><strong id="creatorMossCameraElevationSliderVal">0°</strong></label>
+        <label class="gs-cam3d-slider-row"><span>거리</span><input id="creatorMossCameraDistanceSlider" type="range" min="0" max="1" step="0.01" value="0.5"><strong id="creatorMossCameraDistanceSliderVal">0.50</strong></label>
+        <label class="gs-cam3d-slider-row"><span>기울기</span><input id="creatorMossCameraRollSlider" type="range" min="-45" max="45" step="1" value="0"><strong id="creatorMossCameraRollSliderVal">0°</strong></label>
+      </div>
+      <div class="creator-field-grid four gs-cam3d-nums">
         <label><span>좌우 (−180~180)</span><input id="creatorMossCameraAzimuth" type="number" min="-180" max="180" step="1" value="0"></label>
         <label><span>상하 (−90~90)</span><input id="creatorMossCameraElevation" type="number" min="-90" max="90" step="1" value="0"></label>
         <label><span>거리 (0~1)</span><input id="creatorMossCameraDistance" type="number" min="0" max="1" step="0.01" value="0.5"></label>
@@ -2611,6 +2626,11 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
       </div>
       <small id="creatorMossCameraStatus" role="status">카메라 가중치 확인 중</small>
       <button class="creator-lora-add" id="creatorOpenMossCameraWeights" type="button" hidden>카메라 가중치 페이지 열기</button>
+    </div>
+    <div class="gs-cam3d-footer">
+      <p class="creator-camera-readout" id="creatorMossCameraReadout">정면 · 눈높이 · 중간 거리</p>
+      <small id="creatorMossCameraTokenPreview" class="gs-cam3d-tagpreview">카메라 꺼짐 · 태그 없음</small>
+      <input id="creatorMossCameraExtra" class="gs-cam3d-extra" type="text" placeholder="카메라 보조 태그 (선택 · 카메라를 꺼도 들어가요)" autocomplete="off">
     </div>
   </section>
   <details id="creatorMossAdvanced"><summary>고급 설정 · 해상도 / 스텝 / CFG / 시드</summary>
@@ -3283,25 +3303,38 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                       <small id="creatorAnimaRsStatus" role="status">노드 확인 중</small>
                     </div>
                   </section>
-                  <section class="creator-anima-lora creator-feature-test" id="creatorAnimaCameraPanel">
+                  <section class="creator-anima-lora creator-feature-test gs-cam3d-panel" id="creatorAnimaCameraPanel">
                     <div class="creator-lora-head">
                       <label class="creator-lora-master"><input id="creatorAnimaUseCamera" type="checkbox" aria-controls="creatorAnimaCameraSettings" aria-expanded="false"><span><strong>카메라 각도<button type="button" class="gs-help-btn" data-help-title="카메라 각도 조절" data-help="좌우·상하·거리·기울기 값으로 구도·시점 토큰만 생성해 카메라 물체 렌더링 없이 구도를 제어합니다. 필요 시 선택적으로 LoRA(기본 0)를 더할 수 있으며, 다인 샘플러와 같이 사용할 수 있습니다." aria-label="카메라 도움말" aria-expanded="false">?</button></strong><small>구도·시점 토큰 중심으로 카메라 소품 없이 시점을 제어합니다.</small></span></label>
-                      <button class="creator-fold" id="creatorAnimaCameraFold" type="button" hidden>접기</button>
+                      <div class="gs-cam3d-head-actions">
+                        <button class="gs-cam3d-reset-btn" id="creatorAnimaCameraReset" type="button">초기화</button>
+                        <button class="creator-fold" id="creatorAnimaCameraFold" type="button" hidden>접기</button>
+                      </div>
                     </div>
                     <small class="creator-fold-summary" id="creatorAnimaCameraSummary" hidden></small>
-                    <div class="creator-lora-settings" id="creatorAnimaCameraSettings" hidden>
-                      <div class="creator-camera-presets" id="creatorAnimaCameraPresets"><button type="button" data-camera-azimuth="0" data-camera-elevation="0">정면</button><button type="button" data-camera-azimuth="-90" data-camera-elevation="0">왼쪽</button><button type="button" data-camera-azimuth="90" data-camera-elevation="0">오른쪽</button><button type="button" data-camera-azimuth="180" data-camera-elevation="0">뒤</button><button type="button" data-camera-azimuth="0" data-camera-elevation="45">위에서</button><button type="button" data-camera-azimuth="0" data-camera-elevation="-35">아래에서</button></div>
-                      <div class="creator-camera-stage" id="creatorAnimaCameraOrbit" tabindex="0" role="slider" aria-label="카메라 위치" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0">
-                        <svg class="creator-camera-svg" viewBox="0 0 100 82" aria-hidden="true"></svg>
-                        <span class="creator-camera-tick tick-back">뒤</span>
-                        <span class="creator-camera-tick tick-front">정면</span>
-                        <span class="creator-camera-tick tick-left">왼쪽</span>
-                        <span class="creator-camera-tick tick-right">오른쪽</span>
+                    <div class="creator-lora-settings gs-cam3d-card" id="creatorAnimaCameraSettings" hidden>
+                      <div class="gs-cam3d-chips" id="creatorAnimaCameraChips">
+                        <span class="gs-cam3d-chip">방향 <strong data-chip="az">0°</strong></span>
+                        <span class="gs-cam3d-chip">높이 <strong data-chip="el">0°</strong></span>
+                        <span class="gs-cam3d-chip">거리 <strong data-chip="dist">0.50</strong></span>
+                        <span class="gs-cam3d-chip">기울기 <strong data-chip="roll">0°</strong></span>
                       </div>
-                      <p class="creator-camera-readout" id="creatorAnimaCameraReadout">정면 · 눈높이 · 중간 거리</p>
-                      <small id="creatorAnimaCameraTokenPreview" class="creator-camera-token-preview"></small>
-                      <small>화면을 드래그하면 카메라가 움직입니다. 가로로 끌면 인물 주위를 돌고, 세로로 끌면 높이가 바뀝니다. 얼굴은 가까운 아래쪽, 정면을 봅니다. 방향키로도 바꿀 수 있습니다.</small>
-                      <div class="creator-field-grid four">
+                      <div class="gs-cam3d-stage" id="creatorAnimaCameraOrbit" tabindex="0" role="slider" aria-label="카메라 위치" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0">
+                        <canvas class="gs-cam3d-canvas" id="creatorAnimaCameraCanvas"></canvas>
+                      </div>
+                      <div class="gs-cam3d-legend">
+                        <span><b>왼쪽 드래그·바닥 클릭</b> 카메라</span>
+                        <span><b>오른쪽 드래그</b> 보는 각도</span>
+                        <span><b>휠</b> 거리</span>
+                        <span><b>더블클릭</b> 카메라 값 초기화 · <b>빈 곳</b> 시점 초기화</span>
+                      </div>
+                      <div class="gs-cam3d-presets" id="creatorAnimaCameraPresets"></div>
+                      <div class="gs-cam3d-sliders">
+                        <label class="gs-cam3d-slider-row"><span>높이</span><input id="creatorAnimaCameraElevationSlider" type="range" min="-90" max="90" step="1" value="0"><strong id="creatorAnimaCameraElevationSliderVal">0°</strong></label>
+                        <label class="gs-cam3d-slider-row"><span>거리</span><input id="creatorAnimaCameraDistanceSlider" type="range" min="0" max="1" step="0.01" value="0.5"><strong id="creatorAnimaCameraDistanceSliderVal">0.50</strong></label>
+                        <label class="gs-cam3d-slider-row"><span>기울기</span><input id="creatorAnimaCameraRollSlider" type="range" min="-45" max="45" step="1" value="0"><strong id="creatorAnimaCameraRollSliderVal">0°</strong></label>
+                      </div>
+                      <div class="creator-field-grid four gs-cam3d-nums">
                         <label><span>좌우 (−180~180)</span><input id="creatorAnimaCameraAzimuth" type="number" min="-180" max="180" step="1" value="0"></label>
                         <label><span>상하 (−90~90)</span><input id="creatorAnimaCameraElevation" type="number" min="-90" max="90" step="1" value="0"></label>
                         <label><span>거리 (0~1)</span><input id="creatorAnimaCameraDistance" type="number" min="0" max="1" step="0.01" value="0.5"></label>
@@ -3313,6 +3346,11 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                       </div>
                       <small id="creatorAnimaCameraStatus" role="status">카메라 가중치 확인 중</small>
                       <button class="creator-lora-add" id="creatorOpenCameraWeights" type="button" hidden>카메라 가중치 페이지 열기</button>
+                    </div>
+                    <div class="gs-cam3d-footer">
+                      <p class="creator-camera-readout" id="creatorAnimaCameraReadout">정면 · 눈높이 · 중간 거리</p>
+                      <small id="creatorAnimaCameraTokenPreview" class="gs-cam3d-tagpreview">카메라 꺼짐 · 태그 없음</small>
+                      <input id="creatorAnimaCameraExtra" class="gs-cam3d-extra" type="text" placeholder="카메라 보조 태그 (선택 · 카메라를 꺼도 들어가요)" autocomplete="off">
                     </div>
                   </section>
                   <section class="creator-anima-lora" id="creatorAnimaUserLora">
@@ -4253,6 +4291,7 @@ spellcheck="false" autocomplete="off">
   <script src="pose-catalog.js"></script>
   <script src="camera-viewpoint.js"></script>
   <script src="anima-camera-angle.js"></script>
+  <script src="camera-stage-ui.js"></script>
   <script src="header-release-hub.js"></script>
   <script src="pose-browser.js"></script>
   <script src="prompt-toolbar.js"></script>
@@ -4262,5 +4301,7 @@ spellcheck="false" autocomplete="off">
   <script src="prompt-extractor-ui.js"></script>
   <script src="ui-motion.js"></script>
   <script src="metadata-inspector.js"></script>
+  <script src="image-analysis-core.js"></script>
+  <script src="image-workbench-ui.js"></script>
 </body>
 </html>

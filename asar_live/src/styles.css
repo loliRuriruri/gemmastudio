@@ -4024,3 +4024,218 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
     animation: none !important;
   }
 }
+
+/* 3D Projected Camera Stage UI (Anima / MOSS) */
+.gs-cam3d-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gs-cam3d-reset-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--focus);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gs-cam3d-reset-btn:hover {
+  background: color-mix(in srgb, var(--focus) 10%, transparent);
+}
+
+.gs-cam3d-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+}
+
+.gs-cam3d-card[hidden] {
+  display: none;
+}
+
+.gs-cam3d-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gs-cam3d-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.gs-cam3d-chip strong {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.gs-cam3d-stage {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  height: 232px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: radial-gradient(ellipse 75% 58% at 50% 58%, color-mix(in srgb, var(--focus) 10%, transparent), transparent 74%), var(--surface-2);
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.gs-cam3d-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.gs-cam3d-stage:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.gs-cam3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.gs-cam3d-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.gs-cam3d-legend b {
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.gs-cam3d-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.gs-cam3d-presets button {
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.gs-cam3d-presets button:hover {
+  border-color: color-mix(in srgb, var(--focus) 55%, var(--border));
+  color: var(--text);
+}
+
+.gs-cam3d-presets button.is-active {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 14%, var(--surface));
+  color: var(--text);
+  font-weight: 650;
+}
+
+.gs-cam3d-sliders {
+  display: grid;
+  gap: 6px;
+}
+
+.gs-cam3d-slider-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.gs-cam3d-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--focus);
+  cursor: pointer;
+}
+
+.gs-cam3d-slider-row strong {
+  text-align: right;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.gs-cam3d-nums {
+  margin-top: 2px;
+}
+
+.gs-cam3d-footer {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.gs-cam3d-footer .creator-camera-readout {
+  margin: 0;
+}
+
+.gs-cam3d-tagpreview {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  word-break: break-word;
+}
+
+.gs-cam3d-tagpreview.is-active {
+  color: var(--focus);
+}
+
+.gs-cam3d-extra {
+  width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.gs-cam3d-extra:focus {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 16%, transparent);
+}
+
+.gs-cam3d-extra::placeholder {
+  color: var(--text-dim);
+}
+
+@media (max-width: 600px) {
+  .gs-cam3d-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+

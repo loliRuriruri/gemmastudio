@@ -1,0 +1,180 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+
+const srcDir = path.resolve(__dirname, '..', '..', 'src');
+const Core = require(path.join(srcDir, 'image-analysis-core'));
+const MainWorkbench = require(path.join(srcDir, 'image-workbench-main'));
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k += 1) {
+      c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function makeTestPngWithText(textKey = 'parameters', textValue = '1girl, blue hair, Seed: 12345') {
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdrData = Buffer.alloc(13);
+  ihdrData.writeUInt32BE(2, 0);
+  ihdrData.writeUInt32BE(2, 4);
+  ihdrData[8] = 8; // bit depth
+  ihdrData[9] = 2; // RGB
+  const rawScan = Buffer.from([0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]);
+  const idatData = zlib.deflateSync(rawScan);
+  const textData = Buffer.from(`${textKey}\0${textValue}`, 'latin1');
+  return Buffer.concat([
+    sig,
+    pngChunk('IHDR', ihdrData),
+    pngChunk('tEXt', textData),
+    pngChunk('IDAT', idatData),
+    pngChunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
+test('image-analysis-core parses structured JSON, recomposes 3 formats by checked parts, and strips style clauses', () => {
+  const raw = '```json\n' + JSON.stringify({
+    korean_concept: '해변에 서 있는 푸른 머리 소녀, 전체적으로 애니메이션 스타일로 그려져 있습니다.',
+    parts: {
+      character: { tags: '1girl, blue_hair, blue_eyes', sentence: 'A girl with long blue hair and blue eyes.', extra: 'fluttering bangs' },
+      outfit: { tags: 'white_dress, straw_hat', sentence: 'She wears a breezy white sundress and a straw hat.', extra: '' },
+      pose: { tags: 'smiling, looking_at_viewer', sentence: 'She smiles warmly toward the viewer.', extra: '' },
+      view: { tags: 'cowboy_shot, eye_level', sentence: 'Medium cowboy shot at eye level.', extra: '' },
+      background: { tags: 'beach, ocean, blue_sky', sentence: 'Sunny beach with sparkling ocean waves.', extra: '' },
+      mood: { tags: 'anime_style, warm_lighting', sentence: 'Warm golden afternoon glow rendered in anime style.', extra: '' }
+    }
+  }) + '\n```';
+
+  const fields = Core.parseStructuredAnalysis(raw);
+  assert.equal(fields.parts.character.tags, '1girl, blue_hair, blue_eyes');
+
+  const full = Core.composeFormats(fields, Core.PARTS, { excludeStyle: false });
+  assert.match(full.tag, /1girl, blue hair, blue eyes/);
+  assert.match(full.tag, /white dress/);
+  assert.match(full.tag, /anime style/);
+  assert.match(full.natural, /breezy white sundress/);
+  assert.match(full.hybrid, /fluttering bangs/);
+
+  const subset = Core.composeFormats(fields, ['character', 'outfit'], { excludeStyle: true });
+  assert.match(subset.tag, /blue hair/);
+  assert.doesNotMatch(subset.tag, /beach/);
+  assert.doesNotMatch(subset.tag, /anime style/);
+  assert.doesNotMatch(subset.koreanConcept, /애니메이션 스타일로 그려져 있습니다/);
+});
+
+test('image-analysis-core computes aspect-matched 8x sizes and WD fallback buckets', () => {
+  const aspect = Core.computeAspectSizes(832, 1216);
+  assert.equal(aspect.orientation, '세로');
+  assert.equal(aspect.ratioLabel, '2:3');
+  for (const p of aspect.presets) {
+    assert.equal(p.width % 8, 0);
+    assert.equal(p.height % 8, 0);
+    assert.ok(p.height > p.width);
+  }
+
+  const fallback = Core.buildFallbackFieldsFromTags([
+    { name: '1girl' },
+    { name: 'red dress' },
+    { name: 'sitting' },
+    { name: 'from above' },
+    { name: 'forest' },
+    { name: 'moonlight' }
+  ]);
+  assert.match(fallback.parts.character.tags, /1girl/);
+  assert.match(fallback.parts.outfit.tags, /red dress/);
+  assert.match(fallback.parts.pose.tags, /sitting/);
+  assert.match(fallback.parts.view.tags, /from above/);
+  assert.match(fallback.parts.background.tags, /forest/);
+  assert.match(fallback.parts.mood.tags, /moonlight/);
+});
+
+test('image-workbench-main strips or preserves PNG metadata chunks and avoids overwriting originals', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-wb-test-'));
+  try {
+    const srcPng = makeTestPngWithText('parameters', 'secret prompt Seed: 777');
+    const srcPath = path.join(tmpDir, 'sample.png');
+    fs.writeFileSync(srcPath, srcPng);
+
+    const stripped = MainWorkbench.stripOrKeepPngMetadata(srcPng, srcPath, false);
+    assert.ok(!stripped.includes(Buffer.from('tEXt')), 'tEXt chunk should be stripped');
+    assert.ok(!stripped.includes(Buffer.from('secret prompt')), 'prompt text should be removed');
+
+    const freshPng = makeTestPngWithText('other', 'clean');
+    const strippedFresh = MainWorkbench.stripOrKeepPngMetadata(freshPng, '', false);
+    const restored = MainWorkbench.stripOrKeepPngMetadata(strippedFresh, srcPath, true);
+    assert.ok(restored.includes(Buffer.from('tEXt')), 'tEXt chunk should be preserved when keepMetadata=true');
+    assert.ok(restored.includes(Buffer.from('secret prompt')));
+
+    const first = MainWorkbench.resolveDerivedSavePath(fs, path, srcPath, 'crop', tmpDir);
+    assert.equal(path.basename(first), 'sample_crop.png');
+    fs.writeFileSync(first, stripped);
+    const second = MainWorkbench.resolveDerivedSavePath(fs, path, srcPath, 'crop', tmpDir);
+    assert.equal(path.basename(second), 'sample_crop_2.png');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('image-workbench-main records store persists, protects favorites, and enforces keep limit', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-wb-rec-'));
+  try {
+    const store = MainWorkbench.createAnalysisRecordsStore({ fs, path, baseDir: tmpDir });
+    const thumb = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    const r1 = store.addOrUpdateRecord({ digest: 'd1', name: 'one.png', fields: { korean_concept: '첫 번째' } }, thumb);
+    const r2 = store.addOrUpdateRecord({ digest: 'd2', name: 'two.png', fields: { korean_concept: '두 번째' } }, thumb);
+    const r3 = store.addOrUpdateRecord({ digest: 'd3', name: 'three.png', fields: { korean_concept: '세 번째' } }, thumb);
+
+    store.setStar(r1.id, true);
+    assert.throws(() => store.remove(r1.id), /즐겨찾기/);
+
+    const trimmed = store.setKeepLimit(1);
+    const ids = trimmed.entries.map(e => e.id);
+    assert.ok(ids.includes(r1.id), 'starred record must survive trim');
+    assert.ok(ids.includes(r3.id), 'newest non-starred record stays');
+    assert.ok(!ids.includes(r2.id), 'older non-starred record trimmed');
+
+    const cleared = store.clearNonStarred();
+    assert.equal(cleared.entries.length, 1);
+    assert.equal(cleared.entries[0].id, r1.id);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('index.html, preload.js, main.js, and renderer.js include workbench integration', () => {
+  const html = fs.readFileSync(path.join(srcDir, 'index.html'), 'utf8');
+  const preload = fs.readFileSync(path.join(srcDir, 'preload.js'), 'utf8');
+  const mainJs = fs.readFileSync(path.join(srcDir, 'main.js'), 'utf8');
+  const rendererJs = fs.readFileSync(path.join(srcDir, 'renderer.js'), 'utf8');
+
+  assert.match(html, /image-workbench\.css/);
+  assert.match(html, /image-analysis-core\.js/);
+  assert.match(html, /image-workbench-ui\.js/);
+  assert.match(preload, /workbench:\s*\{/);
+  assert.match(preload, /workbench:analyze-image/);
+  assert.match(preload, /workbench:bg-remove/);
+  assert.match(preload, /workbench:upscale/);
+  assert.match(mainJs, /registerImageWorkbenchIpc/);
+  assert.match(rendererJs, /GemmaImageWorkbench\?\.handleImageLeftClick/);
+  assert.match(rendererJs, /GemmaImageWorkbench\?\.openContextMenu/);
+  assert.match(rendererJs, /window\.GemmaRendererHooks/);
+});

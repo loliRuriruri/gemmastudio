@@ -44,8 +44,10 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
   if (mode !== 'text' && (options.useRsSampler === true || options.useCamera === true)) throw new Error('다인 샘플러와 카메라 테스트는 MOSS 텍스트 생성에서만 사용할 수 있습니다.');
   if (mode !== 'text' && !image) throw new Error('원본 이미지를 선택해 주세요.');
   if (mode === 'inpaint' && !mask) throw new Error('수정할 영역을 칠해 주세요.');
-  const prompt = String(options.prompt || '').trim();
-  if (!prompt) throw new Error('프롬프트를 입력해 주세요.');
+  const rawPrompt = String(options.prompt || '').trim();
+  if (!rawPrompt) throw new Error('프롬프트를 입력해 주세요.');
+  const cameraExtra = mode === 'text' ? String(options.cameraExtra || '').trim() : '';
+  const prompt = [cameraExtra, rawPrompt].filter(Boolean).join(', ');
   const number = (value, fallback, min, max) => value === undefined || value === '' || !Number.isFinite(Number(value)) ? fallback : Math.max(min, Math.min(max, Number(value)));
   const dimensions = /^(\d+)x(\d+)$/.exec(String(options.size || '1024x1024'));
   if (!dimensions) throw new Error('해상도 형식을 확인해 주세요.');
@@ -148,7 +150,8 @@ function build(options = {}, prefix = 'CreatorHub/MOSS', image = '', mask = '') 
     graph['7'].inputs.model = modelRef;
     return {graph, seed, width, height};
   }
-  const scene = String(options.rsCommonPrompt || '').trim() || 'A single scene in one image, with no collage, panels, or border.';
+  const baseScene = String(options.rsCommonPrompt || '').trim() || 'A single scene in one image, with no collage, panels, or border.';
+  const scene = [cameraExtra, baseScene].filter(Boolean).join(', ');
   let samplingModel = modelRef;
   if (useRs) {
     const parts = mossRsParts(prompt);

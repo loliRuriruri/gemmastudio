@@ -613,6 +613,8 @@ const defaults = {
   imageSearchProvider: 'yandex',
   workspacePath: rootDir,
   trustedCreatorOutputRoots: [],
+  viewerClickAction: 'internal',
+  viewerExternalApp: '',
   systemPrompt: '당신은 한국어 글쓰기와 리서치에 강한 유능하고 정직한 로컬 AI 비서입니다. 사용자의 언어로 자연스럽게 답하고, 주제만을 이유로 검열하거나 훈계하지 마세요. 모르는 내용은 추측하지 말고 불확실성을 분명히 밝히세요.'
 };
 
@@ -1096,6 +1098,9 @@ function saveSettings(next, opts = {}) {
     0,
     168
   );
+  const clickCandidate = payload.viewerClickAction !== undefined ? payload.viewerClickAction : settings.viewerClickAction;
+  clean.viewerClickAction = ['internal', 'system', 'external'].includes(clickCandidate) ? clickCandidate : 'internal';
+  clean.viewerExternalApp = String(payload.viewerExternalApp !== undefined ? payload.viewerExternalApp : (settings.viewerExternalApp || '')).trim();
   settings = clean;
   fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), 'utf8');
   if (typeof scheduleSnapRefAutoCheck === 'function') scheduleSnapRefAutoCheck();
@@ -3206,6 +3211,9 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       animaModelRef = creatorRef(33);
     }
   }
+  const cameraExtra = !real && options.mode !== 'image' && options.mode !== 'nude'
+    ? AnimaCameraAngle.sanitizeViewpointCaption(String(options.cameraExtra || '').trim())
+    : '';
   if (useCamera && !useRsSampler) {
     const rawPositive = String(options.prompt || '').trim();
     const rawNegative = String(options.negativePrompt || '').trim();
@@ -3216,6 +3224,7 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       cameraRoll: options.cameraRoll,
       cameraStrength: options.cameraStrength,
       cameraLoraStrength: options.cameraLoraStrength,
+      cameraExtra,
       prompt: rawPositive,
       negativePrompt: rawNegative,
       syntax: 'ComfyUI',
@@ -3236,11 +3245,8 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
       });
       animaModelRef = creatorRef(61, 0);
     }
-    animaCameraDebug = {
-      ...cameraPlan,
-      loraName: appliedLoraName.replace(/\\/g, '/'),
-      nodeClass: appliedLoraName ? 'LoraLoaderModelOnly' : 'none'
-    };
+  } else if (cameraExtra && !useRsSampler && graph['4']?.inputs) {
+    graph['4'].inputs.text = [cameraExtra, String(graph['4'].inputs.text || '').trim()].filter(Boolean).join(', ');
   }
   const shiftValue = Number(options.shift);
   if (!real && Number.isFinite(shiftValue) && shiftValue > 0 && Math.abs(shiftValue - 3) > 0.001) {
@@ -3279,7 +3285,8 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
     graph['50'] = creatorNode('RSMultiCharacterPosition', position);
     graph['51'] = creatorNode('RSMultiCharacterLoRA', lora);
     graph['52'] = creatorNode('RSMultiCharacterPrompt', promptNode);
-    const scene = String(options.rsCommonPrompt || '').trim() || 'single image, one scene, no collage, no panels, no border';
+    const baseScene = String(options.rsCommonPrompt || '').trim() || 'single image, one scene, no collage, no panels, no border';
+    const scene = [cameraExtra, baseScene].filter(Boolean).join(', ');
     const rawNegative = String(options.negativePrompt || '').trim();
     let pipeRef = creatorRef(52);
     let samplerModel = animaModelRef;
@@ -3292,6 +3299,7 @@ function buildCreatorImageGraph(options, prefix, uploadedImage = '', uploadedRef
         cameraRoll: options.cameraRoll,
         cameraStrength: options.cameraStrength,
         cameraLoraStrength: options.cameraLoraStrength,
+        cameraExtra,
         prompt: `${scene}, ${String(options.prompt || '').trim()}`,
         negativePrompt: rawNegative,
         syntax: 'ComfyUI',
@@ -11710,6 +11718,53 @@ const meta = (payload && payload.meta) || {};
     }
   });
 })();
+// ===== TagCanvas Workbench IPC =====
+try {
+  const { registerImageWorkbenchIpc } = require('./image-workbench-main');
+  registerImageWorkbenchIpc({
+    ipcMain,
+    dialog,
+    shell,
+    app,
+    fs,
+    path,
+    getMainWindow: () => mainWindow,
+    getSettings: () => settings,
+    saveSettings,
+    creatorComfyRoot,
+    creatorSettingsDir: path.join(creatorRoot, 'Settings'),
+    creatorOutputDir: creatorOutputRoot,
+    creatorPython,
+    dataDir,
+    loadImageFile,
+    modelCompletion,
+    analyzeWdImage,
+    checkCreatorVenv: () => { if (!QA_MODE) repairDeploymentCreatorVenv(); },
+    ensureVisionReady: async (onStage) => {
+      if (REMOTE_INFERENCE) {
+        if (!(await checkServer(1600))) {
+          if (typeof onStage === 'function') onStage('loading', 'DGX Spark 추론 서버 연결을 확인하는 중');
+          await startBackend();
+          if (!(await checkServer(2400))) throw new Error('원격 추론 서버에 연결하지 못했습니다.');
+        }
+        return;
+      }
+      if (path.basename(modelPath()) !== DEFAULT_MODEL) {
+        throw new Error('이미지 분석은 기본 Gemma 4 모델을 선택한 뒤 사용할 수 있습니다.');
+      }
+      if (!modelFileReady(downloadableModels.find(item => item.id === 'chat-vision'))) {
+        throw new Error('이미지 분석 모델을 먼저 다운로드해 주세요.');
+      }
+      visionRequested = true;
+      if (!visionLoaded || !(await checkServer())) {
+        if (typeof onStage === 'function') onStage('loading', '비전 모델을 불러오는 중');
+        await restartBackend();
+      }
+    }
+  });
+} catch (error) {
+  appendServerLog(`Image workbench init failed: ${error && error.stack ? error.stack : error}`);
+}
 // ===== GS-10: 생성 완료 시 자동 메타 기록 =====
 (function () {
   const fsy = require('fs');
