@@ -2128,6 +2128,33 @@ async function startCreatorHub(runtimeOptions = {}) {
       const sysStats = await (await creatorFetch('system_stats', { signal: AbortSignal.timeout(3000) })).json();
       if (sysStats?.system?.comfyui_version) creatorComfyVersionObserved = String(sysStats.system.comfyui_version);
     } catch {}
+    if (snapRefSync.getPendingDeferredComponents().length > 0) {
+      updateCreatorStartProgress(92, '오프라인 적용된 SnapRef 노드 규격을 검증하는 중');
+      snapRefDeferredVerifyPromise = (async () => {
+        const oiRes = await creatorFetch('object_info', { signal: AbortSignal.timeout(10000) });
+        if (!oiRes.ok) {
+          throw new Error(`ComfyUI /object_info 기동 검증 조회 실패 (HTTP ${oiRes.status})`);
+        }
+        const objectInfo = await oiRes.json();
+        const verifyRes = await snapRefSync.verifyDeferredOnStartup(objectInfo, {
+          adapters: { anima: findCreatorSnapRefV3Adapter() || '' }
+        });
+        emit('snapref-sync:status', verifyRes?.status || snapRefSync.getStatus());
+        if (!verifyRes.ok && !verifyRes.rolledBack) {
+          throw new Error(`SnapRef 기동 검증 실패 및 자동 복구 실패: ${verifyRes.rollbackError || verifyRes.error}`);
+        }
+        return verifyRes;
+      })();
+      try {
+        const verifyRes = await snapRefDeferredVerifyPromise;
+        if (lifecycle !== creatorLifecycle) return creatorStatus();
+        if (verifyRes && verifyRes.ok === false && verifyRes.rolledBack) {
+          appendCreatorLog(`[SnapRef] 지연 검증 실패(${verifyRes.failedComponent}: ${verifyRes.error}) -> 이전 안정 버전으로 자동 복구 완료\n`);
+        }
+      } finally {
+        snapRefDeferredVerifyPromise = null;
+      }
+    }
     creatorState = 'running';
     creatorStartProgress = 100;
     scheduleCreatorModelUnload();
@@ -2451,6 +2478,7 @@ const SNAPREF_INTEGRATION_REVISION = 'snapref-upstream-sync-v1.0';
 const snapRefShaCache = new Map();
 let snapRefAutoCheckTimer = null;
 let creatorComfyVersionObserved = '';
+let snapRefDeferredVerifyPromise = null;
 
 function creatorSnapRefBackupsRoot() {
   return path.join(creatorRoot, 'SnapRefBackups');
@@ -4175,6 +4203,10 @@ async function readCreatorProgress(signal) {
 }
 
 async function generateCreator(options = {}) {
+  if ((typeof snapRefDeferredVerifyPromise !== 'undefined' && snapRefDeferredVerifyPromise)
+    || (typeof snapRefSync !== 'undefined' && snapRefSync?.getPendingDeferredComponents?.().length > 0)) {
+    throw new Error('오프라인에서 적용된 SnapRef 노드의 /object_info 기동 검증이 완료되기 전까지 생성을 차단합니다. 검증 완료 후 다시 시도해 주세요.');
+  }
   if (options.kind === 'video') {
     if (options.videoModel && !['h3', '10eros-beta5-turbo', 'h3-singularity', 'h3-triprism'].includes(options.videoModel)) throw new Error('지원하지 않는 영상 모델입니다.');
     if (options.videoModel === '10eros-beta5-turbo') {

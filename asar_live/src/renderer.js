@@ -7320,6 +7320,7 @@ function applyCreatorOfficialSnapRefPresetState(opts = {}) {
     const mossModeEl = document.getElementById('creatorMossMode');
     if (mossModeEl) mossModeEl.value = 'text';
   }
+  if (typeof syncCreatorImageModeFields === 'function') syncCreatorImageModeFields(comp);
   if (typeof creatorUsesRecommendedSampler === 'function' && creatorUsesRecommendedSampler()) {
     const toggle = document.getElementById('creatorSamplerRecommendToggle');
     const settingsBox = document.getElementById('creatorSamplerRecommendInput');

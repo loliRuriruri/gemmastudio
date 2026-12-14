@@ -1373,6 +1373,70 @@ function createSnapRefSync(config = {}) {
     };
   }
 
+  function getPendingDeferredComponents() {
+    const state = loadState();
+    const pending = [];
+    for (const component of Object.keys(COMPONENT_CONFIG)) {
+      const last = state.components?.[component]?.lastVerificationResult;
+      if (last && last.deferredUntilComfyStart === true && last.objectInfoVerified === false) {
+        pending.push({
+          component,
+          revision: String(last.revision || ''),
+          backupId: String(last.backupId || last.restoredFromBackup || ''),
+          rolledBack: Boolean(last.rolledBack),
+          verifiedAt: String(last.verifiedAt || '')
+        });
+      }
+    }
+    return pending;
+  }
+
+  async function verifyDeferredOnStartup(objectInfo, opts = {}) {
+    const pending = getPendingDeferredComponents();
+    if (!pending.length) {
+      return { ok: true, verified: [], status: getStatus() };
+    }
+    const verified = [];
+    for (const item of pending) {
+      const adapterName = opts?.adapters?.[item.component] || '';
+      const oiCheck = verifyComfyObjectInfo(item.component, objectInfo, adapterName);
+      if (oiCheck.ok) {
+        const state = loadState();
+        const prev = state.components?.[item.component]?.lastVerificationResult || {};
+        state.components[item.component] = state.components[item.component] || {};
+        state.components[item.component].lastVerificationResult = {
+          ...prev,
+          ok: true,
+          objectInfoVerified: true,
+          deferredUntilComfyStart: false,
+          verifiedAt: new Date(now()).toISOString()
+        };
+        saveState(state);
+        verified.push(item.component);
+        continue;
+      }
+
+      // Clear deferred flag before rollback so any ComfyUI restart triggered by rollback
+      // does not re-enter startup verification for the same failing revision.
+      const preRbState = loadState();
+      if (preRbState.components?.[item.component]?.lastVerificationResult) {
+        preRbState.components[item.component].lastVerificationResult.deferredUntilComfyStart = false;
+        saveState(preRbState);
+      }
+      const rb = await rollbackComponent(item.component, item.backupId || '', { skipQueueCheck: true });
+      return {
+        ok: false,
+        failedComponent: item.component,
+        error: `/object_info 기동 검증 실패: ${oiCheck.error}`,
+        rolledBack: rb.ok,
+        rollbackError: rb.ok ? '' : (rb.error || '롤백 실패'),
+        restoredBackupId: rb.ok ? rb.restoredBackupId : '',
+        status: getStatus()
+      };
+    }
+    return { ok: true, verified, status: getStatus() };
+  }
+
   return {
     getStatus,
     inspectComponent,
@@ -1380,6 +1444,8 @@ function createSnapRefSync(config = {}) {
     prepareUpdate,
     applyPreparedUpdate,
     rollbackComponent,
+    getPendingDeferredComponents,
+    verifyDeferredOnStartup,
     listBackups
   };
 }

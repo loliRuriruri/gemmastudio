@@ -708,3 +708,101 @@ test('Remediation regression: real candidates contract, offline ComfyUI apply/ro
   assert.equal(domNodes.get('creatorAnimaSnapRefTwoCharacters').checked, true);
   assert.ok(toastMsg.length > 0);
 });
+
+test('Offline deferred verification blocks generation until verified and auto-rolls back on invalid /object_info', async () => {
+  const fixture = makeFixtureRepoFiles();
+  const nextAnima = {
+    ...fixture.animaBase,
+    '__init__.py': Buffer.from('# next rev\nclass SnapRef:\n    @classmethod\n    def INPUT_TYPES(cls):\n        return {"required": {"model": ("MODEL",), "clip": ("CLIP",), "vae": ("VAE",), "image": ("IMAGE",), "adapter": (["a"],), "mode": (["cs"],)}, "optional": {"two_characters": ("BOOLEAN", {"default": False})}}\n')
+  };
+  const validObjectInfo = {
+    SnapRef: { input: { optional: { two_characters: ['BOOLEAN'] } } },
+    SnapRefMixSockets: { input: { required: {} } },
+    SnapRefSimple: {
+      input: {
+        required: {
+          model: ['MODEL'], clip: ['CLIP'], vae: ['VAE'],
+          adapter: [['snapref_v3.safetensors']],
+          reference: [['a.png']],
+          mode: [['Character & Style', 'Character', 'Style', 'Mix']],
+          strength: ['FLOAT'], fidelity: ['FLOAT']
+        },
+        optional: {
+          mix_roles: ['STRING'], two_characters: ['BOOLEAN'],
+          ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [[`reference_${i + 2}`, [['a.png']]], [`strength_${i + 2}`, ['FLOAT']]]).flat())
+        }
+      }
+    }
+  };
+  const nextTreeItems = Object.entries(nextAnima).map(([rel, buf]) => ({
+    path: `comfyui_nodes/snapref/${rel}`,
+    type: 'blob',
+    sha: gitBlob(buf)
+  }));
+  const env = createTempEnv();
+  writeFiles(path.join(env.customNodesRoot, 'snapref'), fixture.animaBase);
+  writeFiles(path.join(env.customNodesRoot, 'snapref_moss'), fixture.mossBase);
+  try {
+    let inspectPhase = 'offline';
+    const fetchImpl = makeMockFetch({
+      animaCommits: [{ sha: ANIMA_LATEST_SHA, commit: { committer: { date: '2026-12-12T15:27:44Z' }, tree: { sha: `tree-${ANIMA_LATEST_SHA}` }, message: 'deferred verify test' } }],
+      trees: { [`tree-${ANIMA_LATEST_SHA}`]: nextTreeItems },
+      raw: { [ANIMA_LATEST_SHA]: Object.fromEntries(Object.entries(nextAnima).map(([rel, buf]) => [`comfyui_nodes/snapref/${rel}`, buf])) }
+    });
+    const sync = SnapRefSync.createSnapRefSync({
+      ...env,
+      fetchImpl,
+      comfyControl: {
+        getQueue: async () => ({ ok: true, running: 0, pending: 0 }),
+        restartAndInspect: async () => {
+          if (inspectPhase === 'offline') return { ok: true, skippedRestart: true, objectInfo: null };
+          return { ok: true, objectInfo: validObjectInfo };
+        }
+      }
+    });
+
+    const beforeTreeHash = sync.inspectComponent('anima').versionMatrix.installedNodeTreeHash;
+    assert.deepEqual(sync.getPendingDeferredComponents(), []);
+
+    // Offline prepare + apply puts component into deferred startup verification pending state
+    const prep = await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    assert.equal(prep.ok, true);
+    const applyRes = await sync.applyPreparedUpdate('anima', { confirmApply: true });
+    assert.equal(applyRes.ok, true);
+    assert.equal(applyRes.deferredObjectInfoCheck, true);
+
+    const pending = sync.getPendingDeferredComponents();
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].component, 'anima');
+    const afterApplyTreeHash = sync.inspectComponent('anima').versionMatrix.installedNodeTreeHash;
+    assert.notEqual(afterApplyTreeHash, beforeTreeHash);
+
+    // Next startup with INVALID /object_info must auto-rollback and restore pre-update tree hash
+    inspectPhase = 'online';
+    const failStartup = await sync.verifyDeferredOnStartup({ SnapRefSimple: { input: { required: {}, optional: {} } } }, {});
+    assert.equal(failStartup.ok, false);
+    assert.equal(failStartup.failedComponent, 'anima');
+    assert.equal(failStartup.rolledBack, true);
+    assert.deepEqual(sync.getPendingDeferredComponents(), []);
+    assert.equal(sync.inspectComponent('anima').versionMatrix.installedNodeTreeHash, beforeTreeHash);
+
+    // Offline apply again -> next startup with VALID /object_info clears pending and marks verified
+    inspectPhase = 'offline';
+    await sync.prepareUpdate('anima', { targetRevision: ANIMA_LATEST_SHA });
+    await sync.applyPreparedUpdate('anima', { confirmApply: true });
+    assert.equal(sync.getPendingDeferredComponents().length, 1);
+    inspectPhase = 'online';
+    const okStartup = await sync.verifyDeferredOnStartup(validObjectInfo, { adapters: { anima: 'snapref_v3.safetensors' } });
+    assert.equal(okStartup.ok, true);
+    assert.deepEqual(okStartup.verified, ['anima']);
+    assert.deepEqual(sync.getPendingDeferredComponents(), []);
+    assert.equal(sync.getStatus().anima.versionMatrix.lastVerificationResult.objectInfoVerified, true);
+
+    // Verify main.js generateCreator & startCreatorHub contain the deferred startup gate
+    const mainSrc = fs.readFileSync(path.join(srcDir, 'main.js'), 'utf8');
+    assert.ok(mainSrc.includes('snapRefSync.getPendingDeferredComponents().length > 0'));
+    assert.ok(mainSrc.includes('snapRefSync.verifyDeferredOnStartup('));
+  } finally {
+    fs.rmSync(env.tmp, { recursive: true, force: true });
+  }
+});
