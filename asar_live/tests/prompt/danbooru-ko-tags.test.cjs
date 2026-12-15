@@ -131,11 +131,13 @@ test('main.js loads the bundled pack and gives the hints to the writer model (no
   const main = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8');
   assert.match(main, /koTagsPath: path\.join\(__dirname, 'danbooru-ko', 'ko-tags\.json'\)/);
   assert.match(main, /const koTagHintText = typeof creatorKoreanTagHints === 'function' \? creatorKoreanTagHints\(request, kind\) : '';/);
-  assert.match(main, /\+ \(koTagHintText \? `\\n\\n\$\{koTagHintText\}` : ''\) \}/);
+  const core = fs.readFileSync(path.join(SRC, 'anima-prompt-core.js'), 'utf8');
+  assert.match(main, /AnimaPromptCore\.userMessages\(\{ context, request, appearanceText, koTagHintText \}\)/);
+  assert.match(core, /\+ \(koTagHintText \? `\\n\\n\$\{koTagHintText\}` : ''\) \}/);
   assert.ok(!/fetch-danbooru-ko-tags/.test(main.replace(/\/\/[^\n]*/g, '')), 'the app never runs the fetch tool');
 
   const db = tempDb(['solo,0,5000000,""']);
-  const ctx = { booruTagDb: db };
+  const ctx = { booruTagDb: db, AnimaPromptCore: require(path.join(SRC, 'anima-prompt-core.js')) };
   vm.createContext(ctx);
   vm.runInContext(`${extractFunction(main, 'creatorKoreanTagHints')}; this.fn = creatorKoreanTagHints;`, ctx);
   const anima = ctx.fn('카우보이 샷으로 그린 소녀, 뒷모습', 'anima');

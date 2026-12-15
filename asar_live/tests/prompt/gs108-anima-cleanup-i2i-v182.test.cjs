@@ -70,7 +70,8 @@ test('GS108 v1.8.2 Phase 3 & 5: i2i Denoise user-priority & prompt policy separa
     assert.equal(explicit.denoise, expectedExplicit);
   }
 
-  const mainSrc = readSrc('main.js');
+  // The Anima writer schema lives in anima-prompt-core.js since stage 0 of the Imagination Studio port.
+  const mainSrc = readSrc('anima-prompt-core.js');
   assert.match(mainSrc, /이미지→이미지\(일반 img2img · VLM 자동 분석 없음\) 모드/);
 });
 

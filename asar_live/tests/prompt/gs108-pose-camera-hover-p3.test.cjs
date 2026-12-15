@@ -136,5 +136,7 @@ test('Half-4K single-row layout and full cross-model prompting parity across all
   assert.ok(renderer.includes("options.kind === 'ming' && (options.mingFormat === 'json'"), 'Missing Ming JSON-only Dynamic Prompts guard');
 
   // 5. Non-Anima LLM conversion preserves pose/camera tags
-  assert.ok(main.includes("['real', 'moss', 'qwen', 'ming'].includes(kind)"), 'Missing cross-model pose/camera preservation instruction in main.js');
+  const core = fs.readFileSync(path.join(SRC, 'anima-prompt-core.js'), 'utf8');
+  assert.ok(core.includes("['real', 'moss', 'qwen', 'ming'].includes(kind)"), 'Missing cross-model pose/camera preservation instruction in anima-prompt-core.js');
+  assert.ok(main.includes('AnimaPromptCore.systemPrompt({ kind,'), 'main.js builds the writer system prompt through anima-prompt-core.js');
 });

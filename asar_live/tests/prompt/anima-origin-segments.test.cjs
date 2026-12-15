@@ -33,7 +33,8 @@ test('segments carry linter marks and escaped text', () => {
 
 test('main passes ranges with their text; inspector checks the text before colouring', () => {
   const src = file => fs.readFileSync(path.join(__dirname, '../../src', file), 'utf8');
-  assert.match(src('main.js'), /promptSegments: \{ text: compiledAnima\.text, items: compiledAnima\.segments \}/);
+  assert.match(src('anima-prompt-core.js'), /promptSegments: Array\.isArray\(compiled\.segments\) \? \{ text: compiled\.text, items: compiled\.segments \} : null/);
+  assert.match(src('main.js'), /promptSegments: compiledAnima\.promptSegments/);
   const renderer = src('renderer.js');
   assert.match(renderer, /data\.text === text/);
   assert.match(renderer, /renderCpiPromptText\(\$\('#cpiPromptText'\), record, conversion\)/);

@@ -52,7 +52,7 @@ const GENTILDONNA_LOOK = {
 };
 
 test('Gentildonna Tag-First Hybrid deduplicates character/traits, places identity before scene, and preserves Base/Turbo policy', () => {
-  const ctx = vm.createContext({ PromptExtractor });
+  const ctx = vm.createContext({ PromptExtractor, AnimaPromptCore: require(path.join(SRC, 'anima-prompt-core.js')) });
   vm.runInContext(sliceFunction(mainSrc, 'animaLooksForCompiler'), ctx);
   const appearance = ctx.animaLooksForCompiler([GENTILDONNA_LOOK]);
 
@@ -118,7 +118,7 @@ test('Gentildonna Tag-First Hybrid deduplicates character/traits, places identit
 });
 
 test('Explicit user photography terms are preserved while unrequested blur/grading is stripped', () => {
-  const ctx = vm.createContext({ PromptExtractor });
+  const ctx = vm.createContext({ PromptExtractor, AnimaPromptCore: require(path.join(SRC, 'anima-prompt-core.js')) });
   vm.runInContext(sliceFunction(mainSrc, 'animaLooksForCompiler'), ctx);
   const appearance = ctx.animaLooksForCompiler([GENTILDONNA_LOOK]);
 
@@ -134,7 +134,7 @@ test('Explicit user photography terms are preserved while unrequested blur/gradi
 });
 
 test('Count guard strips solo and never injects solo on multi-character or SnapRef Duo scenes', () => {
-  const ctx = vm.createContext({ PromptExtractor });
+  const ctx = vm.createContext({ PromptExtractor, AnimaPromptCore: require(path.join(SRC, 'anima-prompt-core.js')) });
   vm.runInContext(sliceFunction(mainSrc, 'animaLooksForCompiler'), ctx);
   const appearance = ctx.animaLooksForCompiler([GENTILDONNA_LOOK]);
 
@@ -219,10 +219,11 @@ test('High-safety ratings map nsfw->nsfw and do not force sexual content onto or
   const htmlSrc = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
   assert.match(htmlSrc, /<option value="nsfw">/);
 
-  const safetyCtx = vm.createContext({ PromptExtractor });
+  const safetyCtx = vm.createContext({ PromptExtractor, AnimaPromptCore: require(path.join(SRC, 'anima-prompt-core.js')) });
   vm.runInContext(sliceFunction(mainSrc, 'applyAnimaSafetyTag'), safetyCtx);
   assert.equal(safetyCtx.applyAnimaSafetyTag('nsfw, 1girl, onsen', 'nsfw'), 'nsfw, 1girl, onsen');
-  assert.match(mainSrc, /안전 태그\(safe\/sensitive\/nsfw\/explicit/);
+  // The Anima writer schema lives in anima-prompt-core.js since stage 0 of the Imagination Studio port.
+  assert.match(fs.readFileSync(path.join(SRC, 'anima-prompt-core.js'), 'utf8'), /안전 태그\(safe\/sensitive\/nsfw\/explicit/);
 });
 
 test('resolveBindableCreatorPort avoids Windows blocked port 8313 and renderer initialize syncs safety/fidelity UI', async () => {

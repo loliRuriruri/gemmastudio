@@ -436,6 +436,7 @@ test('P0-C Prompt & Cache Contract: strength tuning keeps cache valid; 0-boundar
     PromptExtractor,
     PromptParts,
     AnimaCompiler,
+    AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')),
     CharacterProfiles: { clausesBySubject: () => new Map() },
     settings: { creatorSafetyLevel: 'sfw', creatorFidelityLevel: 'balanced', creatorFcdbAppearance: false },
     PROMPT_PROFILES: { anima: { label: 'Anima', guidance: '' } },

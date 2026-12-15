@@ -254,14 +254,14 @@ function createHarness(options = {}) {
     setCreatorTab(t) { stateObj.creatorTab = t; },
     closeCreatorWeightPopover() {},
     PromptContract: contract,
-    AnimaCompiler: compiler,
+    AnimaCompiler: compiler, AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')),
     PromptExtractor: extractor,
     PromptParts: parts
   });
 
   ctx.window = {
     PromptContract: contract,
-    AnimaCompiler: compiler,
+    AnimaCompiler: compiler, AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')),
     PromptExtractor: extractor,
     gemma: {
       expandCreatorPrompt: async payload => {
@@ -480,7 +480,7 @@ test('9. Force reconvert bypasses cache in main.js and does not trigger generati
     PromptContract: contract,
     PromptExtractor: extractor,
     PromptParts: parts,
-    AnimaCompiler: compiler,
+    AnimaCompiler: compiler, AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')),
     CharacterProfiles: { clausesBySubject: () => new Map() },
     PROMPT_PROFILES: { anima: { label: 'Anima', guidance: 'tags' } },
     SERVER_HOST: '127.0.0.1',
