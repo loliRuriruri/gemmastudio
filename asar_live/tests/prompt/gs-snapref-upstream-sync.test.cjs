@@ -11,6 +11,18 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '../..');
 const srcDir = path.join(root, 'src');
 
+// Staged upstream candidates live at <repo>/deploy/snapref-candidates when the suite runs from the
+// repository (asar_live/tests/prompt). A standalone package checkout has no repo root next to it,
+// so fall back to the identical copy kept in tests/prompt/fixtures/snapref-candidates.
+function snapRefCandidatesDir() {
+  const candidates = [
+    process.env.GS_SNAPREF_CANDIDATES_DIR,
+    path.join(path.resolve(root, '..'), 'deploy', 'snapref-candidates'),
+    path.join(__dirname, 'fixtures', 'snapref-candidates')
+  ].filter(Boolean);
+  return candidates.find(dir => fs.existsSync(path.join(dir, 'candidate-manifest.json'))) || candidates[candidates.length - 1];
+}
+
 const SnapRefSync = require(path.join(srcDir, 'snapref-sync.js'));
 const SnapRefWorkflows = require(path.join(srcDir, 'snapref-workflows.js'));
 const MetadataParse = require(path.join(srcDir, 'metadata-parse.js'));
@@ -298,8 +310,7 @@ test('Section 9 & 16: Real pinned revision & partial-patch detection + DOCS/MINO
     assert.ok(partialMatch.partiallyPatchedFiles.includes('core/compat.py'));
 
     // Hermetic CRLF-normalization check against staged MOSS a2980cf5 candidate
-    const repoRoot = path.resolve(root, '..');
-    const stagedMoss = path.join(repoRoot, 'deploy', 'snapref-candidates', 'moss-a2980cf5');
+    const stagedMoss = path.join(snapRefCandidatesDir(), 'moss-a2980cf5');
     const mossDir = path.join(env.customNodesRoot, 'snapref_moss');
     fs.cpSync(stagedMoss, mossDir, {
       recursive: true,
@@ -496,12 +507,16 @@ test('Phase 1 PR #13 selective UI DOM/img reuse & Section 22 PNG metadata roundt
   const writerStart = mainSrc.lastIndexOf('(function () {', mainSrc.indexOf('globalThis.GemmaMetaWriter ='));
   const writerEnd = mainSrc.indexOf('// ===== GS-10 끝 =====', writerStart);
   const writerSlice = mainSrc.slice(writerStart, writerEnd);
+  const serverLog = [];
   const sandbox = {
     require,
     Buffer,
     process,
     console,
     ipcMain: { handle() {} },
+    // The slice now also spans the TagCanvas Workbench IPC try/catch (added 2026-12-14), whose catch
+    // logs through appendServerLog. That block is not under test here; collect its log line instead.
+    appendServerLog: msg => serverLog.push(String(msg)),
     module: { exports: {} }
   };
   vm.runInNewContext(writerSlice, sandbox);
@@ -562,9 +577,9 @@ test('Phase 1 PR #13 selective UI DOM/img reuse & Section 22 PNG metadata roundt
 });
 
 test('Remediation regression: real candidates contract, offline ComfyUI apply/rollback, path/manifest/URL hardening, and UI preset state', async () => {
-  const repoRoot = path.resolve(root, '..');
-  const animaCandDir = path.join(repoRoot, 'deploy', 'snapref-candidates', 'anima-faabbf73');
-  const mossCandDir = path.join(repoRoot, 'deploy', 'snapref-candidates', 'moss-a2980cf5');
+  const candidatesDir = snapRefCandidatesDir();
+  const animaCandDir = path.join(candidatesDir, 'anima-faabbf73');
+  const mossCandDir = path.join(candidatesDir, 'moss-a2980cf5');
   assert.ok(fs.existsSync(animaCandDir), 'Staged Anima candidate missing');
   assert.ok(fs.existsSync(mossCandDir), 'Staged MOSS candidate missing');
 

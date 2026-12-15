@@ -55,7 +55,8 @@ function makeGraphCtx() {
     creatorCameraLora: () => '',
     creatorCameraLoraName: () => '',
     creatorSnapWeight: v => v,
-    findCreatorSnapRefAdapterSha256: () => ''
+    findCreatorSnapRefAdapterSha256: () => '',
+    AnimaCameraAngle: require(path.join(__dirname, '../../src/anima-camera-angle.js'))
   };
   vm.createContext(ctx);
   vm.runInContext([

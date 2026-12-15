@@ -203,6 +203,8 @@ test('R2 ordinary OC, references, and directional slots', async () => {
     getCharacterAppearanceIndex: () => ({ byTag: {}, buckets: new Map() }),
     getAppearanceSuccessStore: () => ({ readSuccess: () => null, readUserEdit: () => null, writeSuccess() {}, writeFailure() {} }),
     lookupCharacterAppearance: async () => null,
+    // main.js module state read by findCharacterAppearance after a miss (added with the appearance lookup error report).
+    lastAppearanceLookupError: '',
     extractAppearanceNames: async () => [],
     getFcdbAppearanceIndex: () => null,
     danbooruBlocked: () => true
@@ -384,7 +386,9 @@ test('R3 exact quotes and RS score exclusion', async () => {
   await chipRenderer.ctx.startCreatorGeneration();
   const chipText = clipText(chip);
   assert.match(chipText, /"Very long hairstyle"/);
-  assert.match(chipText, /long_hair/);
+  // Audit B6 (2026-12-14): Anima general tags are stamped in space form, so the long_hair chip reaches
+  // the queue as "long hair". It must be its own comma piece outside the quote (the quote contains "long hair" too).
+  assert.ok(piecesOutsideQuotes(chipText).includes('long hair'), chipText);
   record('R3 quote does not hide a chip', { stamp: false }, { positive: chipText });
 
   const looks = [
@@ -564,8 +568,10 @@ test('R5 IPC submission-unknown reaches the inspector and video cache stays unve
     PROMPT_INSPECTOR_LABELS: { anima: 'Anima' },
     PROMPT_VIA_TEXT: { llm: '모델 변환' },
     document: {
-      querySelector: selector => selector === '#cpiMeta' ? meta : { hidden: false, textContent: '', classList: { toggle() {} }, setAttribute() {} },
+      querySelector: selector => selector === '#cpiMeta' ? meta : { hidden: false, textContent: '', classList: { toggle() {} }, setAttribute() {}, replaceChildren() {} },
       querySelectorAll: () => [],
+      // renderCpiPromptText (origin-colored prompt text) builds a fragment of spans; only the meta rows are asserted here.
+      createDocumentFragment: () => ({ children: [], append(...nodes) { this.children.push(...nodes); } }),
       createElement: () => {
         const node = { textContent: '', terms: null, append(...children) { node.terms = children.map(child => child.textContent); } };
         return node;
@@ -574,7 +580,8 @@ test('R5 IPC submission-unknown reaches the inspector and video cache stays unve
   });
   inspector.$ = selector => inspector.document.querySelector(selector);
   inspector.$$ = selector => [...inspector.document.querySelectorAll(selector)];
-  install(inspector, 'renderer.js', ['renderPromptInspector']);
+  vm.runInContext(read('renderer.js').match(/^const CPI_ORIGIN_LABELS = .*$\r?\n^const CPI_LINT_LABELS = .*$/m)[0], inspector);
+  install(inspector, 'renderer.js', ['renderCpiPromptText', 'creatorTagLintLines', 'renderPromptInspector']);
   inspector.renderPromptInspector();
   assert.ok(labels.some(row => row && row[0] === '접수 상태' && row[1] === 'submission-unknown'));
   record('R5 IPC inspector', { inspector: null }, { status: stored.status, requestId: stored.requestId, rendered: true, posts: 1 });

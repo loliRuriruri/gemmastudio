@@ -1,0 +1,3 @@
+# Byte-exact upstream SnapRef candidates: blob hashes are checked against pinned revisions.
+# Never convert line endings (extensionless files such as LICENSE are not LF-normalized by snapref-sync).
+* -text

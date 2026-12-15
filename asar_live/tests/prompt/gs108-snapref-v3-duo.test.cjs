@@ -20,6 +20,7 @@ const legacy = 'snapref_v2s_pre1_fp8.safetensors';
 const shots = { kind:'anima', useSnapRef:true, mode:'text', modelName:'anima-base-v1.0.safetensors', prompt:'Two characters at a table', seed:27, uploadedSnapImage:'first.png', uploadedSnapImage2:'second.png', snapRefWeight1:1, snapRefWeight2:1 };
 function context() {
   const ctx = {
+    AnimaCameraAngle: require(path.join(__dirname, '../../src/anima-camera-angle.js')),
     CREATOR_ANIMA_NEGATIVE:'',
     resolveCreatorModel: (_,m)=>m === 'anima-turbo-v1.1.safetensors' ? 'anima-turbo-v1.2.safetensors' : m,
     creatorSnapRefCountTag: ()=>'',

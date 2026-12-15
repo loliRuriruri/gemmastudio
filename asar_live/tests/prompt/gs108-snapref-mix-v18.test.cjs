@@ -125,6 +125,7 @@ test('main.js SnapRefSimple Mix graph: packs active slots (1..8), linear strengt
     Boolean,
     Object,
     Error,
+    AnimaCameraAngle: require(path.join(__dirname, '../../src/anima-camera-angle.js')),
     CREATOR_ANIMA_NEGATIVE: 'worst quality',
     resolveCreatorModel: (_k, m) => m || 'anima-base-v1.0.safetensors',
     creatorSnapRefCountTag: () => '',

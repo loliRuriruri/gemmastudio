@@ -75,6 +75,7 @@ function mockMain(initial = {}) {
     PromptContract: contract, PromptTrace: trace, PromptExtractor: extractor,
     PromptParts: parts, AnimaCompiler: compiler, CharacterProfiles: profiles,
     PromptSearch: search,
+    AnimaCameraAngle: require(path.join(srcDir, 'anima-camera-angle.js')),
     PROMPT_PROFILES: {}, SERVER_HOST: 'stub', SERVER_PORT: 0,
     checkServer: async () => true, checkCreatorServer: async () => true,
     creatorStatus: () => ({ capabilities: { image: true, video: true } }),
@@ -414,7 +415,10 @@ test('Anima queue keeps one long hair, one escaped artist, the quote, and drops 
   assert.match(positive, /\(@test artist\\\(test circle\\\):1\.2\)/);
   assert.equal(positive.split('(@test artist').length - 1, 1);
   assert.equal((positive.match(/long[_ ]hair/gi) || []).length, 1);
-  assert.match(positive, /genshin_impact/);
+  // Audit B6 (2026-12-14): Anima work/general tags are emitted in space form with escaped parentheses,
+  // so the selected style genshin_impact (weight 1.1) reaches the queue as (genshin impact:1.1).
+  assert.match(positive, /\(genshin impact:1\.1\)/);
+  assert.equal(positive.includes('genshin_impact'), false);
   assert.match(positive, /2girls/);
   assert.equal(positive.includes('\\\\'), false);
   const again = contract.applyGenerationStamps({

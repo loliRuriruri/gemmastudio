@@ -98,7 +98,8 @@ test('Task 2: Anima SnapRef prioritizes v2s, falls back to v2a, isolates from MO
       existsSync: () => true,
       readdirSync: dir => (String(dir).includes('snapref_moss') ? mossFiles : loras)
     },
-    creatorComfyRoot: '/virtual/comfy'
+    creatorComfyRoot: '/virtual/comfy',
+    AnimaCameraAngle: require(path.join(__dirname, '../../src/anima-camera-angle.js'))
   });
   install(ctx, 'main.js', [
     'creatorSnapRefFiles', 'readSnapRefSummary', 'isSnapRefV2sAdapter', 'isCreatorSnapRefV3Adapter',
@@ -247,7 +248,7 @@ test('Task 3: MOSS SnapRef builds SnapRefMossAdvanced graph with mask wiring, SL
 });
 
 test('Anima Lanczos only changes the final image and reports its requested and saved dimensions', () => {
-  const ctx = vm.createContext({ resolveCreatorModel: (_kind, name) => name });
+  const ctx = vm.createContext({ AnimaCameraAngle: require(path.join(__dirname, '../../src/anima-camera-angle.js')), resolveCreatorModel: (_kind, name) => name });
   install(ctx, 'main.js', [
     'clampInt', 'clampNumber', 'creatorNode', 'creatorRef', 'parseCreatorSize',
     'alignCreatorSize', 'creatorSeed', 'creatorRsParts', 'creatorRsScheduler',

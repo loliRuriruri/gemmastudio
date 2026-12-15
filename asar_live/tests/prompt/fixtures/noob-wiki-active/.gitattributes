@@ -1,0 +1,2 @@
+# Pilot catalog bytes are verified against manifest.json localSha256 (LF). Never convert line endings.
+* -text

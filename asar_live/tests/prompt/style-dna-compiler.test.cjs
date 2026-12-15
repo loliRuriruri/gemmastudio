@@ -356,7 +356,7 @@ test('Turbo B style description reaches the real sampler positive encoder and ch
     const tail = source.slice(start + 1);
     return tail.slice(0, tail.indexOf('\n}') + 2);
   };
-  const ctx = vm.createContext({ resolveCreatorModel: (_kind, name) => name });
+  const ctx = vm.createContext({ AnimaCameraAngle: require(path.join(__dirname, '../../src/anima-camera-angle.js')), resolveCreatorModel: (_kind, name) => name });
   vm.runInContext([
     'clampInt', 'clampNumber', 'creatorNode', 'creatorRef', 'parseCreatorSize',
     'alignCreatorSize', 'creatorSeed', 'creatorRsParts', 'creatorRsScheduler',
