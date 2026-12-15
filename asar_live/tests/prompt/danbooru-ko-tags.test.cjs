@@ -192,3 +192,38 @@ test('ordinary words the pack lists as character names give no character hint', 
   assert.deepEqual(characters('감우와 푸리나가 웃음'), ['ganyu_(genshin_impact)', 'furina_(genshin_impact)']);
   assert.deepEqual(characters('젠틸돈나가 달림'), ['gentildonna_(umamusume)']);
 });
+
+test('a word many characters list hints none of them, while a name its character mostly holds still does', t => {
+  const packPath = path.join(SRC, 'danbooru-ko', 'ko-tags.json');
+  if (!fs.existsSync(packPath)) {
+    t.skip('src/danbooru-ko/ko-tags.json not built yet');
+    return;
+  }
+  const db = tempDb(null, packPath);
+  const hints = text => db.koreanHints(text).items.map(item => `${item.term}=${item.tag}`);
+  // 승부복 (a racing outfit) is a keyword of about a hundred Umamusume costumes: it was gold_ship_(red_strife).
+  assert.deepEqual(hints('젠틸돈나가 승부복을 입고 손을 흔듦'), ['젠틸돈나=gentildonna_(umamusume)', '승부복=racing_colors']);
+  // 원신캐릭터, 캐릭터 and 기본 의상 were lumine, hatsune_miku and gawr_gura_(1st_costume).
+  assert.deepEqual(hints('원신캐릭터 둘이 대화함'), []);
+  assert.deepEqual(hints('캐릭터가 기본 의상을 입고 서 있음'), []);
+  // Names other characters also list (variants, related characters) still find their character.
+  assert.deepEqual(hints('골드 쉽이 달림'), ['골드 쉽=gold_ship_(umamusume)']);
+  assert.deepEqual(hints('하츠네 미쿠 노래'), ['하츠네 미쿠=hatsune_miku']);
+  assert.deepEqual(hints('아르토리아가 서 있음'), ['아르토리아=artoria_pendragon_(fate)']);
+  assert.deepEqual(hints('마슈가 방패를 듦'), ['마슈=mash_kyrielight', '방패=shield']);
+});
+
+test('the character list\'s own name of a character finds it, though related characters list the name too', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-ko-names-'));
+  const csv = path.join(root, 'characters.csv');
+  fs.writeFileSync(csv, [
+    'mario,4,6400,"[캐릭터 > 마리오] 주인공. 키워드: <마리오 시리즈>, 마리오"',
+    'luigi,4,3300,"[캐릭터 > 루이지] 동생. 키워드: 마리오, 루이지"',
+    'bowser,4,2400,"[캐릭터 > 마리오] 악역. 키워드: 마리오, 쿠파"',
+    'yoshi,4,1200,"[캐릭터 > 마리오] 공룡. 키워드: 마리오, 요시"',
+    'peach,4,1000,"[캐릭터 > 피치] 공주. 키워드: 마리오, 피치"'
+  ].join('\n'));
+  const db = BooruTagDb.createBooruTagDb({ rootDir: '', charactersCsvPath: csv });
+  // mario has 6,400 of the 14,300 posts of the characters listing 마리오: under half, but the list names it.
+  assert.deepEqual(db.koreanHints('마리오가 점프함').items.map(item => item.tag), ['mario']);
+});

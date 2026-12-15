@@ -361,7 +361,8 @@ function createBooruTagDb(options = {}) {
     updatedAt: '',
     entries: [],
     byTag: new Map(),
-    byAlias: null
+    byAlias: null,
+    byBareCharacter: null
   };
 
   function readManifest() {
@@ -413,6 +414,7 @@ function createBooruTagDb(options = {}) {
             appended = true;
           }
           if (!entry.ko && info.ko) entry.ko = info.ko;
+          if (info.ko) entry.koName = info.ko;  // the character list's own name for it ([캐릭터 > 마리오])
           if (info.koKeywords.length) {
             entry.koKeywords = [...new Set([...entry.koKeywords, ...info.koKeywords])];
             entry.koLower = entry.koKeywords.join(' | ').toLowerCase();
@@ -520,22 +522,81 @@ function createBooruTagDb(options = {}) {
       entries,
       byTag,
       byAlias: null,
+      byBareCharacter: null,
       koTermIndex: null
     };
     return state;
   }
 
   // Korean term -> most-used tag, longest terms first (built on first use).
+  // A character's keywords also hold words many characters share ('승부복' racing outfit, '원신캐릭터', '캐릭터',
+  // '기본 의상'). A word several characters list names the most-used of them only when that character (its costume
+  // variants counted with it: gold_ship_(red_strife)_(umamusume) is gold_ship) has at least half of their posts
+  // (푸리나, 하츠네 미쿠, 골드 쉽), or when it is the character list's own name of one character only (마리오, though
+  // luigi lists it too). A word spread over many characters hints none of them, rather than the most-used
+  // character for an ordinary word; it may still name a general tag whose own Korean name holds it (승부복 ->
+  // racing_colors, 경마 승부복), never a work or a tag that only lists it as a keyword.
   function koTermIndex(loaded) {
     if (loaded.koTermIndex) return loaded.koTermIndex;
+    const isCharacter = entry => entry.category === 4 || entry.koGroup === '캐릭터';
+    const keyOf = term => String(term || '').trim().toLowerCase();
+    const characterOf = tag => String(tag || '').replace(/(_\([^()]*\))+$/, '');
+    const postsByCharacter = new Map();  // word -> Map(character -> posts of the tags of it that list the word)
+    for (const entry of loaded.entries) {
+      if (!entry.koKeywords || !isCharacter(entry)) continue;
+      const posts = Math.max(0, Number(entry.count) || 0);
+      const character = characterOf(entry.tag);
+      for (const key of new Set(entry.koKeywords.map(keyOf))) {
+        if (!postsByCharacter.has(key)) postsByCharacter.set(key, new Map());
+        const byCharacter = postsByCharacter.get(key);
+        byCharacter.set(character, (byCharacter.get(character) || 0) + posts);
+      }
+    }
+    const topOf = byCharacter => {  // [the character with most posts, its posts, all posts]
+      let top = '';
+      let topPosts = -1;
+      let all = 0;
+      for (const [character, posts] of byCharacter) {
+        all += posts;
+        if (posts > topPosts) { top = character; topPosts = posts; }
+      }
+      return [top, topPosts, all];
+    };
+    // A word spread over many characters (top one under half of their posts).
+    const sharedWord = key => {
+      const byCharacter = postsByCharacter.get(key);
+      if (!byCharacter || byCharacter.size < 2) return false;
+      const [, top, all] = topOf(byCharacter);
+      return all > 0 && top * 2 < all;
+    };
+    // The character list files some characters under their series ([캐릭터 > 마리오] for bowser too), so its name
+    // counts for the character that has most posts both among those filed under it and among all listing the word.
+    const listedUnder = new Map();  // word -> Map(character -> posts) of the characters the list files under it
+    for (const entry of loaded.entries) {
+      const key = entry.koName && isCharacter(entry) ? keyOf(entry.koName) : '';
+      if (!key) continue;
+      if (!listedUnder.has(key)) listedUnder.set(key, new Map());
+      const byCharacter = listedUnder.get(key);
+      const character = characterOf(entry.tag);
+      byCharacter.set(character, (byCharacter.get(character) || 0) + Math.max(0, Number(entry.count) || 0));
+    }
+    const ownNameOf = (key, entry) => {
+      const listed = listedUnder.get(key);
+      if (!listed) return false;
+      const [top, topPosts, all] = topOf(listed);
+      return top === characterOf(entry.tag) && topPosts * 2 >= all && topOf(postsByCharacter.get(key) || new Map())[0] === top;
+    };
     const byTerm = new Map();
     for (const entry of loaded.entries) {
       if (!entry.koKeywords || !entry.koKeywords.length) continue;
       if (POPULAR_NOISE_TAG_RE.test(entry.tag) || entry.category === 1) continue;
+      const character = isCharacter(entry);
+      const ownName = keyOf(entry.ko);
       for (const term of entry.koKeywords) {
-        const key = String(term || '').trim().toLowerCase();
+        const key = keyOf(term);
         if (key.length < 2 || !/[가-힣]/.test(key) || byTerm.has(key)) continue;
-        if ((entry.category === 4 || entry.koGroup === '캐릭터') && KO_COMMON_WORDS_NOT_CHARACTERS.has(key)) continue;
+        if (character && KO_COMMON_WORDS_NOT_CHARACTERS.has(key)) continue;
+        if (sharedWord(key) && !(character ? ownNameOf(key, entry) : entry.category === 0 && ownName.includes(key))) continue;
         byTerm.set(key, entry);
       }
     }
@@ -600,13 +661,36 @@ function createBooruTagDb(options = {}) {
   }
 
   // Exact tag lookup for the post-conversion linter: canonical hit, alias hit (with its canonical tag) or null.
+  // A character written by its bare name (furina, gentildonna) -> its tag with qualifiers (furina_(genshin_impact)),
+  // when the most-used character tag of that name has two thirds of the posts of all of them, so a name two
+  // characters share (kaga_(kancolle), kaga_(azur_lane)) stays unknown (built on first use).
+  function bareCharacterIndex(loaded) {
+    if (loaded.byBareCharacter) return loaded.byBareCharacter;
+    const byName = new Map();  // name -> { entry: most-used character tag of it, all: posts of all of them }
+    for (const entry of loaded.entries) {
+      if (entry.category !== 4) continue;
+      const name = String(entry.tagLower || entry.tag || '').replace(/(_\([^()]*\))+$/, '');
+      if (!name || name === entry.tagLower) continue;
+      const posts = Math.max(0, Number(entry.count) || 0);
+      const seen = byName.get(name);
+      if (seen) seen.all += posts;
+      else byName.set(name, { entry, all: posts });
+    }
+    const byBare = new Map();
+    for (const [name, { entry, all }] of byName) {
+      if (all > 0 && (Number(entry.count) || 0) * 3 >= all * 2) byBare.set(name, entry);
+    }
+    loaded.byBareCharacter = byBare;
+    return byBare;
+  }
+
   function lookupTag(name) {
     const loaded = ensureLoaded();
     const key = lookupKey(name);
     if (!key || !loaded.entries.length) return null;
     const hit = loaded.byTag.get(key);
     if (hit) return { tag: hit.tag, category: hit.category, count: hit.count, alias: false };
-    const target = aliasIndex(loaded).get(key);
+    const target = aliasIndex(loaded).get(key) || (key.includes('(') ? null : bareCharacterIndex(loaded).get(key));
     return target ? { tag: target.tag, category: target.category, count: target.count, alias: true } : null;
   }
 

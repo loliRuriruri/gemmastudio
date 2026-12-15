@@ -36,6 +36,31 @@ test('lookupTag resolves canonical tags, aliases, escaped parens and @artist', (
   assert.equal(db.lookupTag('standing in the rain'), null);
 });
 
+test('a character written by its bare name becomes its tag when that tag holds two thirds of the name\'s posts', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-taglint-bare-'));
+  fs.mkdirSync(path.join(root, 'active'));
+  fs.writeFileSync(path.join(root, 'active', 'danbooru-tags.csv'), [
+    '1girl,0,8792460,""',
+    'furina_(genshin_impact),4,14490,""',
+    'furina_(unretired)_(genshin_impact),4,300,""',
+    'gentildonna_(umamusume),4,4466,""',
+    'kaga_(kancolle),4,22000,""',
+    'kaga_(azur_lane),4,21000,""',
+    'genshin_impact,3,328967,""'
+  ].join('\n'));
+  const db = BooruTagDb.createBooruTagDb({ rootDir: root });
+  assert.deepEqual(db.lookupTag('furina'), { tag: 'furina_(genshin_impact)', category: 4, count: 14490, alias: true });
+  assert.equal(db.lookupTag('gentildonna').tag, 'gentildonna_(umamusume)');
+  assert.equal(db.lookupTag('kaga'), null, 'two characters of that name, neither with most of its posts');
+  assert.equal(db.lookupTag('furina (genshin impact)').tag, 'furina_(genshin_impact)');
+  const linted = AnimaCompiler.assembleConvertedAnima({
+    llmText: '1girl, genshin impact, furina, smile', profile: 'turbo', safety: 'safe', userText: '', sourceText: '푸리나',
+    tagLookup: name => db.lookupTag(name)
+  });
+  assert.equal(linted.text, 'safe, 1girl, furina \\(genshin impact\\), genshin impact, smile');
+  assert.deepEqual(linted.tagLint.aliases, [{ from: 'furina', to: 'furina (genshin impact)' }]);
+});
+
 test('linter canonicalizes aliases, adds @ to artists, escapes literal parens and orders character/series/artist first', () => {
   const db = tempDb();
   const input = {
