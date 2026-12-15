@@ -46,7 +46,9 @@ test('appearance lookup failures travel to the inspector', () => {
   const src = file => fs.readFileSync(path.join(__dirname, '../../src', file), 'utf8');
   const main = src('main.js');
   assert.match(main, /lastAppearanceLookupError = error && error\.name === 'AbortError' \? 'timeout' : 'network'/);
-  assert.match(main, /appearanceOptions\.issues\.push\(/);
+  // The lookup itself lives in character-appearance-core.js since stage 0b of the Imagination Studio port.
+  assert.match(src('character-appearance-core.js'), /appearanceOptions\.issues\.push\(/);
+  assert.match(main, /return \{ hit, error: hit \? '' : lastAppearanceLookupError \};/);
   assert.match(main, /issues: appearanceIssues,/);
   assert.match(main, /appearanceIssues: appearanceIssues\.length \? appearanceIssues\.slice\(\) : null/);
   assert.match(src('renderer.js'), /단부루 외형 조회 실패/);

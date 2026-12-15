@@ -922,7 +922,7 @@ test('7. v1.10.1 fixes: weight search button horizontal CSS, "and narmaya." extr
   assert.equal(prose.slice(exSel.replaceStart, exSel.replaceEnd), 'narmaya');
 
   // 3. Backend FCDB alias + metadata lookup resolves name_(series) tags (no trailing underscore bug) and blocks series conflict
-  const ctxMain = { String, Map, Set };
+  const ctxMain = { String, Map, Set, CharacterAppearanceCore: require(path.join(srcDir, 'character-appearance-core.js')) };
   vm.createContext(ctxMain);
   vm.runInContext(
     ['fcdbKeyAliases', 'fcdbLookupWithMeta', 'fcdbMetaCompatible'].map(fn => sliceFunction(mainSrc, fn)).join('\n\n'),

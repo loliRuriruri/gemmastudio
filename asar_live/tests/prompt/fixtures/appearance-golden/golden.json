@@ -1,0 +1,1950 @@
+{
+ "cases": {
+  "one-name": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears",
+      "horse_tail",
+      "yellow_eyes",
+      "tiara"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "online"
+      },
+      {
+       "tag": "horse_tail",
+       "source": "online"
+      },
+      {
+       "tag": "yellow_eyes",
+       "source": "online"
+      },
+      {
+       "tag": "tiara",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "long_hair",
+       "horse_ears",
+       "horse_tail",
+       "yellow_eyes",
+       "tiara"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "two-names": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    },
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "genshin_impact",
+     "traits": [
+      "blue_hair",
+      "horns",
+      "purple_eyes",
+      "bell"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horns",
+       "source": "online"
+      },
+      {
+       "tag": "purple_eyes",
+       "source": "online"
+      },
+      {
+       "tag": "bell",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s2",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "horse_ears"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ],
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeSuccess",
+     "ganyu_(genshin_impact)",
+     {
+      "traits": [
+       "blue_hair",
+       "long_hair",
+       "horns",
+       "purple_eyes",
+       "bell"
+      ],
+      "name": "Ganyu",
+      "copyright": "genshin_impact",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "english-tag": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "gentildonna",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "horse_ears"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "pinned-v1": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "horse_ears"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "pinned-v2": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    },
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "",
+     "sourceSpan": null,
+     "copyright": "genshin_impact",
+     "traits": [
+      "blue_hair",
+      "horns"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horns",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s2",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "horse_ears"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ],
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeSuccess",
+     "ganyu_(genshin_impact)",
+     {
+      "traits": [
+       "blue_hair",
+       "horns"
+      ],
+      "name": "Ganyu",
+      "copyright": "genshin_impact",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "subjects": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": {
+      "start": 0,
+      "end": 4
+     },
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    },
+    {
+     "tag": "",
+     "subjectId": "s2",
+     "name": "오리지널 소녀",
+     "sourceName": "오리지널 소녀",
+     "sourceSpan": null,
+     "traits": [],
+     "unresolvedAppearance": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "horse_ears"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "subjects-pin-skip": {
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "genshin_impact",
+     "traits": [
+      "blue_hair",
+      "horns"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horns",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    },
+    {
+     "tag": "gentildonna_(umamusume)",
+     "subjectId": "s2",
+     "name": "젠틸돈나",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "traits": [],
+     "unresolvedAppearance": false,
+     "skipCatalog": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeSuccess",
+     "ganyu_(genshin_impact)",
+     {
+      "traits": [
+       "blue_hair",
+       "horns"
+      ],
+      "name": "Ganyu",
+      "copyright": "genshin_impact",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "quoted-name": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "poster-name": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "writer-extracts": {
+   "looks": [],
+   "issues": null,
+   "calls": [
+    [
+     "extract",
+     "장송의 그 엘프 마법사가 꽃밭에 서 있다"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "writer-extracts-unconfirmed": {
+   "looks": [],
+   "issues": null,
+   "calls": [
+    [
+     "extract",
+     "그 엘프 마법사가 꽃밭에 서 있다"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "nobody": {
+   "looks": [],
+   "issues": null,
+   "calls": [
+    [
+     "extract",
+     "비 오는 도시의 밤, 우산 든 소녀"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "limit-one": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "limit-zero": {
+   "looks": [],
+   "issues": null,
+   "calls": [],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "unmatched-name": {
+   "looks": [],
+   "issues": null,
+   "calls": [
+    [
+     "extract",
+     "푸리나가 무대에 선다"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "saved-fresh": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears",
+      "yellow_eyes"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "success-cache"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "success-cache"
+      },
+      {
+       "tag": "yellow_eyes",
+       "source": "success-cache"
+      }
+     ],
+     "cache": {
+      "ageMs": "age",
+      "stale": false,
+      "source": "success-cache"
+     },
+     "fromSuccessCache": true,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "saved-stale": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears",
+      "yellow_eyes"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "stale-success-cache"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "stale-success-cache"
+      },
+      {
+       "tag": "yellow_eyes",
+       "source": "online"
+      }
+     ],
+     "cache": {
+      "ageMs": "age",
+      "stale": true,
+      "source": "stale-success-cache"
+     },
+     "fromSuccessCache": true,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "yellow_eyes",
+       "horse_tail"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "user-edit": {
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "genshin_impact",
+     "traits": [
+      "black_hair",
+      "glasses",
+      "purple_eyes"
+     ],
+     "traitSources": [
+      {
+       "tag": "black_hair",
+       "source": "user-profile"
+      },
+      {
+       "tag": "glasses",
+       "source": "user-profile"
+      },
+      {
+       "tag": "purple_eyes",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeSuccess",
+     "ganyu_(genshin_impact)",
+     {
+      "traits": [
+       "blue_hair",
+       "horns",
+       "purple_eyes"
+      ],
+      "name": "Ganyu",
+      "copyright": "genshin_impact",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "catalog": {
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "genshin_impact",
+     "traits": [
+      "white_hair",
+      "blue_eyes",
+      "top_hat"
+     ],
+     "traitSources": [
+      {
+       "tag": "white_hair",
+       "source": "csv-candidate"
+      },
+      {
+       "tag": "blue_eyes",
+       "source": "csv-candidate"
+      },
+      {
+       "tag": "top_hat",
+       "source": "csv-candidate"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "online-miss": {
+   "looks": [],
+   "issues": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "reason": "rate-limited",
+     "fallback": "none"
+    }
+   ],
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeFailure",
+     "ganyu_(genshin_impact)"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "online-miss-fcdb": {
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "subjectId": "s1",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "",
+     "traits": [
+      "blue_hair",
+      "should_be_skipped"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "fcdb"
+      },
+      {
+       "tag": "should_be_skipped",
+       "source": "fcdb"
+      }
+     ],
+     "fcdbExcluded": [],
+     "fcdbOnly": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "reason": "offline",
+     "fallback": "fcdb"
+    }
+   ],
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeFailure",
+     "ganyu_(genshin_impact)"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "online-hit-fcdb": {
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "genshin_impact",
+     "traits": [
+      "blue_hair",
+      "should_be_skipped"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "online"
+      },
+      {
+       "tag": "should_be_skipped",
+       "source": "fcdb"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "fcdbFilled": true,
+     "fcdbExcluded": [],
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeSuccess",
+     "ganyu_(genshin_impact)",
+     {
+      "traits": [
+       "blue_hair"
+      ],
+      "name": "Ganyu",
+      "copyright": "genshin_impact",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "online-miss-subjects": {
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "subjectId": "s1",
+     "name": "감우",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "traits": [],
+     "unresolvedAppearance": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    },
+    {
+     "tag": "gentildonna_(umamusume)",
+     "subjectId": "s2",
+     "name": "젠틸돈나",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "traits": [],
+     "unresolvedAppearance": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "reason": "timeout",
+     "fallback": "none"
+    },
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "reason": "timeout",
+     "fallback": "none"
+    }
+   ],
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeFailure",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeFailure",
+     "gentildonna_(umamusume)"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "fcdb-miss-subjects": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "subjectId": "s1",
+     "name": "젠틸돈나",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": null,
+     "traits": [],
+     "unresolvedAppearance": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeFailure",
+     "gentildonna_(umamusume)"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "no-clothing": {
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "genshin_impact",
+     "traits": [
+      "blue_hair",
+      "horns",
+      "bell"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horns",
+       "source": "online"
+      },
+      {
+       "tag": "detached_sleeves",
+       "source": "online"
+      },
+      {
+       "tag": "bodysuit",
+       "source": "online"
+      },
+      {
+       "tag": "bell",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "readUserEdit",
+     "ganyu_(genshin_impact)"
+    ],
+    [
+     "online",
+     "ganyu_(genshin_impact)",
+     "Ganyu (Genshin Impact)"
+    ],
+    [
+     "writeSuccess",
+     "ganyu_(genshin_impact)",
+     {
+      "traits": [
+       "blue_hair",
+       "horns",
+       "detached_sleeves",
+       "bodysuit",
+       "bell"
+      ],
+      "name": "Ganyu",
+      "copyright": "genshin_impact",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "explicit-constraints": {
+   "looks": [
+    {
+     "tag": "gentildonna_(umamusume)",
+     "name": "Gentildonna (Umamusume)",
+     "sourceName": "젠틸돈나",
+     "sourceSpan": " 티아라는 빼줘",
+     "copyright": "umamusume",
+     "traits": [
+      "brown_hair",
+      "horse_ears",
+      "tiara",
+      "yellow_eyes"
+     ],
+     "traitSources": [
+      {
+       "tag": "brown_hair",
+       "source": "online"
+      },
+      {
+       "tag": "horse_ears",
+       "source": "online"
+      },
+      {
+       "tag": "tiara",
+       "source": "online"
+      },
+      {
+       "tag": "yellow_eyes",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [
+       "requested-exclusion"
+      ],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "readUserEdit",
+     "gentildonna_(umamusume)"
+    ],
+    [
+     "online",
+     "gentildonna_(umamusume)",
+     "Gentildonna (Umamusume)"
+    ],
+    [
+     "writeSuccess",
+     "gentildonna_(umamusume)",
+     {
+      "traits": [
+       "brown_hair",
+       "long_hair",
+       "horse_ears",
+       "tiara",
+       "yellow_eyes"
+      ],
+      "name": "Gentildonna",
+      "copyright": "umamusume",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "alias-mention": {
+   "looks": [
+    {
+     "tag": "hatsune_miku",
+     "name": "Hatsune Miku",
+     "sourceName": "미쿠",
+     "sourceSpan": null,
+     "copyright": "vocaloid",
+     "traits": [
+      "aqua_hair",
+      "twintails",
+      "aqua_eyes"
+     ],
+     "traitSources": [
+      {
+       "tag": "aqua_hair",
+       "source": "online"
+      },
+      {
+       "tag": "twintails",
+       "source": "online"
+      },
+      {
+       "tag": "aqua_eyes",
+       "source": "online"
+      }
+     ],
+     "cache": null,
+     "subjectId": "s1",
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "hatsune_miku"
+    ],
+    [
+     "readUserEdit",
+     "hatsune_miku"
+    ],
+    [
+     "online",
+     "hatsune_miku",
+     "Hatsune Miku"
+    ],
+    [
+     "writeSuccess",
+     "hatsune_miku",
+     {
+      "traits": [
+       "aqua_hair",
+       "twintails",
+       "aqua_eyes"
+      ],
+      "name": "Hatsune Miku",
+      "copyright": "vocaloid",
+      "source": "success-cache"
+     }
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "extra-csv-character": {
+   "looks": [
+    {
+     "tag": "test_heroine_(original)",
+     "subjectId": "s1",
+     "name": "Test Heroine (Original)",
+     "sourceName": "테스트 히로인",
+     "sourceSpan": null,
+     "copyright": "",
+     "traits": [
+      "silver_hair",
+      "red_scarf",
+      "school_uniform"
+     ],
+     "traitSources": [
+      {
+       "tag": "silver_hair",
+       "source": "fcdb"
+      },
+      {
+       "tag": "red_scarf",
+       "source": "fcdb"
+      },
+      {
+       "tag": "school_uniform",
+       "source": "fcdb"
+      }
+     ],
+     "fcdbExcluded": [
+      {
+       "tag": "medium_breasts",
+       "reason": "body-or-framing",
+       "scope": "automatic-catalog"
+      },
+      {
+       "tag": "wide_hips",
+       "reason": "body-or-framing",
+       "scope": "automatic-catalog"
+      }
+     ],
+     "fcdbOnly": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "test_heroine_(original)"
+    ],
+    [
+     "readUserEdit",
+     "test_heroine_(original)"
+    ],
+    [
+     "online",
+     "test_heroine_(original)",
+     "Test Heroine (Original)"
+    ],
+    [
+     "writeFailure",
+     "test_heroine_(original)"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  },
+  "english-name": {
+   "looks": [
+    {
+     "tag": "abby_anderson",
+     "subjectId": "s1",
+     "name": "Abby Anderson",
+     "sourceName": "abby anderson",
+     "sourceSpan": null,
+     "copyright": "",
+     "traits": [
+      "blonde_hair",
+      "tactical_sleeveless_tank_top",
+      "cargo_pants",
+      "abby_anderson"
+     ],
+     "traitSources": [
+      {
+       "tag": "blonde_hair",
+       "source": "fcdb"
+      },
+      {
+       "tag": "tactical_sleeveless_tank_top",
+       "source": "fcdb"
+      },
+      {
+       "tag": "cargo_pants",
+       "source": "fcdb"
+      },
+      {
+       "tag": "abby_anderson",
+       "source": "fcdb"
+      }
+     ],
+     "fcdbExcluded": [
+      {
+       "tag": "large_breasts",
+       "reason": "body-or-framing",
+       "scope": "automatic-catalog"
+      }
+     ],
+     "fcdbOnly": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
+   "issues": null,
+   "calls": [
+    [
+     "readSuccess",
+     "abby_anderson"
+    ],
+    [
+     "readUserEdit",
+     "abby_anderson"
+    ],
+    [
+     "online",
+     "abby_anderson",
+     "Abby Anderson"
+    ],
+    [
+     "writeFailure",
+     "abby_anderson"
+    ]
+   ],
+   "logs": [
+    "[GS-52] appearance index +154 from fcdb-characters.csv",
+    "[GS-52] appearance index +2 from characters-extra.csv"
+   ]
+  }
+ },
+ "index": {
+  "digest": "f45c126417a3f900b4dfb249d67e62edc7b13621cc1524498a19dd154426e0bb",
+  "keys": [
+   "buckets",
+   "byTag",
+   "generalNames"
+  ],
+  "byTag": 1071,
+  "logs": [
+   "[GS-52] appearance index +154 from fcdb-characters.csv",
+   "[GS-52] appearance index +2 from characters-extra.csv"
+  ]
+ },
+ "fcdb": {
+  "digest": "55384f5e89f234f9c898fa4a53203b4d1990706c1da346582e9cbfa71e2b9d04",
+  "size": 248,
+  "lookups": [
+   {
+    "key": "ganyu_(genshin_impact)",
+    "traits": [
+     "blue_hair",
+     "should_be_skipped"
+    ],
+    "meta": {
+     "workRaw": "",
+     "workLower": ""
+    }
+   },
+   {
+    "key": "abby_anderson",
+    "traits": [
+     "blonde_hair",
+     "large_breasts",
+     "tactical_sleeveless_tank_top",
+     "cargo_pants",
+     "abby_anderson"
+    ],
+    "meta": {
+     "workRaw": "The Last of Us Part II",
+     "workLower": "the last of us part ii"
+    }
+   },
+   {
+    "key": "test heroine (original)",
+    "traits": [
+     "silver_hair",
+     "medium_breasts",
+     "wide_hips",
+     "red_scarf",
+     "school_uniform"
+    ],
+    "meta": {
+     "workRaw": "Original",
+     "workLower": "original"
+    }
+   },
+   null,
+   {
+    "key": "2b",
+    "traits": [
+     "white_hair",
+     "medium_breasts",
+     "wide_hips",
+     "gothic_lolita_combat_dress",
+     "black_blindfold",
+     "thigh_high_boots"
+    ],
+    "meta": {
+     "workRaw": "NieR Automata",
+     "workLower": "nier automata"
+    }
+   }
+  ],
+  "texts": [
+   [
+    "platinum_blonde_hair",
+    "huge_breasts",
+    "wide_hips",
+    "red_scarf",
+    "school_uniform"
+   ],
+   [
+    "white_blue_hair",
+    "flat_chest",
+    "ruffled_cravat"
+   ],
+   []
+  ]
+ },
+ "zones": [
+  [
+   {
+    "start": 0,
+    "end": 4
+   }
+  ],
+  [
+   {
+    "start": 6,
+    "end": 8
+   },
+   {
+    "start": 6,
+    "end": 12
+   }
+  ],
+  [
+   {
+    "start": 6,
+    "end": 9
+   },
+   {
+    "start": 6,
+    "end": 14
+   }
+  ],
+  [
+   {
+    "start": 6,
+    "end": 11
+   }
+  ]
+ ]
+}

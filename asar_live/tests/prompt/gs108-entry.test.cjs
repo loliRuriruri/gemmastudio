@@ -73,7 +73,7 @@ function mockMain(initial = {}) {
     creatorOutputRoot: '/virtual-test-output', creatorComfyRoot: '/virtual-test-comfy',
     settings: { creatorFcdbAppearance: false },
     PromptContract: contract, PromptTrace: trace, PromptExtractor: extractor,
-    PromptParts: parts, AnimaCompiler: compiler, AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')), CharacterProfiles: profiles,
+    PromptParts: parts, AnimaCompiler: compiler, AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')), CharacterAppearanceCore: require(path.join(srcDir, 'character-appearance-core.js')), CharacterProfiles: profiles,
     PromptSearch: search,
     AnimaCameraAngle: require(path.join(srcDir, 'anima-camera-angle.js')),
     PROMPT_PROFILES: {}, SERVER_HOST: 'stub', SERVER_PORT: 0,
@@ -216,7 +216,7 @@ function mockRenderer(main, config = {}) {
   });
   ctx.window = {
     PromptContract: contract,
-    AnimaCompiler: compiler, AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')),
+    AnimaCompiler: compiler, AnimaPromptCore: require(path.join(srcDir, 'anima-prompt-core.js')), CharacterAppearanceCore: require(path.join(srcDir, 'character-appearance-core.js')),
     gemma: {
       expandCreatorPrompt: config.expand || main.ctx.expandCreatorPrompt,
       generateCreator: config.generate || main.ctx.generateCreator,

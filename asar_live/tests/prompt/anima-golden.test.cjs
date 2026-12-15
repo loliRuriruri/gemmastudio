@@ -174,6 +174,7 @@ function runCase(source, testCase) {
     CharacterProfiles: require(path.join(SRC, 'character-profiles.js')),
     AnimaCameraAngle: require(path.join(SRC, 'anima-camera-angle.js')),
     AnimaPromptCore: fs.existsSync(path.join(SRC, 'anima-prompt-core.js')) ? require(path.join(SRC, 'anima-prompt-core.js')) : undefined,
+    CharacterAppearanceCore: fs.existsSync(path.join(SRC, 'character-appearance-core.js')) ? require(path.join(SRC, 'character-appearance-core.js')) : undefined,
     MossLayoutDraft: require(path.join(SRC, 'moss-layout.js')),
     PROMPT_PROFILES: {}, SERVER_HOST: 'golden', SERVER_PORT: 0,
     creatorConversionCache: new contract.ConversionCache(),
