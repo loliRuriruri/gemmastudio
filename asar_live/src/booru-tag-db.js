@@ -600,6 +600,27 @@ function createBooruTagDb(options = {}) {
         byTerm.set(key, entry);
       }
     }
+    // A phrase a tag only lists as a keyword ('비 오는 밤' on totoro_bus_stop, 237 posts) would win as the longest
+    // match over its own words ('비' rain, '밤' night): it gives way when one of them names a tag with ten times its posts.
+    const wordPosts = new Map();  // word (one syllable too) -> posts of the most-used tag naming it
+    for (const entry of loaded.entries) {
+      if (!entry.koKeywords || POPULAR_NOISE_TAG_RE.test(entry.tag) || entry.category === 1 || isCharacter(entry)) continue;
+      const posts = Math.max(0, Number(entry.count) || 0);
+      for (const term of entry.koKeywords) {
+        const key = keyOf(term);
+        if (key && !key.includes(' ') && (wordPosts.get(key) || 0) < posts) wordPosts.set(key, posts);
+      }
+    }
+    for (const [key, entry] of [...byTerm]) {
+      if (!key.includes(' ')) continue;
+      const posts = Math.max(0, Number(entry.count) || 0);
+      // A general tag's own name ('나무 아래' under_tree) stays; a character's own name gives way only to far more used
+      // words ('긴 머리 소녀' long-haired_girl_(motto_notto) to '긴 머리' long_hair).
+      const ownName = keyOf(entry.ko) === key;
+      if (ownName && !isCharacter(entry)) continue;
+      const margin = ownName ? 100 : 10;
+      if (key.split(/\s+/).some(word => (wordPosts.get(word) || 0) >= posts * margin)) byTerm.delete(key);
+    }
     loaded.koTermIndex = [...byTerm.entries()].sort((a, b) => b[0].length - a[0].length);
     return loaded.koTermIndex;
   }

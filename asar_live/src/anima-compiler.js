@@ -381,6 +381,46 @@
     return out;
   }
 
+  // The writer model sometimes drops the commas ('1girl solo furina genshin impact stage spotlight'): the run is then one
+  // piece of prose the linter never checks. With a tag lookup, a run of at least four words with no sentence words
+  // or punctuation is split at known tags, longest first (up to four words), when they hold two thirds of its words.
+  const RUN_ON_SENTENCE_WORD = /\b(?:a|an|the|is|are|was|were|be|of|in|on|at|to|from|with|and|or|but|her|his|their|its|she|he|they|it|this|that|while|into|under|over|by|for)\b/i;
+  function splitRunOnTagPieces(pieces, lookup) {
+    if (typeof lookup !== 'function') return pieces;
+    const known = phrase => {
+      try { const hit = lookup(phrase); return !!(hit && hit.tag); } catch { return false; }
+    };
+    const out = [];
+    for (const piece of pieces) {
+      const words = String(piece || '').trim().split(/\s+/).filter(Boolean);
+      if (words.length < 4 || /[.!?:;"“”()\[\]{}<>]/.test(piece) || RUN_ON_SENTENCE_WORD.test(piece)) {
+        out.push(piece);
+        continue;
+      }
+      const split = [];
+      let loose = [];
+      let covered = 0;
+      for (let i = 0; i < words.length;) {
+        let size = Math.min(4, words.length - i);
+        while (size > 0 && !known(words.slice(i, i + size).join(' '))) size -= 1;
+        if (!size) {
+          loose.push(words[i]);
+          i += 1;
+          continue;
+        }
+        if (loose.length) split.push(loose.join(' '));
+        loose = [];
+        split.push(words.slice(i, i + size).join(' '));
+        covered += size;
+        i += size;
+      }
+      if (loose.length) split.push(loose.join(' '));
+      if (covered * 3 >= words.length * 2 && split.length >= 3) out.push(...split);
+      else out.push(piece);
+    }
+    return out;
+  }
+
   function isProseSentencePiece(piece) {
     const trimmed = String(piece || '').trim();
     const outsideQuotes = trimmed.replace(/"[^"\n]*"|“[^”\n]*”/g, '""');
@@ -483,7 +523,7 @@
     const missingExplicitQuality = explicitQuality.filter(item => !userTokenNorms.has(item));
     const peeled = peelAutomaticPrefix(source.llmText || '');
     const withoutScores = dropExcludedScoreTokens(peeled.rest, excludedScores);
-    const filteredPieces = splitHybridLlmPieces(withoutScores).filter(part => {
+    const filteredPieces = splitRunOnTagPieces(splitHybridLlmPieces(withoutScores), source.tagLookup).filter(part => {
       if (!part) return false;
       if (safetyToken(part)) return false;
       const norm = normTagText(part);

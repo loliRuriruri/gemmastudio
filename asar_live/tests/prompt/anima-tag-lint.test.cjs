@@ -85,6 +85,18 @@ test('linter canonicalizes aliases, adds @ to artists, escapes literal parens an
   assert.equal(lint.reordered, true);
 });
 
+test('tags the writer model ran together without commas are split at known tags; prose is left alone', () => {
+  const db = tempDb();
+  const assemble = (llmText, tagLookup) => AnimaCompiler.assembleConvertedAnima({ llmText, profile: 'turbo', safety: 'safe', userText: '', sourceText: '금발 소녀', tagLookup });
+  const lookup = name => db.lookupTag(name);
+  const runOn = assemble('1girl solo blonde school uniform miku smiling', lookup);
+  assert.equal(runOn.text, 'safe, 1girl, solo, hatsune miku, blonde hair, school uniform, smiling');
+  assert.deepEqual(runOn.tagLint.unknown, ['smiling']);
+  assert.equal(assemble('1girl solo blonde school uniform miku smiling').text, 'safe, 1girl solo blonde school uniform miku smiling', 'no lookup → no split');
+  assert.equal(assemble('1girl, solo, a blonde girl in a school uniform', lookup).text, 'safe, 1girl, solo, a blonde girl in a school uniform');
+  assert.equal(assemble('1girl, solo, soft light quiet room solo', lookup).text, 'safe, 1girl, solo, soft light quiet room solo', 'few known tags → kept whole');
+});
+
 test('alias that resolves to a tag already present is deduplicated; weighted and score tokens are left alone', () => {
   const db = tempDb();
   const out = AnimaCompiler.assembleConvertedAnima({

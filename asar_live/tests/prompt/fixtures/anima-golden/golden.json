@@ -2150,7 +2150,7 @@
      },
      {
       "role": "user",
-      "content": "현재 생성 요청:\n(crossed legs:1.2), 간판에 \"OPEN\" 이라고 적힌 카페, score_9, 비 오는 밤\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 간판 → sign (소품 및 장식물)\n- 카페 → cafe (실내 환경)\n- 비 오는 밤 → totoro bus stop (장르 및 클리셰)"
+      "content": "현재 생성 요청:\n(crossed legs:1.2), 간판에 \"OPEN\" 이라고 적힌 카페, score_9, 비 오는 밤\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 간판 → sign (소품 및 장식물)\n- 카페 → cafe (실내 환경)"
      }
     ],
     "stream": false,
@@ -2436,7 +2436,7 @@
      },
      {
       "role": "user",
-      "content": "현재 생성 요청:\n«gentildonna_(umamusume)»가 비 오는 밤 우산을 들고 서 있음\n\nCharacter appearance from Danbooru:\ngentildonna_(umamusume) (Gentildonna, umamusume): brown_hair, long_hair, animal_ears, horse_ears, horse_girl, horse_tail, yellow_eyes, hair_ornament\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 비 오는 밤 → totoro bus stop (장르 및 클리셰)\n- 우산 → umbrella (도구 및 전자기기)"
+      "content": "현재 생성 요청:\n«gentildonna_(umamusume)»가 비 오는 밤 우산을 들고 서 있음\n\nCharacter appearance from Danbooru:\ngentildonna_(umamusume) (Gentildonna, umamusume): brown_hair, long_hair, animal_ears, horse_ears, horse_girl, horse_tail, yellow_eyes, hair_ornament\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 우산 → umbrella (도구 및 전자기기)"
      }
     ],
     "stream": false,
@@ -9791,7 +9791,7 @@
      },
      {
       "role": "user",
-      "content": "현재 생성 요청:\n비 오는 밤 도시를 걷는 여자, from above\n\nDanbooru tags for Korean words in this request (Use these as the meaning of those words and write them in the model's own English wording. Do not add tags for words the request does not contain):\n- 비 오는 밤 → totoro bus stop (장르 및 클리셰)\n- 도시 → city (실외 및 도시 환경)"
+      "content": "현재 생성 요청:\n비 오는 밤 도시를 걷는 여자, from above\n\nDanbooru tags for Korean words in this request (Use these as the meaning of those words and write them in the model's own English wording. Do not add tags for words the request does not contain):\n- 도시 → city (실외 및 도시 환경)"
      }
     ],
     "stream": false,

@@ -193,6 +193,22 @@ test('ordinary words the pack lists as character names give no character hint', 
   assert.deepEqual(characters('젠틸돈나가 달림'), ['gentildonna_(umamusume)']);
 });
 
+test('a phrase a rare tag only lists gives way to its common words', t => {
+  const packPath = path.join(SRC, 'danbooru-ko', 'ko-tags.json');
+  if (!fs.existsSync(packPath)) {
+    t.skip('src/danbooru-ko/ko-tags.json not built yet');
+    return;
+  }
+  const db = tempDb(null, packPath);
+  const hints = text => db.koreanHints(text).items.map(item => `${item.term}=${item.tag}`);
+  // '비 오는 밤' is a keyword of totoro_bus_stop (237 posts); '밤' night has 179,744.
+  assert.deepEqual(hints('비 오는 밤 카페'), ['카페=cafe']);
+  // '긴 머리 소녀' is the own name of a rare character, long-haired_girl_(motto_notto).
+  assert.deepEqual(hints('긴 머리 소녀가 웃음'), ['긴 머리=long_hair', '소녀=1girl', '웃음=smile']);
+  // A general tag's own name stays: '나무 아래' under_tree, '카우보이 샷' cowboy_shot.
+  assert.deepEqual(hints('나무 아래 카우보이 샷'), ['나무 아래=under_tree', '카우보이 샷=cowboy_shot']);
+});
+
 test('a word many characters list hints none of them, while a name its character mostly holds still does', t => {
   const packPath = path.join(SRC, 'danbooru-ko', 'ko-tags.json');
   if (!fs.existsSync(packPath)) {
