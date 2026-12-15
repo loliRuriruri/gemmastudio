@@ -174,3 +174,21 @@ test('bundled pack (when built) matches its manifest and covers the site', t => 
   assert.ok(pack.size > 1000);
   assert.equal(pack.get('cowboy_shot')?.ko, '카우보이 샷');
 });
+
+test('ordinary words the pack lists as character names give no character hint', t => {
+  const packPath = path.join(SRC, 'danbooru-ko', 'ko-tags.json');
+  if (!fs.existsSync(packPath)) {
+    t.skip('src/danbooru-ko/ko-tags.json not built yet');
+    return;
+  }
+  const db = tempDb(null, packPath);
+  // No tag list here: the pack's own group says which tags are characters.
+  const characters = text => db.koreanHints(text).items.filter(item => item.koGroup === '캐릭터').map(item => item.tag);
+  // A librarian, a doctor, an admiral, spring and an archer: not nugget_(project_moon), dottore, ...
+  for (const text of ['안경 쓴 사서가 책을 읽음', '박사가 실험실에서 실험함', '제독이 배 위에 서 있음', '봄이 오는 들판', '아처가 활을 쏨']) {
+    assert.deepEqual(characters(text), [], text);
+  }
+  // Characters named by their own names still hint.
+  assert.deepEqual(characters('감우와 푸리나가 웃음'), ['ganyu_(genshin_impact)', 'furina_(genshin_impact)']);
+  assert.deepEqual(characters('젠틸돈나가 달림'), ['gentildonna_(umamusume)']);
+});

@@ -15,6 +15,11 @@ const CATEGORY_LABELS = Object.freeze({
   9: '등급'
 });
 
+// Ordinary Korean words the Korean pack also lists as a character's name or keyword: as a hint they turned
+// '안경 쓴 사서' (a librarian) into nugget_(project_moon) and '봄이 오는' (spring comes) into may_(pokemon).
+// A character is still found by its other names; the words stay hints for general tags.
+const KO_COMMON_WORDS_NOT_CHARACTERS = new Set(['사서', '박사', '제독', '봄이', '아처']);
+
 const POPULAR_NOISE_TAG_RE = /^(?:commentary|commentary_request|english_commentary|partial_commentary|translated|translation_request|check_translation|bad_id|bad_pixiv_id|bad_twitter_id|bad_source|bad_link|md5_mismatch|duplicate|third-party_edit|annotated|revision|pixel-perfect_duplicate|sample_watermark|web_address|artist_name|signature|dated|watermark|username|twitter_username|pixiv_id|patreon_username|fanbox_username|paid_reward|paid_reward_available|commission|check_character|character_request|tagme|copyright_request|artist_request|source_request|meta|score_\d+(?:_(?:up|down))?)$/i;
 
 const KOREAN_GENERAL_TERMS = Object.freeze([
@@ -530,6 +535,7 @@ function createBooruTagDb(options = {}) {
       for (const term of entry.koKeywords) {
         const key = String(term || '').trim().toLowerCase();
         if (key.length < 2 || !/[가-힣]/.test(key) || byTerm.has(key)) continue;
+        if ((entry.category === 4 || entry.koGroup === '캐릭터') && KO_COMMON_WORDS_NOT_CHARACTERS.has(key)) continue;
         byTerm.set(key, entry);
       }
     }
