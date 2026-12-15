@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "sourceUrl": "https://danbooru-tag.mephistopheles.moe",
+  "sourceApi": "https://danbooru-tag.mephistopheles.moe/api/data (POST {major, page}, 50/page)",
+  "sourceBundle": "/assets/index-DIo7kIgp.js",
+  "sourceRevision": "fetched 2026-12-15",
+  "fetchTool": "scripts/fetch-danbooru-ko-tags.cjs",
+  "licenseLabel": "unstated (site lists no licence; owner decision 2026-12-15: adopt for this personal project)",
+  "rowsFetched": 48899,
+  "tagCount": 47912,
+  "tagsPerMajor": {
+    "Character": 2718,
+    "Image Composition": 1696,
+    "Clothing and Accessories": 5602,
+    "Backgrounds": 772,
+    "Action": 1639,
+    "Source and Artist": 28158,
+    "Pose": 765,
+    "Adult Content": 1392,
+    "Objects": 3507,
+    "Concepts & Themes": 1211,
+    "Animals & Creatures": 433,
+    "Other": 19
+  },
+  "majors": [
+    {
+      "major": "Image Composition",
+      "pages": 34,
+      "complete": true
+    },
+    {
+      "major": "Source and Artist",
+      "pages": 583,
+      "complete": true
+    },
+    {
+      "major": "Character",
+      "pages": 55,
+      "complete": true
+    },
+    {
+      "major": "Clothing and Accessories",
+      "pages": 113,
+      "complete": true
+    },
+    {
+      "major": "Pose",
+      "pages": 16,
+      "complete": true
+    },
+    {
+      "major": "Action",
+      "pages": 33,
+      "complete": true
+    },
+    {
+      "major": "Backgrounds",
+      "pages": 16,
+      "complete": true
+    },
+    {
+      "major": "Objects",
+      "pages": 71,
+      "complete": true
+    },
+    {
+      "major": "Concepts & Themes",
+      "pages": 25,
+      "complete": true
+    },
+    {
+      "major": "Adult Content",
+      "pages": 28,
+      "complete": true
+    },
+    {
+      "major": "Animals & Creatures",
+      "pages": 9,
+      "complete": true
+    },
+    {
+      "major": "Other",
+      "pages": 1,
+      "complete": true
+    }
+  ],
+  "coverage": "full",
+  "localSha256": "1ba77fd260ffcfcffc212b644d3670239dd01bc5383aee3df7069c0e8d498e3f",
+  "localBytes": 16790363,
+  "builtAt": "2026-12-15T12:15:09.997Z"
+}
