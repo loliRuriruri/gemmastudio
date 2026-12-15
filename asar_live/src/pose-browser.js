@@ -75,6 +75,7 @@
         return {
           slots: parsed.slots && typeof parsed.slots === 'object' ? parsed.slots : {},
           titles: parsed.titles && typeof parsed.titles === 'object' ? parsed.titles : {},
+          custom: parsed.custom && typeof parsed.custom === 'object' ? parsed.custom : {},
           inserted: String(parsed.inserted || ''),
           dialect: parsed.dialect || ''
         };
@@ -95,6 +96,25 @@
     } catch {}
   }
 
+  // A custom card lives in the main process (poseCards.list), not in BUILTIN_CARDS, so the browser
+  // saves a copy of each chosen custom card with the selection; generation and the toolbar use it.
+  const CUSTOM_COPY_KEYS = ['id', 'title', 'category', 'group', 'slot', 'tags', 'natural', 'hybrid', 'description', 'nsfw'];
+  function customCopy(card) {
+    const out = { custom: true };
+    for (const key of CUSTOM_COPY_KEYS) if (card[key] !== undefined && card[key] !== null && card[key] !== '') out[key] = card[key];
+    return out;
+  }
+  function savedCardsBySlot(st, cards) {
+    const byId = new Map(cards.map(c => [c.id, c]));
+    const out = {};
+    for (const [slot, id] of Object.entries(st.slots || {})) {
+      const copy = st.custom && st.custom[slot];
+      const card = byId.get(id) || (copy && copy.id === id ? copy : null);
+      if (card) out[slot] = card;
+    }
+    return out;
+  }
+
   // For the prompt toolbar: which cards are chosen for this field, in slot order, with their tab label.
   // Custom cards are not in BUILTIN_CARDS, so their titles are saved with the selection.
   function summaryForField(fieldId, options = {}) {
@@ -102,13 +122,13 @@
     if (!catalog || !fieldId) return { count: 0, items: [] };
     const st = loadFieldState(fieldId);
     const cards = Array.isArray(options.cards) ? options.cards : catalog.BUILTIN_CARDS;
-    const byId = new Map(cards.map(c => [c.id, c]));
+    const bySlot = savedCardsBySlot(st, cards);
     const labels = new Map(catalog.CATEGORIES.map(c => [c.id, c.label]));
     const items = [];
     for (const slot of catalog.SLOTS) {
       const id = st.slots[slot];
       if (!id) continue;
-      const card = byId.get(id);
+      const card = bySlot[slot];
       const title = (card && card.title) || (st.titles && st.titles[slot]) || '';
       if (!title) continue;
       const category = (card && card.category) || catalog.SLOT_KIND?.[slot] || slot;
@@ -123,12 +143,7 @@
     if (!catalog || !fieldId) return { dialect: '', fragments: [] };
     const st = loadFieldState(fieldId);
     const cards = Array.isArray(options.cards) ? options.cards : catalog.BUILTIN_CARDS;
-    const byId = new Map(cards.map(c => [c.id, c]));
-    const selection = {};
-    for (const [slot, id] of Object.entries(st.slots || {})) {
-      const card = byId.get(id);
-      if (card) selection[slot] = card;
-    }
+    const selection = savedCardsBySlot(st, cards);
     const dialect = catalog.dialectForKind(kindForField({ id: fieldId }, options.kind));
     return { dialect, fragments: catalog.selectionFragments(selection, dialect) };
   }
@@ -302,8 +317,12 @@
       function persistField() {
         if (!modal._targetField?.id) return;
         const titles = {};
-        for (const [slot, card] of Object.entries(selectionCards())) titles[slot] = card.title;
-        saveFieldState(modal._targetField.id, { ...st.field, titles, dialect: dialect() });
+        const custom = {};
+        for (const [slot, card] of Object.entries(selectionCards())) {
+          titles[slot] = card.title;
+          if (card.custom) custom[slot] = customCopy(card);
+        }
+        saveFieldState(modal._targetField.id, { ...st.field, titles, custom, dialect: dialect() });
       }
       function insertedIsLive() {
         const f = modal._targetField;
@@ -812,6 +831,9 @@
             st.overrides = res?.overrides && typeof res.overrides === 'object' ? res.overrides : {};
           } catch {}
         }
+        // A selection saved before custom card copies existed gets them now.
+        const missingCopy = Object.entries(selectionCards()).some(([slot, card]) => card.custom && !(st.field.custom && st.field.custom[slot]));
+        if (missingCopy) persistField();
         syncGroupOptions();
         renderAll();
       };

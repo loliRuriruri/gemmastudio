@@ -117,7 +117,31 @@ test('inside the browser: tabs name the pick, chips jump to the card or drop it,
   assert.match(summary, /'프롬프트에 넣음' : '\[생성\] 때 들어감'/);
   const reveal = sliceBetween(src, 'function revealCard(card)', 'function renderSelectedSummary()');
   for (const bit of ["st.query = ''", "st.group = ''", 'st.category = card.category', 'scrollIntoView']) assert.ok(reveal.includes(bit), bit);
-  assert.match(src, /titles\[slot\] = card\.title;\s*saveFieldState\(modal\._targetField\.id, \{ \.\.\.st\.field, titles, dialect: dialect\(\) \}\)/);
+  assert.match(src, /titles\[slot\] = card\.title;/);
   const css = read('styles.css');
   for (const sel of ['.gs-pose-chip {', '.gs-pose-tab.has-selection', '.gs-pose-tab-pick', '.gs-tb-btn.is-on', '.gs-tb-count']) assert.ok(css.includes(sel), sel);
+});
+
+test('a chosen custom card is put back at generation from the copy saved with the selection', () => withStorage(() => {
+  const mine = { custom: true, id: 'custom_1700', title: '한 손 턱 괴기', category: 'pose', group: '사용자 카드', tags: 'chin rest, hand on own cheek', natural: 'resting the chin on one hand' };
+  PoseBrowser.saveFieldState('creatorAnimaPrompt', { slots: { pose_hand: 'custom_1700', expression: 'expr_smile' }, custom: { pose_hand: mine }, inserted: '' });
+  const anima = PoseBrowser.selectionForField('creatorAnimaPrompt', { catalog: PoseCatalog });
+  assert.equal(anima.dialect, 'tag');
+  assert.ok(anima.fragments.includes('chin rest') && anima.fragments.includes('hand on own cheek'), anima.fragments.join(', '));
+  assert.ok(anima.fragments.includes(PoseCatalog.parseTagList(card('expr_smile').tags)[0]));
+
+  PoseBrowser.saveFieldState('creatorMossPrompt', { slots: { pose_hand: 'custom_1700' }, custom: { pose_hand: mine }, inserted: '' });
+  assert.deepEqual(PoseBrowser.selectionForField('creatorMossPrompt', { catalog: PoseCatalog }).fragments, ['resting the chin on one hand']);
+  assert.equal(PoseBrowser.summaryForField('creatorMossPrompt', { catalog: PoseCatalog }).items[0].title, '한 손 턱 괴기');
+
+  // A copy for another card in that slot is not used.
+  PoseBrowser.saveFieldState('creatorQwenPrompt', { slots: { pose_hand: 'custom_other' }, custom: { pose_hand: mine }, inserted: '' });
+  assert.deepEqual(PoseBrowser.selectionForField('creatorQwenPrompt', { catalog: PoseCatalog }).fragments, []);
+}));
+
+test('the browser saves a copy of each chosen custom card, also for a selection made before copies existed', () => {
+  const src = read('pose-browser.js');
+  assert.match(src, /if \(card\.custom\) custom\[slot\] = customCopy\(card\);/);
+  assert.match(src, /saveFieldState\(modal\._targetField\.id, \{ \.\.\.st\.field, titles, custom, dialect: dialect\(\) \}\)/);
+  assert.match(src, /const missingCopy = [^\n]*card\.custom && !\(st\.field\.custom && st\.field\.custom\[slot\]\)\);\s*if \(missingCopy\) persistField\(\);/);
 });
