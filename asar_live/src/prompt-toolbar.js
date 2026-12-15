@@ -550,13 +550,41 @@
 
       const poseBtn = document.createElement('button');
       poseBtn.type = 'button';
-      poseBtn.className = 'gs-tb-btn';
-      poseBtn.textContent = '자세·구도';
-      setHoverHelp(
-        poseBtn,
-        '자세 · 구도 · 시선 · 표정 카드',
-        '• 서기·앉기·눕기·프레임 구도·시선·표정 카드를 보면서 클릭 한 번으로 프롬프트에 넣습니다.\n• 같은 분류 카드를 고르면 기존 태그를 자동으로 교체하며 커스텀 카드와 JSON 묶음도 지원합니다.'
-      );
+      poseBtn.className = 'gs-tb-btn gs-tb-pose-btn';
+      const POSE_HELP = '• 서기·앉기·눕기·프레임 구도·시선·표정 카드를 보면서 클릭 한 번으로 프롬프트에 넣습니다.\n• 같은 분류 카드를 고르면 기존 태그를 자동으로 교체하며 커스텀 카드와 JSON 묶음도 지원합니다.';
+      // Chosen cards go into the prompt at [생성] even when they are not in the box, so the
+      // button always says how many are chosen and which.
+      const refreshPoseBtn = () => {
+        const browser = typeof window !== 'undefined' ? window.GemmaPoseBrowser : null;
+        const summary = browser?.summaryForField && textarea.id ? browser.summaryForField(textarea.id) : { count: 0, items: [] };
+        const label = document.createElement('span');
+        label.textContent = '자세·구도';
+        const nodes = [label];
+        if (summary.count) {
+          const count = document.createElement('span');
+          count.className = 'gs-tb-count';
+          count.textContent = String(summary.count);
+          nodes.push(count);
+        }
+        poseBtn.replaceChildren(...nodes);
+        poseBtn.classList.toggle('is-on', summary.count > 0);
+        const lines = summary.items.map(item => `• ${item.categoryLabel}: ${item.title}`);
+        setHoverHelp(
+          poseBtn,
+          summary.count ? `자세 · 구도 · 시선 · 표정 카드 (${summary.count}장 선택)` : '자세 · 구도 · 시선 · 표정 카드',
+          summary.count
+            ? `고른 카드\n${lines.join('\n')}\n프롬프트에 없으면 [생성] 때 다시 넣습니다. 빼려면 창에서 카드의 ×나 [선택 해제]를 누르세요.\n\n${POSE_HELP}`
+            : POSE_HELP
+        );
+      };
+      refreshPoseBtn();
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener(window.GemmaPoseBrowser?.SELECTION_EVENT || 'gs-pose-selection-changed', event => {
+          if (!event?.detail?.fieldId || event.detail.fieldId === textarea.id) refreshPoseBtn();
+        });
+        // pose-browser.js may load after this file.
+        if (!window.GemmaPoseBrowser && typeof setTimeout === 'function') setTimeout(refreshPoseBtn, 0);
+      }
       poseBtn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();

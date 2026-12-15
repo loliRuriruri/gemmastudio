@@ -4551,7 +4551,21 @@ textarea.gs-has-style-prefix { border-top-left-radius: 0; border-top-right-radiu
 .gs-pose-detail-fields { margin: 6px 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; font-size: 12px; }
 .gs-pose-detail-fields dt { color: var(--text-dim, #9ca3af); }
 .gs-pose-detail-fields dd { margin: 0; word-break: break-word; }
-.gs-pose-selected { padding: 2px 16px 4px; font-size: 12px; color: var(--accent, #b8f39f); }
+.gs-pose-selected { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 16px 6px; font-size: 12px; color: var(--accent, #b8f39f); }
+.gs-pose-selected-label { color: var(--text-soft, #cbd5e1); font-weight: 600; }
+.gs-pose-selected-status { color: var(--text-dim, #94a3b8); font-size: 11.5px; }
+.gs-pose-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--accent, #5ea1ff); border-radius: 999px; background: var(--accent-soft, rgba(94, 161, 255, 0.14)); overflow: hidden; }
+.gs-pose-chip.is-applied { border-style: solid; box-shadow: inset 0 0 0 1px var(--accent, #5ea1ff); }
+.gs-pose-chip button { border: 0; background: transparent; color: var(--text, #e5e7eb); font: inherit; cursor: pointer; }
+.gs-pose-chip-open { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 10px; font-weight: 600; }
+.gs-pose-chip-open small { color: var(--accent, #5ea1ff); font-size: 10.5px; font-weight: 700; }
+.gs-pose-chip-remove { padding: 0 8px 0 4px; color: var(--text-soft, #cbd5e1) !important; font-size: 13px !important; }
+.gs-pose-chip button:hover { background: rgba(255, 255, 255, 0.08); }
+.gs-pose-tab { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.15; }
+.gs-pose-tab.has-selection { height: auto; min-height: 32px; padding: 3px 6px; border-color: var(--accent, #5ea1ff); }
+.gs-pose-tab-pick { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent, #5ea1ff); font-size: 11px; font-weight: 600; }
+.gs-tb-btn.is-on { border-color: var(--accent, #5ea1ff); color: var(--text, #e5e7eb); background: var(--accent-soft, rgba(94, 161, 255, 0.14)); }
+.gs-tb-count { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent, #5ea1ff); color: var(--on-accent, #0b1220); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .gs-pose-notes { padding: 0 16px 6px; font-size: 11.5px; color: var(--text-dim, #9ca3af); }
 .gs-pose-notes p { margin: 2px 0; line-height: 1.45; }
 .gs-pose-foot-v2 button { min-width: 120px; }

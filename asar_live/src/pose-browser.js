@@ -23,6 +23,7 @@
   const STORE_PREFIX = 'gs.poseCards.sel.';
   const NSFW_KEY = 'gs.poseCards.nsfw';
   const LAST_TAB_KEY = 'gs.poseCards.lastTab';
+  const SELECTION_EVENT = 'gs-pose-selection-changed';
 
   const TEXT = {
     reference: '자세/구도/시선/표정 카드는 이미지 모델에 따라 정확하게 생성되지 않을 수 있습니다. 참고용으로만 사용해 주세요.',
@@ -71,7 +72,12 @@
     try {
       const parsed = JSON.parse(s.getItem(STORE_PREFIX + fieldId) || 'null');
       if (parsed && typeof parsed === 'object') {
-        return { slots: parsed.slots && typeof parsed.slots === 'object' ? parsed.slots : {}, inserted: String(parsed.inserted || ''), dialect: parsed.dialect || '' };
+        return {
+          slots: parsed.slots && typeof parsed.slots === 'object' ? parsed.slots : {},
+          titles: parsed.titles && typeof parsed.titles === 'object' ? parsed.titles : {},
+          inserted: String(parsed.inserted || ''),
+          dialect: parsed.dialect || ''
+        };
       }
     } catch {}
     return { slots: {}, inserted: '' };
@@ -81,6 +87,34 @@
     const s = storage();
     if (!s || !fieldId) return;
     try { s.setItem(STORE_PREFIX + fieldId, JSON.stringify(value)); } catch {}
+    // The prompt toolbar button shows the selection; tell it when it changes.
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent(SELECTION_EVENT, { detail: { fieldId } }));
+      }
+    } catch {}
+  }
+
+  // For the prompt toolbar: which cards are chosen for this field, in slot order, with their tab label.
+  // Custom cards are not in BUILTIN_CARDS, so their titles are saved with the selection.
+  function summaryForField(fieldId, options = {}) {
+    const catalog = options.catalog || (typeof window !== 'undefined' ? window.GemmaPoseCatalog : null);
+    if (!catalog || !fieldId) return { count: 0, items: [] };
+    const st = loadFieldState(fieldId);
+    const cards = Array.isArray(options.cards) ? options.cards : catalog.BUILTIN_CARDS;
+    const byId = new Map(cards.map(c => [c.id, c]));
+    const labels = new Map(catalog.CATEGORIES.map(c => [c.id, c.label]));
+    const items = [];
+    for (const slot of catalog.SLOTS) {
+      const id = st.slots[slot];
+      if (!id) continue;
+      const card = byId.get(id);
+      const title = (card && card.title) || (st.titles && st.titles[slot]) || '';
+      if (!title) continue;
+      const category = (card && card.category) || catalog.SLOT_KIND?.[slot] || slot;
+      items.push({ slot, id, title, category, categoryLabel: labels.get(category) || category });
+    }
+    return { count: items.length, items };
   }
 
   // For renderer.js at generation time: the card fragments chosen for this field.
@@ -266,7 +300,10 @@
         return st.field.slots[catalog.slotOfCard(card)] === card.id;
       }
       function persistField() {
-        if (modal._targetField?.id) saveFieldState(modal._targetField.id, { ...st.field, dialect: dialect() });
+        if (!modal._targetField?.id) return;
+        const titles = {};
+        for (const [slot, card] of Object.entries(selectionCards())) titles[slot] = card.title;
+        saveFieldState(modal._targetField.id, { ...st.field, titles, dialect: dialect() });
       }
       function insertedIsLive() {
         const f = modal._targetField;
@@ -387,27 +424,95 @@
         delCustomBtn.hidden = !card.custom;
       }
 
+      // Show a chosen card: its tab, no search or group filter hiding it, scrolled into view.
+      function revealCard(card) {
+        if (!card) return;
+        st.category = card.category;
+        st.group = '';
+        st.query = '';
+        searchEl.value = '';
+        if (card.nsfw && !st.includeNsfw) {
+          st.includeNsfw = true;
+          nsfwEl.checked = true;
+          try { storage()?.setItem(NSFW_KEY, '1'); } catch {}
+        }
+        st.focusedId = card.id;
+        st.hoverId = '';
+        try { storage()?.setItem(LAST_TAB_KEY, card.category); } catch {}
+        syncGroupOptions();
+        renderAll();
+        renderPreview(card);
+        const el = Array.from(gridEl.querySelectorAll('[data-card-id]')).find(node => node.dataset.cardId === card.id);
+        if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+      }
+
       function renderSelectedSummary() {
         const el = $('#gsPoseSelected');
         const sel = selectionCards();
-        const names = catalog.SLOTS.filter(s => sel[s]).map(s => sel[s].title);
-        el.textContent = names.length
-          ? `고른 카드: ${names.join(' · ')}${insertedIsLive() ? ' (프롬프트에 넣음)' : ''}`
-          : '고른 카드가 없습니다.';
+        const slots = catalog.SLOTS.filter(s => sel[s]);
+        const live = insertedIsLive();
+        const names = slots.map(s => sel[s].title);
+        const label = document.createElement('span');
+        label.className = 'gs-pose-selected-label';
+        label.textContent = slots.length ? '고른 카드' : '고른 카드가 없습니다.';
+        const chips = slots.map(slot => {
+          const card = sel[slot];
+          const cat = catalog.CATEGORIES.find(c => c.id === card.category);
+          const chip = document.createElement('span');
+          chip.className = 'gs-pose-chip' + (live ? ' is-applied' : '');
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'gs-pose-chip-open';
+          open.dataset.cardId = card.id;
+          open.title = '이 카드로 이동';
+          const kind = document.createElement('small');
+          kind.textContent = cat ? cat.label : '';
+          open.append(kind, document.createTextNode(card.title));
+          open.addEventListener('click', () => revealCard(card));
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'gs-pose-chip-remove';
+          remove.setAttribute('aria-label', `${card.title} 선택 해제`);
+          remove.textContent = '×';
+          remove.addEventListener('click', () => {
+            const wasLive = insertedIsLive();
+            toggleCard(card);
+            if (wasLive) applySelection({ quiet: true });
+            renderAll();
+          });
+          chip.append(open, remove);
+          return chip;
+        });
+        const status = document.createElement('span');
+        status.className = 'gs-pose-selected-status';
+        status.textContent = slots.length ? (live ? '프롬프트에 넣음' : '[생성] 때 들어감') : '';
+        el.replaceChildren(label, ...chips, ...(slots.length ? [status] : []));
+        el.title = names.join(' · ');
         applyBtn.disabled = !modal._targetField || (!names.length && !insertedIsLive());
         const focused = cardById(st.focusedId);
         makeImageBtn.disabled = !(focused && !cardImageUrl(focused) && modal._api?.generateCreator && modal._api?.poseCards?.setImageFromFile);
       }
 
       function renderTabs() {
+        const sel = selectionCards();
         tabsEl.replaceChildren(...catalog.CATEGORIES.map(cat => {
+          const chosen = catalog.SLOTS.filter(s => sel[s] && sel[s].category === cat.id).map(s => sel[s].title);
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'gs-pose-tab' + (cat.id === st.category ? ' is-active' : '');
+          btn.className = 'gs-pose-tab' + (cat.id === st.category ? ' is-active' : '') + (chosen.length ? ' has-selection' : '');
           btn.setAttribute('role', 'tab');
           btn.setAttribute('aria-selected', cat.id === st.category ? 'true' : 'false');
-          btn.textContent = cat.label;
-          btn.title = cat.hint;
+          const name = document.createElement('span');
+          name.className = 'gs-pose-tab-name';
+          name.textContent = cat.label;
+          btn.appendChild(name);
+          if (chosen.length) {
+            const pick = document.createElement('span');
+            pick.className = 'gs-pose-tab-pick';
+            pick.textContent = chosen.length > 1 ? `${chosen[0]} 외 ${chosen.length - 1}` : chosen[0];
+            btn.appendChild(pick);
+          }
+          btn.title = chosen.length ? `${cat.hint}\n고른 카드: ${chosen.join(', ')}` : cat.hint;
           btn.addEventListener('click', () => {
             st.category = cat.id;
             st.group = '';
@@ -724,6 +829,8 @@
     loadFieldState,
     saveFieldState,
     selectionForField,
+    summaryForField,
+    SELECTION_EVENT,
     openModal
   };
 });
