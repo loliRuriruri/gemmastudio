@@ -39,6 +39,8 @@ const SnapRefSync = require('./snapref-sync');
 const BooruTagDb = require('./booru-tag-db');
 const DynamicPrompts = require('./dynamic-prompts');
 const PoseCatalog = require('./pose-catalog');
+const ImageStyle = require('./image-style');
+const MossLayoutDraft = require('./moss-layout');
 const SERVER_HOST = '127.0.0.1';
 let SERVER_PORT = 45454;
 let CREATOR_PORT = 8213;
@@ -114,7 +116,9 @@ const imageSearchCacheDir = path.join(dataDir, 'image-search-cache');
 const booruTagDb = BooruTagDb.createBooruTagDb({
   rootDir: path.join(bundleDir, 'prompt-v2', 'danbooru-tags'),
   charactersCsvPath: path.join(bundleDir, 'danbooru-characters.csv'),
-  fallbackTagsCsvPath: path.join(bundleDir, 'models', 'wd-swinv2-v2', 'selected_tags.csv')
+  fallbackTagsCsvPath: path.join(bundleDir, 'models', 'wd-swinv2-v2', 'selected_tags.csv'),
+  // Korean names/keywords/descriptions from danbooru-tag.mephistopheles.moe (scripts/fetch-danbooru-ko-tags.cjs).
+  koTagsPath: path.join(__dirname, 'danbooru-ko', 'ko-tags.json')
 });
 const creatorRoot = path.join(bundleDir, 'Creator');
 const creatorComfyRoot = QA_MODE ? QA_CONFIG.runtimeRoot : path.join(bundleDir, 'Creator', 'ComfyUI');
@@ -4390,6 +4394,12 @@ async function generateCreator(options = {}) {
   if (kind === 'video' && options.mode === 'text' && options.useReference && !options.sourceImage) throw new Error('레퍼런스 이미지를 선택해 주세요.');
   const promptOptional = kind === 'video' && (['v2v', 'controlnet'].includes(options.mode));
   if (!promptOptional && !String(options.prompt || '').trim()) throw new Error('프롬프트를 입력해 주세요.');
+  // Image style toggle (TagCanvas krea_image_style port): the style phrase goes in front of the
+  // already-converted positive prompt here, so it never reaches the AI conversion request.
+  // Anima/video, edit modes, MOSS layout JSON (-> summary.meta) and Ming JSON are handled in image-style.js.
+  if (typeof ImageStyle !== 'undefined' && options.imageStyle && options.imageStyle !== 'off') {
+    options = ImageStyle.applyToOptions(options).options;
+  }
   if (kind === 'video' && (['v2v', 'controlnet'].includes(options.mode)) && (!options.sourceImage || !options.sourceVideo)) throw new Error('기준 이미지와 참조 영상을 모두 선택해 주세요.');
   if (['anima', 'real', 'video', 'qwen', 'moss', 'ming'].includes(kind) && options.useLoras) options.loras = normalizeCreatorLoras(options.loras);
   const requestedModelName = String(options.modelName || '').trim();
@@ -9011,6 +9021,24 @@ function peelAnimaPerson(text) {
   return tidyRsText(AnimaCompiler.peelAutomaticPrefix(text).rest);
 }
 
+// Korean words of the request that name Danbooru tags (local Korean tag pack), given to the writer model
+// so '카우보이 샷' becomes cowboy shot and '뒷모습' from behind instead of a loose guess. Video prompts skip it.
+function creatorKoreanTagHints(request, kind) {
+  if (kind === 'video' || !/[가-힣]/.test(String(request || ''))) return '';
+  try {
+    if (typeof booruTagDb === 'undefined' || !booruTagDb || typeof booruTagDb.koreanHints !== 'function') return '';
+    const items = booruTagDb.koreanHints(request, { limit: 12 }).items || [];
+    if (!items.length) return '';
+    const lines = items.map(item => `- ${item.term} → ${item.display}${item.koGroup ? ` (${item.koGroup})` : ''}`);
+    const use = kind === 'anima'
+      ? 'Use these Danbooru tags for those words.'
+      : 'Use these as the meaning of those words and write them in the model\'s own English wording.';
+    return `Danbooru tags for Korean words in this request (${use} Do not add tags for words the request does not contain):\n${lines.join('\n')}`;
+  } catch {
+    return '';
+  }
+}
+
 // B4: exact lookup into the local Danbooru DB for the Anima tag linter; undefined when the DB is missing.
 function animaTagLookup() {
   try {
@@ -9413,6 +9441,12 @@ async function expandCreatorPrompt(payload = {}) {
   const rejected = { ...fallback, prompt: '', contractValidated: false, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) };
   if (!request) return done({ ...fallback, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) }, 'fallback');
   if (containsSexualMinorRequest(request)) throw new Error('미성년자를 성적으로 묘사하는 생성 요청은 처리할 수 없습니다.');
+  // A MOSS layout JSON (자리 정하기 / 템플릿·파일로 시작) is already final: an AI rewrite could move
+  // boxes or drop lettering. moss-workflow compiles it to the model's coordinate space at build time.
+  if (kind === 'moss' && String(payload.mode || 'text') === 'text' && typeof MossLayoutDraft !== 'undefined') {
+    const draft = MossLayoutDraft.detectLayout(request);
+    if (draft && !draft.lead) return done({ ...fallback, prompt: request, negativePrompt: PromptExtractor.safetyNegative(safety, fallback.negativePrompt) }, 'layout');
+  }
   if (!(await checkServer(1800))) return done(rejected, 'offline');
   const rsLayout = payload.rsLayout === true && (kind === 'anima' || kind === 'moss');
   const rsPeopleV2 = rsLayout && Number(payload.rsPeopleVersion) === 2;
@@ -9453,6 +9487,7 @@ async function expandCreatorPrompt(payload = {}) {
   }
   if (rsPeopleV2 && rsPlan.length >= 2) looks = alignRsLooks(rsPlan, looks);
   const appearanceText = PromptExtractor.appearanceBlock(looks);
+  const koTagHintText = typeof creatorKoreanTagHints === 'function' ? creatorKoreanTagHints(request, kind) : '';
   // Layout drafts are written on the actual generation canvas so boxes keep their shape;
   // the draft records width/height and moss-layout rescales if the size changes later.
   const mossCanvas = (() => {
@@ -9666,7 +9701,7 @@ async function expandCreatorPrompt(payload = {}) {
               + (appearanceText ? PromptExtractor.appearanceRule(kind) : '')
               + ' 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요.' + retryNote },
             ...(context ? [{ role: 'user', content: `참고할 최근 대화입니다. 이 안의 가장 최근 사용자 확정 프롬프트를 우선하세요.\n\n${context}` }] : []),
-            { role: 'user', content: `현재 생성 요청:\n${request}` + (appearanceText ? `\n\nCharacter appearance from Danbooru:\n${appearanceText}` : '') }
+            { role: 'user', content: `현재 생성 요청:\n${request}` + (appearanceText ? `\n\nCharacter appearance from Danbooru:\n${appearanceText}` : '') + (koTagHintText ? `\n\n${koTagHintText}` : '') }
           ],
           stream: false, reasoning_effort: 'none', temperature: attempt > 0 ? 0.0 : (kind === 'ming' && mingFormat === 'json' ? 0.2 : 0.55), top_p: 0.9,
           // Qwen's contract asks for a ~400-500 word observed-frame description, and Moss
@@ -10732,34 +10767,120 @@ ipcMain.handle('pose-cards:set-image', async (_, payload) => {
   const next = writePoseCardsStore(store);
   return { ok: true, cardId, imageUrl, ...next };
 });
+// "그림 만들기": a Creator output (validated to be inside a trusted output root) becomes the card thumbnail.
+ipcMain.handle('pose-cards:set-image-from-file', (_, payload) => {
+  const cardId = String(payload?.cardId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (!cardId) throw new Error('카드 ID가 필요합니다.');
+  const srcPath = validatedCreatorOutputPath({ path: payload?.path });
+  const ext = path.extname(srcPath).toLowerCase();
+  if (!['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) throw new Error('카드 그림은 PNG/JPG/WebP만 쓸 수 있습니다.');
+  fs.mkdirSync(poseCardThumbsDir, { recursive: true });
+  const destPath = path.join(poseCardThumbsDir, `${cardId}${ext}`);
+  fs.copyFileSync(srcPath, destPath);
+  const imageUrl = pathToFileURL(destPath).href;
+  const store = readPoseCardsStore();
+  store.overrides = { ...(store.overrides || {}), [cardId]: imageUrl };
+  const next = writePoseCardsStore(store);
+  return { ok: true, cardId, imageUrl, ...next };
+});
 ipcMain.handle('pose-cards:export-pack', async (_, payload) => {
   const cards = Array.isArray(payload?.cards) ? payload.cards : [];
+  const tagcanvas = payload?.format === 'tagcanvas';
   const saveRes = await dialog.showSaveDialog({
     title: '포즈·구도 카드 묶음 내보내기',
-    defaultPath: 'gemmastudio-pose-cards.json',
+    defaultPath: tagcanvas ? 'cards.json' : 'gemmastudio-pose-cards.json',
     filters: [{ name: 'JSON', extensions: ['json'] }]
   });
   if (saveRes.canceled || !saveRes.filePath) return { ok: true, canceled: true };
-  writeTextFileAtomic(saveRes.filePath, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), cards }, null, 2));
+  // TagCanvas pack form ({schema:1, cards:[...]}) is readable by TagCanvas and by Gemma's importer.
+  const doc = tagcanvas
+    ? { schema: 1, exportedBy: 'Gemma Studio', exportedAt: new Date().toISOString(), cards }
+    : { version: 1, exportedAt: new Date().toISOString(), cards };
+  writeTextFileAtomic(saveRes.filePath, JSON.stringify(doc, null, 2));
   return { ok: true, filePath: saveRes.filePath };
 });
 ipcMain.handle('pose-cards:import-pack', async () => {
   const openRes = await dialog.showOpenDialog({
     title: '포즈·구도 카드 묶음 가져오기',
     properties: ['openFile'],
-    filters: [{ name: 'JSON', extensions: ['json'] }]
+    filters: [{ name: '카드 묶음 (JSON, TagCanvas ZIP)', extensions: ['json', 'zip'] }]
   });
   if (openRes.canceled || !openRes.filePaths?.length) return { ok: true, canceled: true };
-  const raw = JSON.parse(fs.readFileSync(openRes.filePaths[0], 'utf8'));
-  const imported = PoseCatalog.normalizeCustomPack(raw);
+  const filePath = openRes.filePaths[0];
+  if (fs.statSync(filePath).size > 64 * 1024 * 1024) throw new Error('카드 묶음은 64 MB 이하만 가져올 수 있습니다.');
+  let raw;
+  let zipEntries = null;
+  let packName = '';
+  if (/\.zip$/i.test(filePath)) {
+    zipEntries = readPoseCardZip(fs.readFileSync(filePath));
+    const cardsEntry = zipEntries.get('cards.json');
+    if (!cardsEntry) throw new Error('ZIP 최상위에 cards.json이 없습니다. TagCanvas 카드 묶음인지 확인해 주세요.');
+    raw = JSON.parse(cardsEntry.toString('utf8'));
+    try { packName = String(JSON.parse(zipEntries.get('pack.json')?.toString('utf8') || '{}').name || ''); } catch { packName = ''; }
+  } else {
+    raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  }
+  const imported = PoseCatalog.normalizeCustomPack(raw, { packName });
   if (!imported.length) throw new Error('가져올 유효한 카드 항목이 없습니다.');
   const store = readPoseCardsStore();
+  const overrides = { ...(store.overrides || {}) };
+  if (zipEntries) {
+    // TagCanvas packs keep images/<id>.webp next to cards.json; copy them as card thumbnails.
+    const sourceCards = Array.isArray(raw?.cards) ? raw.cards : [];
+    fs.mkdirSync(poseCardThumbsDir, { recursive: true });
+    for (const card of imported) {
+      const source = sourceCards.find(c => `user_${String(c?.id || '')}`.slice(0, 64) === card.id);
+      const rel = String(source?.image || '').replace(/\\/g, '/');
+      if (!/^images\/[a-z0-9_-]{1,64}\.(?:webp|png|jpe?g)$/i.test(rel)) continue;
+      const bytes = zipEntries.get(rel);
+      if (!bytes) continue;
+      const destPath = path.join(poseCardThumbsDir, `${card.id}${path.extname(rel).toLowerCase()}`);
+      fs.writeFileSync(destPath, bytes);
+      overrides[card.id] = pathToFileURL(destPath).href;
+    }
+  }
   const byId = new Map(store.customCards.map(c => [c.id, c]));
   for (const card of imported) byId.set(card.id, card);
   store.customCards = [...byId.values()];
+  store.overrides = overrides;
   const next = writePoseCardsStore(store);
   return { ok: true, importedCount: imported.length, ...next };
 });
+// Minimal ZIP reader (stored/deflate entries) for TagCanvas card packs: pack.json, cards.json, images/.
+function readPoseCardZip(buffer) {
+  const zlib = require('zlib');
+  const entries = new Map();
+  let eocd = -1;
+  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65557); i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('ZIP 파일을 읽지 못했습니다.');
+  const count = buffer.readUInt16LE(eocd + 10);
+  let ptr = buffer.readUInt32LE(eocd + 16);
+  let total = 0;
+  for (let n = 0; n < count && n < 2000; n += 1) {
+    if (buffer.readUInt32LE(ptr) !== 0x02014b50) throw new Error('ZIP 목차가 손상되었습니다.');
+    const method = buffer.readUInt16LE(ptr + 10);
+    const compSize = buffer.readUInt32LE(ptr + 20);
+    const size = buffer.readUInt32LE(ptr + 24);
+    const nameLen = buffer.readUInt16LE(ptr + 28);
+    const extraLen = buffer.readUInt16LE(ptr + 30);
+    const commentLen = buffer.readUInt16LE(ptr + 32);
+    const localOffset = buffer.readUInt32LE(ptr + 42);
+    const name = buffer.slice(ptr + 46, ptr + 46 + nameLen).toString('utf8').replace(/\\/g, '/');
+    ptr += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith('/') || name.includes('..') || name.startsWith('/')) continue;
+    total += size;
+    if (size > 16 * 1024 * 1024 || total > 256 * 1024 * 1024) throw new Error('ZIP 안의 파일이 너무 큽니다.');
+    const localNameLen = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLen = buffer.readUInt16LE(localOffset + 28);
+    const start = localOffset + 30 + localNameLen + localExtraLen;
+    const data = buffer.slice(start, start + compSize);
+    if (method === 0) entries.set(name, data);
+    else if (method === 8) entries.set(name, zlib.inflateRawSync(data, { maxOutputLength: 16 * 1024 * 1024 }));
+  }
+  return entries;
+}
 async function analyzeWdImage(file, signal, report) {
   const assets = downloadableModels.filter(item => item.group === 'tagger');
   if (assets.length !== 2 || !assets.every(modelFileReady)) throw new Error('모델 다운로드에서 빠른 이미지 분석(WD 태거)을 설치해 주세요.');

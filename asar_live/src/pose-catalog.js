@@ -1,14 +1,23 @@
 'use strict';
 
+// Pose / composition / gaze / expression cards.
+// The built-in catalog is TagCanvas Studio's 638 cards (pose 313, composition 83, gaze 24,
+// expression 218; NSFW 108) from pose-cards/cards.json, loaded through pose-cards-data.js.
+// Gemma's earlier 50 cards stay only where TagCanvas has no card with the same tag.
+// Insertion follows TagCanvas: one card per selection slot, the block goes after the
+// leading quality tags (near the subject), and the block inserted earlier is replaced.
+
 (function (root, factory) {
-  const api = factory();
+  const data = (root && root.GemmaPoseCardData)
+    || (typeof require === 'function' ? (() => { try { return require('./pose-cards-data'); } catch { return null; } })() : null);
+  const api = factory(data);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   }
   if (root) {
     root.GemmaPoseCatalog = api;
   }
-})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this), function () {
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this), function (cardData) {
   const CATEGORIES = [
     { id: 'pose', label: '자세', hint: '인물의 전신·팔다리 자세를 지정합니다.' },
     { id: 'composition', label: '구도', hint: '화면 프레임 범위와 카메라 구도를 지정합니다.' },
@@ -16,8 +25,76 @@
     { id: 'expression', label: '표정', hint: '얼굴 감정과 입·눈 표정을 지정합니다.' }
   ];
 
-  // Built-in catalog (50 original cards across 4 categories)
-  const BUILTIN_CARDS = [
+  // Selection slots (TagCanvas pose_cards.SLOTS): a body pose and a hand/arm/holding/action card
+  // can be chosen together, and the composition tab has one card per composition group.
+  const SLOTS = ['pose', 'pose_hand', 'composition', 'composition_frame', 'composition_effect', 'composition_nsfw', 'gaze', 'expression'];
+  const SLOT_KIND = {
+    pose: 'pose', pose_hand: 'pose', composition: 'composition', composition_frame: 'composition',
+    composition_effect: 'composition', composition_nsfw: 'composition', gaze: 'gaze', expression: 'expression'
+  };
+  const HAND_GROUPS = new Set(['손', '팔', '들기', '동작']);
+  const COMPOSITION_GROUP_SLOTS = {
+    '구도·시점': 'composition', '구도·화면': 'composition_frame', '구도·연출': 'composition_effect', 'NSFW 구도': 'composition_nsfw'
+  };
+  const LYING_TAGS = new Set(['lying_down', 'supine', 'prone', 'on_side', 'lying', 'on_back', 'on_stomach']);
+  const KNEES_UP_TAGS = new Set(['cowboy_shot', 'knees_up', 'knee_up', 'from_knees_up']);
+  const CARD_ID_PREFIX = { pose: 'pose', composition: 'comp', gaze: 'gaze', expression: 'expr' };
+
+  // Anima/Danbooru tags are written in the space form with escaped parentheses (audit B6).
+  // Emoticon tags of three characters or less (o_o, ^_^, >_<) keep their underscore.
+  function toPromptTag(tag) {
+    const raw = String(tag || '').trim();
+    if (!raw) return '';
+    const spaced = raw.length > 3 ? raw.replace(/_/g, ' ') : raw;
+    return spaced.replace(/\\?([()])/g, '\\$1');
+  }
+
+  function slotOfCard(card) {
+    if (!card) return '';
+    if (card.slot && SLOTS.includes(card.slot)) return card.slot;
+    const kind = card.category || card.kind;
+    if (kind === 'pose') return HAND_GROUPS.has(card.group) ? 'pose_hand' : 'pose';
+    if (kind === 'composition') return COMPOSITION_GROUP_SLOTS[card.group] || 'composition';
+    if (kind === 'gaze' || kind === 'expression') return kind;
+    return 'pose';
+  }
+
+  function cardFromTagCanvas(raw, { source = 'tagcanvas', imageBase = 'pose-cards/', idPrefix = true } = {}) {
+    if (!raw || typeof raw !== 'object') return null;
+    const kind = ['pose', 'composition', 'gaze', 'expression'].includes(raw.kind) ? raw.kind : null;
+    const tags = Array.isArray(raw.tags) ? raw.tags.map(t => String(t || '').trim()).filter(Boolean) : [];
+    const id = String(raw.id || '').trim();
+    if (!kind || !tags.length || !/^[a-z0-9_-]{1,64}$/.test(id)) return null;
+    const image = typeof raw.image === 'string' && raw.image.trim() && !/^(?:[a-z]+:|\/|\\)|\.\./i.test(raw.image.trim())
+      ? raw.image.trim().replace(/\\/g, '/')
+      : '';
+    const card = {
+      id: idPrefix ? `${CARD_ID_PREFIX[kind]}_${id}` : id,
+      tcId: id,
+      category: kind,
+      group: String(raw.group || '').trim() || '기본',
+      title: String(raw.name_ko || id).trim(),
+      description: String(raw.phrase_natural || '').trim(),
+      tags: tags.map(toPromptTag).join(', '),
+      rawTags: tags,
+      natural: String(raw.phrase_natural || '').trim(),
+      hybrid: String(raw.phrase_hybrid || '').trim(),
+      nsfw: raw.nsfw === true,
+      people: Number(raw.people) === 2 ? 2 : 1,
+      source,
+      ...(image ? { imageUrl: `${imageBase}${image}` } : {})
+    };
+    card.slot = slotOfCard(card);
+    return card;
+  }
+
+  const MISSING_IMAGES = new Set(cardData && Array.isArray(cardData.missingImages) ? cardData.missingImages : []);
+  const TAGCANVAS_CARDS = (cardData && Array.isArray(cardData.cards) ? cardData.cards : [])
+    .map(raw => cardFromTagCanvas(raw && MISSING_IMAGES.has(raw.image) ? { ...raw, image: null } : raw))
+    .filter(Boolean);
+
+  // Gemma Studio's earlier 50 cards (kept where TagCanvas has no equivalent card)
+  const LEGACY_CARDS = [
     // --- POSE: 서기 (6) ---
     { id: 'pose_standing', category: 'pose', group: '서기', title: '서기', description: '자연스럽게 정면을 보고 서 있는 기본 자세입니다.', tags: 'standing', nsfw: false, diagram: 'stand' },
     { id: 'pose_contrapposto', category: 'pose', group: '서기', title: '짝다리로 서기', description: '한쪽 다리에 체중을 싣고 골반을 비스듬히 뺀 입체적인 자세입니다.', tags: 'standing, contrapposto, weight on one leg', nsfw: false, diagram: 'contrapposto' },
@@ -85,6 +162,17 @@
     { id: 'expr_sad', category: 'expression', group: '중립·슬픔', title: '슬픔 · 눈물', description: '눈가가 촉촉하게 젖거나 처진 눈썹으로 슬픔을 전합니다.', tags: 'sad, tears, crying', nsfw: false, diagram: 'expr_sad' },
     { id: 'expr_teasing', category: 'expression', group: '긍정', title: '장난스러움 · 메롱', description: '입꼬리를 올리고 혀를 살짝 내민 개구쟁이 표정입니다.', tags: 'naughty face, tongue out, playful', nsfw: false, diagram: 'expr_tease' }
   ];
+
+
+  // Keep an earlier Gemma card only when TagCanvas has no card with the same leading tag.
+  const tcLeadTags = new Set(TAGCANVAS_CARDS.map(c => c.tags.split(',')[0].trim().toLowerCase()));
+  const tcIds = new Set(TAGCANVAS_CARDS.map(c => c.id));
+  const tcTitles = new Set(TAGCANVAS_CARDS.map(c => c.title));
+  const KEPT_LEGACY_CARDS = LEGACY_CARDS
+    .filter(c => !tcIds.has(c.id) && !tcTitles.has(c.title) && !tcLeadTags.has(String(c.tags).split(',')[0].trim().toLowerCase()))
+    .map(c => ({ ...c, group: c.nsfw ? 'Gemma 기본 · NSFW' : 'Gemma 기본', source: 'gemma' }));
+  const BUILTIN_CARDS = TAGCANVAS_CARDS.length ? [...TAGCANVAS_CARDS, ...KEPT_LEGACY_CARDS] : LEGACY_CARDS;
+  for (const card of BUILTIN_CARDS) if (!card.slot) card.slot = slotOfCard(card);
 
   // Articulated wooden-mannequin joint specs [headX, headY, neckX, neckY, hipX, hipY, lElbowX, lElbowY, lHandX, lHandY, rElbowX, rElbowY, rHandX, rHandY, lKneeX, lKneeY, lFootX, lFootY, rKneeX, rKneeY, rFootX, rFootY]
   const MANNEQUIN_POSES = {
@@ -330,18 +418,43 @@
       if (!includeNsfw && card.nsfw === true) return false;
       if (g && card.group !== g) return false;
       if (!q) return true;
-      const hay = `${card.title || ''} ${card.group || ''} ${card.description || ''} ${card.tags || ''}`.toLowerCase();
-      return hay.includes(q);
+      return cardHaystack(card).includes(q);
     });
   }
 
-  function normalizeCustomPack(raw) {
+  // Accepts Gemma packs ({cards:[{title, category, tags:"a, b"}]}) and TagCanvas packs
+  // ({schema:1, cards:[{id, kind, name_ko, tags:[...], phrase_natural, ...}]}).
+  function normalizeCustomPack(raw, options = {}) {
     const arr = Array.isArray(raw) ? raw : (Array.isArray(raw?.cards) ? raw.cards : []);
     const allowedCats = new Set(CATEGORIES.map(c => c.id));
+    const packName = String(options.packName || raw?.pack?.name || raw?.name || '').trim().slice(0, 32);
     const seenIds = new Set();
     const out = [];
     for (const item of arr) {
       if (!item || typeof item !== 'object') continue;
+      if (item.kind && Array.isArray(item.tags) && !item.category) {
+        const card = cardFromTagCanvas(item, { source: 'user', imageBase: '', idPrefix: false });
+        if (!card) continue;
+        const id = `user_${card.id}`.slice(0, 64);
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+        out.push({
+          id,
+          category: card.category,
+          group: (packName || card.group || '사용자 카드').slice(0, 32),
+          title: card.title.slice(0, 60),
+          description: card.natural.slice(0, 240),
+          tags: card.tags.slice(0, 400),
+          natural: card.natural.slice(0, 240),
+          hybrid: card.hybrid.slice(0, 240),
+          nsfw: card.nsfw,
+          people: card.people,
+          diagram: 'stand',
+          custom: true
+        });
+        if (out.length >= 200) break;
+        continue;
+      }
       const title = String(item.title || '').trim().slice(0, 60);
       const tags = String(item.tags || '').trim().slice(0, 400);
       const category = allowedCats.has(String(item.category || '').trim()) ? String(item.category).trim() : 'pose';
@@ -349,6 +462,8 @@
       const id = String(item.id || `custom_${Date.now()}_${out.length}`).trim().slice(0, 64);
       if (seenIds.has(id)) continue;
       seenIds.add(id);
+      const natural = String(item.natural || '').trim().slice(0, 240);
+      const hybrid = String(item.hybrid || '').trim().slice(0, 240);
       out.push({
         id,
         category,
@@ -356,7 +471,10 @@
         title,
         description: String(item.description || '').trim().slice(0, 240),
         tags,
+        ...(natural ? { natural } : {}),
+        ...(hybrid ? { hybrid } : {}),
         nsfw: item.nsfw === true,
+        ...(Number(item.people) === 2 ? { people: 2 } : {}),
         diagram: String(item.diagram || 'stand').trim(),
         custom: true,
         ...(typeof item.imageUrl === 'string' && item.imageUrl.trim() ? { imageUrl: item.imageUrl.trim() } : {})
@@ -366,15 +484,246 @@
     return out;
   }
 
+  // TagCanvas cards.json form of a Gemma card (for 묶음 내보내기).
+  function toTagCanvasCard(card) {
+    if (!card) return null;
+    const id = String(card.tcId || card.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 64) || 'card';
+    const rawTags = Array.isArray(card.rawTags) && card.rawTags.length
+      ? card.rawTags
+      : parseTagList(card.tags).map(t => t.replace(/\\([()])/g, '$1').replace(/ /g, '_'));
+    return {
+      id,
+      kind: card.category,
+      group: card.group || '사용자 카드',
+      name_ko: card.title,
+      nsfw: card.nsfw === true,
+      people: Number(card.people) === 2 ? 2 : 1,
+      tags: rawTags,
+      phrase_natural: card.natural || card.description || parseTagList(card.tags).join(', '),
+      phrase_hybrid: card.hybrid || card.natural || parseTagList(card.tags).join(', '),
+      image: null
+    };
+  }
+
+  // ---- Slot selection and prompt insertion (TagCanvas pose_card_insertions behaviour) ----
+
+  const LEADING_QUALITY = new Set([
+    'masterpiece', 'best quality', 'good quality', 'high quality', 'normal quality', 'amazing quality',
+    'very aesthetic', 'aesthetic', 'best aesthetic', 'absurdres', 'incredibly absurdres', 'highres',
+    'ultra-detailed', 'ultra detailed', 'highly detailed', 'extremely detailed', 'great score', 'good score',
+    'high score', 'very awa', 'newest', 'recent', 'safe', 'sensitive', 'nsfw', 'questionable', 'explicit',
+    'photorealistic', 'realistic', 'raw photo', '8k', '4k'
+  ]);
+
+  function dialectForKind(kind) {
+    return kind === 'anima' ? 'tag' : 'natural';
+  }
+
+  // Comma pieces with their character spans; quotes, escapes and {..} blocks stay together.
+  function promptParts(text) {
+    const raw = String(text || '');
+    const out = [];
+    let start = 0;
+    let brace = 0;
+    let inQuote = false;
+    let esc = false;
+    const push = end => {
+      const piece = raw.slice(start, end);
+      const lead = piece.length - piece.trimStart().length;
+      const trimmed = piece.trim();
+      if (trimmed) out.push({ text: trimmed, start: start + lead, end: start + lead + trimmed.length });
+    };
+    for (let i = 0; i < raw.length; i += 1) {
+      const ch = raw[i];
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === '"') { inQuote = !inQuote; continue; }
+      if (inQuote) continue;
+      if (ch === '{') brace += 1;
+      else if (ch === '}' && brace > 0) brace -= 1;
+      else if (ch === ',' && brace === 0) { push(i); start = i + 1; }
+    }
+    push(raw.length);
+    return out;
+  }
+
+  function isQualityPart(part) {
+    const raw = String(part || '').trim();
+    if (/^<\s*(?:lora|lyco|hypernet|embedding)\s*:[^>]+>$|^embedding:\S+$/i.test(raw)) return true;
+    const low = raw.toLowerCase().replace(/^\(+/, '').replace(/(?::[\d.]+)?\)+$/, '').trim();
+    if (!low) return false;
+    if (LEADING_QUALITY.has(low)) return true;
+    if (/^score_\d+(?:_up)?$/.test(low) || /^year \d{4}$/.test(low)) return true;
+    return false;
+  }
+
+  function cardText(card, dialect = 'tag') {
+    if (!card) return '';
+    if (dialect === 'tag') return String(card.tags || '').trim();
+    const phrase = dialect === 'hybrid' ? (card.hybrid || card.natural) : (card.natural || card.hybrid);
+    return String(phrase || card.tags || '').trim().replace(/[.;\s]+$/, '');
+  }
+
+  // selection: { slot: card } (or an array of cards). Returns the fragments in slot order.
+  function selectionFragments(selection, dialect = 'tag') {
+    const bySlot = {};
+    const list = Array.isArray(selection) ? selection : Object.values(selection || {});
+    for (const card of list) if (card) bySlot[slotOfCard(card)] = card;
+    const seen = new Set();
+    const fragments = [];
+    for (const slot of SLOTS) {
+      const card = bySlot[slot];
+      if (!card) continue;
+      const pieces = dialect === 'tag' ? parseTagList(cardText(card, 'tag')) : [cardText(card, dialect)];
+      for (const piece of pieces) {
+        const key = piece.toLowerCase();
+        if (!piece || seen.has(key)) continue;
+        seen.add(key);
+        fragments.push(piece);
+      }
+    }
+    return fragments;
+  }
+
+  function renderSelection(selection, dialect = 'tag') {
+    return selectionFragments(selection, dialect).join(', ');
+  }
+
+  function firstSentenceEnd(text) {
+    let inQuote = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === '"') inQuote = !inQuote;
+      if (inQuote) continue;
+      if ((ch === '.' || ch === '!' || ch === '?' || ch === '。') && (i + 1 >= text.length || /\s/.test(text[i + 1]))) return i + 1;
+    }
+    return -1;
+  }
+
+  // Insert ``block`` and report the exact text that went in, so it can be taken out again.
+  function insertBlock(promptText, block, dialect = 'tag') {
+    const text = String(promptText || '');
+    const body = String(block || '').trim();
+    if (!body) return { text, inserted: '', start: -1 };
+    const parts = promptParts(text);
+    const leading = dialect === 'tag' ? isLeadingAnchorToken : isQualityPart;
+    let index = 0;
+    while (index < parts.length && leading(parts[index].text)) index += 1;
+    if (index < parts.length && (index > 0 || dialect === 'tag')) {
+      const inserted = `${body}, `;
+      const at = parts[index].start;
+      return { text: text.slice(0, at) + inserted + text.slice(at), inserted, start: at };
+    }
+    if (dialect !== 'tag' && index === 0 && parts.length) {
+      const end = firstSentenceEnd(text);
+      if (end > 0 && text.slice(end).trim()) {
+        const sentence = body.charAt(0).toUpperCase() + body.slice(1);
+        const inserted = ` ${sentence}.`;
+        return { text: text.slice(0, end) + inserted + text.slice(end), inserted, start: end };
+      }
+      if (end > 0) {
+        const sentence = body.charAt(0).toUpperCase() + body.slice(1);
+        const trimmed = text.replace(/\s+$/, '');
+        const inserted = ` ${sentence}.`;
+        return { text: trimmed + inserted + text.slice(trimmed.length), inserted, start: trimmed.length };
+      }
+    }
+    const trimmed = text.replace(/[\s,]+$/, '');
+    const inserted = trimmed ? `, ${body}` : body;
+    return { text: trimmed + inserted, inserted, start: trimmed.length };
+  }
+
+  // Take out exactly what insertBlock put in. Text the user edited stays as ordinary text.
+  function removeInserted(promptText, inserted) {
+    const text = String(promptText || '');
+    const piece = String(inserted || '');
+    if (!piece) return { text, removed: false };
+    const first = text.indexOf(piece);
+    if (first < 0 || text.indexOf(piece, first + 1) >= 0) return { text, removed: false };
+    return { text: text.slice(0, first) + text.slice(first + piece.length), removed: true };
+  }
+
+  // Replace the block inserted earlier with the current selection (empty selection = take out).
+  function applySelectionToPrompt(promptText, selection, { dialect = 'tag', previousInserted = '' } = {}) {
+    const base = removeInserted(promptText, previousInserted);
+    let fragments = selectionFragments(selection, dialect);
+    if (dialect === 'tag') {
+      const present = new Set(splitPromptTokens(base.text).map(t => t.toLowerCase()));
+      fragments = fragments.filter(f => !present.has(f.toLowerCase()));
+    }
+    const out = insertBlock(base.text, fragments.join(', '), dialect);
+    return { text: out.text, inserted: out.inserted, removedPrevious: base.removed, fragments };
+  }
+
+  function fragmentPresent(promptText, fragment, dialect) {
+    const hay = String(promptText || '').toLowerCase();
+    const frag = String(fragment || '').toLowerCase().trim();
+    if (!frag) return true;
+    if (dialect === 'tag') {
+      const tokens = new Set(splitPromptTokens(promptText).map(t => t.toLowerCase().replace(/_/g, ' ')));
+      return tokens.has(frag.replace(/_/g, ' '));
+    }
+    if (hay.includes(frag)) return true;
+    const words = frag.split(/[^a-z0-9']+/).filter(w => w.length >= 4);
+    return words.length > 0 && words.every(w => hay.includes(w));
+  }
+
+  // After AI conversion: put back card fragments the converted prompt lost. JSON prompts
+  // (MOSS layout, Ming JSON) and multi-person ';' prompts are left alone.
+  function ensureFragmentsInPrompt(promptText, fragments, dialect = 'tag') {
+    const text = String(promptText || '');
+    if (!Array.isArray(fragments) || !fragments.length) return { text, added: [] };
+    if (/^\s*(?:```(?:json)?\s*)?[{[]/.test(text) || /[;；]/.test(text)) return { text, added: [] };
+    const missing = fragments.filter(f => !fragmentPresent(text, f, dialect));
+    if (!missing.length) return { text, added: [] };
+    const out = insertBlock(text, missing.join(', '), dialect);
+    return { text: out.text, added: missing };
+  }
+
+  function tagKeys(card) {
+    const raw = Array.isArray(card?.rawTags) ? card.rawTags : parseTagList(card?.tags);
+    return raw.map(t => String(t).trim().toLowerCase().replace(/\\/g, '').replace(/ /g, '_'));
+  }
+
+  // A lying pose cannot be framed as a knees-up/cowboy shot (TagCanvas _INCOMPATIBLE).
+  function compatible(poseCard, compositionCard) {
+    if (!poseCard || !compositionCard) return true;
+    const lying = tagKeys(poseCard).some(t => LYING_TAGS.has(t));
+    const kneesUp = tagKeys(compositionCard).some(t => KNEES_UP_TAGS.has(t));
+    return !(lying && kneesUp);
+  }
+
+  function cardHaystack(card) {
+    return `${card.title || ''} ${card.group || ''} ${card.description || ''} ${card.tags || ''} ${(card.rawTags || []).join(' ')} ${card.hybrid || ''}`.toLowerCase();
+  }
+
   return {
     CATEGORIES,
+    SLOTS,
+    SLOT_KIND,
     BUILTIN_CARDS,
+    TAGCANVAS_CARD_COUNT: TAGCANVAS_CARDS.length,
+    DATA_SHA256: cardData && cardData.sha256 ? cardData.sha256 : '',
     renderCardSvg,
     splitPromptTokens,
     parseTagList,
     filterCards,
     applyCardTagsToPrompt,
     removeCardTagsFromPrompt,
-    normalizeCustomPack
+    normalizeCustomPack,
+    toTagCanvasCard,
+    toPromptTag,
+    slotOfCard,
+    cardFromTagCanvas,
+    dialectForKind,
+    cardText,
+    selectionFragments,
+    renderSelection,
+    promptParts,
+    insertBlock,
+    removeInserted,
+    applySelectionToPrompt,
+    ensureFragmentsInPrompt,
+    compatible
   };
 });

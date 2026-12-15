@@ -326,9 +326,11 @@
 
         if (item.ko) {
           const ko = document.createElement('small');
-          appendHighlightedText(ko, item.ko, qText);
+          appendHighlightedText(ko, item.koGroup ? `${item.ko} · ${item.koGroup}` : item.ko, qText);
           mainCol.appendChild(ko);
         }
+        // Korean description from the local Korean tag pack (danbooru-tag.mephistopheles.moe).
+        if (item.koDesc) row.title = item.koDesc;
 
         const count = document.createElement('span');
         count.className = 'gs-booru-ac-count';

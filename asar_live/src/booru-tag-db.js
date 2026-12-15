@@ -274,6 +274,38 @@ function parseKoreanCharacters(csvText) {
   return map;
 }
 
+// Korean tag pack built by scripts/fetch-danbooru-ko-tags.cjs from danbooru-tag.mephistopheles.moe:
+// {schema:1, fields:[tag, ko, keywords, major, minor, count, description], groups:{major:{ko, minors:{minor:ko}}}, tags:[[...]]}.
+// Site rows ({english_name, korean_name, keyword, major_categories, minor_categories, count, description}) are accepted too.
+function parseKoreanTagPack(raw) {
+  const map = new Map();
+  const doc = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  const groups = doc && typeof doc.groups === 'object' && doc.groups ? doc.groups : {};
+  const rows = Array.isArray(doc) ? doc : (Array.isArray(doc?.tags) ? doc.tags : []);
+  for (const row of rows) {
+    const r = Array.isArray(row)
+      ? { tag: row[0], ko: row[1], keywords: row[2], major: row[3], minor: row[4], count: row[5], description: row[6] }
+      : { tag: row?.english_name, ko: row?.korean_name, keywords: row?.keyword, major: row?.major_categories, minor: row?.minor_categories, count: row?.count, description: row?.description };
+    if (row && row.is_custom) continue;
+    const tag = String(r.tag || '').trim().toLowerCase().replace(/\s+/g, '_');
+    const ko = String(r.ko || '').trim();
+    if (!tag || !/[가-힣]/.test(ko)) continue;
+    const kwList = Array.isArray(r.keywords) ? r.keywords : String(r.keywords || '').split(',');
+    const koKeywords = [...new Set([ko, ...kwList.map(k => String(k || '').trim()).filter(k => /[가-힣]/.test(k))])];
+    const group = groups[r.major] || null;
+    const koGroup = String((group && group.minors && group.minors[r.minor]) || (group && group.ko) || '').trim();
+    const prev = map.get(tag);
+    const count = Number(r.count) || 0;
+    if (prev && prev.count >= count) continue;
+    map.set(tag, { tag, ko, koKeywords, koDesc: String(r.description || '').trim(), koGroup, major: String(r.major || ''), count });
+  }
+  return map;
+}
+
+// Korean particles/endings allowed right after a matched term ("카우보이 샷으로", "모노크롬인").
+const KO_TERM_TAIL_RE = /^(?:들)?(?:이|가|은|는|을|를|의|에|에서|에게|한테|와|과|도|로|으로|만|처럼|이랑|랑|하고|이고|이며|인|한|하게|스러운|풍|풍의|느낌|느낌의|같은|처럼)?$/;
+const KO_WORD_RE = /[가-힣A-Za-z0-9]+/g;
+
 function createBooruTagDb(options = {}) {
   const rootDir = String(options.rootDir || '');
   const activeDir = rootDir ? path.join(rootDir, 'active') : '';
@@ -281,7 +313,10 @@ function createBooruTagDb(options = {}) {
   const manifestPath = activeDir ? path.join(activeDir, 'manifest.json') : '';
   const charactersCsvPath = String(options.charactersCsvPath || '');
   const fallbackTagsCsvPath = String(options.fallbackTagsCsvPath || '');
+  const koTagsPath = String(options.koTagsPath || '');
+  const koTagsManifestPath = koTagsPath ? path.join(path.dirname(koTagsPath), 'manifest.json') : '';
 
+  let koPackInfo = { loaded: false, tagCount: 0, merged: 0, added: 0, koNamesAdded: 0, sourceUrl: '', sha256: '', sourceRevision: '' };
   let state = {
     loaded: false,
     dbSource: 'unloaded',
@@ -354,6 +389,61 @@ function createBooruTagDb(options = {}) {
         // Keep base tag list if character CSV cannot be read.
       }
     }
+    koPackInfo = { loaded: false, tagCount: 0, merged: 0, added: 0, koNamesAdded: 0, sourceUrl: '', sha256: '', sourceRevision: '' };
+    if (koTagsPath && fs.existsSync(koTagsPath)) {
+      try {
+        const pack = parseKoreanTagPack(fs.readFileSync(koTagsPath, 'utf8'));
+        let appended = false;
+        for (const [tag, info] of pack.entries()) {
+          let entry = byTag.get(tag);
+          if (!entry) {
+            const display = displayForTag(tag);
+            entry = {
+              tag,
+              tagLower: tag,
+              display,
+              spaceLower: display.toLowerCase(),
+              category: 0,
+              categoryLabel: CATEGORY_LABELS[0],
+              count: info.count,
+              aliases: [],
+              aliasLower: '',
+              ko: '',
+              koKeywords: [],
+              koLower: ''
+            };
+            entries.push(entry);
+            byTag.set(tag, entry);
+            appended = true;
+            koPackInfo.added += 1;
+          } else {
+            koPackInfo.merged += 1;
+          }
+          // Hand-written terms and the character CSV keep priority; the pack fills what is missing.
+          if (!entry.ko) {
+            entry.ko = info.ko;
+            koPackInfo.koNamesAdded += 1;
+          }
+          entry.koKeywords = [...new Set([...entry.koKeywords, ...info.koKeywords])];
+          entry.koLower = entry.koKeywords.join(' | ').toLowerCase();
+          if (info.koDesc && !entry.koDesc) entry.koDesc = info.koDesc;
+          if (info.koGroup && !entry.koGroup) entry.koGroup = info.koGroup;
+        }
+        if (appended) entries.sort((a, b) => b.count - a.count);
+        let manifest = null;
+        try { manifest = koTagsManifestPath && fs.existsSync(koTagsManifestPath) ? JSON.parse(fs.readFileSync(koTagsManifestPath, 'utf8')) : null; } catch { manifest = null; }
+        koPackInfo = {
+          ...koPackInfo,
+          loaded: true,
+          tagCount: pack.size,
+          sourceUrl: String(manifest?.sourceUrl || ''),
+          sha256: String(manifest?.localSha256 || ''),
+          sourceRevision: String(manifest?.sourceRevision || '')
+        };
+      } catch {
+        // A broken pack must not take the base tag list down.
+      }
+    }
     return byTag;
   }
 
@@ -392,9 +482,65 @@ function createBooruTagDb(options = {}) {
       updatedAt,
       entries,
       byTag,
-      byAlias: null
+      byAlias: null,
+      koTermIndex: null
     };
     return state;
+  }
+
+  // Korean term -> most-used tag, longest terms first (built on first use).
+  function koTermIndex(loaded) {
+    if (loaded.koTermIndex) return loaded.koTermIndex;
+    const byTerm = new Map();
+    for (const entry of loaded.entries) {
+      if (!entry.koKeywords || !entry.koKeywords.length) continue;
+      if (POPULAR_NOISE_TAG_RE.test(entry.tag) || entry.category === 1) continue;
+      for (const term of entry.koKeywords) {
+        const key = String(term || '').trim().toLowerCase();
+        if (key.length < 2 || !/[가-힣]/.test(key) || byTerm.has(key)) continue;
+        byTerm.set(key, entry);
+      }
+    }
+    loaded.koTermIndex = [...byTerm.entries()].sort((a, b) => b[0].length - a[0].length);
+    return loaded.koTermIndex;
+  }
+
+  // Korean words of a natural-language request that name a Danbooru tag, for the conversion prompt.
+  // A term must start at a word start and may only be followed by a particle, so '사인' does not hit '디자인'.
+  function koreanHints(text, opts = {}) {
+    const loaded = ensureLoaded();
+    const source = String(text || '');
+    const limit = Math.max(1, Math.min(40, Number(opts.limit) || 12));
+    if (!/[가-힣]/.test(source) || !loaded.entries.length) return { ok: true, items: [] };
+    const lower = source.toLowerCase();
+    const taken = new Array(lower.length).fill(false);
+    const wordStart = new Set();
+    let m;
+    KO_WORD_RE.lastIndex = 0;
+    while ((m = KO_WORD_RE.exec(lower))) wordStart.add(m.index);
+    const found = [];
+    const seenTags = new Set();
+    for (const [term, entry] of koTermIndex(loaded)) {
+      let at = lower.indexOf(term);
+      while (at >= 0) {
+        const end = at + term.length;
+        if (wordStart.has(at) && !taken.slice(at, end).some(Boolean)) {
+          const tailMatch = /^[가-힣A-Za-z0-9]*/.exec(lower.slice(end));
+          const tail = tailMatch ? tailMatch[0] : '';
+          if (KO_TERM_TAIL_RE.test(tail)) {
+            for (let i = at; i < end; i += 1) taken[i] = true;
+            if (!seenTags.has(entry.tag)) {
+              seenTags.add(entry.tag);
+              found.push({ at, term: source.slice(at, end), tag: entry.tag, display: entry.display, ko: entry.ko, koGroup: entry.koGroup || '', category: entry.category, count: entry.count });
+            }
+            break;
+          }
+        }
+        at = lower.indexOf(term, at + 1);
+      }
+    }
+    found.sort((a, b) => a.at - b.at);
+    return { ok: true, items: found.slice(0, limit).map(({ at, ...item }) => item) };
   }
 
   // Alias index is built on first lookup; entries are sorted by post count, so the most used target wins.
@@ -438,7 +584,8 @@ function createBooruTagDb(options = {}) {
       sourceUrl: loaded.sourceUrl,
       sha256: loaded.sha256,
       updatedAt: loaded.updatedAt,
-      activeCsvPath
+      activeCsvPath,
+      koPack: { ...koPackInfo }
     };
   }
 
@@ -519,6 +666,8 @@ function createBooruTagDb(options = {}) {
         count: entry.count,
         aliases: entry.aliases,
         ko: entry.ko,
+        koDesc: entry.koDesc || '',
+        koGroup: entry.koGroup || '',
         matchedVia,
         insertPrefix: artistMode ? '@' : ''
       };
@@ -680,6 +829,7 @@ function createBooruTagDb(options = {}) {
     search,
     popular,
     lookupTag,
+    koreanHints,
     checkForUpdate,
     updateFromHuggingFace
   };
@@ -690,5 +840,6 @@ module.exports = {
   KOREAN_GENERAL_TERMS,
   parseDanbooruCsv,
   parseKoreanCharacters,
+  parseKoreanTagPack,
   createBooruTagDb
 };

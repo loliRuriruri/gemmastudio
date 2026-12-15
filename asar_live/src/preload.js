@@ -95,7 +95,8 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
     deleteCustom: payload => ipcRenderer.invoke('pose-cards:delete-custom', payload || {}),
     setImage: payload => ipcRenderer.invoke('pose-cards:set-image', payload || {}),
     exportPack: payload => ipcRenderer.invoke('pose-cards:export-pack', payload || {}),
-    importPack: () => ipcRenderer.invoke('pose-cards:import-pack')
+    importPack: () => ipcRenderer.invoke('pose-cards:import-pack'),
+    setImageFromFile: payload => ipcRenderer.invoke('pose-cards:set-image-from-file', payload || {})
   },
   extractPrompt: payload => ipcRenderer.invoke('prompt:extract', payload),
   cancelPromptExtraction: () => ipcRenderer.invoke('prompt:cancel'),

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "sourceUrl": "https://danbooru-tag.mephistopheles.moe",
+  "sourceApi": "https://danbooru-tag.mephistopheles.moe/api/data (POST {major, page}, 50/page)",
+  "sourceRevision": "fixture: 10 rows of the site front page (Image Composition, page 1), 2026-12-15",
+  "fetchTool": "scripts/fetch-danbooru-ko-tags.cjs",
+  "licenseLabel": "unstated",
+  "tagCount": 10,
+  "coverage": "fixture",
+  "localSha256": "425b7471558bdad1832d7fe05864b5150e733410a5f0c697278113e3ac7ad2b2",
+  "localBytes": 2671
+}

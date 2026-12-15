@@ -1707,6 +1707,7 @@ async function executeCreatorCommand(text, command, options = {}) {
     if (command.edit && command.kind === 'real' && sourceImage) generationOptions.mode = 'edit';
     const chatSource = String(text || '').trim();
     if (chatSource && chatSource !== String(generationOptions.prompt || '').trim()) generationOptions.memo = chatSource;
+    if (typeof creatorApplyStyleAndCards === 'function') creatorApplyStyleAndCards(generationOptions, { cards: false });
     const result = await window.gemma.generateCreator(generationOptions);
     if (!result?.ok || !result.item) throw new Error(result?.canceled ? '생성을 취소했습니다.' : '완성 결과를 받지 못했습니다.');
     const optimized = String(expanded?.prompt || command.prompt).trim();
@@ -8669,6 +8670,31 @@ function applyAnimaPreset(profileId) {
   showToast(`${profile.label} 기본값 · ${profile.steps}스텝 · CFG ${profile.cfg} · ${profile.samplerLabel} · ${profile.schedulerLabel}`);
 }
 
+// TagCanvas ports, applied to the converted prompt just before it is sent:
+// - image style toggle: only the mode is passed; main.js (image-style.js) puts the phrase in front.
+// - pose cards: fragments of the cards chosen for this field that the AI conversion dropped are put back.
+function creatorApplyStyleAndCards(call, { cards = true } = {}) {
+  if (!call || typeof call !== 'object' || typeof window === 'undefined') return call;
+  const kind = String(call.kind || '');
+  const styleMode = window.GemmaImageStyleUI?.modeFor ? window.GemmaImageStyleUI.modeFor(kind) : 'off';
+  if (styleMode && styleMode !== 'off') call.imageStyle = styleMode;
+  if (cards && window.GemmaPoseBrowser?.selectionForField && window.GemmaPoseCatalog?.ensureFragmentsInPrompt && typeof call.prompt === 'string' && call.prompt.trim()) {
+    const slot = typeof creatorConversionSlotId === 'function' ? String(creatorConversionSlotId(kind, call.mode) || '') : '';
+    const fieldId = slot.split(':')[0];
+    if (fieldId) {
+      const pick = window.GemmaPoseBrowser.selectionForField(fieldId, { kind });
+      if (pick.fragments.length) {
+        const out = window.GemmaPoseCatalog.ensureFragmentsInPrompt(call.prompt, pick.fragments, pick.dialect);
+        if (out.added.length) {
+          call.prompt = out.text;
+          call.poseCardsAdded = out.added;
+        }
+      }
+    }
+  }
+  return call;
+}
+
 function creatorGenerationOptions() {
   if (state.creatorTab === 'video') {
     const randomMode = elements.creatorVideoMode.value === 'random';
@@ -11061,6 +11087,7 @@ async function startCreatorGeneration(control = {}) {
       }
       if (abandonStale()) { if (run) run.canceled = true; break; }
       const call = { ...options, trace: { ...(options.trace || {}), sampleIndex: index, canceled: creatorGenerationCancel, currentFormRevision: creatorFormRevision } };
+      if (typeof creatorApplyStyleAndCards === 'function') creatorApplyStyleAndCards(call);
       if (!call.randomSeed && index > 0) {
         const base = Number(call.seed);
         call.seed = (Number.isSafeInteger(base) && base >= 0 ? base : 1) + index;

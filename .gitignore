@@ -26,3 +26,6 @@ gs95-before-rs-natural-20261129-025338/
 artifacts/
 backup/
 nsis_hdr/
+
+# Page cache of scripts/fetch-danbooru-ko-tags.cjs (resumable fetch; rebuilt data is committed instead).
+asar_live/scripts/.cache/

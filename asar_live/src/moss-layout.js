@@ -111,6 +111,9 @@ function compileMossLayout(input, width, height, options = {}) {
     else if (typeof summaryIn.meta === 'string' && summaryIn.meta.trim()) summary.meta = [summaryIn.meta.trim()];
     summary.canvas = typeof summaryIn.canvas === 'string' && summaryIn.canvas.trim() ? summaryIn.canvas.trim() : 'single';
     summary.caption = String(summaryIn.caption || summaryIn.description || '').trim();
+    // Colour palette from the arrange editor (TagCanvas/Forge summary.palette); kept only when given.
+    const palette = Array.isArray(summaryIn.palette) ? summaryIn.palette.map(v => String(v).trim()).filter(Boolean).slice(0, 32) : [];
+    if (palette.length) summary.palette = palette;
   } else {
     summary.canvas = 'single';
     summary.caption = typeof summaryIn === 'string' ? summaryIn.trim() : '';
