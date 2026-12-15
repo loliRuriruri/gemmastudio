@@ -2718,6 +2718,12 @@ html[data-theme="light"] .gs-select-menu { color-scheme: light; }
   background: var(--accent, #5ea1ff);
   display: inline-block;
 }
+/* Korean tag pack update in progress: the label shows the percentage. */
+.creator-booru-db-btn.is-running {
+  border-color: var(--accent, #5ea1ff);
+  color: var(--accent, #5ea1ff);
+  font-variant-numeric: tabular-nums;
+}
 .gs-booru-ac {
   position: fixed;
   z-index: 4200;

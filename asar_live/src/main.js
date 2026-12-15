@@ -37,6 +37,7 @@ const SnapRefReference = require('./snapref-reference');
 const SnapRefWorkflows = require('./snapref-workflows');
 const SnapRefSync = require('./snapref-sync');
 const BooruTagDb = require('./booru-tag-db');
+const DanbooruKoFetch = require('./danbooru-ko-fetch');
 const DynamicPrompts = require('./dynamic-prompts');
 const PoseCatalog = require('./pose-catalog');
 const ImageStyle = require('./image-style');
@@ -118,7 +119,9 @@ const booruTagDb = BooruTagDb.createBooruTagDb({
   charactersCsvPath: path.join(bundleDir, 'danbooru-characters.csv'),
   fallbackTagsCsvPath: path.join(bundleDir, 'models', 'wd-swinv2-v2', 'selected_tags.csv'),
   // Korean names/keywords/descriptions from danbooru-tag.mephistopheles.moe (scripts/fetch-danbooru-ko-tags.cjs).
-  koTagsPath: path.join(__dirname, 'danbooru-ko', 'ko-tags.json')
+  koTagsPath: path.join(__dirname, 'danbooru-ko', 'ko-tags.json'),
+  // A pack refreshed with the in-app "한글 DB" update; used instead of the bundled one when it verifies.
+  koTagsUserDir: path.join(dataDir, 'danbooru-ko', 'current')
 });
 const creatorRoot = path.join(bundleDir, 'Creator');
 const creatorComfyRoot = QA_MODE ? QA_CONFIG.runtimeRoot : path.join(bundleDir, 'Creator', 'ComfyUI');
@@ -10393,6 +10396,106 @@ ipcMain.handle('booru-db:search', (_, payload) => booruTagDb.search(payload?.que
 ipcMain.handle('booru-db:popular', (_, opts) => booruTagDb.popular(opts || {}));
 ipcMain.handle('booru-db:check-update', () => booruTagDb.checkForUpdate());
 ipcMain.handle('booru-db:update', (_, opts) => booruTagDb.updateFromHuggingFace(opts || {}));
+
+// ===== Korean tag pack update (danbooru-tag.mephistopheles.moe) =====
+// Runs only when the user presses "한글 DB" and confirms. The site has no dump or change feed, so an update
+// re-reads every page politely (src/danbooru-ko-fetch.js: one request at a time, ~1.5 s apart, cached in
+// data/danbooru-ko/staging so a cancelled or interrupted run resumes). Only a complete pack whose bytes
+// match its manifest replaces data/danbooru-ko/current; the previous one is kept as data/danbooru-ko/previous.
+const koTagsUpdateRoot = path.join(dataDir, 'danbooru-ko');
+const KO_TAGS_STAGING_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+let koTagsUpdateState = { state: 'idle', message: '', pagesDone: 0, pagesEstimate: 0, rows: 0, major: '', majorIndex: 0, majorCount: 0, startedAt: '', finishedAt: '', error: '' };
+let koTagsUpdateController = null;
+
+function koTagsUpdateSnapshot() {
+  const s = koTagsUpdateState;
+  const percent = s.pagesEstimate > 0 ? Math.min(99, Math.floor((s.pagesDone / s.pagesEstimate) * 100)) : 0;
+  return { ...s, percent: s.state === 'done' ? 100 : percent, running: s.state === 'running' || s.state === 'building' };
+}
+
+function setKoTagsUpdate(patch) {
+  koTagsUpdateState = { ...koTagsUpdateState, ...patch };
+  emit('booru-db:ko-progress', koTagsUpdateSnapshot());
+}
+
+function koTagsPagesEstimate() {
+  for (const dir of [path.join(koTagsUpdateRoot, 'current'), path.join(__dirname, 'danbooru-ko')]) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      const pages = (manifest.majors || []).reduce((sum, m) => sum + (Number(m.pages) || 0), 0);
+      if (pages > 0) return pages;
+    } catch {
+      // Try the next manifest.
+    }
+  }
+  return 1000;
+}
+
+async function runKoTagsUpdate() {
+  const stagingDir = path.join(koTagsUpdateRoot, 'staging');
+  const nextDir = path.join(koTagsUpdateRoot, 'next');
+  const currentDir = path.join(koTagsUpdateRoot, 'current');
+  const previousDir = path.join(koTagsUpdateRoot, 'previous');
+  const controller = new AbortController();
+  koTagsUpdateController = controller;
+  setKoTagsUpdate({ state: 'running', message: '한글 태그를 받는 중', pagesDone: 0, pagesEstimate: koTagsPagesEstimate(), rows: 0, major: '', majorIndex: 0, majorCount: 0, startedAt: new Date().toISOString(), finishedAt: '', error: '' });
+  try {
+    // A staging cache older than a few days would mix two snapshots: start over in that case.
+    try {
+      const taxonomy = JSON.parse(fs.readFileSync(path.join(stagingDir, 'taxonomy.json'), 'utf8'));
+      if (Date.now() - Date.parse(taxonomy.fetchedAt || 0) > KO_TAGS_STAGING_MAX_AGE_MS) fs.rmSync(stagingDir, { recursive: true, force: true });
+    } catch {
+      // No staging cache yet.
+    }
+    const fetcher = DanbooruKoFetch.createKoTagFetcher({
+      cacheDir: stagingDir,
+      signal: controller.signal,
+      log: msg => appendServerLog(`[ko-tags] ${msg}`)
+    });
+    await fetcher.fetchAll({
+      onProgress: p => setKoTagsUpdate({ pagesDone: p.pagesDone, rows: p.rows, major: p.major, majorIndex: p.majorIndex, majorCount: p.majorCount })
+    });
+    setKoTagsUpdate({ state: 'building', message: '한글 태그 팩을 만드는 중' });
+    fs.rmSync(nextDir, { recursive: true, force: true });
+    const manifest = fetcher.build(nextDir, { requireFull: true, minTags: 1000, fetchTool: 'Gemma Studio 한글 DB update (src/danbooru-ko-fetch.js)' });
+    const check = DanbooruKoFetch.verifyPackDir(nextDir);
+    if (!check.ok) throw new Error(`새 팩 검증 실패 (${check.reason})`);
+    fs.rmSync(previousDir, { recursive: true, force: true });
+    if (fs.existsSync(currentDir)) fs.renameSync(currentDir, previousDir);
+    fs.renameSync(nextDir, currentDir);
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    const status = booruTagDb.reloadKoPack();
+    appendServerLog(`[ko-tags] updated: ${manifest.tagCount} tags, ${manifest.sourceRevision}`);
+    setKoTagsUpdate({ state: 'done', message: `한글 태그 ${manifest.tagCount.toLocaleString('ko-KR')}개로 업데이트했습니다.`, finishedAt: new Date().toISOString(), tagCount: manifest.tagCount, koPack: status.koPack });
+  } catch (error) {
+    const cancelled = error?.name === 'AbortError' || controller.signal.aborted;
+    setKoTagsUpdate({
+      state: cancelled ? 'cancelled' : 'error',
+      message: cancelled ? '취소했습니다. 다시 누르면 받은 곳부터 이어서 받습니다.' : `업데이트 실패: ${error?.message || error}`,
+      error: cancelled ? '' : String(error?.message || error),
+      finishedAt: new Date().toISOString()
+    });
+  } finally {
+    if (koTagsUpdateController === controller) koTagsUpdateController = null;
+  }
+}
+
+ipcMain.handle('booru-db:ko-status', () => ({ ok: true, pack: booruTagDb.status().koPack, update: koTagsUpdateSnapshot() }));
+ipcMain.handle('booru-db:ko-update', () => {
+  if (!koTagsUpdateController) runKoTagsUpdate();
+  return { ok: true, update: koTagsUpdateSnapshot() };
+});
+ipcMain.handle('booru-db:ko-cancel', () => {
+  if (koTagsUpdateController) koTagsUpdateController.abort();
+  return { ok: true, update: koTagsUpdateSnapshot() };
+});
+// Drop the updated pack and go back to the one bundled with the app.
+ipcMain.handle('booru-db:ko-reset', () => {
+  if (koTagsUpdateController) return { ok: false, error: '업데이트 중에는 되돌릴 수 없습니다.' };
+  fs.rmSync(path.join(koTagsUpdateRoot, 'current'), { recursive: true, force: true });
+  const status = booruTagDb.reloadKoPack();
+  return { ok: true, pack: status.koPack };
+});
 ipcMain.handle('snapref-sync:status', () => snapRefSync.getStatus());
 ipcMain.handle('snapref-sync:check', async (_, opts) => {
   const result = await snapRefSync.checkForUpdates(opts || {});

@@ -13734,6 +13734,92 @@ $('#creatorBooruDbUpdateBtn')?.addEventListener('click', async event => {
   }
 });
 
+// Korean tag pack (danbooru-tag.mephistopheles.moe): status on the "한글 DB" button, and an update that
+// main.js runs in the background on request (re-reads the whole site politely, swaps only a verified pack).
+let koTagDbPack = null;
+let koTagDbUpdate = null;
+
+function renderKoTagDbButton() {
+  const btn = document.getElementById('creatorKoTagDbBtn');
+  if (!btn) return;
+  const pack = koTagDbPack || {};
+  const up = koTagDbUpdate || {};
+  const count = Number(pack.tagCount) || 0;
+  const countLabel = count >= 1000 ? `${(count / 1000).toFixed(1)}K` : String(count);
+  const date = String(pack.builtAt || '').slice(0, 10) || String(pack.sourceRevision || '').replace(/^fetched\s*/, '');
+  const where = pack.source === 'user' ? '앱에서 업데이트한 팩' : '앱에 포함된 팩';
+  btn.classList.toggle('is-running', Boolean(up.running));
+  if (up.running) {
+    btn.textContent = up.state === 'building' ? '한글 DB 정리 중' : `한글 DB ${Number(up.percent) || 0}%`;
+  } else {
+    btn.textContent = pack.loaded ? `한글 DB ${countLabel}` : '한글 DB';
+  }
+  const lines = [
+    pack.loaded ? `${where}: 한글 태그 ${count.toLocaleString('ko-KR')}개${date ? ` · ${date} 기준` : ''}` : '한글 태그 팩이 없습니다.',
+    up.running
+      ? `받는 중: ${Number(up.pagesDone || 0).toLocaleString('ko-KR')} / 약 ${Number(up.pagesEstimate || 0).toLocaleString('ko-KR')}페이지${up.major ? ` (${up.major})` : ''}. 다시 누르면 취소합니다.`
+      : '누르면 단보루 태그툴에서 전체를 다시 받아 최신으로 바꿉니다. 한 번에 한 페이지씩 천천히 받아 30분 안팎 걸리며, 받는 동안 앱을 계속 쓸 수 있습니다.',
+    pack.source === 'user' && !up.running ? 'Shift를 누른 채 누르면 앱에 포함된 팩으로 되돌립니다.' : '',
+    up.state === 'error' && up.message ? up.message : ''
+  ].filter(Boolean);
+  btn.setAttribute('data-hover-help-title', '한글 태그 DB (단보루 태그툴)');
+  btn.setAttribute('data-hover-help', lines.join('\n'));
+}
+
+function applyKoTagDbProgress(update) {
+  const prev = koTagDbUpdate;
+  koTagDbUpdate = update || null;
+  if (update?.koPack) koTagDbPack = update.koPack;
+  renderKoTagDbButton();
+  if (prev?.running && update && !update.running && update.message) showToast(update.message);
+}
+
+async function refreshKoTagDbStatus() {
+  if (!window.gemma?.booruDb?.koStatus) return;
+  try {
+    const res = await window.gemma.booruDb.koStatus();
+    koTagDbPack = res?.pack || null;
+    koTagDbUpdate = res?.update || null;
+    renderKoTagDbButton();
+  } catch {
+    // The button keeps its static label.
+  }
+}
+
+window.gemma?.booruDb?.onKoProgress?.(applyKoTagDbProgress);
+refreshKoTagDbStatus();
+
+$('#creatorKoTagDbBtn')?.addEventListener('click', async event => {
+  const api = window.gemma?.booruDb;
+  if (!api?.koUpdate) return;
+  if (koTagDbUpdate?.running) {
+    if (typeof window.confirm === 'function' && !window.confirm('한글 DB 업데이트를 취소할까요?\n받은 페이지는 남아 있어 다음에 누르면 이어서 받습니다.')) return;
+    applyKoTagDbProgress((await api.koCancel())?.update);
+    return;
+  }
+  if (event.shiftKey && koTagDbPack?.source === 'user') {
+    if (typeof window.confirm === 'function' && !window.confirm('앱에서 업데이트한 한글 팩을 지우고 앱에 포함된 팩으로 되돌릴까요?')) return;
+    const res = await api.koReset();
+    if (res?.ok) {
+      koTagDbPack = res.pack || null;
+      renderKoTagDbButton();
+      showToast('앱에 포함된 한글 태그 팩으로 되돌렸습니다.');
+    } else {
+      showToast(res?.error || '되돌리지 못했습니다.');
+    }
+    return;
+  }
+  const estimate = Number(koTagDbUpdate?.pagesEstimate) || 1000;
+  const ask = `단보루 태그툴(danbooru-tag.mephistopheles.moe)에서 한글 태그 전체를 다시 받습니다.\n\n`
+    + `• 약 ${estimate.toLocaleString('ko-KR')}페이지를 한 번에 하나씩 천천히 받아 30분 안팎 걸립니다.\n`
+    + '• 받는 동안 앱을 계속 쓸 수 있고, 다 받아 검증한 뒤에만 지금 팩과 바꿉니다.\n'
+    + '• 중간에 취소하거나 앱을 꺼도 다음에 이어서 받습니다.\n\n시작할까요?';
+  if (typeof window.confirm === 'function' && !window.confirm(ask)) return;
+  const res = await api.koUpdate();
+  applyKoTagDbProgress(res?.update);
+  showToast('한글 DB 업데이트를 시작했습니다. 버튼에 진행률이 표시됩니다.');
+});
+
 // Creator content-rating selector: applies immediately from the actionbar.
 $('#creatorSafetyLevelSelect').addEventListener('change', async event => {
   const level = event.target.value;

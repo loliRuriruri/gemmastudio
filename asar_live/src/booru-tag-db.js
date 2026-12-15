@@ -315,6 +315,35 @@ function createBooruTagDb(options = {}) {
   const fallbackTagsCsvPath = String(options.fallbackTagsCsvPath || '');
   const koTagsPath = String(options.koTagsPath || '');
   const koTagsManifestPath = koTagsPath ? path.join(path.dirname(koTagsPath), 'manifest.json') : '';
+  // Pack refreshed from inside the app ("한글 DB" update): <koTagsUserDir>/ko-tags.json + manifest.json.
+  const koTagsUserDir = String(options.koTagsUserDir || '');
+
+  function readJsonFile(file) {
+    try { return file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; } catch { return null; }
+  }
+
+  // The user-data pack wins when it is complete and its bytes match its manifest; otherwise the bundled
+  // pack is used, so a broken or half-written update can never take Korean search away.
+  function resolveKoPack() {
+    if (koTagsUserDir) {
+      const packFile = path.join(koTagsUserDir, 'ko-tags.json');
+      const manifest = readJsonFile(path.join(koTagsUserDir, 'manifest.json'));
+      if (manifest && manifest.coverage === 'full' && fs.existsSync(packFile)) {
+        try {
+          const bytes = fs.readFileSync(packFile);
+          if (crypto.createHash('sha256').update(bytes).digest('hex') === manifest.localSha256) {
+            return { source: 'user', text: bytes.toString('utf8'), manifest };
+          }
+        } catch {
+          // Fall through to the bundled pack.
+        }
+      }
+    }
+    if (koTagsPath && fs.existsSync(koTagsPath)) {
+      return { source: 'bundled', text: fs.readFileSync(koTagsPath, 'utf8'), manifest: readJsonFile(koTagsManifestPath) };
+    }
+    return null;
+  }
 
   let koPackInfo = { loaded: false, tagCount: 0, merged: 0, added: 0, koNamesAdded: 0, sourceUrl: '', sha256: '', sourceRevision: '' };
   let state = {
@@ -389,10 +418,12 @@ function createBooruTagDb(options = {}) {
         // Keep base tag list if character CSV cannot be read.
       }
     }
-    koPackInfo = { loaded: false, tagCount: 0, merged: 0, added: 0, koNamesAdded: 0, sourceUrl: '', sha256: '', sourceRevision: '' };
-    if (koTagsPath && fs.existsSync(koTagsPath)) {
+    koPackInfo = { loaded: false, tagCount: 0, merged: 0, added: 0, koNamesAdded: 0, sourceUrl: '', sha256: '', sourceRevision: '', source: '', builtAt: '' };
+    let resolvedKoPack = null;
+    try { resolvedKoPack = resolveKoPack(); } catch { resolvedKoPack = null; }
+    if (resolvedKoPack) {
       try {
-        const pack = parseKoreanTagPack(fs.readFileSync(koTagsPath, 'utf8'));
+        const pack = parseKoreanTagPack(resolvedKoPack.text);
         let appended = false;
         for (const [tag, info] of pack.entries()) {
           let entry = byTag.get(tag);
@@ -430,15 +461,16 @@ function createBooruTagDb(options = {}) {
           if (info.koGroup && !entry.koGroup) entry.koGroup = info.koGroup;
         }
         if (appended) entries.sort((a, b) => b.count - a.count);
-        let manifest = null;
-        try { manifest = koTagsManifestPath && fs.existsSync(koTagsManifestPath) ? JSON.parse(fs.readFileSync(koTagsManifestPath, 'utf8')) : null; } catch { manifest = null; }
+        const manifest = resolvedKoPack.manifest;
         koPackInfo = {
           ...koPackInfo,
           loaded: true,
           tagCount: pack.size,
           sourceUrl: String(manifest?.sourceUrl || ''),
           sha256: String(manifest?.localSha256 || ''),
-          sourceRevision: String(manifest?.sourceRevision || '')
+          sourceRevision: String(manifest?.sourceRevision || ''),
+          source: resolvedKoPack.source,
+          builtAt: String(manifest?.builtAt || '')
         };
       } catch {
         // A broken pack must not take the base tag list down.
@@ -823,8 +855,15 @@ function createBooruTagDb(options = {}) {
     }
   }
 
+  // After the in-app Korean pack update: rebuild the merged list so the new pack is used right away.
+  function reloadKoPack() {
+    ensureLoaded(true);
+    return status();
+  }
+
   return {
     ensureLoaded,
+    reloadKoPack,
     status,
     search,
     popular,

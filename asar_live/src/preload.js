@@ -63,7 +63,12 @@ appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload
     status: () => ipcRenderer.invoke('booru-db:status'),
     search: (query, options) => ipcRenderer.invoke('booru-db:search', { query, ...(options || {}) }),
     checkUpdate: () => ipcRenderer.invoke('booru-db:check-update'),
-    update: options => ipcRenderer.invoke('booru-db:update', options || {})
+    update: options => ipcRenderer.invoke('booru-db:update', options || {}),
+    koStatus: () => ipcRenderer.invoke('booru-db:ko-status'),
+    koUpdate: () => ipcRenderer.invoke('booru-db:ko-update'),
+    koCancel: () => ipcRenderer.invoke('booru-db:ko-cancel'),
+    koReset: () => ipcRenderer.invoke('booru-db:ko-reset'),
+    onKoProgress: callback => subscribe('booru-db:ko-progress', callback)
   },
   snapRefSync: {
     status: () => ipcRenderer.invoke('snapref-sync:status'),
