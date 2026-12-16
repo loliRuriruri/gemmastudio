@@ -51,6 +51,13 @@
   // The Anima part of the writer's system prompt.
   //   rsPeopleIds: subject ids for the RS v2 people sampler (2-6), else null.
   //   looksCount: how many characters were resolved (SnapRef v3 says verified/unverified).
+  // The writer's part for each prompt grammar (dialect) of a single Anima prompt.
+  const ANIMA_DIALECT_NOTES = Object.freeze({
+    tag: ' 문법: 태그. 프롬프트 전체를 Danbooru 태그로만 쓰세요. 문장이나 태그가 아닌 여러 단어 묘사(performing on stage, joyful expression 같은)는 쓰지 말고 가장 가까운 태그(stage, smile 등)로 쓰세요.',
+    hybrid: ' 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요.',
+    natural: ' 문법: 자연어. 품질·등급 태그 뒤에 장면 전체를 영어 문장 1~3개로 쓰세요. 캐릭터는 태그가 아니라 "Furina from Genshin Impact"처럼 이름과 작품으로, 인원은 one girl처럼 단어로 쓰고, Danbooru 외형 블록의 머리·눈·의상도 문장 속 단어로 쓰세요. 쉼표 태그 나열은 하지 마세요.'
+  });
+
   function animaSchema(input = {}) {
     const { PromptExtractor } = libs();
     const mode = String(input.mode || 'text');
@@ -66,6 +73,7 @@
     }
     let schema = input.rsLayout ? ANIMA_RS_LAYOUT_SCHEMA : (input.rsSceneOnly ? ANIMA_RS_SCENE_SCHEMA : ANIMA_SCHEMA);
     schema += PromptExtractor.animaInstruction(input.profileId);
+    if (!input.rsLayout && !input.rsSceneOnly && input.dialect) schema += ANIMA_DIALECT_NOTES[libs().AnimaCompiler.animaDialect(input.dialect)];
     if (mode === 'image') schema += ANIMA_IMAGE_NOTE;
     const policy = input.snapRefV3Policy || null;
     if (policy && !input.rsLayout && !input.rsSceneOnly && typeof PromptExtractor.snapRefV3Instruction === 'function') {
@@ -221,8 +229,10 @@
     const writerText = (policy && typeof PromptExtractor.snapRefV3WriterPrompt === 'function')
       ? PromptExtractor.snapRefV3WriterPrompt(input.llmPrompt, input.request, policy, [])
       : input.llmPrompt;
+    const dialect = AnimaCompiler.animaDialect(input.dialect);
     const assemble = llmText => AnimaCompiler.assembleConvertedAnima({
       llmText,
+      dialect,
       tagLookup: input.tagLookup,
       profile: input.profileId,
       safety: safetyTag(input.safety),
@@ -233,8 +243,8 @@
     });
     let compiled = assemble(writerText);
     // Detail expansion (balanced, creative): drawn with this conversion's nonce from what the prompt lacks, then
-    // compiled with the writer's tags so it is ordered, linted and deduplicated like them.
-    const details = typeof AnimaCompiler.proposeDetails === 'function'
+    // compiled with the writer's tags so it is ordered, linted and deduplicated like them. (Tags: not in natural.)
+    const details = typeof AnimaCompiler.proposeDetails === 'function' && dialect !== 'natural'
       ? AnimaCompiler.proposeDetails({ text: compiled.text, sourceText: input.request, fidelity: input.fidelity, profile: input.profileId, nonce: input.nonce, safety: safetyTag(input.safety) })
       : [];
     if (details.length) compiled = assemble([writerText, ...details].filter(Boolean).join(', '));
@@ -247,6 +257,7 @@
     )];
     return {
       text: compiled.text,
+      dialect,
       autoScores,
       details,
       tagLint: compiled.tagLint || null,
@@ -265,6 +276,7 @@
   // multi-person paths stay in main.js for now). The host finds the characters (looks) and calls the
   // writer model with { messages, ...options }.
   //   request, context, profile ('base'|'aesthetic'|'turbo'|'turbo_b'), safety, fidelity, mode ('text'|'image'),
+  //   dialect ('tag'|'hybrid'|'natural', default hybrid),
   //   looks, appearance (false = no appearance block), koreanHints(text, opts), snapRefMode, snapRefRolePolicy,
   //   snapRefRoles, snapRefTwoCharacters, snapRefCount
   function resolve(input = {}) {
@@ -297,6 +309,7 @@
     const appearanceAllowed = input.appearance !== false && snapAppearanceAllowed;
     return {
       kind, request, safety, fidelity, profileId: profile.id, mode: String(input.mode || 'text'),
+      dialect: libs().AnimaCompiler.animaDialect(input.dialect),
       context: String(input.context || '').trim().slice(-16000),
       snapRefMode, snapRefV3Policy, snapRefHasChar, snapRefHasStyle, appearanceAllowed,
       // How many characters the host should look up for this request.
@@ -317,7 +330,7 @@
       .concat(Array.isArray(input.characterTags) ? input.characterTags : []).filter(Boolean);
     const koTagHintText = koreanHintText(r.request, r.kind, input.koreanHints, r.safety, named);
     const schema = animaSchema({
-      profileId: r.profileId, mode: r.mode, snapRefV3Policy: r.snapRefV3Policy, snapRefMode: r.snapRefMode,
+      profileId: r.profileId, mode: r.mode, dialect: r.dialect, snapRefV3Policy: r.snapRefV3Policy, snapRefMode: r.snapRefMode,
       snapRefHasChar: r.snapRefHasChar, snapRefHasStyle: r.snapRefHasStyle, looksCount: r.looks.length
     });
     const attempt = Number(input.attempt) > 0 ? 1 : 0;
@@ -357,7 +370,7 @@
     const compiled = finishPrompt({
       llmPrompt: parsed.prompt, request: r.request, looks: r.looks, profileId: r.profileId, safety: r.safety,
       snapRefV3Policy: r.snapRefV3Policy, mirroredAutoScores: r.mirroredAutoScores, tagLookup: r.tagLookup,
-      fidelity: r.fidelity, nonce: input.nonce
+      fidelity: r.fidelity, nonce: input.nonce, dialect: r.dialect
     });
     return {
       ok: true,
@@ -371,6 +384,7 @@
       profileId: r.profileId,
       safety: r.safety,
       fidelity: r.fidelity,
+      dialect: compiled.dialect,
       policyRevision: policyRevision()
     };
   }

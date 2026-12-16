@@ -560,6 +560,9 @@
     const llmCountTags = [];
     const llmSceneParts = [];
     const llmProseParts = [];
+    // The writer's pieces in the order it wrote them (natural grammar).
+    const llmOrder = [];
+    const llmRaw = new Map();  // part -> the writer's own text (tags are kept lower-cased)
     const userHasToken = norm => userTokenNorms.has(norm);
 
     for (const piece of splitHybridLlmPieces(rest)) {
@@ -567,10 +570,12 @@
       if (!trimmed) continue;
       if (/^["'“].*["'”]$/.test(trimmed) || /["“][^"”\n]+["”]/.test(trimmed) || /^\([^()\n]+:-?\d+(?:\.\d+)?\)$/.test(trimmed)) {
         llmSceneParts.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: trimmed }));
+        llmOrder.push(llmSceneParts[llmSceneParts.length - 1]); llmRaw.set(llmSceneParts[llmSceneParts.length - 1], trimmed);
         continue;
       }
       if (!/^score_\d+(?:_(?:up|down))?$/i.test(trimmed) && /^[a-z0-9-]+_\d+[a-z0-9_-]*$/i.test(trimmed) && !ANIMA_ANY_COUNT.test(normTagText(trimmed))) {
         llmSceneParts.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: trimmed }));
+        llmOrder.push(llmSceneParts[llmSceneParts.length - 1]); llmRaw.set(llmSceneParts[llmSceneParts.length - 1], trimmed);
         continue;
       }
       const normNoPunct = normTagText(trimmed).replace(/[.!?]+$/, '').trim();
@@ -586,6 +591,7 @@
           text: trimmed,
           sourceRef: 'hybrid-prose'
         }));
+        llmOrder.push(llmProseParts[llmProseParts.length - 1]); llmRaw.set(llmProseParts[llmProseParts.length - 1], trimmed);
         continue;
       }
       const norm = normTagText(trimmed);
@@ -612,6 +618,7 @@
         text: norm,
         canonicalTag: canonical
       }));
+      llmOrder.push(llmSceneParts[llmSceneParts.length - 1]); llmRaw.set(llmSceneParts[llmSceneParts.length - 1], trimmed);
     }
 
     const singleCounts = new Set();
@@ -651,6 +658,22 @@
     }
 
     const tagLint = typeof source.tagLookup === 'function' ? lintLlmSceneParts(llmSceneParts, source.tagLookup) : null;
+    const dialect = animaDialect(source.dialect);
+    // Phrases the tag DB does not know ('performing on stage', 'joyful expression') are the writer's words, not
+    // tags: tag leaves them out, hybrid says them after the tags as one closing sentence, natural keeps its sentences.
+    // (Only when the caller names the grammar: the multi-person shared scene keeps its tags as they are.)
+    if (tagLint && source.dialect && dialect !== 'natural') {
+      const phrases = llmSceneParts.filter(item => item.kind === 'tag' && item.lint === 'unknown' && /\s/.test(String(item.text || '').trim())
+        && !AUTO_QUALITY_TOKEN.test(normTagText(item.text)));
+      if (phrases.length) {
+        llmSceneParts.splice(0, llmSceneParts.length, ...llmSceneParts.filter(item => !phrases.includes(item)));
+        if (dialect === 'hybrid') {
+          const words = phrases.map(item => String(item.text || '').trim()).join(', ');
+          llmProseParts.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: words.charAt(0).toUpperCase() + words.slice(1) + '.', sourceRef: 'hybrid-prose' }));
+        }
+      }
+    }
+    if (dialect === 'tag') llmProseParts.length = 0;
 
     const baseParts = partsApi.collectPromptParts({
       profile,
@@ -669,13 +692,59 @@
       else if (p.origin === 'snapref') snapParts.push(p);
       else frontParts.push(p);
     }
+    // Natural: the quality and rating tags, then sentences. Counts and looks are the writer's words there; a
+    // character its sentences do not name is said first as 'Furina from Genshin Impact with white hair.'.
+    if (dialect === 'natural') {
+      // The writer's words in its own order (a writer that lists words anyway gets them joined into sentences),
+      // each sentence starting with a capital and the last one closed.
+      const words = llmOrder.filter(item => llmSceneParts.includes(item) || llmProseParts.includes(item))
+        .filter(item => !(item.kind === 'tag' && (item.category === 4 || item.category === 3)))
+        .map(item => String(llmRaw.get(item) || item.text || '').trim()).filter(Boolean);
+      let body = '';
+      for (const piece of words) body = !body ? piece : (/[.!?]$/.test(body) ? `${body} ${piece}` : (/^[A-Z][a-z]/.test(piece) ? `${body}. ${piece}` : `${body}, ${piece}`));
+      if (body && !/[.!?]$/.test(body)) body += '.';
+      body = body.replace(/(^|[.!?]\s+)([a-z])/g, (m, gap, letter) => gap + letter.toUpperCase());
+      const proseParts = body ? [partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: body, sourceRef: 'hybrid-prose' })] : [];
+      const identities = naturalIdentities(appearanceList)
+        .filter(item => !body.toLowerCase().includes(item.name.toLowerCase()))
+        .map(item => partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'appearance', text: item.sentence, sourceRef: 'hybrid-prose' }));
+      return Object.assign(compileAnimaParts(frontParts.concat(snapParts).concat(identities).concat(proseParts),
+        Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores, tagLint, dialect });
+    }
     const orderedInput = frontParts
       .concat(snapParts)
       .concat(keptCountTags)
       .concat(appParts)
       .concat(llmSceneParts)
       .concat(llmProseParts);
-    return Object.assign(compileAnimaParts(orderedInput, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores, tagLint });
+    return Object.assign(compileAnimaParts(orderedInput, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores, tagLint, dialect });
+  }
+
+  // Prompt grammar of an Anima prompt: tag (Danbooru tags only), hybrid (tags, then at most a sentence or two for
+  // what tags cannot say; the default) or natural (quality and rating tags, then sentences).
+  const ANIMA_DIALECTS = ['tag', 'hybrid', 'natural'];
+  function animaDialect(value) {
+    const key = String(value || '').trim().toLowerCase();
+    return ANIMA_DIALECTS.includes(key) ? key : 'hybrid';
+  }
+
+  // 'furina_(genshin_impact)' with white_hair -> { name: 'Furina', sentence: 'Furina from Genshin Impact with white hair.' }
+  function naturalIdentities(appearance) {
+    const words = tag => String(tag || '').replace(/^@/, '').replace(/_/g, ' ').replace(/\\/g, '').trim();
+    const title = text => text.replace(/\b([a-z])/g, (m, c) => c.toUpperCase());
+    const out = [];
+    for (const look of Array.isArray(appearance) ? appearance : []) {
+      const traits = (look && Array.isArray(look.traits) ? look.traits : []).map(trait => (typeof trait === 'string' ? { canonicalTag: trait } : trait || {}));
+      const character = traits.find(trait => trait.category === 4);
+      if (!character) continue;
+      const match = words(character.canonicalTag || character.text).match(/^(.+?)(?:\s*\(([^()]+)\))?$/);
+      const name = title(match[1]);
+      const workTrait = traits.find(trait => trait.category === 3);
+      const work = match[2] ? title(match[2]) : (workTrait ? title(words(workTrait.canonicalTag || workTrait.text)) : '');
+      const looks = traits.filter(trait => trait.category !== 4 && trait.category !== 3).map(trait => words(trait.canonicalTag || trait.text)).filter(Boolean);
+      out.push({ name, sentence: `${name}${work ? ` from ${work}` : ''}${looks.length ? ` with ${looks.join(', ')}` : ''}.` });
+    }
+    return out;
   }
 
   // ---- Detail expansion: presentation details added after the writer, drawn anew for each conversion ----
@@ -796,7 +865,10 @@
     escapeCharacterParens,
     displayTag,
     proposeDetails,
-    routeAssembly
+    routeAssembly,
+    ANIMA_DIALECTS,
+    animaDialect,
+    naturalIdentities
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimaCompiler = api;

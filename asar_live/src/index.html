@@ -3559,6 +3559,14 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                   <option value="creative">창작 확장</option>
                 </select>
               </label>
+              <label class="creator-safety" id="creatorAnimaDialectField" data-hover-help-title="ANIMA 프롬프트 문법" data-hover-help="ANIMA 변환에만 적용됩니다.\n• 태그: Danbooru 태그로만 씁니다.\n• 혼합: 태그 뒤에 태그로 말하기 어려운 관계·분위기를 짧은 문장 1~2개로 덧붙입니다(기본).\n• 자연어: 품질·등급 태그 뒤에 장면을 문장으로 씁니다.\n캐릭터 외형 조회와 네거티브는 세 문법 모두 같습니다.">
+                <span>문법</span>
+                <select id="creatorAnimaDialectSelect">
+                  <option value="tag">태그</option>
+                  <option value="hybrid">혼합</option>
+                  <option value="natural">자연어</option>
+                </select>
+              </label>
               <label class="creator-prompt-translate" id="creatorConvertedNegativeField" data-hover-help-title="변환 네거티브 자동 적용" data-hover-help="• 켜면 자동 변환 시 모델·프로필에 맞는 추천 네거티브를 만들어, 탭의 네거티브 입력칸 뒤에 겹치지 않는 단어만 더합니다.\n• 수위(전체이용가·약한 노출)의 차단 단어도 이 네거티브에 들어갑니다. 끄면 수위는 변환 문장으로만 제어됩니다.\n• CFG 1 모델은 네거티브를 쓰지 않습니다.">
                 <input type="checkbox" id="creatorConvertedNegativeToggle">
                 <span>변환 네거티브</span>

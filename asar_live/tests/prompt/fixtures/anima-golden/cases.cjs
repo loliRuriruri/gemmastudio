@@ -37,7 +37,15 @@ const TAGS = new Map(Object.entries({
   gentildonna_umamusume: { tag: 'gentildonna_(umamusume)', category: 4, count: 4227 },
   sleepy: { tag: 'sleepy', category: 0, count: 13985 },
   rainy_day: { tag: 'rain', category: 0, count: 90000, alias: true },
-  wet_hair: { tag: 'wet_hair', category: 0, count: 25 }
+  wet_hair: { tag: 'wet_hair', category: 0, count: 25 },
+  // Real tags the writer reply uses, so the hybrid grammar does not take them for phrases.
+  holding_cup: { tag: 'holding_cup', category: 0, count: 90000 },
+  brown_hair: { tag: 'brown_hair', category: 0, count: 1500000 },
+  long_hair: { tag: 'long_hair', category: 0, count: 4000000 },
+  horse_ears: { tag: 'horse_ears', category: 0, count: 120000 },
+  blurry_background: { tag: 'blurry_background', category: 0, count: 300000 },
+  floating_hair: { tag: 'floating_hair', category: 0, count: 200000 },
+  light_particles: { tag: 'light_particles', category: 0, count: 150000 }
 }));
 const lookupTag = name => {
   const key = String(name || '').trim().toLowerCase().replace(/^@/, '').replace(/\\/g, '').replace(/[()]/g, '').replace(/\s+/g, '_').replace(/_+$/, '');

@@ -6,7 +6,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -41,11 +41,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -119,8 +115,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -141,20 +136,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -218,11 +210,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -297,8 +285,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -319,20 +306,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -374,7 +358,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Aesthetic v1.1 (30 steps, CFG 4, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality\". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: \"worst quality, low quality, blurry, jpeg artifacts, chromatic aberration\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Aesthetic v1.1 (30 steps, CFG 4, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality\". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: \"worst quality, low quality, blurry, jpeg artifacts, chromatic aberration\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -407,11 +391,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -480,8 +460,7 @@
      {
       "s": 102,
       "e": 113,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 115,
@@ -502,20 +481,17 @@
      {
       "s": 142,
       "e": 152,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 154,
       "e": 163,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 165,
       "e": 175,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 177,
@@ -577,11 +553,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -651,8 +623,7 @@
       {
        "s": 102,
        "e": 113,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 115,
@@ -673,20 +644,17 @@
       {
        "s": 142,
        "e": 152,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 154,
        "e": 163,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 165,
        "e": 175,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 177,
@@ -728,7 +696,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, or over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) because quality is already distilled into Turbo; include only the safety tag if active, intentional art-style/medium terms requested by the user, and scene/character/artist tags. Keep negative prompt default \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\" unless user overrides. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, or over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) because quality is already distilled into Turbo; include only the safety tag if active, intentional art-style/medium terms requested by the user, and scene/character/artist tags. Keep negative prompt default \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\" unless user overrides. 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -761,11 +729,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -824,8 +788,7 @@
      {
       "s": 75,
       "e": 86,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 88,
@@ -846,20 +809,17 @@
      {
       "s": 115,
       "e": 125,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 127,
       "e": 136,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 138,
       "e": 148,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 150,
@@ -921,11 +881,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -985,8 +941,7 @@
       {
        "s": 75,
        "e": 86,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 88,
@@ -1007,20 +962,17 @@
       {
        "s": 115,
        "e": 125,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 127,
        "e": 136,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 138,
        "e": 148,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 150,
@@ -1062,7 +1014,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Turbo v1.2b (neutral style with softened RL/aesthetic tuning; 8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.), or unrequested default style tags that would override v1.2b's neutral style; preserve safety tags, intentional user style/LoRA triggers, and scene/character/artist tags. Keep negative prompt default \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\" unless user overrides. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Turbo v1.2b (neutral style with softened RL/aesthetic tuning; 8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.), or unrequested default style tags that would override v1.2b's neutral style; preserve safety tags, intentional user style/LoRA triggers, and scene/character/artist tags. Keep negative prompt default \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\" unless user overrides. 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -1095,11 +1047,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -1158,8 +1106,7 @@
      {
       "s": 75,
       "e": 86,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 88,
@@ -1180,20 +1127,17 @@
      {
       "s": 115,
       "e": 125,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 127,
       "e": 136,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 138,
       "e": 148,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 150,
@@ -1255,11 +1199,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -1319,8 +1259,7 @@
       {
        "s": 75,
        "e": 86,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 88,
@@ -1341,20 +1280,17 @@
       {
        "s": 115,
        "e": 125,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 127,
        "e": 136,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 138,
        "e": 148,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 150,
@@ -1396,7 +1332,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -1431,7 +1367,6 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
      "sidelighting",
      "sparkle"
@@ -1561,8 +1496,7 @@
      {
       "s": 255,
       "e": 266,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 268,
@@ -1665,7 +1599,6 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
       "sidelighting",
       "sparkle"
@@ -1796,8 +1729,7 @@
       {
        "s": 255,
        "e": 266,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 268,
@@ -1855,7 +1787,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -1890,7 +1822,6 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
      "sidelighting",
      "sparkle"
@@ -2020,8 +1951,7 @@
      {
       "s": 255,
       "e": 266,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 268,
@@ -2124,7 +2054,6 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
       "sidelighting",
       "sparkle"
@@ -2255,8 +2184,7 @@
       {
        "s": 255,
        "e": 266,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 268,
@@ -2314,7 +2242,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -2630,7 +2558,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -3051,7 +2979,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -3337,7 +3265,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -3372,11 +3300,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -3450,8 +3374,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -3472,20 +3395,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -3549,11 +3469,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -3628,8 +3544,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -3650,20 +3565,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -3705,7 +3617,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -3740,11 +3652,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -3818,8 +3726,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -3840,20 +3747,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -3917,11 +3821,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -3996,8 +3896,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -4018,20 +3917,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -4073,7 +3969,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -4363,7 +4259,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -4649,7 +4545,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 약한 노출 (Sensitive). Allow mild exposure such as swimwear, sportswear, bare shoulders or a short skirt, but no nudity and no sexual acts. Tasteful, non-explicit posing. FIDELITY: STRICT (ANIMA). Describe only what the user actually asked for using canonical lowercase Danbooru tags (spaces instead of underscores; only score_* keeps underscores). Output NO prose sentences and NO unrequested props, animals, weather, lighting, mood, or camera effects. Enforce order: [safety/quality] -> [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 약한 노출 (Sensitive). Allow mild exposure such as swimwear, sportswear, bare shoulders or a short skirt, but no nudity and no sexual acts. Tasteful, non-explicit posing. FIDELITY: STRICT (ANIMA). Describe only what the user actually asked for using canonical lowercase Danbooru tags (spaces instead of underscores; only score_* keeps underscores). Output NO prose sentences and NO unrequested props, animals, weather, lighting, mood, or camera effects. Enforce order: [safety/quality] -> [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -4684,11 +4580,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
-     "table",
-     "brown hair",
-     "long hair",
-     "horse ears"
+     "table"
     ],
     "weak": [],
     "reordered": true
@@ -4760,8 +4652,7 @@
      {
       "s": 116,
       "e": 127,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 129,
@@ -4782,20 +4673,17 @@
      {
       "s": 156,
       "e": 166,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 168,
       "e": 177,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 179,
       "e": 189,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 191,
@@ -4847,11 +4735,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
-      "table",
-      "brown hair",
-      "long hair",
-      "horse ears"
+      "table"
      ],
      "weak": [],
      "reordered": true
@@ -4924,8 +4808,7 @@
       {
        "s": 116,
        "e": 127,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 129,
@@ -4946,20 +4829,17 @@
       {
        "s": 156,
        "e": 166,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 168,
        "e": 177,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 179,
        "e": 189,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 191,
@@ -4989,7 +4869,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 성인 (NSFW). Adult rating. Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity, underwear or sensual content, write it plainly with standard Danbooru tags suited to the pose (for example completely nude, breasts, nipples, navel, cleavage, blush), not one vague word, and do not hide the body with steam, towels, foam, light rays or blur the request did not ask for. Never sexualize a character who is or looks like a minor. FIDELITY: CREATIVE (ANIMA TAG-FIRST HYBRID). Start with all core user facts as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and directly natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, mood tags]. After the comma-separated tags, append 1 to 2 concise vivid English sentences describing spatial composition, lighting, and atmosphere. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random distracting clutter or animals (e.g. circling seagulls, extra unrequested people/animals), and NO repeating character hair/eye/ear/tail traits in prose when a Danbooru appearance block is supplied. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 성인 (NSFW). Adult rating. Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity, underwear or sensual content, write it plainly with standard Danbooru tags suited to the pose (for example completely nude, breasts, nipples, navel, cleavage, blush), not one vague word, and do not hide the body with steam, towels, foam, light rays or blur the request did not ask for. Never sexualize a character who is or looks like a minor. FIDELITY: CREATIVE (ANIMA TAG-FIRST HYBRID). Start with all core user facts as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and directly natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, mood tags]. After the comma-separated tags, append 1 to 2 concise vivid English sentences describing spatial composition, lighting, and atmosphere. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random distracting clutter or animals (e.g. circling seagulls, extra unrequested people/animals), and NO repeating character hair/eye/ear/tail traits in prose when a Danbooru appearance block is supplied. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -5024,16 +4904,10 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
-     "blurry background",
      "sparkle",
-     "lamplight",
-     "light particles"
+     "lamplight"
     ],
     "weak": [],
     "reordered": true
@@ -5105,8 +4979,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -5127,20 +5000,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -5156,8 +5026,7 @@
      {
       "s": 212,
       "e": 229,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 231,
@@ -5174,8 +5043,7 @@
      {
       "s": 251,
       "e": 266,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 268,
@@ -5222,16 +5090,10 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
-      "blurry background",
       "sparkle",
-      "lamplight",
-      "light particles"
+      "lamplight"
      ],
      "weak": [],
      "reordered": true
@@ -5304,8 +5166,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -5326,20 +5187,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -5355,8 +5213,7 @@
       {
        "s": 212,
        "e": 229,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 231,
@@ -5373,8 +5230,7 @@
       {
        "s": 251,
        "e": 266,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 268,
@@ -5399,7 +5255,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, or over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) because quality is already distilled into Turbo; include only the safety tag if active, intentional art-style/medium terms requested by the user, and scene/character/artist tags. Keep negative prompt default \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\" unless user overrides. CONTENT RATING: 노골적 (Explicit). Explicit adult rating. Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity or a sexual act, write it directly with standard Danbooru tags: the body as that pose shows it (completely nude, breasts, nipples, pussy and so on), uncensored, and for a sexual act the act and position tags (sex, vaginal, missionary and so on) with a count tag for every participant (1girl, 1boy, hetero, yuri) and no solo. Do not hide anything with steam, towels, foam, light rays, blur or censor bars the request did not ask for. Never sexualize a character who is or looks like a minor. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Turbo v1.2 (8 steps, CFG 1, Euler, Simple, Shift 3). Do NOT prepend or insert automatic quality tags, score_* tags, or over-emphasis boosters (masterpiece, best quality, high quality, good quality, very aesthetic, absurdres, highres, ultra detailed, highly detailed, 8k, etc.) because quality is already distilled into Turbo; include only the safety tag if active, intentional art-style/medium terms requested by the user, and scene/character/artist tags. Keep negative prompt default \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\" unless user overrides. 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 노골적 (Explicit). Explicit adult rating. Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity or a sexual act, write it directly with standard Danbooru tags: the body as that pose shows it (completely nude, breasts, nipples, pussy and so on), uncensored, and for a sexual act the act and position tags (sex, vaginal, missionary and so on) with a count tag for every participant (1girl, 1boy, hetero, yuri) and no solo. Do not hide anything with steam, towels, foam, light rays, blur or censor bars the request did not ask for. Never sexualize a character who is or looks like a minor. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -5432,11 +5288,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -5495,8 +5347,7 @@
      {
       "s": 79,
       "e": 90,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 92,
@@ -5517,20 +5368,17 @@
      {
       "s": 119,
       "e": 129,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 131,
       "e": 140,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 142,
       "e": 152,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 154,
@@ -5592,11 +5440,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -5656,8 +5500,7 @@
       {
        "s": 79,
        "e": 90,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 92,
@@ -5678,20 +5521,17 @@
       {
        "s": 119,
        "e": 129,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 131,
        "e": 140,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 142,
        "e": 152,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 154,
@@ -5733,7 +5573,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Aesthetic v1.1 (30 steps, CFG 4, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality\". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: \"worst quality, low quality, blurry, jpeg artifacts, chromatic aberration\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: CREATIVE (ANIMA TAG-FIRST HYBRID). Start with all core user facts as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and directly natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, mood tags]. After the comma-separated tags, append 1 to 2 concise vivid English sentences describing spatial composition, lighting, and atmosphere. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random distracting clutter or animals (e.g. circling seagulls, extra unrequested people/animals), and NO repeating character hair/eye/ear/tail traits in prose when a Danbooru appearance block is supplied. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Aesthetic v1.1 (30 steps, CFG 4, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality\". Do not use any score_* tag in the positive or the negative prompt. Negative prompt default: \"worst quality, low quality, blurry, jpeg artifacts, chromatic aberration\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: CREATIVE (ANIMA TAG-FIRST HYBRID). Start with all core user facts as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and directly natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, mood tags]. After the comma-separated tags, append 1 to 2 concise vivid English sentences describing spatial composition, lighting, and atmosphere. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random distracting clutter or animals (e.g. circling seagulls, extra unrequested people/animals), and NO repeating character hair/eye/ear/tail traits in prose when a Danbooru appearance block is supplied. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -5771,8 +5611,6 @@
     "escaped": [],
     "unknown": [
      "sidelighting",
-     "blurry background",
-     "floating hair",
      "moonlight",
      "sparkle"
     ],
@@ -5857,8 +5695,7 @@
      {
       "s": 130,
       "e": 147,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 149,
@@ -5868,8 +5705,7 @@
      {
       "s": 161,
       "e": 174,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 176,
@@ -5926,8 +5762,6 @@
      "escaped": [],
      "unknown": [
       "sidelighting",
-      "blurry background",
-      "floating hair",
       "moonlight",
       "sparkle"
      ],
@@ -6013,8 +5847,7 @@
       {
        "s": 130,
        "e": 147,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 149,
@@ -6024,8 +5857,7 @@
       {
        "s": 161,
        "e": 174,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 176,
@@ -6057,7 +5889,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 이미지→이미지(일반 img2img · VLM 자동 분석 없음) 모드: 목표 화풍·색감·조명·분위기와 유지할 핵심 외형만 간결한 소문자 쉼표 태그로 변환하세요. 사용자가 인물/성별(소녀·소년·여성·남성 등)을 명시하지 않은 풍경·사물·배경 요청에 1girl/1boy를 임의로 추가하지 말고, 원본에 없는 의상·머리카락·배경 소품을 지어내지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. 이미지→이미지(일반 img2img · VLM 자동 분석 없음) 모드: 목표 화풍·색감·조명·분위기와 유지할 핵심 외형만 간결한 소문자 쉼표 태그로 변환하세요. 사용자가 인물/성별(소녀·소년·여성·남성 등)을 명시하지 않은 풍경·사물·배경 요청에 1girl/1boy를 임의로 추가하지 말고, 원본에 없는 의상·머리카락·배경 소품을 지어내지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -6343,7 +6175,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef 화풍 모드: 화풍과 질감·채색은 참조 이미지가 담당합니다. 사용자가 명시하지 않은 아티스트 태그(@artist)나 화풍·매체·채색 스타일 태그(anime coloring, painterly, watercolor, oil painting, sketch 등)는 추가하지 말고, 인물·의상·행동·배경·구도만 작성하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -6378,7 +6210,6 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
      "sidelighting",
      "sparkle"
@@ -6508,8 +6339,7 @@
      {
       "s": 255,
       "e": 266,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 268,
@@ -6612,7 +6442,6 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
       "sidelighting",
       "sparkle"
@@ -6743,8 +6572,7 @@
       {
        "s": 255,
        "e": 266,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 268,
@@ -6802,7 +6630,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -6837,11 +6665,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -6915,8 +6739,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -6937,20 +6760,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -7014,11 +6834,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -7093,8 +6909,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -7115,20 +6930,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -7170,7 +6982,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef 인물 참조 모드: 인물의 기본 외형은 참조 이미지가 담당합니다. 캐릭터 고유 머리색·눈색 등을 길게 나열하지 말고, 사용자가 명시한 의상·머리·눈 색상 변경과 행동·표정·포즈·배경·구도 중심으로 작성하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -7205,11 +7017,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -7283,8 +7091,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -7305,20 +7112,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -7382,11 +7186,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -7461,8 +7261,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -7483,20 +7282,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -7538,7 +7334,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef Mix(캐릭터+화풍 혼합) 모드: 캐릭터 기본 외형과 아티스트/화풍은 참조 이미지가 담당합니다. 임의의 캐릭터 외형 묘사나 @artist·화풍 태그를 새로 덧붙이지 말고 장면·행동·표정·구도·배경·조명 중심으로 작성하세요. 사용자가 직접 명시한 의상·머리·표정 변경이나 화풍 표현은 그대로 유지하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef Mix(캐릭터+화풍 혼합) 모드: 캐릭터 기본 외형과 아티스트/화풍은 참조 이미지가 담당합니다. 임의의 캐릭터 외형 묘사나 @artist·화풍 태그를 새로 덧붙이지 말고 장면·행동·표정·구도·배경·조명 중심으로 작성하세요. 사용자가 직접 명시한 의상·머리·표정 변경이나 화풍 표현은 그대로 유지하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -7573,11 +7369,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -7651,8 +7443,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -7673,20 +7464,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -7750,11 +7538,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -7829,8 +7613,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -7851,20 +7634,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -7909,7 +7689,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef Mix(캐릭터 참조) 모드: 캐릭터 기본 외형은 참조 이미지가 담당합니다. 임의의 외형 태그를 새로 붙이지 말고 장면·행동·구도 중심으로 작성하며, 화풍이나 아티스트 태그는 사용자가 직접 요청한 경우에만 포함하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef Mix(캐릭터 참조) 모드: 캐릭터 기본 외형은 참조 이미지가 담당합니다. 임의의 외형 태그를 새로 붙이지 말고 장면·행동·구도 중심으로 작성하며, 화풍이나 아티스트 태그는 사용자가 직접 요청한 경우에만 포함하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -7944,11 +7724,7 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
-     "brown hair",
-     "long hair",
-     "horse ears",
      "sidelighting",
      "sparkle"
     ],
@@ -8022,8 +7798,7 @@
      {
       "s": 111,
       "e": 122,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 124,
@@ -8044,20 +7819,17 @@
      {
       "s": 151,
       "e": 161,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 163,
       "e": 172,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 174,
       "e": 184,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 186,
@@ -8121,11 +7893,7 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
-      "brown hair",
-      "long hair",
-      "horse ears",
       "sidelighting",
       "sparkle"
      ],
@@ -8200,8 +7968,7 @@
       {
        "s": 111,
        "e": 122,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 124,
@@ -8222,20 +7989,17 @@
       {
        "s": 151,
        "e": 161,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 163,
        "e": 172,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 174,
        "e": 184,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 186,
@@ -8280,7 +8044,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef Mix(화풍 참조) 모드: 화풍·질감은 참조 이미지가 담당하고 캐릭터는 프롬프트가 담당합니다. 사용자가 묘사한 캐릭터 외형과 장면을 모두 작성하되 임의 @artist 태그는 추가하지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef Mix(화풍 참조) 모드: 화풍·질감은 참조 이미지가 담당하고 캐릭터는 프롬프트가 담당합니다. 사용자가 묘사한 캐릭터 외형과 장면을 모두 작성하되 임의 @artist 태그는 추가하지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -8315,7 +8079,6 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
      "sidelighting",
      "sparkle"
@@ -8445,8 +8208,7 @@
      {
       "s": 255,
       "e": 266,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 268,
@@ -8549,7 +8311,6 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
       "sidelighting",
       "sparkle"
@@ -8680,8 +8441,7 @@
       {
        "s": 255,
        "e": 266,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 268,
@@ -8742,7 +8502,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef v3: 한국어 요청의 의미를 유지하면서 Danbooru 태그와 짧은 자연어 장면 설명을 함께 쓰세요. 사용자가 명시한 외형·의상·소품·화풍 조건을 해당 인물과 연결하여 유지하세요. 행동, 관계, 위치, 장소, 구도와 조명에 집중하세요. 화풍·채색·질감은 참조가 제공하므로 사용자가 지정한 화풍과 작가만 쓰세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef v3: 한국어 요청의 의미를 유지하면서 Danbooru 태그와 짧은 자연어 장면 설명을 함께 쓰세요. 사용자가 명시한 외형·의상·소품·화풍 조건을 해당 인물과 연결하여 유지하세요. 행동, 관계, 위치, 장소, 구도와 조명에 집중하세요. 화풍·채색·질감은 참조가 제공하므로 사용자가 지정한 화풍과 작가만 쓰세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -8777,7 +8537,6 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
      "sidelighting",
      "sparkle"
@@ -8902,8 +8661,7 @@
      {
       "s": 248,
       "e": 259,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 261,
@@ -9006,7 +8764,6 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
       "sidelighting",
       "sparkle"
@@ -9132,8 +8889,7 @@
       {
        "s": 248,
        "e": 259,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 261,
@@ -9198,7 +8954,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef v3: 한국어 요청의 의미를 유지하면서 Danbooru 태그와 짧은 자연어 장면 설명을 함께 쓰세요. 사용자가 명시한 외형·의상·소품·화풍 조건을 해당 인물과 연결하여 유지하세요. 행동, 관계, 위치, 장소, 구도와 조명에 집중하세요. 이미지 참조 인물의 이름과 기본 머리·눈·의상·소품을 추정하거나 자동 태그로 나열하지 마세요. 화풍·채색·질감은 참조가 제공하므로 사용자가 지정한 화풍과 작가만 쓰세요. 장면에 두 인물이 있습니다. 성별과 인원 태그가 분명하면 일치하는 태그를 앞에 쓰고, 불명확하면 두 인물이라고 자연어로 쓰세요. solo 또는 단독 인원 태그를 쓰지 마세요. 이미지 인물과 텍스트 상대를 구별하세요. 텍스트 상대의 이름은 요청 그대로 장면 문장에서 쓰고, 사용자가 적은 외형은 상대에게만 연결하세요. 캐릭터 태그는 앱에서 검증 후 추가하므로 모델이 직접 만들어 넣지 마세요. 별도 사용자 메시지에 검증된 상대 캐릭터가 주어집니다. 이미지 인물과 혼동하지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef v3: 한국어 요청의 의미를 유지하면서 Danbooru 태그와 짧은 자연어 장면 설명을 함께 쓰세요. 사용자가 명시한 외형·의상·소품·화풍 조건을 해당 인물과 연결하여 유지하세요. 행동, 관계, 위치, 장소, 구도와 조명에 집중하세요. 이미지 참조 인물의 이름과 기본 머리·눈·의상·소품을 추정하거나 자동 태그로 나열하지 마세요. 화풍·채색·질감은 참조가 제공하므로 사용자가 지정한 화풍과 작가만 쓰세요. 장면에 두 인물이 있습니다. 성별과 인원 태그가 분명하면 일치하는 태그를 앞에 쓰고, 불명확하면 두 인물이라고 자연어로 쓰세요. solo 또는 단독 인원 태그를 쓰지 마세요. 이미지 인물과 텍스트 상대를 구별하세요. 텍스트 상대의 이름은 요청 그대로 장면 문장에서 쓰고, 사용자가 적은 외형은 상대에게만 연결하세요. 캐릭터 태그는 앱에서 검증 후 추가하므로 모델이 직접 만들어 넣지 마세요. 별도 사용자 메시지에 검증된 상대 캐릭터가 주어집니다. 이미지 인물과 혼동하지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. \"이름 with 특징, 특징\"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다. Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요. 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -9235,7 +8991,6 @@
      "masterpiece",
      "best quality",
      "indoors",
-     "holding cup",
      "table",
      "sidelighting",
      "sparkle"
@@ -9372,8 +9127,7 @@
      {
       "s": 279,
       "e": 290,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 292,
@@ -9478,7 +9232,6 @@
       "masterpiece",
       "best quality",
       "indoors",
-      "holding cup",
       "table",
       "sidelighting",
       "sparkle"
@@ -9616,8 +9369,7 @@
       {
        "s": 279,
        "e": 290,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 292,
@@ -9682,7 +9434,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". SnapRef v3: 한국어 요청의 의미를 유지하면서 Danbooru 태그와 짧은 자연어 장면 설명을 함께 쓰세요. 사용자가 명시한 외형·의상·소품·화풍 조건을 해당 인물과 연결하여 유지하세요. 행동, 관계, 위치, 장소, 구도와 조명에 집중하세요. 이미지 참조 인물의 이름과 기본 머리·눈·의상·소품을 추정하거나 자동 태그로 나열하지 마세요. 그림체와 작가는 사용자가 지정했을 때만 포함하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. SnapRef v3: 한국어 요청의 의미를 유지하면서 Danbooru 태그와 짧은 자연어 장면 설명을 함께 쓰세요. 사용자가 명시한 외형·의상·소품·화풍 조건을 해당 인물과 연결하여 유지하세요. 행동, 관계, 위치, 장소, 구도와 조명에 집중하세요. 이미지 참조 인물의 이름과 기본 머리·눈·의상·소품을 추정하거나 자동 태그로 나열하지 마세요. 그림체와 작가는 사용자가 지정했을 때만 포함하세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",
@@ -9717,7 +9469,6 @@
     "escaped": [],
     "unknown": [
      "indoors",
-     "holding cup",
      "table",
      "sidelighting",
      "sparkle"
@@ -9787,8 +9538,7 @@
      {
       "s": 104,
       "e": 115,
-      "o": "llm",
-      "l": "unknown"
+      "o": "llm"
      },
      {
       "s": 117,
@@ -9868,7 +9618,6 @@
      "escaped": [],
      "unknown": [
       "indoors",
-      "holding cup",
       "table",
       "sidelighting",
       "sparkle"
@@ -9939,8 +9688,7 @@
       {
        "s": 104,
        "e": 115,
-       "o": "llm",
-       "l": "unknown"
+       "o": "llm"
       },
       {
        "s": 117,
@@ -10512,7 +10260,7 @@
     "messages": [
      {
       "role": "system",
-      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
+      "content": "당신은 로컬 생성 모델용 프롬프트 설계자입니다. JSON 한 줄로만 답하세요: {\"prompt\":\"...\",\"negativePrompt\":\"...\"}. Anima(애니 특화, Danbooru 태그·짧은 영문 혼합 학습) 프롬프트를 작성하세요. 소문자 쉼표 태그를 쓰고 일반 태그의 밑줄은 공백으로 바꾸되 score_7 같은 점수 태그만 밑줄을 유지하세요. 태그 순서는 [품질/메타/연도/안전] [인원(1girl, solo 등)] [캐릭터] [작품] [@아티스트] [의상/자세/배경/조명 일반 태그] 순서를 지키고, 창작 확장 시 자연어 보강 문장은 맨 뒤에만 최대 1~2문장으로 붙이세요. 아티스트 태그는 반드시 @를 앞에 붙이세요. 실사 카메라 블러·렌즈 플레어·컬러 그레이딩(shallow depth of field, lens flare, color grading, bokeh, film grain)은 사용자가 요청하지 않으면 넣지 마세요. Danbooru 외형 블록이 주어지면 캐릭터명(특히 밑줄 태그)·머리·눈·귀·꼬리 태그나 산문을 중복 출력하지 마세요. 체크포인트 정책(Base v1.0: masterpiece/best quality/score_7, Aesthetic v1.1: masterpiece/best quality만 허용·score_* 금지, Turbo v1.2 / v1.2b: 자동 품질·점수 태그 및 high quality·good quality·very aesthetic·absurdres·highres·ultra detailed·highly detailed·8K 같은 과도한 품질 강조 자동 삽입 금지)을 따르고 안전 태그(safe/sensitive/nsfw/explicit 중 하나. questionable은 Anima 등급 태그가 아니므로 쓰지 마세요)를 포함하세요. 사용자가 직접 적은 수동 태그·인용문·가중치·의도적 화풍 묘사는 유지하세요. 여러 캐릭터가 있으면 각 사람의 행동과 위치를 그 사람 옆에만 쓰고, 서로의 특징 태그를 한 목록으로 섞지 마세요. 사용자가 언급하지 않은 아티스트명·캐릭터를 지어내지 마세요. negativePrompt 기본값은 \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\"이며 Aesthetic에서는 score_*를 빼고 사용자 고유 결함만 추가하세요. Active checkpoint: Anima Base v1.0 (40 steps, CFG 4.5, ER-SDE, Simple, Shift 3). Start the positive prompt with \"masterpiece, best quality, score_7\". Negative prompt default: \"worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts\". 문법: 혼합. 태그로 말할 수 있는 것은 모두 Danbooru 태그로 쓰고, 태그로 말하기 어려운 관계·분위기·구도만 맨 뒤에 짧은 영어 문장 1~2개로 덧붙이세요. 태그로 이미 쓴 내용은 문장에서 반복하지 마세요. 태그가 아닌 여러 단어 묘사를 쉼표 태그처럼 쓰지 마세요. CONTENT RATING: 전체이용가 (SFW). Keep the image fully safe for all audiences: no nudity, no sexualized posing, no revealing clothing, no suggestive framing. Ordinary clothing and neutral body language. FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic). 설명, 마크다운은 쓰지 마세요. JSON은 하나의 코드펜스 또는 코드펜스 없는 객체 하나로만 답하세요."
      },
      {
       "role": "user",

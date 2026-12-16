@@ -11394,6 +11394,7 @@ async function openSettings() {
   const fidelity = ['strict', 'balanced', 'creative'].includes(state.settings.creatorFidelityLevel) ? state.settings.creatorFidelityLevel : 'balanced';
   $('#creatorFidelityLevelInput').value = fidelity;
   $('#creatorFidelityLevelSelect').value = fidelity;
+  if ($('#creatorAnimaDialectSelect')) $('#creatorAnimaDialectSelect').value = ['tag', 'hybrid', 'natural'].includes(state.settings.creatorAnimaDialect) ? state.settings.creatorAnimaDialect : 'hybrid';
   const chatSafety = document.getElementById('chatSafetyLevel');
   const chatFidelity = document.getElementById('chatFidelityLevel');
   if (chatSafety) chatSafety.value = safety;
@@ -11453,6 +11454,7 @@ async function saveSettingsFromDialog() {
     if ($('#creatorCharacterAppearanceToggle')) $('#creatorCharacterAppearanceToggle').checked = next.creatorUseCharacterAppearance;
     if ($('#creatorSafetyLevelSelect')) $('#creatorSafetyLevelSelect').value = next.creatorSafetyLevel;
     if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = next.creatorFidelityLevel;
+    if ($('#creatorAnimaDialectSelect')) $('#creatorAnimaDialectSelect').value = ['tag', 'hybrid', 'natural'].includes(next.creatorAnimaDialect) ? next.creatorAnimaDialect : 'hybrid';
     if ($('#chatSafetyLevel')) $('#chatSafetyLevel').value = next.creatorSafetyLevel;
     if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = next.creatorFidelityLevel;
     syncCreatorSamplerRecommend();
@@ -13833,6 +13835,13 @@ $('#creatorSafetyLevelSelect').addEventListener('change', async event => {
 });
 
 // Prompt-fidelity selector: how much creative liberty the rewriter may take.
+$('#creatorAnimaDialectSelect')?.addEventListener('change', async event => {
+  const dialect = ['tag', 'hybrid', 'natural'].includes(event.target.value) ? event.target.value : 'hybrid';
+  const savePromise = queueCreatorSettingsSave({ creatorAnimaDialect: dialect });
+  const labels = { tag: '태그', hybrid: '혼합', natural: '자연어' };
+  showToast(`ANIMA 프롬프트 문법을 "${labels[dialect]}"(으)로 설정했습니다.`);
+  await savePromise;
+});
 $('#creatorFidelityLevelSelect').addEventListener('change', async event => {
   const level = event.target.value;
   $('#creatorFidelityLevelInput').value = level;
@@ -14059,6 +14068,7 @@ async function initialize() {
   if ($('#creatorSafetyLevelInput')) $('#creatorSafetyLevelInput').value = initSafety;
   if ($('#chatSafetyLevel')) $('#chatSafetyLevel').value = initSafety;
   if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = initFidelity;
+  if ($('#creatorAnimaDialectSelect')) $('#creatorAnimaDialectSelect').value = ['tag', 'hybrid', 'natural'].includes(state.settings?.creatorAnimaDialect) ? state.settings.creatorAnimaDialect : 'hybrid';
   if ($('#creatorFidelityLevelInput')) $('#creatorFidelityLevelInput').value = initFidelity;
   if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = initFidelity;
   if ($('#creatorBooruAutocompleteToggle')) $('#creatorBooruAutocompleteToggle').checked = state.settings?.creatorBooruAutocomplete !== false;

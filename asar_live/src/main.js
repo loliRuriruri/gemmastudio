@@ -602,6 +602,8 @@ const defaults = {
   creatorSafetyLevel: 'sfw',
   // How far the rewriter may go beyond the description: strict | balanced | creative.
   creatorFidelityLevel: 'balanced',
+  // Anima prompt grammar: 'tag', 'hybrid' (tags, then a sentence or two) or 'natural'.
+  creatorAnimaDialect: 'hybrid',
   // When true, terms from the negative written by prompt conversion (it carries the content-rating
   // terms) are added after the tab's own negative field. When false, the field is sent unchanged.
   // On by default since 2026-12-14 (audit B3): with it off the rating never reached the negative.
@@ -8816,6 +8818,7 @@ async function expandCreatorPrompt(payload = {}) {
   const safety = PromptExtractor.safetyLevel(payload.safety || settings.creatorSafetyLevel);
   const fidelity = PromptExtractor.fidelityLevel(payload.fidelity || settings.creatorFidelityLevel);
   const animaProfile = PromptExtractor.animaProfile(payload.animaProfile);
+  const animaDialect = AnimaCompiler.animaDialect(payload.animaDialect || settings.creatorAnimaDialect);
   const rawSnapMode = String(payload.snapRefMode || '').trim().toLowerCase();
   const snapRefMode = kind === 'anima' && ['cs', 'char', 'style', 'mix'].includes(rawSnapMode)
     ? rawSnapMode
@@ -9025,6 +9028,7 @@ async function expandCreatorPrompt(payload = {}) {
     schemas.anima = AnimaPromptCore.animaSchema({
       profileId: animaProfile.id,
       mode: String(payload.mode || 'text'),
+      dialect: animaDialect,
       rsLayout,
       rsSceneOnly,
       snapRefV3Policy,
@@ -9071,6 +9075,7 @@ async function expandCreatorPrompt(payload = {}) {
     target: kind,
     ...(mode ? { mode } : {}),
     modelProfile: kind === 'anima' ? animaProfile.id : (kind === 'moss' ? resolvedMossProfile : ''),
+    ...(kind === 'anima' && animaDialect !== 'hybrid' ? { animaDialect } : {}),
     modelName,
     snapRefMode,
     snapRefAdapter,
@@ -9340,6 +9345,7 @@ async function expandCreatorPrompt(payload = {}) {
         tagLookup: typeof animaTagLookup === 'function' ? animaTagLookup() : undefined,
         // A new draw of detail expansion for each written conversion (a cached one replays its stored prompt).
         fidelity,
+        dialect: animaDialect,
         nonce: crypto.randomBytes(8).toString('hex')
       })
       : null;
