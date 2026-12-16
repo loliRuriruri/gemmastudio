@@ -9076,7 +9076,7 @@ async function expandCreatorPrompt(payload = {}) {
     target: kind,
     ...(mode ? { mode } : {}),
     modelProfile: kind === 'anima' ? animaProfile.id : (kind === 'moss' ? resolvedMossProfile : ''),
-    ...(kind === 'anima' && animaDialect !== 'hybrid' ? { animaDialect } : {}),
+    ...(kind === 'anima' ? { animaDialect } : {}),
     modelName,
     snapRefMode,
     snapRefAdapter,

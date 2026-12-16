@@ -852,6 +852,8 @@
       fidelity: String(source.fidelity || ''),
       appearance: source.appearance === true,
       fcdb: source.fcdb === true,
+      // Anima prompt grammar: each grammar is its own conversion (older Anima keys, which had none, do not match).
+      ...(String(source.target || '') === 'anima' ? { animaDialect: String(source.animaDialect || 'hybrid') } : {}),
       pins: source.pins || [],
       people: source.people || [],
       rsPath: String(source.rsPath || source.path || ''),

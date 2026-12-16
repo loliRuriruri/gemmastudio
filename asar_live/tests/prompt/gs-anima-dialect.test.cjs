@@ -70,3 +70,13 @@ test('changing the grammar makes the last Anima conversion stale; a record from 
   const other = { ...base, kind: 'qwen', animaProfile: '' };
   assert.equal(Contract.diffConversionConfigs({ ...other, animaDialect: 'tag' }, { ...other, animaDialect: 'natural' }).stale, false, 'other models ignore it');
 });
+
+test('each grammar is its own cached conversion', () => {
+  const Contract = require(path.resolve(__dirname, '..', '..', 'src', 'prompt-contract.js'));
+  const key = extra => Contract.makeConversionKey({ sourceText: '감우가 샤워', target: 'anima', modelProfile: 'turbo_b', safety: 'explicit', fidelity: 'creative', ...extra });
+  const keys = ['tag', 'hybrid', 'natural'].map(animaDialect => key({ animaDialect }));
+  assert.equal(new Set(keys).size, 3);
+  assert.equal(key({}), keys[1], 'no grammar is hybrid');
+  const qwen = extra => Contract.makeConversionKey({ sourceText: 'x', target: 'qwen', ...extra });
+  assert.equal(qwen({ animaDialect: 'tag' }), qwen({}), 'other models ignore it');
+});
