@@ -54,3 +54,27 @@ test('looks saved under the bare name are used when their work matches', async (
   const other = { ganyu: { traits: ['red_hair'], name: 'Ganyu', copyright: 'some_other_work' } };
   assert.deepEqual((await find({ successStore: () => store(other) })).looks, [], 'another work: not used');
 });
+
+test('a character tag the model misspells becomes the index character, so its looks are found', async () => {
+  const index = Core.buildIndex({ mainCsv: 'furina (genshin impact),4,14259,"[캐릭터 > 원신] 키워드: furina, 푸리나"\n', extras: [], generalTags: '' });
+  const fcdb = 'tag,category,count,desc\nfurina,4,400,"[캐릭터 > Furina] Genshin Impact 출신. 머리색 white blue. 의상: top hat"\n';
+  const issues = [];
+  const looks = await Core.findAppearance('푸리나가 무대에서 노래', { issues }, {
+    index, fcdbFallback: true, knownTag: tag => ['white_hair', 'blue_hair', 'top_hat'].includes(tag),
+    extractNames: async () => [{ tag: 'fureina', name: '푸리나', sourceName: '푸리나' }],
+    lookupOnline: async () => ({ hit: null, error: 'network' }), fcdbIndex: () => Core.addFcdbCsv(new Map(), fcdb)
+  });
+  assert.deepEqual(looks.map(look => [look.tag, look.traits]), [['furina_(genshin_impact)', ['white_hair', 'top_hat']]]);
+});
+
+test('resolveCharacterTag: same name or one letter off, same work, else the tag as given', () => {
+  const PE = require(path.resolve(__dirname, '..', '..', 'src', 'prompt-extractor.js'));
+  const byTag = {};
+  for (const [tag, count] of [['furina_(genshin_impact)', 14259], ['furina_(other)', 5], ['rem_(re:zero)', 9]]) byTag[tag] = { tag, count };
+  const index = { byTag };
+  assert.equal(PE.resolveCharacterTag('fureina', index), 'furina_(genshin_impact)');
+  assert.equal(PE.resolveCharacterTag('fureina_(other)', index), 'furina_(other)');
+  assert.equal(PE.resolveCharacterTag('furina_(genshin_impact)', index), 'furina_(genshin_impact)');
+  assert.equal(PE.resolveCharacterTag('rex', index), 'rex', 'short names need the same name');
+  assert.equal(PE.resolveCharacterTag('unknown_girl', index), 'unknown_girl');
+});

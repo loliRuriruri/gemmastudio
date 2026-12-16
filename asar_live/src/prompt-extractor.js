@@ -959,6 +959,36 @@
     });
   }
 
+  // A model may spell a character's tag its own way (fureina for furina_(genshin_impact)). A tag the index does not
+  // know becomes the index's character with the same name, or with a name one letter off (names of five letters or
+  // more), in the same work when the tag names one; the most-drawn one wins. A tag with no such character stays.
+  function resolveCharacterTag(tag, index) {
+    const byTag = (index && index.byTag) || {};
+    const clean = toDanbooruTag(tag);
+    if (!clean || byTag[clean]) return clean;
+    const parts = clean.match(/^(.+?)(?:_\(([^()]+)\))?$/);
+    const bare = parts[1];
+    const work = parts[2] || '';
+    const near = (a, b) => {
+      if (a === b) return true;
+      if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+      let i = 0;
+      while (i < a.length && a[i] === b[i]) i += 1;
+      const ta = a.slice(i + 1), tb = b.slice(i + 1);
+      return a.length === b.length ? ta === tb : (a.length > b.length ? ta === b.slice(i) : a.slice(i) === tb);
+    };
+    let best = null;
+    let bestExact = false;
+    for (const known of Object.values(byTag)) {
+      const m = known.tag.match(/^(.+?)(?:_\(([^()]+)\))?$/);
+      if (work && m[2] && m[2] !== work) continue;
+      const exact = m[1] === bare;
+      if (!exact && !near(m[1], bare)) continue;
+      if (!best || (exact && !bestExact) || (exact === bestExact && known.count > best.count)) { best = known; bestExact = exact; }
+    }
+    return best ? best.tag : clean;
+  }
+
   function nameBoundaryOk(haystack, at, key) {
     const before = at > 0 ? haystack[at - 1] : '';
     const after = haystack.slice(at + key.length);
@@ -1582,7 +1612,7 @@
     appearanceExtractPrompt: APPEARANCE_EXTRACT_PROMPT,
     appearanceRule, expandAnimaAppearanceTraits, snapRefV3Instruction, snapRefV3WriterPrompt, parseCharacterList, traitsFromRelated, appearanceBlock,
     requestsNoClothing, requestsSexAct, appearanceIsClothing, omitClothingTraits, explicitAppearanceSlots, traitsForPrompt,
-    buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, matchCharacterOccurrences, confirmExtractedCharacters, mergeCharacterNames, stripGeneratedRsBackground, stabilizeAppearance, toDanbooruTag, displayName,
+    buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, matchCharacterOccurrences, confirmExtractedCharacters, resolveCharacterTag, mergeCharacterNames, stripGeneratedRsBackground, stabilizeAppearance, toDanbooruTag, displayName,
     adjustEmphasis, emphasisWeight, emphasisPhrase, promptWords, tokenBounds, artistSpan, emphasisBounds, artistQuery, artistInsert, artistWeight, artistSuggestions, appendArtists,
     tagQuery, tagSuggestions, appendTags, styleSuggestions, appendStyles
   };

@@ -481,7 +481,12 @@
       // nothing matched, so one known character does not add another model call.
       if (!named.length) {
         const extracted = await io.extractNames(lookupText);
-        named = PromptExtractor.mergeCharacterNames([], PromptExtractor.confirmExtractedCharacters(lookupText, extracted, index));
+        const confirmed = PromptExtractor.confirmExtractedCharacters(lookupText, extracted, index)
+          .map(item => {
+            const tag = PromptExtractor.resolveCharacterTag(item.tag, index);
+            return tag && tag !== item.tag && index.byTag[tag] ? { ...item, tag, name: index.byTag[tag].name } : item;
+          });
+        named = PromptExtractor.mergeCharacterNames([], confirmed);
       }
     }
     if (!named.some(item => item && item.subjectId)) {
