@@ -466,6 +466,8 @@ function createBooruTagDb(options = {}) {
           entry.koLower = entry.koKeywords.join(' | ').toLowerCase();
           if (info.koDesc && !entry.koDesc) entry.koDesc = info.koDesc;
           if (info.koGroup && !entry.koGroup) entry.koGroup = info.koGroup;
+          // The pack's 'Adult Content' group: the hints leave it out below the nsfw rating.
+          if (info.major === 'Adult Content') entry.koAdult = true;
         }
         if (appended) entries.sort((a, b) => b.count - a.count);
         const manifest = resolvedKoPack.manifest;
@@ -638,20 +640,36 @@ function createBooruTagDb(options = {}) {
     let m;
     KO_WORD_RE.lastIndex = 0;
     while ((m = KO_WORD_RE.exec(lower))) wordStart.add(m.index);
+    // Two terms written as one word ('전신누드' = 전신 full_body + 누드 nude, '전신샷'): the second starts a word
+    // too, and the first may be followed by it. Both halves need two letters, so a particle is never a term.
+    const index = koTermIndex(loaded);
+    const terms = loaded.koTermMap || (loaded.koTermMap = new Map(index));
+    const takesParticle = rest => {
+      for (let k = rest.length; k >= 2; k -= 1) if (terms.has(rest.slice(0, k)) && KO_TERM_TAIL_RE.test(rest.slice(k))) return true;
+      return false;
+    };
+    const joinedAt = new Set();
+    for (const at of [...wordStart]) {
+      const word = (/^[가-힣A-Za-z0-9]+/.exec(lower.slice(at)) || [''])[0];
+      if (terms.has(word)) continue;
+      for (let i = word.length - 2; i >= 2; i -= 1) {
+        if (terms.has(word.slice(0, i)) && takesParticle(word.slice(i))) { wordStart.add(at + i); joinedAt.add(at + i); break; }
+      }
+    }
     const found = [];
     const seenTags = new Set();
-    for (const [term, entry] of koTermIndex(loaded)) {
+    for (const [term, entry] of index) {
       let at = lower.indexOf(term);
       while (at >= 0) {
         const end = at + term.length;
         if (wordStart.has(at) && !taken.slice(at, end).some(Boolean)) {
           const tailMatch = /^[가-힣A-Za-z0-9]*/.exec(lower.slice(end));
           const tail = tailMatch ? tailMatch[0] : '';
-          if (KO_TERM_TAIL_RE.test(tail)) {
+          if (KO_TERM_TAIL_RE.test(tail) || joinedAt.has(end)) {
             for (let i = at; i < end; i += 1) taken[i] = true;
             if (!seenTags.has(entry.tag)) {
               seenTags.add(entry.tag);
-              found.push({ at, term: source.slice(at, end), tag: entry.tag, display: entry.display, ko: entry.ko, koGroup: entry.koGroup || '', category: entry.category, count: entry.count });
+              found.push({ at, term: source.slice(at, end), tag: entry.tag, display: entry.display, ko: entry.ko, koGroup: entry.koGroup || '', category: entry.category, count: entry.count, adult: entry.koAdult === true });
             }
             break;
           }

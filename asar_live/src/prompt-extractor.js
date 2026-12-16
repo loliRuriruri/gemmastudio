@@ -1110,7 +1110,7 @@
     if (/(?:^|_)(?:hair|eyes|wings|horns|ears|tail|halo)$/.test(n)) return false;
     if (APPEARANCE_HAIR_LENGTH.has(n)) return false;
     if (/^(?:twintails|ponytail|braid|side_ponytail|double_bun|hair_bun|ahoge|bangs|sidelocks|blunt_bangs|hair_between_eyes|hair_ornament|hair_ribbon|hairclip|animal_ears|cat_ears|fox_ears|rabbit_ears|tattoo|bare_shoulders|breasts|large_breasts|medium_breasts|small_breasts|flat_chest|huge_breasts|wide_hips)$/.test(n)) return false;
-    return /(?:^|_)(?:dress|skirt|shirt|uniform|thighhighs|pantyhose|socks|stockings|gloves|boots|shoes|sandals|heels|jacket|coat|cape|cloak|robe|hoodie|kimono|yukata|leotard|bodysuit|bikini|swimsuit|bra|panties|lingerie|underwear|apron|vest|shorts|pants|jeans|leggings|armor|armour|necktie|bowtie|choker|collar|scarf|sweater|cardigan|blouse|bloomers|buruma|garter|bodystocking|plugsuit|qipao|hanfu|gown|tuxedo|gauntlets|pauldron|greaves|helmet|veil|serafuku|outfit|clothes|clothing|costume|sleeves|hat|cap|beret|tiara|crown)$/.test(n);
+    return /(?:^|_)(?:dress|skirt|shirt|uniform|thighhighs|pantyhose|socks|stockings|gloves|boots|shoes|sandals|heels|jacket|coat|cape|cloak|robe|hoodie|kimono|yukata|leotard|bodysuit|bikini|swimsuit|bra|panties|lingerie|underwear|apron|vest|shorts|pants|jeans|leggings|armor|armour|necktie|bowtie|choker|collar|scarf|sweater|cardigan|blouse|bloomers|buruma|garter|bodystocking|plugsuit|qipao|hanfu|gown|tuxedo|gauntlets|pauldron|greaves|helmet|veil|serafuku|outfit|clothes|clothing|costume|sleeves|hat|cap|beret|tiara|crown|bell|cowl|curtain|tassel|tassels|sash|obi|belt|harness|sleeveless)$/.test(n);
   }
 
   function omitClothingTraits(hits) {

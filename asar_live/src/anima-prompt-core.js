@@ -113,13 +113,17 @@
   }
 
   // Sampling options of the writer request (everything but model and messages).
+  // The fidelity setting also sets how freely the writer samples: strict 0.3, balanced 0.55, creative 0.75
+  // (a retry stays at 0, the Ming layout JSON at 0.2).
+  const FIDELITY_TEMPERATURE = Object.freeze({ strict: 0.3, balanced: 0.55, creative: 0.75 });
   function requestOptions(input = {}) {
     const kind = input.kind;
     const mingJson = kind === 'ming' && input.mingFormat === 'json';
+    const fidelity = input.fidelity ? libs().PromptExtractor.fidelityLevel(input.fidelity) : 'balanced';
     return {
       stream: false,
       reasoning_effort: 'none',
-      temperature: Number(input.attempt) > 0 ? 0.0 : (mingJson ? 0.2 : 0.55),
+      temperature: Number(input.attempt) > 0 ? 0.0 : (mingJson ? 0.2 : FIDELITY_TEMPERATURE[fidelity] ?? 0.55),
       top_p: 0.9,
       // Qwen's contract asks for a ~400-500 word observed-frame description, and Moss
       // may emit a Layout JSON, so both need more room than the tag-based models.
@@ -130,12 +134,21 @@
 
   // Korean words of the request that name Danbooru tags (local Korean tag pack), given to the writer model
   // so '카우보이 샷' becomes cowboy shot and '뒷모습' from behind instead of a loose guess. Video prompts skip it.
-  //   koreanHints(text, { limit }) -> { items: [{ term, display, koGroup }] } (booru-tag-db)
-  function koreanHintText(request, kind, koreanHints) {
+  //   koreanHints(text, { limit }) -> { items: [{ term, display, koGroup, category, adult }] } (booru-tag-db)
+  // A character is hinted only when the appearance lookup named it too (characters: its tags, from the looks and
+  // from the lookups that failed): everyday words the pack also lists as a character's name ('보이는' ->
+  // inkling_boy) are not characters the lookup finds, and a character whose looks could not be fetched still
+  // reaches the writer under its tag. Below nsfw, the pack's adult-content words are not hinted either.
+  function koreanHintText(request, kind, koreanHints, safety, characters) {
     if (kind === 'video' || !/[가-힣]/.test(String(request || ''))) return '';
     try {
       if (typeof koreanHints !== 'function') return '';
-      const items = koreanHints(request, { limit: 12 }).items || [];
+      const level = libs().PromptExtractor.safetyLevel(safety);
+      const named = new Set((Array.isArray(characters) ? characters : []).map(tag => String(tag || '').toLowerCase().replace(/ /g, '_')));
+      const items = (koreanHints(request, { limit: 16 }).items || [])
+        .filter(item => (item.category !== 4 || named.has(String(item.tag || '').toLowerCase()))
+          && !(item.adult && (level === 'sfw' || level === 'mild')))
+        .slice(0, 12);
       if (!items.length) return '';
       const lines = items.map(item => `- ${item.term} → ${item.display}${item.koGroup ? ` (${item.koGroup})` : ''}`);
       const use = kind === 'anima'
@@ -208,8 +221,8 @@
     const writerText = (policy && typeof PromptExtractor.snapRefV3WriterPrompt === 'function')
       ? PromptExtractor.snapRefV3WriterPrompt(input.llmPrompt, input.request, policy, [])
       : input.llmPrompt;
-    const compiled = AnimaCompiler.assembleConvertedAnima({
-      llmText: writerText,
+    const assemble = llmText => AnimaCompiler.assembleConvertedAnima({
+      llmText,
       tagLookup: input.tagLookup,
       profile: input.profileId,
       safety: safetyTag(input.safety),
@@ -218,6 +231,13 @@
       userText: PromptParts.preservableUserFragments(input.request, { ignoreBareScores: input.mirroredAutoScores }),
       sourceText: input.request
     });
+    let compiled = assemble(writerText);
+    // Detail expansion (balanced, creative): drawn with this conversion's nonce from what the prompt lacks, then
+    // compiled with the writer's tags so it is ordered, linted and deduplicated like them.
+    const details = typeof AnimaCompiler.proposeDetails === 'function'
+      ? AnimaCompiler.proposeDetails({ text: compiled.text, sourceText: input.request, fidelity: input.fidelity, profile: input.profileId, nonce: input.nonce })
+      : [];
+    if (details.length) compiled = assemble([writerText, ...details].filter(Boolean).join(', '));
     const autoOrigins = new Set(['llm', 'profile', 'appearance']);
     const autoScores = [...new Set(
       (compiled.parts || [])
@@ -228,6 +248,7 @@
     return {
       text: compiled.text,
       autoScores,
+      details,
       tagLint: compiled.tagLint || null,
       // C7: origin ranges plus the text they index, so the inspector can tell if the prompt changed later.
       promptSegments: Array.isArray(compiled.segments) ? { text: compiled.text, items: compiled.segments } : null,
@@ -290,7 +311,9 @@
     const { PromptExtractor } = libs();
     const r = resolve(input);
     const appearanceText = PromptExtractor.appearanceBlock(r.looks);
-    const koTagHintText = koreanHintText(r.request, r.kind, input.koreanHints);
+    // characterTags: tags of characters the lookup named but found no looks for (its issues).
+    const named = r.looks.map(hit => hit && hit.tag).concat(Array.isArray(input.characterTags) ? input.characterTags : []).filter(Boolean);
+    const koTagHintText = koreanHintText(r.request, r.kind, input.koreanHints, r.safety, named);
     const schema = animaSchema({
       profileId: r.profileId, mode: r.mode, snapRefV3Policy: r.snapRefV3Policy, snapRefMode: r.snapRefMode,
       snapRefHasChar: r.snapRefHasChar, snapRefHasStyle: r.snapRefHasStyle, looksCount: r.looks.length
@@ -305,7 +328,7 @@
         { role: 'system', content: systemPrompt({ kind: r.kind, schema, safety: r.safety, fidelity: r.fidelity, profileId: r.profileId, appearanceText, attempt }) },
         ...userMessages({ context: r.context, request: r.request, appearanceText, koTagHintText })
       ],
-      options: requestOptions({ kind: r.kind, attempt }),
+      options: requestOptions({ kind: r.kind, attempt, fidelity: r.fidelity }),
       policyRevision: policyRevision()
     };
   }
@@ -331,13 +354,15 @@
     const parsedNegative = typeof envelopeValue.negativePrompt === 'string' ? envelopeValue.negativePrompt : parsed.negativePrompt;
     const compiled = finishPrompt({
       llmPrompt: parsed.prompt, request: r.request, looks: r.looks, profileId: r.profileId, safety: r.safety,
-      snapRefV3Policy: r.snapRefV3Policy, mirroredAutoScores: r.mirroredAutoScores, tagLookup: r.tagLookup
+      snapRefV3Policy: r.snapRefV3Policy, mirroredAutoScores: r.mirroredAutoScores, tagLookup: r.tagLookup,
+      fidelity: r.fidelity, nonce: input.nonce
     });
     return {
       ok: true,
       prompt: compiled.text,
       negativePrompt: negative({ kind: r.kind, parsedNegative, fallbackNegative: fallbackNegative(r.profileId), profileId: r.profileId, safety: r.safety }),
       autoScores: compiled.autoScores,
+      details: compiled.details,
       tagLint: compiled.tagLint,
       promptSegments: compiled.promptSegments,
       subjectIds: r.looks.map(hit => hit.subjectId).filter(Boolean),

@@ -29,7 +29,8 @@ test('anima-prompt-core prepare/finish reproduce the golden record without main.
       koreanHints: (text, options) => koreanDb().koreanHints(text, options),
       snapRefMode: p.snapRefMode, snapRefRolePolicy: p.snapRefRolePolicy, snapRefRoles: p.snapRefRoles,
       snapRefTwoCharacters: p.snapRefTwoCharacters, snapRefCount: p.snapRefCount,
-      mirroredAutoScores: p.mirroredAutoScores, tagLookup: lookupTag
+      mirroredAutoScores: p.mirroredAutoScores, tagLookup: lookupTag,
+      nonce: Buffer.alloc(8, 7).toString('hex')  // the nonce anima-golden.test.cjs gives main.js
     };
     const step = core.prepare(input);
     const expected = golden[testCase.id].requests[0];

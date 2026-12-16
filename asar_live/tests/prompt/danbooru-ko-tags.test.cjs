@@ -130,7 +130,7 @@ test('koreanHints maps Korean words of a request to tags at word starts, with pa
 test('main.js loads the bundled pack and gives the hints to the writer model (not for video)', () => {
   const main = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8');
   assert.match(main, /koTagsPath: path\.join\(__dirname, 'danbooru-ko', 'ko-tags\.json'\)/);
-  assert.match(main, /const koTagHintText = typeof creatorKoreanTagHints === 'function' \? creatorKoreanTagHints\(request, kind\) : '';/);
+  assert.match(main, /const koTagHintText = typeof creatorKoreanTagHints === 'function' \? creatorKoreanTagHints\(request, kind, safety,\s+looks\.map/);
   const core = fs.readFileSync(path.join(SRC, 'anima-prompt-core.js'), 'utf8');
   assert.match(main, /AnimaPromptCore\.userMessages\(\{ context, request, appearanceText, koTagHintText \}\)/);
   assert.match(core, /\+ \(koTagHintText \? `\\n\\n\$\{koTagHintText\}` : ''\) \}/);

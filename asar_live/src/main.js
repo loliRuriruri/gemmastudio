@@ -8632,9 +8632,9 @@ function peelAnimaPerson(text) {
 
 // Korean words of the request that name Danbooru tags (local Korean tag pack), given to the writer model
 // so '카우보이 샷' becomes cowboy shot and '뒷모습' from behind instead of a loose guess. Video prompts skip it.
-function creatorKoreanTagHints(request, kind) {
+function creatorKoreanTagHints(request, kind, safety, characters) {
   const db = typeof booruTagDb === 'undefined' ? null : booruTagDb;
-  return AnimaPromptCore.koreanHintText(request, kind, db && typeof db.koreanHints === 'function' ? (text, options) => db.koreanHints(text, options) : null);
+  return AnimaPromptCore.koreanHintText(request, kind, db && typeof db.koreanHints === 'function' ? (text, options) => db.koreanHints(text, options) : null, safety, characters);
 }
 
 // B4: exact lookup into the local Danbooru DB for the Anima tag linter; undefined when the DB is missing.
@@ -8979,7 +8979,8 @@ async function expandCreatorPrompt(payload = {}) {
   }
   if (rsPeopleV2 && rsPlan.length >= 2) looks = alignRsLooks(rsPlan, looks);
   const appearanceText = PromptExtractor.appearanceBlock(looks);
-  const koTagHintText = typeof creatorKoreanTagHints === 'function' ? creatorKoreanTagHints(request, kind) : '';
+  const koTagHintText = typeof creatorKoreanTagHints === 'function' ? creatorKoreanTagHints(request, kind, safety,
+    looks.map(hit => hit && hit.tag).concat(appearanceIssues.map(issue => issue && issue.tag)).filter(Boolean)) : '';
   // Layout drafts are written on the actual generation canvas so boxes keep their shape;
   // the draft records width/height and moss-layout rescales if the size changes later.
   const mossCanvas = (() => {
@@ -9164,7 +9165,7 @@ async function expandCreatorPrompt(payload = {}) {
             { role: 'system', content: AnimaPromptCore.systemPrompt({ kind, schema: schemas[kind], safety, fidelity, profileId: animaProfile.id, snapRefMode, mingFormat, rsLayout, rsSceneOnly, appearanceText, attempt }) },
             ...AnimaPromptCore.userMessages({ context, request, appearanceText, koTagHintText })
           ],
-          ...AnimaPromptCore.requestOptions({ kind, mingFormat, attempt })
+          ...AnimaPromptCore.requestOptions({ kind, mingFormat, attempt, fidelity })
         }),
         signal: aborter.signal
       });
@@ -9330,7 +9331,10 @@ async function expandCreatorPrompt(payload = {}) {
         safety,
         snapRefV3Policy,
         mirroredAutoScores: payload.mirroredAutoScores,
-        tagLookup: typeof animaTagLookup === 'function' ? animaTagLookup() : undefined
+        tagLookup: typeof animaTagLookup === 'function' ? animaTagLookup() : undefined,
+        // A new draw of detail expansion for each written conversion (a cached one replays its stored prompt).
+        fidelity,
+        nonce: crypto.randomBytes(8).toString('hex')
       })
       : null;
     const prompt = compiledAnima

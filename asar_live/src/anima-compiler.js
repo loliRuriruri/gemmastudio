@@ -343,6 +343,9 @@
   const ANIMA_SINGLE_COUNT = /^(?:1girl|1boy|1other)$/i;
   const ANIMA_MULTI_COUNT = /^(?:[2-9]|6\+|multiple)[ _]?(?:girls?|boys?|others?)$|^two[ _]characters$/i;
   const ANIMA_ANY_COUNT = /^(?:solo|1girl|1boy|1other|(?:[2-9]|6\+|multiple)[ _]?(?:girls?|boys?|others?)|two[ _]characters)$/i;
+  // Words writer models add that say nothing to Anima ('detailed', 'anime style', a bare 'eyes' or 'hair'); only
+  // the whole tag is matched, so 'detailed background' or 'blue eyes' stay.
+  const LLM_FILLER = /^(?:detailed|anime|anime style|anime art|anime art style|anime illustration|illustration style|art style|ears|eyes|hair|face|body|skin|beautiful|stunning|aesthetic)$/i;
   const USER_PHOTO_REQUEST = /(?:실사|사진풍|포토|보케|아웃포커싱|피사계\s*심도|심도\s*얕|렌즈\s*플레어|색보정|컬러\s*그레이딩|필름\s*그레인|색수차|\b(?:photorealistic|hyperrealistic|dslr|bokeh|shallow depth of field|depth of field|lens flare|colou?r grading|film grain|chromatic aberration|raw photo)\b)/i;
   const LLM_PHOTO_NOISE = /^(?:(?:warm|cool|golden|cinematic|soft|subtle|natural|rich|vibrant|muted|dramatic)\s+)*(?:colou?r grading|shallow depth of field|depth of field|lens flare(?:\s+from\s+(?:the\s+)?sun)?|bokeh|film grain|chromatic aberration|photorealistic|hyperrealistic|dslr|raw photo)$/i;
   const USER_MULTI_PEOPLE = /(?:둘이|둘이서|두\s*(?:사람|명|인물|소녀|소년)|세\s*(?:사람|명)|네\s*(?:사람|명)|다섯\s*(?:사람|명)|여러\s*(?:사람|명)|함께|같이|커플|\b(?:2girls|2boys|3girls|3boys|multiple[ _]girls|multiple[ _]boys|two\s+(?:characters|girls|boys|people))\b)/i;
@@ -564,6 +567,7 @@
       }
       const normNoPunct = normTagText(trimmed).replace(/[.!?]+$/, '').trim();
       if (!allowPhotoTerms && LLM_PHOTO_NOISE.test(normNoPunct)) continue;
+      if (LLM_FILLER.test(normNoPunct)) continue;
       if (isAppearanceProseDebris(trimmed, hasAppearance)) continue;
       if (isProseSentencePiece(trimmed)) {
         llmProseParts.push(partsApi.part({
@@ -661,6 +665,96 @@
     return Object.assign(compileAnimaParts(orderedInput, Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores, tagLint });
   }
 
+  // ---- Detail expansion: presentation details added after the writer, drawn anew for each conversion ----
+  // Balanced adds 2, creative 4 on Turbo and 6 otherwise, strict none: light, angle, depth and air only (never a
+  // subject, garment, object, action, place, time or weather). A detail is drawn from what fits the scene (night,
+  // day, dusk, indoors, outdoors) and a slot is skipped when the prompt already says it (any lighting, any angle
+  // or framing, any blur). Nothing that hides a body (steam, light rays) and no photo terms the compiler drops.
+  // Without a nonce it adds nothing, so a recorded conversion compiles as before.
+  const DETAIL_SCENE = [
+    ['night', /\b(?:night|night sky|midnight|moon|full moon|crescent moon|moonlight|starry sky|stars|fireworks)\b/],
+    ['dusk', /\b(?:sunset|sunrise|dusk|dawn|twilight|evening|golden hour|orange sky)\b/],
+    ['day', /\b(?:day|daytime|morning|noon|afternoon|sunlight|blue sky|clear sky|sunny|daylight)\b/],
+    ['indoor', /\b(?:indoors|room|bedroom|kitchen|bathroom|classroom|library|office|cafe|restaurant|bar|shop|hallway|corridor|church|stage|train interior|living room)\b/],
+    ['outdoor', /\b(?:outdoors|street|road|alley|forest|beach|ocean|sea|field|park|mountain|garden|rooftop|city|river|lake|meadow|onsen|sky|shore)\b/],
+    ['wet', /\b(?:rain|raining|underwater|snow|snowing|fog|foggy|storm)\b/]
+  ];
+  const DETAIL_STATED = {
+    lighting: /\b(?:lighting|backlighting|backlit|sidelighting|sunlight|sunbeam|moonlight|candlelight|lamplight|spotlight|neon|glow|glowing|light rays|light particles|rim light|chiaroscuro|shadow|shade|silhouette|dappled)\b/,
+    angle: /\b(?:from (?:above|below|side|behind)|dutch angle|pov|profile|upper body|lower body|cowboy shot|full body|portrait|close-up|wide shot|feet out of frame|head out of frame|straight-on|from outside|from inside)\b/,
+    depth: /\b(?:blurry|blurred|bokeh|depth of field|defocused)\b/,
+    accent: /\b(?:sparkle|light particles|floating hair|wind|glint|shine)\b/
+  };
+  // Korean framing and angle words in the request (and camera or pose picks the host wrote into it).
+  const DETAIL_SOURCE_ANGLE = /전신|상반신|하반신|반신|클로즈업|얼굴\s*위주|바스트\s*샷|카우보이\s*샷|위에서|아래에서|올려다|내려다|옆모습|뒷모습|정면|측면|시점|앵글|각도|구도|부감|앙각|로우\s*앵글|하이\s*앵글/;
+  const DETAIL_CATALOG = [
+    { slot: 'lighting', tag: 'backlighting' },
+    { slot: 'lighting', tag: 'rim lighting' },
+    { slot: 'lighting', tag: 'sidelighting' },
+    { slot: 'lighting', tag: 'dappled sunlight', needs: ['day'], avoid: ['wet', 'indoor', 'night'] },
+    { slot: 'source', tag: 'sunlight', needs: ['day'], avoid: ['wet', 'night'] },
+    { slot: 'source', tag: 'moonlight', needs: ['night'], avoid: ['indoor'] },
+    { slot: 'source', tag: 'lamplight', needs: ['night', 'indoor'], any: true },
+    { slot: 'angle', tag: 'from side' },
+    { slot: 'angle', tag: 'from below' },
+    { slot: 'angle', tag: 'from above' },
+    { slot: 'angle', tag: 'dutch angle', modes: ['creative'] },
+    { slot: 'depth', tag: 'blurry background' },
+    { slot: 'depth', tag: 'blurry foreground', modes: ['creative'] },
+    { slot: 'accent', tag: 'light particles' },
+    { slot: 'accent', tag: 'sparkle' },
+    { slot: 'accent', tag: 'floating hair', avoid: ['indoor'] },
+    { slot: 'accent', tag: 'wind', avoid: ['indoor', 'wet'] },
+    { slot: 'accent', tag: 'glint' }
+  ];
+  const DETAIL_SLOTS = {
+    balanced: ['lighting', 'accent'],
+    creative: ['lighting', 'depth', 'angle', 'accent', 'source', 'accent']
+  };
+
+  function detailRandom(nonce) {  // mulberry32 seeded from the nonce text
+    let h = 1779033703;
+    for (const ch of String(nonce)) h = Math.imul(h ^ ch.charCodeAt(0), 3432918353), h = (h << 13) | (h >>> 19);
+    let a = h >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  //   text: the compiled prompt, sourceText: the request, fidelity ('strict'|'balanced'|'creative'), profile, nonce
+  function proposeDetails(input) {
+    const source = input || {};
+    const fidelity = String(source.fidelity || 'balanced');
+    if (!source.nonce || !DETAIL_SLOTS[fidelity]) return [];
+    const text = String(source.text || '').toLowerCase().replace(/\\([()])/g, '$1').replace(/_/g, ' ');
+    const sourceText = String(source.sourceText || '');
+    const scene = new Set(DETAIL_SCENE.filter(([, re]) => re.test(text)).map(([name]) => name));
+    const stated = new Set(Object.keys(DETAIL_STATED).filter(slot => DETAIL_STATED[slot].test(text)));
+    if (stated.has('lighting')) stated.add('source');
+    if (DETAIL_SOURCE_ANGLE.test(sourceText)) stated.add('angle');
+    const isTurbo = /^turbo/.test(String(source.profile || ''));
+    const slots = DETAIL_SLOTS[fidelity].slice(0, fidelity === 'creative' && isTurbo ? 4 : undefined);
+    const rand = detailRandom(source.nonce);
+    const taken = new Set();
+    const picked = [];
+    for (const slot of slots) {
+      if (stated.has(slot)) continue;
+      const options = DETAIL_CATALOG.filter(item => item.slot === slot && !taken.has(item.tag)
+        && !(item.modes && !item.modes.includes(fidelity))
+        && !(item.avoid || []).some(name => scene.has(name))
+        && (!item.needs || (item.any ? item.needs.some(name => scene.has(name)) : item.needs.every(name => scene.has(name))))
+        && !new RegExp(`\\b${item.tag}\\b`).test(text));
+      if (!options.length) continue;
+      const choice = options[Math.floor(rand() * options.length)];
+      taken.add(choice.tag);
+      picked.push(choice.tag);
+    }
+    return picked;
+  }
+
   function routeAssembly(kind, animaText, originalText) {
     if (kind !== 'anima') return { text: String(originalText || ''), bypassed: true, kind };
     return { text: String(animaText || ''), bypassed: false, kind: 'anima' };
@@ -677,6 +771,7 @@
     compileAppearanceOnly,
     escapeCharacterParens,
     displayTag,
+    proposeDetails,
     routeAssembly
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

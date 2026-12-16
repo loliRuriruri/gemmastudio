@@ -22,7 +22,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -34,7 +34,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -45,13 +45,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -161,7 +163,19 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 219,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 221,
+      "e": 267,
       "o": "llm"
      }
     ]
@@ -197,7 +211,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -208,14 +222,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -325,7 +341,19 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 219,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 221,
+       "e": 267,
        "o": "llm"
       }
      ]
@@ -362,7 +390,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -372,7 +400,7 @@
    "dataRevision": "golden-revision",
    "autoScores": [],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -383,13 +411,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -494,7 +524,19 @@
      },
      {
       "s": 189,
-      "e": 235,
+      "e": 201,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 203,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 258,
       "o": "llm"
      }
     ]
@@ -528,7 +570,7 @@
     "subjectIds": [],
     "autoScores": [],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -539,14 +581,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -651,7 +695,19 @@
       },
       {
        "s": 189,
-       "e": 235,
+       "e": 201,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 203,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 258,
        "o": "llm"
       }
      ]
@@ -688,7 +744,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -698,7 +754,7 @@
    "dataRevision": "golden-revision",
    "autoScores": [],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -709,13 +765,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -810,7 +868,19 @@
      },
      {
       "s": 162,
-      "e": 208,
+      "e": 174,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 176,
+      "e": 183,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 185,
+      "e": 231,
       "o": "llm"
      }
     ]
@@ -844,7 +914,7 @@
     "subjectIds": [],
     "autoScores": [],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -855,14 +925,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -957,7 +1029,19 @@
       },
       {
        "s": 162,
-       "e": 208,
+       "e": 174,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 176,
+       "e": 183,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 185,
+       "e": 231,
        "o": "llm"
       }
      ]
@@ -994,7 +1078,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -1004,7 +1088,7 @@
    "dataRevision": "golden-revision",
    "autoScores": [],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -1015,13 +1099,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -1116,7 +1202,19 @@
      },
      {
       "s": 162,
-      "e": 208,
+      "e": 174,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 176,
+      "e": 183,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 185,
+      "e": 231,
       "o": "llm"
      }
     ]
@@ -1150,7 +1248,7 @@
     "subjectIds": [],
     "autoScores": [],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -1161,14 +1259,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -1263,7 +1363,19 @@
       },
       {
        "s": 162,
-       "e": 208,
+       "e": 174,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 176,
+       "e": 183,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 185,
+       "e": 231,
        "o": "llm"
       }
      ]
@@ -1300,7 +1412,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -1312,7 +1424,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 11,
+    "checked": 13,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -1320,13 +1432,15 @@
     "unknown": [
      "indoors",
      "holding cup",
-     "table"
+     "table",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -1473,7 +1587,19 @@
      },
      {
       "s": 307,
-      "e": 353,
+      "e": 319,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 321,
+      "e": 328,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 330,
+      "e": 376,
       "o": "llm"
      }
     ]
@@ -1532,7 +1658,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 11,
+     "checked": 13,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -1540,14 +1666,16 @@
      "unknown": [
       "indoors",
       "holding cup",
-      "table"
+      "table",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -1694,7 +1822,19 @@
       },
       {
        "s": 307,
-       "e": 353,
+       "e": 319,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 321,
+       "e": 328,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 330,
+       "e": 376,
        "o": "llm"
       }
      ]
@@ -1731,7 +1871,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -1743,7 +1883,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 11,
+    "checked": 13,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -1751,13 +1891,15 @@
     "unknown": [
      "indoors",
      "holding cup",
-     "table"
+     "table",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -1904,7 +2046,19 @@
      },
      {
       "s": 307,
-      "e": 353,
+      "e": 319,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 321,
+      "e": 328,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 330,
+      "e": 376,
       "o": "llm"
      }
     ]
@@ -1963,7 +2117,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 11,
+     "checked": 13,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -1971,14 +2125,16 @@
      "unknown": [
       "indoors",
       "holding cup",
-      "table"
+      "table",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -2125,7 +2281,19 @@
       },
       {
        "s": 307,
-       "e": 353,
+       "e": 319,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 321,
+       "e": 328,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 330,
+       "e": 376,
        "o": "llm"
       }
      ]
@@ -2162,7 +2330,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, (crossed legs:1.2), \"OPEN\", score_9, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+   "prompt": "safe, masterpiece, best quality, score_7, (crossed legs:1.2), \"OPEN\", score_9, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -2174,7 +2342,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 8,
+    "checked": 10,
     "weakBelow": 50,
     "aliases": [
      {
@@ -2184,7 +2352,10 @@
     ],
     "artists": [],
     "escaped": [],
-    "unknown": [],
+    "unknown": [
+     "sidelighting",
+     "sparkle"
+    ],
     "weak": [
      {
       "tag": "wet hair",
@@ -2194,7 +2365,7 @@
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, (crossed legs:1.2), \"OPEN\", score_9, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+    "text": "safe, masterpiece, best quality, score_7, (crossed legs:1.2), \"OPEN\", score_9, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
     "items": [
      {
       "s": 0,
@@ -2276,6 +2447,18 @@
       "s": 155,
       "e": 160,
       "o": "llm"
+     },
+     {
+      "s": 162,
+      "e": 174,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 176,
+      "e": 183,
+      "o": "llm",
+      "l": "unknown"
      }
     ]
    },
@@ -2310,7 +2493,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 8,
+     "checked": 10,
      "weakBelow": 50,
      "aliases": [
       {
@@ -2320,7 +2503,10 @@
      ],
      "artists": [],
      "escaped": [],
-     "unknown": [],
+     "unknown": [
+      "sidelighting",
+      "sparkle"
+     ],
      "weak": [
       {
        "tag": "wet hair",
@@ -2331,7 +2517,7 @@
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, (crossed legs:1.2), \"OPEN\", score_9, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+     "text": "safe, masterpiece, best quality, score_7, (crossed legs:1.2), \"OPEN\", score_9, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
      "items": [
       {
        "s": 0,
@@ -2413,6 +2599,18 @@
        "s": 155,
        "e": 160,
        "o": "llm"
+      },
+      {
+       "s": 162,
+       "e": 174,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 176,
+       "e": 183,
+       "o": "llm",
+       "l": "unknown"
       }
      ]
     },
@@ -2448,7 +2646,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -2460,7 +2658,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 8,
+    "checked": 10,
     "weakBelow": 50,
     "aliases": [
      {
@@ -2470,7 +2668,10 @@
     ],
     "artists": [],
     "escaped": [],
-    "unknown": [],
+    "unknown": [
+     "sidelighting",
+     "sparkle"
+    ],
     "weak": [
      {
       "tag": "wet hair",
@@ -2480,7 +2681,7 @@
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
     "items": [
      {
       "s": 0,
@@ -2602,6 +2803,18 @@
       "s": 262,
       "e": 267,
       "o": "llm"
+     },
+     {
+      "s": 269,
+      "e": 281,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 283,
+      "e": 290,
+      "o": "llm",
+      "l": "unknown"
      }
     ]
    },
@@ -2661,7 +2874,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 8,
+     "checked": 10,
      "weakBelow": 50,
      "aliases": [
       {
@@ -2671,7 +2884,10 @@
      ],
      "artists": [],
      "escaped": [],
-     "unknown": [],
+     "unknown": [
+      "sidelighting",
+      "sparkle"
+     ],
      "weak": [
       {
        "tag": "wet hair",
@@ -2682,7 +2898,7 @@
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
      "items": [
       {
        "s": 0,
@@ -2804,6 +3020,18 @@
        "s": 262,
        "e": 267,
        "o": "llm"
+      },
+      {
+       "s": 269,
+       "e": 281,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 283,
+       "e": 290,
+       "o": "llm",
+       "l": "unknown"
       }
      ]
     },
@@ -2839,7 +3067,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -2851,7 +3079,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 8,
+    "checked": 10,
     "weakBelow": 50,
     "aliases": [
      {
@@ -2861,7 +3089,10 @@
     ],
     "artists": [],
     "escaped": [],
-    "unknown": [],
+    "unknown": [
+     "sidelighting",
+     "sparkle"
+    ],
     "weak": [
      {
       "tag": "wet hair",
@@ -2871,7 +3102,7 @@
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
     "items": [
      {
       "s": 0,
@@ -2938,6 +3169,18 @@
       "s": 118,
       "e": 123,
       "o": "llm"
+     },
+     {
+      "s": 125,
+      "e": 137,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 139,
+      "e": 146,
+      "o": "llm",
+      "l": "unknown"
      }
     ]
    },
@@ -2972,7 +3215,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 8,
+     "checked": 10,
      "weakBelow": 50,
      "aliases": [
       {
@@ -2982,7 +3225,10 @@
      ],
      "artists": [],
      "escaped": [],
-     "unknown": [],
+     "unknown": [
+      "sidelighting",
+      "sparkle"
+     ],
      "weak": [
       {
        "tag": "wet hair",
@@ -2993,7 +3239,7 @@
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
      "items": [
       {
        "s": 0,
@@ -3060,6 +3306,18 @@
        "s": 118,
        "e": 123,
        "o": "llm"
+      },
+      {
+       "s": 125,
+       "e": 137,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 139,
+       "e": 146,
+       "o": "llm",
+       "l": "unknown"
       }
      ]
     },
@@ -3095,7 +3353,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -3107,7 +3365,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -3118,13 +3376,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -3234,7 +3494,19 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 219,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 221,
+      "e": 267,
       "o": "llm"
      }
     ]
@@ -3270,7 +3542,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -3281,14 +3553,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -3398,7 +3672,19 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 219,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 221,
+       "e": 267,
        "o": "llm"
       }
      ]
@@ -3435,7 +3721,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -3447,7 +3733,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -3458,13 +3744,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -3574,7 +3862,19 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 219,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 221,
+      "e": 267,
       "o": "llm"
      }
     ]
@@ -3610,7 +3910,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -3621,14 +3921,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -3738,7 +4040,19 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 219,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 221,
+       "e": 267,
        "o": "llm"
       }
      ]
@@ -3779,7 +4093,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -3791,7 +4105,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 8,
+    "checked": 10,
     "weakBelow": 50,
     "aliases": [
      {
@@ -3801,7 +4115,10 @@
     ],
     "artists": [],
     "escaped": [],
-    "unknown": [],
+    "unknown": [
+     "sidelighting",
+     "sparkle"
+    ],
     "weak": [
      {
       "tag": "wet hair",
@@ -3811,7 +4128,7 @@
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
     "items": [
      {
       "s": 0,
@@ -3878,6 +4195,18 @@
       "s": 118,
       "e": 123,
       "o": "llm"
+     },
+     {
+      "s": 125,
+      "e": 137,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 139,
+      "e": 146,
+      "o": "llm",
+      "l": "unknown"
      }
     ]
    },
@@ -3912,7 +4241,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 8,
+     "checked": 10,
      "weakBelow": 50,
      "aliases": [
       {
@@ -3922,7 +4251,10 @@
      ],
      "artists": [],
      "escaped": [],
-     "unknown": [],
+     "unknown": [
+      "sidelighting",
+      "sparkle"
+     ],
      "weak": [
       {
        "tag": "wet hair",
@@ -3933,7 +4265,7 @@
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
      "items": [
       {
        "s": 0,
@@ -4000,6 +4332,18 @@
        "s": 118,
        "e": 123,
        "o": "llm"
+      },
+      {
+       "s": 125,
+       "e": 137,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 139,
+       "e": 146,
+       "o": "llm",
+       "l": "unknown"
       }
      ]
     },
@@ -4035,7 +4379,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -4047,7 +4391,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 8,
+    "checked": 10,
     "weakBelow": 50,
     "aliases": [
      {
@@ -4057,7 +4401,10 @@
     ],
     "artists": [],
     "escaped": [],
-    "unknown": [],
+    "unknown": [
+     "sidelighting",
+     "sparkle"
+    ],
     "weak": [
      {
       "tag": "wet hair",
@@ -4067,7 +4414,7 @@
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
     "items": [
      {
       "s": 0,
@@ -4134,6 +4481,18 @@
       "s": 118,
       "e": 123,
       "o": "llm"
+     },
+     {
+      "s": 125,
+      "e": 137,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 139,
+      "e": 146,
+      "o": "llm",
+      "l": "unknown"
      }
     ]
    },
@@ -4168,7 +4527,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 8,
+     "checked": 10,
      "weakBelow": 50,
      "aliases": [
       {
@@ -4178,7 +4537,10 @@
      ],
      "artists": [],
      "escaped": [],
-     "unknown": [],
+     "unknown": [
+      "sidelighting",
+      "sparkle"
+     ],
      "weak": [
       {
        "tag": "wet hair",
@@ -4189,7 +4551,7 @@
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
      "items": [
       {
        "s": 0,
@@ -4256,6 +4618,18 @@
        "s": 118,
        "e": 123,
        "o": "llm"
+      },
+      {
+       "s": 125,
+       "e": 137,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 139,
+       "e": 146,
+       "o": "llm",
+       "l": "unknown"
       }
      ]
     },
@@ -4284,7 +4658,7 @@
     ],
     "stream": false,
     "reasoning_effort": "none",
-    "temperature": 0.55,
+    "temperature": 0.3,
     "top_p": 0.9,
     "max_tokens": 700,
     "repeat_penalty": 1.04
@@ -4624,14 +4998,14 @@
     ],
     "stream": false,
     "reasoning_effort": "none",
-    "temperature": 0.55,
+    "temperature": 0.75,
     "top_p": 0.9,
     "max_tokens": 700,
     "repeat_penalty": 1.04
    }
   ],
   "result": {
-   "prompt": "nsfw, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "nsfw, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, blurry background, sparkle, lamplight, light particles. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers",
    "safety": "nsfw",
    "fidelity": "creative",
@@ -4643,7 +5017,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 19,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -4654,13 +5028,18 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "blurry background",
+     "sparkle",
+     "lamplight",
+     "light particles"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "nsfw, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "nsfw, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, blurry background, sparkle, lamplight, light particles. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -4770,7 +5149,37 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 229,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 231,
+      "e": 238,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 240,
+      "e": 249,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 251,
+      "e": 266,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 268,
+      "e": 314,
       "o": "llm"
      }
     ]
@@ -4806,7 +5215,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 19,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -4817,14 +5226,19 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "blurry background",
+      "sparkle",
+      "lamplight",
+      "light particles"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "nsfw, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "nsfw, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, blurry background, sparkle, lamplight, light particles. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -4934,7 +5348,37 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 229,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 231,
+       "e": 238,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 240,
+       "e": 249,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 251,
+       "e": 266,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 268,
+       "e": 314,
        "o": "llm"
       }
      ]
@@ -4971,7 +5415,7 @@
    }
   ],
   "result": {
-   "prompt": "explicit, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "explicit, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, blurry, jpeg artifacts, extra fingers",
    "safety": "explicit",
    "fidelity": "balanced",
@@ -4981,7 +5425,7 @@
    "dataRevision": "golden-revision",
    "autoScores": [],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -4992,13 +5436,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "explicit, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "explicit, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -5093,7 +5539,19 @@
      },
      {
       "s": 166,
-      "e": 212,
+      "e": 178,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 180,
+      "e": 187,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 189,
+      "e": 235,
       "o": "llm"
      }
     ]
@@ -5127,7 +5585,7 @@
     "subjectIds": [],
     "autoScores": [],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -5138,14 +5596,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "explicit, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "explicit, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -5240,7 +5700,19 @@
       },
       {
        "s": 166,
-       "e": 212,
+       "e": 178,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 180,
+       "e": 187,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 189,
+       "e": 235,
        "o": "llm"
       }
      ]
@@ -5270,14 +5742,14 @@
     ],
     "stream": false,
     "reasoning_effort": "none",
-    "temperature": 0.55,
+    "temperature": 0.75,
     "top_p": 0.9,
     "max_tokens": 700,
     "repeat_penalty": 1.04
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+   "prompt": "safe, masterpiece, best quality, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, blurry background, from above, floating hair, moonlight, sparkle",
    "negativePrompt": "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "creative",
@@ -5287,7 +5759,7 @@
    "dataRevision": "golden-revision",
    "autoScores": [],
    "tagLint": {
-    "checked": 8,
+    "checked": 14,
     "weakBelow": 50,
     "aliases": [
      {
@@ -5297,7 +5769,13 @@
     ],
     "artists": [],
     "escaped": [],
-    "unknown": [],
+    "unknown": [
+     "sidelighting",
+     "blurry background",
+     "floating hair",
+     "moonlight",
+     "sparkle"
+    ],
     "weak": [
      {
       "tag": "wet hair",
@@ -5307,7 +5785,7 @@
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+    "text": "safe, masterpiece, best quality, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, blurry background, from above, floating hair, moonlight, sparkle",
     "items": [
      {
       "s": 0,
@@ -5369,6 +5847,41 @@
       "s": 109,
       "e": 114,
       "o": "llm"
+     },
+     {
+      "s": 116,
+      "e": 128,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 130,
+      "e": 147,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 149,
+      "e": 159,
+      "o": "llm"
+     },
+     {
+      "s": 161,
+      "e": 174,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 176,
+      "e": 185,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 187,
+      "e": 194,
+      "o": "llm",
+      "l": "unknown"
      }
     ]
    },
@@ -5401,7 +5914,7 @@
     "subjectIds": [],
     "autoScores": [],
     "tagLint": {
-     "checked": 8,
+     "checked": 14,
      "weakBelow": 50,
      "aliases": [
       {
@@ -5411,7 +5924,13 @@
      ],
      "artists": [],
      "escaped": [],
-     "unknown": [],
+     "unknown": [
+      "sidelighting",
+      "blurry background",
+      "floating hair",
+      "moonlight",
+      "sparkle"
+     ],
      "weak": [
       {
        "tag": "wet hair",
@@ -5422,7 +5941,7 @@
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+     "text": "safe, masterpiece, best quality, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, blurry background, from above, floating hair, moonlight, sparkle",
      "items": [
       {
        "s": 0,
@@ -5484,6 +6003,41 @@
        "s": 109,
        "e": 114,
        "o": "llm"
+      },
+      {
+       "s": 116,
+       "e": 128,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 130,
+       "e": 147,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 149,
+       "e": 159,
+       "o": "llm"
+      },
+      {
+       "s": 161,
+       "e": 174,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 176,
+       "e": 185,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 187,
+       "e": 194,
+       "o": "llm",
+       "l": "unknown"
       }
      ]
     },
@@ -5519,7 +6073,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -5531,7 +6085,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 8,
+    "checked": 10,
     "weakBelow": 50,
     "aliases": [
      {
@@ -5541,7 +6095,10 @@
     ],
     "artists": [],
     "escaped": [],
-    "unknown": [],
+    "unknown": [
+     "sidelighting",
+     "sparkle"
+    ],
     "weak": [
      {
       "tag": "wet hair",
@@ -5551,7 +6108,7 @@
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
     "items": [
      {
       "s": 0,
@@ -5618,6 +6175,18 @@
       "s": 118,
       "e": 123,
       "o": "llm"
+     },
+     {
+      "s": 125,
+      "e": 137,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 139,
+      "e": 146,
+      "o": "llm",
+      "l": "unknown"
      }
     ]
    },
@@ -5652,7 +6221,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 8,
+     "checked": 10,
      "weakBelow": 50,
      "aliases": [
       {
@@ -5662,7 +6231,10 @@
      ],
      "artists": [],
      "escaped": [],
-     "unknown": [],
+     "unknown": [
+      "sidelighting",
+      "sparkle"
+     ],
      "weak": [
       {
        "tag": "wet hair",
@@ -5673,7 +6245,7 @@
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, rain, night, city, holding umbrella, wet hair, school uniform, smile, sidelighting, sparkle",
      "items": [
       {
        "s": 0,
@@ -5740,6 +6312,18 @@
        "s": 118,
        "e": 123,
        "o": "llm"
+      },
+      {
+       "s": 125,
+       "e": 137,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 139,
+       "e": 146,
+       "o": "llm",
+       "l": "unknown"
       }
      ]
     },
@@ -5775,7 +6359,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -5787,7 +6371,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 11,
+    "checked": 13,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -5795,13 +6379,15 @@
     "unknown": [
      "indoors",
      "holding cup",
-     "table"
+     "table",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -5948,7 +6534,19 @@
      },
      {
       "s": 307,
-      "e": 353,
+      "e": 319,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 321,
+      "e": 328,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 330,
+      "e": 376,
       "o": "llm"
      }
     ]
@@ -6007,7 +6605,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 11,
+     "checked": 13,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -6015,14 +6613,16 @@
      "unknown": [
       "indoors",
       "holding cup",
-      "table"
+      "table",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -6169,7 +6769,19 @@
       },
       {
        "s": 307,
-       "e": 353,
+       "e": 319,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 321,
+       "e": 328,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 330,
+       "e": 376,
        "o": "llm"
       }
      ]
@@ -6206,7 +6818,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -6218,7 +6830,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -6229,13 +6841,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -6345,7 +6959,19 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 219,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 221,
+      "e": 267,
       "o": "llm"
      }
     ]
@@ -6381,7 +7007,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -6392,14 +7018,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -6509,7 +7137,19 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 219,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 221,
+       "e": 267,
        "o": "llm"
       }
      ]
@@ -6546,7 +7186,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -6558,7 +7198,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -6569,13 +7209,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -6685,7 +7327,19 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 219,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 221,
+      "e": 267,
       "o": "llm"
      }
     ]
@@ -6721,7 +7375,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -6732,14 +7386,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -6849,7 +7505,19 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 219,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 221,
+       "e": 267,
        "o": "llm"
       }
      ]
@@ -6886,7 +7554,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -6898,7 +7566,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -6909,13 +7577,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -7025,7 +7695,19 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 219,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 221,
+      "e": 267,
       "o": "llm"
      }
     ]
@@ -7061,7 +7743,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -7072,14 +7754,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -7189,7 +7873,19 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 219,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 221,
+       "e": 267,
        "o": "llm"
       }
      ]
@@ -7229,7 +7925,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -7241,7 +7937,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 14,
+    "checked": 16,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -7252,13 +7948,15 @@
      "table",
      "brown hair",
      "long hair",
-     "horse ears"
+     "horse ears",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -7368,7 +8066,19 @@
      },
      {
       "s": 198,
-      "e": 244,
+      "e": 210,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 212,
+      "e": 219,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 221,
+      "e": 267,
       "o": "llm"
      }
     ]
@@ -7404,7 +8114,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 14,
+     "checked": 16,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -7415,14 +8125,16 @@
       "table",
       "brown hair",
       "long hair",
-      "horse ears"
+      "horse ears",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, brown hair, long hair, horse ears, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -7532,7 +8244,19 @@
       },
       {
        "s": 198,
-       "e": 244,
+       "e": 210,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 212,
+       "e": 219,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 221,
+       "e": 267,
        "o": "llm"
       }
      ]
@@ -7572,7 +8296,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -7584,7 +8308,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 11,
+    "checked": 13,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -7592,13 +8316,15 @@
     "unknown": [
      "indoors",
      "holding cup",
-     "table"
+     "table",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": true
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -7745,7 +8471,19 @@
      },
      {
       "s": 307,
-      "e": 353,
+      "e": 319,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 321,
+      "e": 328,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 330,
+      "e": 376,
       "o": "llm"
      }
     ]
@@ -7804,7 +8542,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 11,
+     "checked": 13,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -7812,14 +8550,16 @@
      "unknown": [
       "indoors",
       "holding cup",
-      "table"
+      "table",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": true
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, @wlop, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -7966,7 +8706,19 @@
       },
       {
        "s": 307,
-       "e": 353,
+       "e": 319,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 321,
+       "e": 328,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 330,
+       "e": 376,
        "o": "llm"
       }
      ]
@@ -8006,7 +8758,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -8018,7 +8770,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 10,
+    "checked": 12,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -8026,13 +8778,15 @@
     "unknown": [
      "indoors",
      "holding cup",
-     "table"
+     "table",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -8174,7 +8928,19 @@
      },
      {
       "s": 300,
-      "e": 346,
+      "e": 312,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 314,
+      "e": 321,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 323,
+      "e": 369,
       "o": "llm"
      }
     ]
@@ -8233,7 +8999,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 10,
+     "checked": 12,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -8241,14 +9007,16 @@
      "unknown": [
       "indoors",
       "holding cup",
-      "table"
+      "table",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": false
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -8390,7 +9158,19 @@
       },
       {
        "s": 300,
-       "e": 346,
+       "e": 312,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 314,
+       "e": 321,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 323,
+       "e": 369,
        "o": "llm"
       }
      ]
@@ -8434,7 +9214,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 2girls, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, masterpiece, best quality, score_7, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 2girls, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, masterpiece, best quality, score_7, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -8446,7 +9226,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 12,
+    "checked": 14,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -8456,13 +9236,15 @@
      "best quality",
      "indoors",
      "holding cup",
-     "table"
+     "table",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 2girls, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, masterpiece, best quality, score_7, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 2girls, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, masterpiece, best quality, score_7, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -8616,7 +9398,19 @@
      },
      {
       "s": 331,
-      "e": 377,
+      "e": 343,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 345,
+      "e": 352,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 354,
+      "e": 400,
       "o": "llm"
      }
     ]
@@ -8675,7 +9469,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 12,
+     "checked": 14,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -8685,14 +9479,16 @@
       "best quality",
       "indoors",
       "holding cup",
-      "table"
+      "table",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": false
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 2girls, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, masterpiece, best quality, score_7, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 2girls, gentildonna \\(umamusume\\), umamusume, brown hair, long hair, animal ears, horse ears, horse girl, horse tail, yellow eyes, hair ornament, tail, masterpiece, best quality, score_7, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -8846,7 +9642,19 @@
       },
       {
        "s": 331,
-       "e": 377,
+       "e": 343,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 345,
+       "e": 352,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 354,
+       "e": 400,
        "o": "llm"
       }
      ]
@@ -8890,7 +9698,7 @@
    }
   ],
   "result": {
-   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+   "prompt": "safe, masterpiece, best quality, score_7, 1girl, solo, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
    "negativePrompt": "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, extra fingers, nsfw, nude, naked, topless, lingerie, underwear, cleavage, sexual pose, suggestive, erotic, explicit",
    "safety": "sfw",
    "fidelity": "balanced",
@@ -8902,7 +9710,7 @@
     "score_7"
    ],
    "tagLint": {
-    "checked": 10,
+    "checked": 12,
     "weakBelow": 50,
     "aliases": [],
     "artists": [],
@@ -8910,13 +9718,15 @@
     "unknown": [
      "indoors",
      "holding cup",
-     "table"
+     "table",
+     "sidelighting",
+     "sparkle"
     ],
     "weak": [],
     "reordered": false
    },
    "promptSegments": {
-    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+    "text": "safe, masterpiece, best quality, score_7, 1girl, solo, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
     "items": [
      {
       "s": 0,
@@ -9003,7 +9813,19 @@
      },
      {
       "s": 156,
-      "e": 202,
+      "e": 168,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 170,
+      "e": 177,
+      "o": "llm",
+      "l": "unknown"
+     },
+     {
+      "s": 179,
+      "e": 225,
       "o": "llm"
      }
     ]
@@ -9039,7 +9861,7 @@
      "score_7"
     ],
     "tagLint": {
-     "checked": 10,
+     "checked": 12,
      "weakBelow": 50,
      "aliases": [],
      "artists": [],
@@ -9047,14 +9869,16 @@
      "unknown": [
       "indoors",
       "holding cup",
-      "table"
+      "table",
+      "sidelighting",
+      "sparkle"
      ],
      "weak": [],
      "reordered": false
     },
     "appearanceIssues": null,
     "promptSegments": {
-     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above. A soft afternoon light falls across the table.",
+     "text": "safe, masterpiece, best quality, score_7, 1girl, solo, sitting, cafe, indoors, window, looking outside, holding cup, coffee, coffee cup, table, from above, sidelighting, sparkle. A soft afternoon light falls across the table.",
      "items": [
       {
        "s": 0,
@@ -9141,7 +9965,19 @@
       },
       {
        "s": 156,
-       "e": 202,
+       "e": 168,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 170,
+       "e": 177,
+       "o": "llm",
+       "l": "unknown"
+      },
+      {
+       "s": 179,
+       "e": 225,
        "o": "llm"
       }
      ]

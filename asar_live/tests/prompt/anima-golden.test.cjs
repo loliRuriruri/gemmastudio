@@ -46,8 +46,10 @@ const { lookupTag, koreanDb, CASES } = require('./fixtures/anima-golden/cases.cj
 
 function runCase(source, testCase) {
   const bodies = [];
+  // main.js draws detail expansion with a random nonce per conversion; the record uses a fixed one.
+  const fixedCrypto = Object.assign(Object.create(crypto), { randomBytes: size => Buffer.alloc(size, 7) });
   const ctx = vm.createContext({
-    crypto, path, Buffer, AbortController, setTimeout, clearTimeout, JSON, Math, Date, Set, Map, Array, Object, String, Number, RegExp, Promise,
+    crypto: fixedCrypto, path, Buffer, AbortController, setTimeout, clearTimeout, JSON, Math, Date, Set, Map, Array, Object, String, Number, RegExp, Promise,
     settings: { creatorFcdbAppearance: false },
     PromptContract: contract, PromptExtractor,
     PromptParts: require(path.join(SRC, 'prompt-parts.js')),
