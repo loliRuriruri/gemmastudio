@@ -198,7 +198,7 @@
       });
       base = chosen.text;
     }
-    return PromptExtractor.safetyNegative(input.safety, base);
+    return PromptExtractor.safetyNegative(input.safety, base, input.request);
   }
 
   // A shared scene (RS sampler) compiled as Anima tags, with no subject of its own.
@@ -235,7 +235,7 @@
     // Detail expansion (balanced, creative): drawn with this conversion's nonce from what the prompt lacks, then
     // compiled with the writer's tags so it is ordered, linted and deduplicated like them.
     const details = typeof AnimaCompiler.proposeDetails === 'function'
-      ? AnimaCompiler.proposeDetails({ text: compiled.text, sourceText: input.request, fidelity: input.fidelity, profile: input.profileId, nonce: input.nonce })
+      ? AnimaCompiler.proposeDetails({ text: compiled.text, sourceText: input.request, fidelity: input.fidelity, profile: input.profileId, nonce: input.nonce, safety: safetyTag(input.safety) })
       : [];
     if (details.length) compiled = assemble([writerText, ...details].filter(Boolean).join(', '));
     const autoOrigins = new Set(['llm', 'profile', 'appearance']);
@@ -362,7 +362,7 @@
     return {
       ok: true,
       prompt: compiled.text,
-      negativePrompt: negative({ kind: r.kind, parsedNegative, fallbackNegative: fallbackNegative(r.profileId), profileId: r.profileId, safety: r.safety }),
+      negativePrompt: negative({ kind: r.kind, parsedNegative, fallbackNegative: fallbackNegative(r.profileId), profileId: r.profileId, safety: r.safety, request: r.request }),
       autoScores: compiled.autoScores,
       details: compiled.details,
       tagLint: compiled.tagLint,

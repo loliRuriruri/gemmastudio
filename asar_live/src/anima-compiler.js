@@ -348,7 +348,13 @@
   const LLM_FILLER = /^(?:detailed|anime|anime style|anime art|anime art style|anime illustration|illustration style|art style|ears|eyes|hair|face|body|skin|beautiful|stunning|aesthetic)$/i;
   const USER_PHOTO_REQUEST = /(?:실사|사진풍|포토|보케|아웃포커싱|피사계\s*심도|심도\s*얕|렌즈\s*플레어|색보정|컬러\s*그레이딩|필름\s*그레인|색수차|\b(?:photorealistic|hyperrealistic|dslr|bokeh|shallow depth of field|depth of field|lens flare|colou?r grading|film grain|chromatic aberration|raw photo)\b)/i;
   const LLM_PHOTO_NOISE = /^(?:(?:warm|cool|golden|cinematic|soft|subtle|natural|rich|vibrant|muted|dramatic)\s+)*(?:colou?r grading|shallow depth of field|depth of field|lens flare(?:\s+from\s+(?:the\s+)?sun)?|bokeh|film grain|chromatic aberration|photorealistic|hyperrealistic|dslr|raw photo)$/i;
-  const USER_MULTI_PEOPLE = /(?:둘이|둘이서|두\s*(?:사람|명|인물|소녀|소년)|세\s*(?:사람|명)|네\s*(?:사람|명)|다섯\s*(?:사람|명)|여러\s*(?:사람|명)|함께|같이|커플|\b(?:2girls|2boys|3girls|3boys|multiple[ _]girls|multiple[ _]boys|two\s+(?:characters|girls|boys|people))\b)/i;
+  const USER_MULTI_PEOPLE = /(?:둘이|둘이서|두\s*(?:사람|명|인물|소녀|소년)|세\s*(?:사람|명)|네\s*(?:사람|명)|다섯\s*(?:사람|명)|여러\s*(?:사람|명)|함께|같이|커플|(?:남자|남성|남친|남자친구|여자|여성|여친|여자친구|애인|연인|상대|파트너)\s*(?:와|과|랑|이랑|하고|한테|에게)|\b(?:2girls|2boys|3girls|3boys|multiple[ _]girls|multiple[ _]boys|two\s+(?:characters|girls|boys|people)|hetero|yuri|yaoi|with\s+(?:a\s+)?(?:man|boy|woman|girl|partner))\b)/i;
+  // A man named as the other person (남자와, 남성과, with a man): the prompt gets 1boy when the writer left it out.
+  const USER_MALE_PARTNER = /(?:남자|남성|남친|남자친구|아저씨|오빠)\s*(?:와|과|랑|이랑|하고|한테|에게)|\bwith\s+(?:a\s+)?(?:man|boy)\b/i;
+  // Nudity or a sexual act asked for; with an nsfw/explicit rating the writer's cover-ups are dropped unless asked.
+  const USER_BARE_REQUEST = /전신\s*누드|누드|전라|나체|알몸|벌거|옷\s*(?:을|를)?\s*(?:다\s*)?벗|탈의|섹스|성관계|성교|정상위|후배위|기승위|삽입|펠라|오럴|파이즈리|\b(?:nude|naked|sex|vaginal|anal|missionary|doggystyle|fellatio|paizuri|intercourse)\b/i;
+  const USER_COVER_REQUEST = /김이|김\s*(?:서린|오르|나는)|수증기|증기|안개|거품|비누|수건|타월|모자이크|검열|가림|\b(?:steam|mist|fog|foam|bubbles?|towel|censor\w*)\b/i;
+  const LLM_COVER = /\b(?:steam\w*|mist|misty|fog|foggy|foam|bubbles?|towel|censor\w*|light rays|god rays|sunbeams?|light beams?)\b/i;
 
   function normTagText(value) {
     return String(value || '')
@@ -545,6 +551,8 @@
     const rest = dropPreservedFragments(filteredPieces, mergedUserText);
 
     const allowPhotoTerms = USER_PHOTO_REQUEST.test(source.sourceText || '');
+    const adultRating = /^(?:nsfw|explicit)$/i.test(String(source.safety || ''));
+    const dropCovers = adultRating && USER_BARE_REQUEST.test(source.sourceText || '') && !USER_COVER_REQUEST.test(source.sourceText || '');
     const appearanceList = Array.isArray(source.appearance) ? source.appearance : [];
     const { exactKeys: appExact, bareCharKeys: appBare } = collectAppearanceDedupKeys(appearanceList);
     const hasAppearance = appExact.size > 0;
@@ -568,6 +576,7 @@
       const normNoPunct = normTagText(trimmed).replace(/[.!?]+$/, '').trim();
       if (!allowPhotoTerms && LLM_PHOTO_NOISE.test(normNoPunct)) continue;
       if (LLM_FILLER.test(normNoPunct)) continue;
+      if (dropCovers && LLM_COVER.test(normNoPunct)) continue;
       if (isAppearanceProseDebris(trimmed, hasAppearance)) continue;
       if (isProseSentencePiece(trimmed)) {
         llmProseParts.push(partsApi.part({
@@ -616,6 +625,10 @@
       const n = normTagText(item.text);
       if (ANIMA_MULTI_COUNT.test(n)) hasMultiCount = true;
       else if (ANIMA_SINGLE_COUNT.test(n)) singleCounts.add(n);
+    }
+    if (USER_MALE_PARTNER.test(source.sourceText || '') && !llmCountTags.some(item => /boys?$/.test(normTagText(item.text)))) {
+      llmCountTags.push(partsApi.part({ kind: 'tag', scope: 'scene', origin: 'llm', text: '1boy', canonicalTag: '1boy', sourceRef: 'count-guard' }));
+      singleCounts.add('1boy');
     }
     if (singleCounts.size > 1) hasMultiCount = true;
 
@@ -677,8 +690,12 @@
     ['day', /\b(?:day|daytime|morning|noon|afternoon|sunlight|blue sky|clear sky|sunny|daylight)\b/],
     ['indoor', /\b(?:indoors|room|bedroom|kitchen|bathroom|classroom|library|office|cafe|restaurant|bar|shop|hallway|corridor|church|stage|train interior|living room)\b/],
     ['outdoor', /\b(?:outdoors|street|road|alley|forest|beach|ocean|sea|field|park|mountain|garden|rooftop|city|river|lake|meadow|onsen|sky|shore)\b/],
-    ['wet', /\b(?:rain|raining|underwater|snow|snowing|fog|foggy|storm)\b/]
+    ['wet', /\b(?:rain|raining|underwater|snow|snowing|fog|foggy|storm)\b/],
+    ['water', /\b(?:onsen|bath|bathing|bathtub|bathroom|shower|showering|pool|hot spring|partially submerged|wading|swimming|wet)\b/],
+    ['sex', /\b(?:sex|vaginal|anal|missionary|doggystyle|cowgirl position|fellatio|paizuri|hetero)\b/]
   ];
+  // A bare body in the prompt; with an nsfw/explicit rating the details then show skin, not cover it.
+  const DETAIL_BARE = /\b(?:nude|naked|completely nude|topless|bottomless|nipples|pussy|sex|vaginal|anal|missionary|doggystyle|fellatio|paizuri)\b/;
   const DETAIL_STATED = {
     lighting: /\b(?:lighting|backlighting|backlit|sidelighting|sunlight|sunbeam|moonlight|candlelight|lamplight|spotlight|neon|glow|glowing|light rays|light particles|rim light|chiaroscuro|shadow|shade|silhouette|dappled)\b/,
     angle: /\b(?:from (?:above|below|side|behind)|dutch angle|pov|profile|upper body|lower body|cowboy shot|full body|portrait|close-up|wide shot|feet out of frame|head out of frame|straight-on|from outside|from inside)\b/,
@@ -700,9 +717,14 @@
     { slot: 'angle', tag: 'from above' },
     { slot: 'angle', tag: 'dutch angle', modes: ['creative'] },
     { slot: 'depth', tag: 'blurry background' },
-    { slot: 'depth', tag: 'blurry foreground', modes: ['creative'] },
-    { slot: 'accent', tag: 'light particles' },
-    { slot: 'accent', tag: 'sparkle' },
+    { slot: 'depth', tag: 'blurry foreground', modes: ['creative'], clothed: true },
+    { slot: 'accent', tag: 'light particles', clothed: true },
+    { slot: 'accent', tag: 'sparkle', clothed: true },
+    { slot: 'accent', tag: 'wet skin', needs: ['water'], bare: true },
+    { slot: 'accent', tag: 'water drop', needs: ['water'], bare: true },
+    { slot: 'accent', tag: 'shiny skin', bare: true },
+    { slot: 'accent', tag: 'sweat', needs: ['sex'], bare: true },
+    { slot: 'accent', tag: 'collarbone', bare: true },
     { slot: 'accent', tag: 'floating hair', avoid: ['indoor'] },
     { slot: 'accent', tag: 'wind', avoid: ['indoor', 'wet'] },
     { slot: 'accent', tag: 'glint' }
@@ -735,6 +757,7 @@
     const stated = new Set(Object.keys(DETAIL_STATED).filter(slot => DETAIL_STATED[slot].test(text)));
     if (stated.has('lighting')) stated.add('source');
     if (DETAIL_SOURCE_ANGLE.test(sourceText)) stated.add('angle');
+    const bare = /^(?:nsfw|explicit)$/i.test(String(source.safety || '')) && DETAIL_BARE.test(text);
     const isTurbo = /^turbo/.test(String(source.profile || ''));
     const slots = DETAIL_SLOTS[fidelity].slice(0, fidelity === 'creative' && isTurbo ? 4 : undefined);
     const rand = detailRandom(source.nonce);
@@ -744,6 +767,7 @@
       if (stated.has(slot)) continue;
       const options = DETAIL_CATALOG.filter(item => item.slot === slot && !taken.has(item.tag)
         && !(item.modes && !item.modes.includes(fidelity))
+        && !(item.bare && !bare) && !(item.clothed && bare)
         && !(item.avoid || []).some(name => scene.has(name))
         && (!item.needs || (item.any ? item.needs.some(name => scene.has(name)) : item.needs.every(name => scene.has(name))))
         && !new RegExp(`\\b${item.tag}\\b`).test(text));

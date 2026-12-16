@@ -240,14 +240,14 @@
       label: '성인 (NSFW)',
       hint: '성인 대상 노출·성적 표현 허용',
       animaTag: 'nsfw',
-      guidance: 'Adult rating enabled: nudity or sensual themes are permitted ONLY if the user explicitly requests them. For ordinary, clothed, or swimwear scenes, keep the scene faithful and natural without injecting unrequested nudity, sexualized posing, or anatomical focus.',
+      guidance: 'Adult rating. Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity, underwear or sensual content, write it plainly with standard Danbooru tags suited to the pose (for example completely nude, breasts, nipples, navel, cleavage, blush), not one vague word, and do not hide the body with steam, towels, foam, light rays or blur the request did not ask for. Never sexualize a character who is or looks like a minor.',
       negative: 'bad anatomy, extra limbs'
     },
     explicit: {
       label: '노골적 (Explicit)',
       hint: '노골적 성적 묘사 허용',
       animaTag: 'explicit',
-      guidance: 'Explicit adult rating enabled: describe explicit bodies or sexual acts directly ONLY when the user request explicitly asks for explicit content. Do NOT inject unrequested sexual acts, nudity, or coarse anatomical focus into everyday or non-sexual scenes; preserve full scene detail, lighting, and background quality.',
+      guidance: 'Explicit adult rating. Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity or a sexual act, write it directly with standard Danbooru tags: the body as that pose shows it (completely nude, breasts, nipples, pussy and so on), uncensored, and for a sexual act the act and position tags (sex, vaginal, missionary and so on) with a count tag for every participant (1girl, 1boy, hetero, yuri) and no solo. Do not hide anything with steam, towels, foam, light rays, blur or censor bars the request did not ask for. Never sexualize a character who is or looks like a minor.',
       negative: ''
     }
   };
@@ -321,15 +321,27 @@
   }
 
   // Merge the rating's negative terms into a model's negative prompt.
-  function safetyNegative(level, base) {
+  // Never left out of an nsfw or explicit negative prompt.
+  const ADULT_GUARD_NEGATIVE = ['loli', 'shota', 'child'];
+  // Explicit: no censoring (bars, mosaic, steam or objects over the body) unless the request asks for it.
+  const EXPLICIT_UNCENSOR_NEGATIVE = ['censored', 'mosaic censoring', 'bar censor', 'convenient censoring'];
+  const ASKS_CENSOR_RE = /검열|모자이크|censor/i;
+
+  function safetyNegative(level, base, request) {
     const preset = safetyLevels[safetyLevel(level)];
     const parts = String(base || '').split(',').map(item => item.trim()).filter(Boolean);
     if (safetyLevel(level) === 'sfw' || safetyLevel(level) === 'mild') {
       for (const term of preset.negative.split(',').map(item => item.trim()).filter(Boolean)) {
         if (!parts.some(existing => existing.toLowerCase() === term.toLowerCase())) parts.push(term);
       }
-    } else if (!parts.length) {
-      parts.push(preset.negative);
+    } else {
+      // nsfw/explicit: the rating's own terms when the writer gave none, and always the minor guard.
+      if (!parts.length && preset.negative) parts.push(...preset.negative.split(',').map(item => item.trim()));
+      const extra = safetyLevel(level) === 'explicit' && !ASKS_CENSOR_RE.test(String(request || ''))
+        ? [...EXPLICIT_UNCENSOR_NEGATIVE, ...ADULT_GUARD_NEGATIVE] : ADULT_GUARD_NEGATIVE;
+      for (const term of extra) {
+        if (!parts.some(existing => existing.toLowerCase() === term)) parts.push(term);
+      }
     }
     return parts.join(', ').slice(0, 4000);
   }
@@ -1090,9 +1102,18 @@
     return [...aliases];
   }
 
+  // A sexual act (섹스, 정상위, sex, ...) asks for bare bodies too, unless the request keeps clothes on.
+  const SEX_ACT_RE = /섹스|성관계|성교|정상위|후배위|기승위|삽입|펠라|오럴|파이즈리|대면좌위|\bsex\b|having\s+sex|intercourse|\bvaginal\b|\banal\b|missionary|doggystyle|cowgirl\s+position|fellatio|paizuri/i;
+  const KEEPS_CLOTHES_RE = /입은\s*채|입고|착의|옷\s*(?:을|를)?\s*입|clothed|wearing|with\s+clothes\s+on/i;
+
+  function requestsSexAct(text) {
+    return SEX_ACT_RE.test(String(text || ''));
+  }
+
   function requestsNoClothing(text) {
     const source = String(text || '');
     if (!source.trim()) return false;
+    if (requestsSexAct(source) && !KEEPS_CLOTHES_RE.test(source)) return true;
     const re = /전신\s*누드|전라|나체|알몸|벌거(?:벗|숭이)?|옷(?:을|를)?\s*(?:다\s*)?(?:벗|없)|옷\s*없이|무복|탈의|completely\s+nude|\bnude\b|\bnaked\b|\bunclothed\b|no\s+clothes|without\s+clothes|without\s+clothing/gi;
     for (const match of source.matchAll(re)) {
       const after = source.slice(match.index + match[0].length, match.index + match[0].length + 10);
@@ -1139,7 +1160,7 @@
 
   function traitsForPrompt(hit, slots) {
     return (Array.isArray(hit.traits) ? hit.traits : []).filter(trait => {
-      if (slots && slots.nude && appearanceIsClothing(trait)) return false;
+      if (slots && slots.nude && (appearanceIsClothing(trait) || trait === 'bare_shoulders')) return false;
       const slot = appearanceColorSlot(trait);
       const explicit = hit && Array.isArray(hit.explicitTraits) && hit.explicitTraits.indexOf(trait) !== -1;
       if (explicit) return true;
@@ -1560,7 +1581,7 @@
     MOSS_YUME_POLICY_REVISION, mossProfile, mossInstruction,
     appearanceExtractPrompt: APPEARANCE_EXTRACT_PROMPT,
     appearanceRule, expandAnimaAppearanceTraits, snapRefV3Instruction, snapRefV3WriterPrompt, parseCharacterList, traitsFromRelated, appearanceBlock,
-    requestsNoClothing, appearanceIsClothing, omitClothingTraits,
+    requestsNoClothing, requestsSexAct, appearanceIsClothing, omitClothingTraits, explicitAppearanceSlots, traitsForPrompt,
     buildCharacterIndex, pinnedCharacterTags, matchCharacterNames, matchCharacterOccurrences, confirmExtractedCharacters, mergeCharacterNames, stripGeneratedRsBackground, stabilizeAppearance, toDanbooruTag, displayName,
     adjustEmphasis, emphasisWeight, emphasisPhrase, promptWords, tokenBounds, artistSpan, emphasisBounds, artistQuery, artistInsert, artistWeight, artistSuggestions, appendArtists,
     tagQuery, tagSuggestions, appendTags, styleSuggestions, appendStyles

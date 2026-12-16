@@ -203,8 +203,10 @@ test('PromptExtractor Anima fidelity instructions differentiate strict/balanced/
 
 test('High-safety ratings map nsfw->nsfw and do not force sexual content onto ordinary scenes', () => {
   assert.equal(PromptExtractor.safetyLevels.nsfw.animaTag, 'nsfw');
-  assert.match(PromptExtractor.safetyLevels.nsfw.guidance, /ONLY if the user explicitly requests/i);
-  assert.match(PromptExtractor.safetyLevels.explicit.guidance, /Do NOT inject unrequested sexual acts/i);
+  for (const level of ['nsfw', 'explicit']) {
+    assert.match(PromptExtractor.safetyLevels[level].guidance, /add no nudity or sexual content the request does not ask for/i);
+    assert.match(PromptExtractor.safetyLevels[level].guidance, /Never sexualize a character who is or looks like a minor/i);
+  }
 
   const compiled = AnimaCompiler.assembleConvertedAnima({
     profile: 'turbo_b',
