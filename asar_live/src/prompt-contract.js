@@ -1249,6 +1249,8 @@
       translateEnabled: s.translateEnabled !== false,
       appearance: s.appearanceEnabled != null ? s.appearanceEnabled === true : s.appearance === true,
       fcdb: s.fcdb === true,
+      // Anima prompt grammar (tag / hybrid / natural); a record from before the option is hybrid.
+      animaDialect: target === 'anima' ? (['tag', 'natural'].includes(String(s.animaDialect || '').toLowerCase()) ? String(s.animaDialect).toLowerCase() : 'hybrid') : '',
       pinPolicyVersion: s.pinPolicyVersion == null ? 1 : Number(s.pinPolicyVersion),
       pinsKey: Array.isArray(s.pins) ? s.pins.slice().sort().join('|') : String(s.pinsKey || ''),
       writerIdentity: String(s.writerIdentity || ''),
@@ -1279,6 +1281,10 @@
     }
     if (prev.appearance !== next.appearance) add('appearance', `단부루 외형 자동 (${prev.appearance ? '켜짐' : '꺼짐'} → ${next.appearance ? '켜짐' : '꺼짐'})`);
     if (prev.fcdb !== next.fcdb) add('fcdb', `FCDB 보강 (${prev.fcdb ? '켜짐' : '꺼짐'} → ${next.fcdb ? '켜짐' : '꺼짐'})`);
+    if (prev.animaDialect !== next.animaDialect && prev.target === next.target) {
+      const name = { tag: '태그', hybrid: '혼합', natural: '자연어' };
+      add('animaDialect', `문법 (${name[prev.animaDialect] || prev.animaDialect} → ${name[next.animaDialect] || next.animaDialect})`);
+    }
     if (prev.pinPolicyVersion !== next.pinPolicyVersion) add('pinPolicyVersion', `고정 외 이름 찾기 정책 (${prev.pinPolicyVersion} → ${next.pinPolicyVersion})`);
     if (prev.pinsKey !== next.pinsKey) add('pins', '캐릭터 핀 목록 변경');
     if (prev.target !== next.target) add('target', `대상 모델 (${prev.target} → ${next.target})`);

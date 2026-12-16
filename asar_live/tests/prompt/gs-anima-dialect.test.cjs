@@ -57,3 +57,16 @@ test('the writer is told the grammar; an unknown grammar is hybrid', () => {
   assert.equal(Compiler.animaDialect('NATURAL'), 'natural');
   assert.equal(Compiler.animaDialect(''), 'hybrid');
 });
+
+test('changing the grammar makes the last Anima conversion stale; a record from before the option is hybrid', () => {
+  const Contract = require(path.resolve(__dirname, '..', '..', 'src', 'prompt-contract.js'));
+  const base = { kind: 'anima', safety: 'explicit', fidelity: 'creative', animaProfile: 'turbo_b', modelName: 'm', contextHash: 'c' };
+  const old = Contract.diffConversionConfigs(base, { ...base, animaDialect: 'hybrid' });
+  assert.equal(old.stale, false, 'an older record (no grammar) still fits hybrid');
+  const changed = Contract.diffConversionConfigs({ ...base, animaDialect: 'hybrid' }, { ...base, animaDialect: 'tag' });
+  assert.equal(changed.stale, true);
+  assert.deepEqual(changed.reasons, ['animaDialect']);
+  assert.match(changed.labels[0], /문법 \(혼합 → 태그\)/);
+  const other = { ...base, kind: 'qwen', animaProfile: '' };
+  assert.equal(Contract.diffConversionConfigs({ ...other, animaDialect: 'tag' }, { ...other, animaDialect: 'natural' }).stale, false, 'other models ignore it');
+});

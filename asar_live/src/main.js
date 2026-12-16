@@ -8895,6 +8895,7 @@ async function expandCreatorPrompt(payload = {}) {
       safety,
       fidelity,
       fcdb: settings.creatorFcdbAppearance === true,
+      animaDialect: kind === 'anima' ? animaDialect : '',
       pinPolicyVersion: payload.pinPolicyVersion == null ? 1 : Number(payload.pinPolicyVersion),
       pins: PromptExtractor.pinnedCharacterTags(request).map(item => item.tag),
       useRsSampler: payload.rsLayout === true || payload.rsScene === true || payload.useRsSampler === true,

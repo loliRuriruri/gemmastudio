@@ -3162,6 +3162,7 @@ function buildCreatorConversionConfig(kind, options = null, fallbackRecord = nul
     translateEnabled: state.settings?.creatorPromptTranslate !== false,
     appearance,
     fcdb: state.settings?.creatorFcdbAppearance === true,
+    animaDialect: kind === 'anima' ? (state.settings?.creatorAnimaDialect || 'hybrid') : '',
     pinPolicyVersion: creatorPinPolicyVersion(),
     pins,
     animaProfile,
@@ -3936,8 +3937,9 @@ function syncPromptConversionStatus() {
         : (FIDELITY_LABELS_KO[prev.fidelity] || prev.fidelity || '-');
       const curAppear = cur.appearance ? '외형 ON' : '외형 OFF';
       const prevAppear = prev.appearance ? '외형 ON' : '외형 OFF';
-      const curProfile = cur.modelProfile || cur.animaProfile || '';
-      const prevProfile = prev.modelProfile || prev.animaProfile || '';
+      const DIALECT_KO = { tag: '태그', hybrid: '혼합', natural: '자연어' };
+      const curProfile = [cur.modelProfile || cur.animaProfile || '', cur.animaDialect ? `문법 ${DIALECT_KO[cur.animaDialect] || cur.animaDialect}` : ''].filter(Boolean).join(' · ');
+      const prevProfile = [prev.modelProfile || prev.animaProfile || '', prev.animaDialect ? `문법 ${DIALECT_KO[prev.animaDialect] || prev.animaDialect}` : ''].filter(Boolean).join(' · ');
       const parts = [
         `현재: ${curSafety} · ${curFid} · ${curAppear}${curProfile ? ` · ${curProfile}` : ''}`,
         `마지막 변환: ${prevSafety} · ${prevFid} · ${prevAppear}${prevProfile ? ` · ${prevProfile}` : ''}`
@@ -10488,6 +10490,7 @@ async function startCreatorGeneration(control = {}) {
           pinPolicyVersion: creatorPinPolicyVersion(),
           pins: prePins,
           animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : '',
+          animaDialect: options.kind === 'anima' ? (state.settings?.creatorAnimaDialect || 'hybrid') : '',
           modelName: currentModelName,
           snapRefMode: activeSnapMode,
           snapRefAdapter: activeSnapAdapter,
