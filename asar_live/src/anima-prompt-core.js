@@ -311,8 +311,10 @@
     const { PromptExtractor } = libs();
     const r = resolve(input);
     const appearanceText = PromptExtractor.appearanceBlock(r.looks);
-    // characterTags: tags of characters the lookup named but found no looks for (its issues).
-    const named = r.looks.map(hit => hit && hit.tag).concat(Array.isArray(input.characterTags) ? input.characterTags : []).filter(Boolean);
+    // Characters the lookup found (even with the appearance block off, as main.js passes them) and characterTags:
+    // those it named but found no looks for (its issues).
+    const named = (Array.isArray(input.looks) ? input.looks : []).map(hit => hit && hit.tag)
+      .concat(Array.isArray(input.characterTags) ? input.characterTags : []).filter(Boolean);
     const koTagHintText = koreanHintText(r.request, r.kind, input.koreanHints, r.safety, named);
     const schema = animaSchema({
       profileId: r.profileId, mode: r.mode, snapRefV3Policy: r.snapRefV3Policy, snapRefMode: r.snapRefMode,
