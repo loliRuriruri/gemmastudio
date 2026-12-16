@@ -8580,6 +8580,12 @@ async function findCharacterAppearance(korean, appearanceOptions = {}) {
     successStore: () => getAppearanceSuccessStore(),
     catalogCharacter: tag => getPilotCatalog().characters.get(tag),
     fcdbEnabled: settings.creatorFcdbAppearance === true,
+    // With the Danbooru lookup down and nothing saved, the local fcdb looks, in tags the tag list knows.
+    fcdbFallback: true,
+    knownTag: tag => {
+      const lookup = typeof animaTagLookup === 'function' ? animaTagLookup() : undefined;
+      return typeof lookup !== 'function' || Boolean(lookup(tag));
+    },
     fcdbIndex: () => getFcdbAppearanceIndex(),
     fcdbLookup: (map, tag) => fcdbLookup(map, tag),
     referenceZones: typeof referenceZonesForPrompt === 'function' ? text => referenceZonesForPrompt(text) : null,

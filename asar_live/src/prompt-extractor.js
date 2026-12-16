@@ -1137,7 +1137,7 @@
   function omitClothingTraits(hits) {
     return (Array.isArray(hits) ? hits : []).map(hit => {
       if (!hit || !Array.isArray(hit.traits)) return hit;
-      const traits = hit.traits.filter(trait => !appearanceIsClothing(trait));
+      const traits = hit.traits.filter(trait => !appearanceIsClothing(trait) && trait !== 'bare_shoulders');
       return traits.length === hit.traits.length ? hit : { ...hit, traits };
     });
   }

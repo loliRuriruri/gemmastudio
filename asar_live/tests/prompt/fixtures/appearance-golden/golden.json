@@ -54,6 +54,10 @@
      "gentildonna_(umamusume)"
     ],
     [
+     "readSuccess",
+     "gentildonna"
+    ],
+    [
      "readUserEdit",
      "gentildonna_(umamusume)"
     ],
@@ -163,6 +167,10 @@
      "gentildonna_(umamusume)"
     ],
     [
+     "readSuccess",
+     "gentildonna"
+    ],
+    [
      "readUserEdit",
      "gentildonna_(umamusume)"
     ],
@@ -187,6 +195,10 @@
     [
      "readSuccess",
      "ganyu_(genshin_impact)"
+    ],
+    [
+     "readSuccess",
+     "ganyu"
     ],
     [
      "readUserEdit",
@@ -258,6 +270,10 @@
      "gentildonna_(umamusume)"
     ],
     [
+     "readSuccess",
+     "gentildonna"
+    ],
+    [
      "readUserEdit",
      "gentildonna_(umamusume)"
     ],
@@ -322,6 +338,10 @@
     [
      "readSuccess",
      "gentildonna_(umamusume)"
+    ],
+    [
+     "readSuccess",
+     "gentildonna"
     ],
     [
      "readUserEdit",
@@ -419,6 +439,10 @@
      "gentildonna_(umamusume)"
     ],
     [
+     "readSuccess",
+     "gentildonna"
+    ],
+    [
      "readUserEdit",
      "gentildonna_(umamusume)"
     ],
@@ -443,6 +467,10 @@
     [
      "readSuccess",
      "ganyu_(genshin_impact)"
+    ],
+    [
+     "readSuccess",
+     "ganyu"
     ],
     [
      "readUserEdit",
@@ -529,6 +557,10 @@
      "gentildonna_(umamusume)"
     ],
     [
+     "readSuccess",
+     "gentildonna"
+    ],
+    [
      "readUserEdit",
      "gentildonna_(umamusume)"
     ],
@@ -611,6 +643,10 @@
      "ganyu_(genshin_impact)"
     ],
     [
+     "readSuccess",
+     "ganyu"
+    ],
+    [
      "readUserEdit",
      "ganyu_(genshin_impact)"
     ],
@@ -672,6 +708,10 @@
      "gentildonna_(umamusume)"
     ],
     [
+     "readSuccess",
+     "gentildonna"
+    ],
+    [
      "readUserEdit",
      "gentildonna_(umamusume)"
     ],
@@ -730,6 +770,10 @@
     [
      "readSuccess",
      "gentildonna_(umamusume)"
+    ],
+    [
+     "readSuccess",
+     "gentildonna"
     ],
     [
      "readUserEdit",
@@ -832,6 +876,10 @@
     [
      "readSuccess",
      "gentildonna_(umamusume)"
+    ],
+    [
+     "readSuccess",
+     "gentildonna"
     ],
     [
      "readUserEdit",
@@ -1062,6 +1110,10 @@
      "ganyu_(genshin_impact)"
     ],
     [
+     "readSuccess",
+     "ganyu"
+    ],
+    [
      "readUserEdit",
      "ganyu_(genshin_impact)"
     ],
@@ -1134,6 +1186,10 @@
      "ganyu_(genshin_impact)"
     ],
     [
+     "readSuccess",
+     "ganyu"
+    ],
+    [
      "readUserEdit",
      "ganyu_(genshin_impact)"
     ]
@@ -1144,19 +1200,54 @@
    ]
   },
   "online-miss": {
-   "looks": [],
+   "looks": [
+    {
+     "tag": "ganyu_(genshin_impact)",
+     "subjectId": "s1",
+     "name": "Ganyu (Genshin Impact)",
+     "sourceName": "감우",
+     "sourceSpan": null,
+     "copyright": "",
+     "traits": [
+      "blue_hair",
+      "should_be_skipped"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "fcdb"
+      },
+      {
+       "tag": "should_be_skipped",
+       "source": "fcdb"
+      }
+     ],
+     "fcdbExcluded": [],
+     "fcdbOnly": true,
+     "constraintNotes": {
+      "keptDefault": false,
+      "excluded": [],
+      "unresolved": []
+     },
+     "explicitTraits": []
+    }
+   ],
    "issues": [
     {
      "tag": "ganyu_(genshin_impact)",
      "name": "Ganyu (Genshin Impact)",
      "reason": "rate-limited",
-     "fallback": "none"
+     "fallback": "fcdb"
     }
    ],
    "calls": [
     [
      "readSuccess",
      "ganyu_(genshin_impact)"
+    ],
+    [
+     "readSuccess",
+     "ganyu"
     ],
     [
      "readUserEdit",
@@ -1224,6 +1315,10 @@
      "ganyu_(genshin_impact)"
     ],
     [
+     "readSuccess",
+     "ganyu"
+    ],
+    [
      "readUserEdit",
      "ganyu_(genshin_impact)"
     ],
@@ -1283,6 +1378,10 @@
      "ganyu_(genshin_impact)"
     ],
     [
+     "readSuccess",
+     "ganyu"
+    ],
+    [
      "readUserEdit",
      "ganyu_(genshin_impact)"
     ],
@@ -1314,11 +1413,26 @@
     {
      "tag": "ganyu_(genshin_impact)",
      "subjectId": "s1",
-     "name": "감우",
+     "name": "Ganyu (Genshin Impact)",
      "sourceName": "감우",
      "sourceSpan": null,
-     "traits": [],
-     "unresolvedAppearance": true,
+     "copyright": "",
+     "traits": [
+      "blue_hair",
+      "should_be_skipped"
+     ],
+     "traitSources": [
+      {
+       "tag": "blue_hair",
+       "source": "fcdb"
+      },
+      {
+       "tag": "should_be_skipped",
+       "source": "fcdb"
+      }
+     ],
+     "fcdbExcluded": [],
+     "fcdbOnly": true,
      "constraintNotes": {
       "keptDefault": false,
       "excluded": [],
@@ -1347,19 +1461,23 @@
      "tag": "ganyu_(genshin_impact)",
      "name": "Ganyu (Genshin Impact)",
      "reason": "timeout",
-     "fallback": "none"
+     "fallback": "fcdb"
     },
     {
      "tag": "gentildonna_(umamusume)",
      "name": "Gentildonna (Umamusume)",
      "reason": "timeout",
-     "fallback": "none"
+     "fallback": "fcdb"
     }
    ],
    "calls": [
     [
      "readSuccess",
      "ganyu_(genshin_impact)"
+    ],
+    [
+     "readSuccess",
+     "ganyu"
     ],
     [
      "readUserEdit",
@@ -1377,6 +1495,10 @@
     [
      "readSuccess",
      "gentildonna_(umamusume)"
+    ],
+    [
+     "readSuccess",
+     "gentildonna"
     ],
     [
      "readUserEdit",
@@ -1420,6 +1542,10 @@
     [
      "readSuccess",
      "gentildonna_(umamusume)"
+    ],
+    [
+     "readSuccess",
+     "gentildonna"
     ],
     [
      "readUserEdit",
@@ -1489,6 +1615,10 @@
     [
      "readSuccess",
      "ganyu_(genshin_impact)"
+    ],
+    [
+     "readSuccess",
+     "ganyu"
     ],
     [
      "readUserEdit",
@@ -1570,6 +1700,10 @@
     [
      "readSuccess",
      "gentildonna_(umamusume)"
+    ],
+    [
+     "readSuccess",
+     "gentildonna"
     ],
     [
      "readUserEdit",
@@ -1730,6 +1864,10 @@
      "test_heroine_(original)"
     ],
     [
+     "readSuccess",
+     "test_heroine"
+    ],
+    [
      "readUserEdit",
      "test_heroine_(original)"
     ],
@@ -1760,8 +1898,7 @@
      "traits": [
       "blonde_hair",
       "tactical_sleeveless_tank_top",
-      "cargo_pants",
-      "abby_anderson"
+      "cargo_pants"
      ],
      "traitSources": [
       {
@@ -1774,10 +1911,6 @@
       },
       {
        "tag": "cargo_pants",
-       "source": "fcdb"
-      },
-      {
-       "tag": "abby_anderson",
        "source": "fcdb"
       }
      ],

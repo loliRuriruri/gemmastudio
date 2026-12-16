@@ -45,6 +45,7 @@ test('character-appearance-core reproduces the golden record without main.js or 
       successStore: () => s.store,
       catalogCharacter: tag => s.catalog.characters.get(tag),
       fcdbEnabled: testCase.fcdb === true,
+      fcdbFallback: true,  // as main.js passes it
       fcdbIndex: () => fcdb
     });
     const got = JSON.parse(JSON.stringify({ looks: sanitize(looks), issues: sanitize(options.issues || null), calls: sanitize(s.calls) }));

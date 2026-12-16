@@ -408,6 +408,8 @@
   //   successStore()             { readSuccess, readUserEdit, writeSuccess, writeFailure } (CharacterProfiles.AppearanceStore)
   //   catalogCharacter(tag)      pilot catalog profile { traits, works } or undefined
   //   fcdbEnabled, fcdbIndex()   fcdb on, and its map (addFcdbCsv)
+  //   fcdbFallback               fcdb only for a character the online lookup and the saved looks could not give
+  //   knownTag(tag)              true for a tag in the tag list: fcdb traits outside it (description words) are left out
   //   referenceZones, mergeAliasMentions, applyConstraints, fcdbLookup: override this module's own
   function withDefaults(io) {
     const given = io || {};
@@ -418,6 +420,8 @@
       successStore: typeof given.successStore === 'function' ? given.successStore : () => NO_STORE,
       catalogCharacter: typeof given.catalogCharacter === 'function' ? given.catalogCharacter : () => undefined,
       fcdbEnabled: given.fcdbEnabled === true,
+      fcdbFallback: given.fcdbFallback === true,
+      knownTag: typeof given.knownTag === 'function' ? given.knownTag : null,
       fcdbIndex: typeof given.fcdbIndex === 'function' ? given.fcdbIndex : () => new Map(),
       fcdbLookup: typeof given.fcdbLookup === 'function' ? given.fcdbLookup : fcdbLookup,
       referenceZones: given.referenceZones === undefined ? referenceZones : given.referenceZones,
@@ -487,7 +491,27 @@
     const looks = [];
     // GS-48: fcdb 보강이 켜져 있으면 로컬 DB 도 함께 쓴다.
     const useFcdb = io.fcdbEnabled === true;
-    const fcdb = useFcdb ? io.fcdbIndex() : null;
+    const fcdbFallback = useFcdb || io.fcdbFallback === true;
+    let fcdbMap = null;
+    const fcdb = () => fcdbMap || (fcdbMap = io.fcdbIndex());
+    // fcdb hair colours are its words ('light blue' -> light_blue_hair): not a tag, the first colour word that is.
+    const knownHair = trait => {
+      if (!io.knownTag || io.knownTag(trait) || !/_hair$/.test(trait)) return trait;
+      const word = trait.replace(/_hair$/, '').split('_').find(item => io.knownTag(`${item}_hair`));
+      return word ? `${word}_hair` : trait;
+    };
+    // (fcdb also lists the character's own bare name, 'furina': a name, not a look.)
+    const fcdbTraits = tag => [...new Set((io.fcdbLookup(fcdb(), tag) || []).map(knownHair))]
+      .filter(trait => (!io.knownTag || io.knownTag(trait)) && trait !== String(tag).replace(/_\([^()]*\)$/, ''));
+    // Saved looks, also under the bare name an older lookup kept them by (ganyu for ganyu_(genshin_impact)) when
+    // their work matches the tag's.
+    const readSaved = (store, tag) => {
+      const exact = store.readSuccess(tag);
+      const bare = String(tag).match(/^(.+?)_\(([^()]+)\)$/);
+      if (exact || !bare) return exact;
+      const older = store.readSuccess(bare[1]);
+      return older && String(older.copyright || '').toLowerCase() === bare[2].toLowerCase() ? older : null;
+    };
     for (const character of named.slice(0, Math.max(0, limit))) {
       if (!character.tag) {
         looks.push({
@@ -516,7 +540,7 @@
       }
       const known = index.byTag[character.tag];
       const store = io.successStore();
-      const saved = store.readSuccess(character.tag);
+      const saved = readSaved(store, character.tag);
       const userEdit = store.readUserEdit(character.tag);
       const csvProfile = io.catalogCharacter(character.tag);
       const localPlan = CharacterProfiles.resolveAppearanceTraits({
@@ -570,14 +594,14 @@
           tag: character.tag,
           name: known?.name || character.name || character.sourceName || character.tag,
           reason: appearanceLookupError,
-          fallback: hit ? 'saved' : (useFcdb ? 'fcdb' : 'none')
+          fallback: hit ? 'saved' : (fcdbFallback ? 'fcdb' : 'none')
         });
       }
       if (hit) {
         hit.subjectId = character.subjectId;
         // 단부루 결과가 빈약하면 fcdb 로 뒤를 채운다
         if (useFcdb) {
-          const merged = CharacterProfiles.mergeFcdbTraits(hit.traits || [], io.fcdbLookup(fcdb, hit.tag) || [], true);
+          const merged = CharacterProfiles.mergeFcdbTraits(hit.traits || [], fcdbTraits(hit.tag), true);
           if (merged.fcdbApplied) {
             hit.traits = merged.traits;
             hit.fcdbFilled = true;
@@ -586,9 +610,9 @@
           }
         }
         looks.push(hit);
-      } else if (useFcdb) {
+      } else if (fcdbFallback) {
         // 단부루 조회 실패(오프라인 등) → fcdb 만으로 만든다
-        const only = CharacterProfiles.mergeFcdbTraits([], io.fcdbLookup(fcdb, character.tag) || [], true);
+        const only = CharacterProfiles.mergeFcdbTraits([], fcdbTraits(character.tag), true);
         if (only.traits.length) {
           looks.push({
             tag: character.tag,
