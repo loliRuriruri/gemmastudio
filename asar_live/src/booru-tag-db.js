@@ -588,6 +588,28 @@ function createBooruTagDb(options = {}) {
       const [top, topPosts, all] = topOf(listed);
       return top === characterOf(entry.tag) && topPosts * 2 >= all && topOf(postsByCharacter.get(key) || new Map())[0] === top;
     };
+    // A keyword several general tags list: the tag whose own Korean name starts with it is the word's tag
+    // ('샤워' showering 샤워하기, 6.8K posts, not same-sex_bathing, 15K, that lists it too), and a word three or more of them list
+    // without one and with no tag holding half their posts ('배경' on tower, rooftop, hotel ...) is no tag's word.
+    const generalListers = new Map();  // word -> general tags listing it, most posts first
+    for (const entry of loaded.entries) {
+      if (!entry.koKeywords || POPULAR_NOISE_TAG_RE.test(entry.tag) || entry.category === 1 || isCharacter(entry)) continue;
+      for (const key of new Set(entry.koKeywords.map(keyOf))) {
+        if (!generalListers.has(key)) generalListers.set(key, []);
+        generalListers.get(key).push(entry);
+      }
+    }
+    const generalWordOwner = key => {
+      const listers = generalListers.get(key) || [];
+      if (listers.length < 2) return undefined;
+      const own = listers.find(item => keyOf(item.ko).startsWith(key));
+      // ...when it is not far rarer than the most used one ('웃음' stays smile, 4.4M posts, not laughing, 24K).
+      if (own && (Number(own.count) || 0) * 4 >= (Number(listers[0].count) || 0)) return own;
+      if (listers.length < 3) return undefined;
+      const posts = listers.map(item => Math.max(0, Number(item.count) || 0));
+      const all = posts.reduce((sum, value) => sum + value, 0);
+      return all > 0 && Math.max(...posts) * 2 < all ? null : undefined;
+    };
     const byTerm = new Map();
     for (const entry of loaded.entries) {
       if (!entry.koKeywords || !entry.koKeywords.length) continue;
@@ -598,6 +620,10 @@ function createBooruTagDb(options = {}) {
         const key = keyOf(term);
         if (key.length < 2 || !/[가-힣]/.test(key) || byTerm.has(key)) continue;
         if (character && KO_COMMON_WORDS_NOT_CHARACTERS.has(key)) continue;
+        if (!character) {
+          const owner = generalWordOwner(key);
+          if (owner === null || (owner && owner !== entry)) continue;
+        }
         if (sharedWord(key) && !(character ? ownNameOf(key, entry) : entry.category === 0 && ownName.includes(key))) continue;
         byTerm.set(key, entry);
       }

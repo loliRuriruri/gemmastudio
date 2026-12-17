@@ -1169,10 +1169,14 @@
     return SEX_ACT_RE.test(String(text || ''));
   }
 
+  const BATHING_RE = /샤워(?!\s*(?:기|실|부스|헤드|꼭지|커튼|룸))|목욕|입욕|반신욕|몸을\s*씻|\bshowering\b|\bbathing\b|\btak(?:e|es|ing)\s+a\s+(?:shower|bath)\b|\bin\s+the\s+(?:shower|bath(?:tub)?)\b/i;
   function requestsNoClothing(text) {
     const source = String(text || '');
     if (!source.trim()) return false;
     if (requestsSexAct(source) && !KEEPS_CLOTHES_RE.test(source)) return true;
+    // Someone showering or bathing has no outfit on: a character's usual clothes (gloves, pantyhose) are not drawn.
+    // The shower room, the shower head and bathing in a swimsuit are not that.
+    if (BATHING_RE.test(source) && !KEEPS_CLOTHES_RE.test(source)) return true;
     const re = /전신\s*누드|전라|나체|알몸|벌거(?:벗|숭이)?|옷(?:을|를)?\s*(?:다\s*)?(?:벗|없)|옷\s*없이|무복|탈의|completely\s+nude|\bnude\b|\bnaked\b|\bunclothed\b|no\s+clothes|without\s+clothes|without\s+clothing/gi;
     for (const match of source.matchAll(re)) {
       const after = source.slice(match.index + match[0].length, match.index + match[0].length + 10);

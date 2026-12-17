@@ -2991,7 +2991,7 @@
      },
      {
       "role": "user",
-      "content": "현재 생성 요청:\n@rella 화풍으로 비 오는 도시의 밤, 우산 든 소녀\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 화풍 → hana kazari (아티스트)\n- 도시 → city (실외 및 도시 환경)\n- 우산 → umbrella (도구 및 전자기기)\n- 소녀 → 1girl (인원수 및 관계)"
+      "content": "현재 생성 요청:\n@rella 화풍으로 비 오는 도시의 밤, 우산 든 소녀\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 도시 → city (실외 및 도시 환경)\n- 우산 → umbrella (도구 및 전자기기)\n- 소녀 → 1girl (인원수 및 관계)"
      }
     ],
     "stream": false,
@@ -4275,7 +4275,7 @@
      },
      {
       "role": "user",
-      "content": "현재 생성 요청:\n교복 입은 소녀가 비 오는 거리에서 우산을 듬\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 교복 → school uniform (제복 및 코스튬)\n- 소녀 → 1girl (인원수 및 관계)\n- 거리 → road (실외 및 도시 환경)\n- 우산 → umbrella (도구 및 전자기기)"
+      "content": "현재 생성 요청:\n교복 입은 소녀가 비 오는 거리에서 우산을 듬\n\nDanbooru tags for Korean words in this request (Use these Danbooru tags for those words. Do not add tags for words the request does not contain):\n- 교복 → school uniform (제복 및 코스튬)\n- 소녀 → 1girl (인원수 및 관계)\n- 거리 → street (실외 및 도시 환경)\n- 우산 → umbrella (도구 및 전자기기)"
      }
     ],
     "stream": false,
