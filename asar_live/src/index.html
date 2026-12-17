@@ -2481,6 +2481,14 @@ html[data-ui-density="compact"] .ccb-grid { gap: 5px 8px; }
 html[data-ui-density="compact"] .ccb-slot input { height: 27px; padding: 0 8px; border-radius: 7px; }
 html[data-ui-density="compact"] .ccb-actions button { height: 26px; padding: 0 9px; }
 html[data-ui-density="compact"] .ccb-card { padding: 7px 8px; gap: 5px; }
+/* Creator motion strip (creatorMotion in the renderer; Motion Prompt #239 #229 #264 #164 #255) */
+.creator-motion-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:32px;margin:6px 0 2px;padding:5px 8px;border:1px solid rgba(148,163,184,.16);border-radius:8px;background:rgba(2,6,23,.35);overflow:hidden}
+.creator-motion-strip[hidden]{display:none}
+.creator-motion-strip canvas{display:block;flex:0 0 auto}
+.creator-motion-strip canvas[hidden]{display:none}
+.creator-motion-strip .cm-stage{font-size:11px;font-weight:700;color:#cbd5e1;white-space:nowrap;min-width:56px}
+.creator-motion-strip .cm-seedwrap{margin-left:auto}
+@media (prefers-reduced-motion: reduce){.creator-motion-strip{display:none!important}}
 </style></head>
 <body>
   <div class="ambient-layer" id="ambientLayer" aria-hidden="true"></div>
@@ -3737,6 +3745,7 @@ html[data-ui-density="compact"] .ccb-card { padding: 7px 8px; gap: 5px; }
                 <div class="creator-job-status">
                   <div><span id="creatorJobStatus">대기 중</span><span class="creator-job-meter"><strong id="creatorJobPercent"></strong><small id="creatorJobElapsed"></small></span></div>
                   <progress id="creatorJobProgress" max="100" value="0"></progress>
+                  <div id="creatorMotionStrip" class="creator-motion-strip" hidden aria-hidden="true"></div>
                   <small id="creatorResultPath"></small>
                   <small id="creatorPreviewAlphaBadge" hidden></small>
                   <div id="creatorMingLayerStrip" class="creator-ming-layer-strip" hidden></div>

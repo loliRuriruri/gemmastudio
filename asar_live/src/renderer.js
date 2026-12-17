@@ -10012,6 +10012,7 @@ function applyCreatorGeneration(update = {}) {
   const percent = Math.max(0, Math.min(100, Number(update.percent) || 0));
   elements.creatorJobProgress.value = percent;
   elements.creatorJobPercent.textContent = percent ? `${percent}%` : '';
+  creatorMotion?.update({ state: update.state, percent, seed: update.seed, startedAt: state.creatorGenerationStartedAt });
   applyComicImageGeneration(update);
   applyComicAnimationGeneration(update);
   if (update.item) {
@@ -21170,3 +21171,185 @@ window.GemmaRendererHooks = {
     saveCreatorForm();
   }
 };
+
+// Motion Prompt #239 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#239
+// Motion Prompt #229 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#229
+// Motion Prompt #164 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#164
+// Motion Prompt #255 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#255
+// Motion Prompt #264 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#264
+//
+// A one-line strip under the Creator progress bar, the small form of Imagination Studio's live strip: the stages
+// (#239 chevrons), the steps done (#229 gauge, a CRT screen #264 before them), the time left (#164 countdown, "곧 완료"
+// once the estimate runs out) and the seed (#255 split-flap). Each draws in its element's own units and is scaled down;
+// the timings and easing are the elements'. Off under reduced motion.
+// var, not const: an update that lands before this line has run finds it undefined, not in its dead zone
+var creatorMotion = (() => {
+  const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const P = (t, a, b) => clamp((t - a) / (b - a));
+  const eIO = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const eOut = x => 1 - Math.pow(1 - x, 3);
+  const FONT = 'system-ui, "Segoe UI", "Malgun Gothic", sans-serif';
+  const MONO = 'Consolas, "SF Mono", Menlo, monospace';
+  const now = () => performance.now() / 1000;
+  const STAGES = ['프롬프트', '엔진 준비', '이미지 생성', '결과 정리'];
+  const STAGE_OF = { prompting: 0, starting: 1, preparing: 2, running: 2, finishing: 3 };
+  function canvas(w, h, scale, cls) {
+    const c = document.createElement('canvas'), r = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.round(w * r); c.height = Math.round(h * r); c.style.width = `${w}px`; c.style.height = `${h}px`; c.className = cls;
+    const k = c.getContext('2d'); k.scale(r * scale, r * scale);
+    return { c, k };
+  }
+  function rr(k, x, y, w, h, r) { k.beginPath(); k.moveTo(x + r, y); k.arcTo(x + w, y, x + w, y + h, r); k.arcTo(x + w, y + h, x, y + h, r); k.arcTo(x, y + h, x, y, r); k.arcTo(x, y, x + w, y, r); k.closePath(); }
+  function text(k, s, x, y, font, col, align = 'center') { k.font = font; k.fillStyle = col; k.textAlign = align; k.textBaseline = 'middle'; k.fillText(s, x, y); }
+
+  // #239: chevrons 104 × 74 (point 24, gap 6) slide in from 34 px left over 0.42 s, 0.3 s apart from 0.4 s (ease-out)
+  function chevrons(k, u, current) {
+    const n = 4, cw = 104, dp = 24, gp = 6, step = cw - dp + gp, ch = 74, ym = ch / 2, COL = ['#C9D8FB', '#C9D8FB', '#9DB8F6', '#2F6BEB'];
+    k.clearRect(0, 0, 400, 80);
+    for (let i = 0; i < n; i++) {
+      const t0 = 0.4 + i * 0.3, p = eOut(P(u, t0, t0 + 0.42));
+      if (p <= 0) continue;
+      const x = i * step - (1 - p) * 34;
+      k.globalAlpha = Math.min(1, p * 1.6) * (i <= current ? 1 : 0.32);
+      k.fillStyle = COL[i]; k.beginPath();
+      k.moveTo(x, 0); k.lineTo(x + cw - dp, 0); k.lineTo(x + cw, ym); k.lineTo(x + cw - dp, ch); k.lineTo(x, ch);
+      if (i > 0) k.lineTo(x + dp, ym);
+      k.closePath(); k.fill();
+      if (i === current) { k.lineWidth = 5; k.strokeStyle = '#fff'; k.stroke(); }
+      text(k, String(i + 1), x + (i > 0 ? dp : 0) / 2 + (cw - dp) / 2 + 4, ym + 1, `700 30px ${FONT}`, i === n - 1 ? '#fff' : '#3A3A3E');
+    }
+    k.globalAlpha = 1;
+  }
+  // #229: half circle radius 120, 30 thick, ticks every 10 %; the needle follows 1 − e^(−3.2t)·cos(7.5t) to each value
+  const gaugeAt = (g, t) => t < g.t0 ? g.from : g.from + (g.to - g.from) * (1 - Math.exp(-3.2 * (t - g.t0)) * Math.cos(7.5 * (t - g.t0)));
+  function gauge(k, f) {
+    const cx = 150, cy = 152, R = 120, T = 30;
+    k.clearRect(0, 0, 300, 200); k.lineCap = 'butt'; k.lineWidth = T;
+    k.strokeStyle = '#1e293b'; k.beginPath(); k.arc(cx, cy, R - T / 2, Math.PI, Math.PI * 2); k.stroke();
+    if (f > 0.002) { k.strokeStyle = '#3b82f6'; k.beginPath(); k.arc(cx, cy, R - T / 2, Math.PI, Math.PI + Math.PI * Math.min(1, f)); k.stroke(); }
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI + Math.PI * i / 10, r0 = R - T - 12, r1 = R - T - (i % 5 === 0 ? 24 : 18);
+      k.strokeStyle = '#64748b'; k.lineWidth = 5; k.beginPath(); k.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); k.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); k.stroke();
+    }
+    const a = Math.PI + Math.PI * clamp(f, 0, 1.08), L = R - 22, bw = 9, ca = Math.cos(a), sa = Math.sin(a);
+    k.fillStyle = '#e2e8f0'; k.beginPath();
+    k.moveTo(cx + ca * L, cy + sa * L); k.lineTo(cx - sa * bw, cy + ca * bw); k.lineTo(cx - ca * 12, cy - sa * 12); k.lineTo(cx + sa * bw, cy - ca * bw); k.closePath(); k.fill();
+    k.beginPath(); k.arc(cx, cy, 16, 0, 7); k.fill();
+  }
+  // #264: the screen before the steps start (text blue ±1.6 px, flicker 0.93–1, stripes and scanlines every 3 px, a rolling band)
+  function crt(k, u, word) {
+    const VW = 511, VH = 170, X = 16, Y = 12, SW = VW - 32, SH = VH - 24, ph = (Math.PI * 2 / 4.7) * u;
+    k.clearRect(0, 0, VW, VH); k.save(); rr(k, X, Y, SW, SH, 24); k.clip();
+    const sg = k.createRadialGradient(X + SW / 2, Y + SH / 2, 10, X + SW / 2, Y + SH / 2, SW * 0.6); sg.addColorStop(0, '#3A3A3E'); sg.addColorStop(1, '#1E1E21'); k.fillStyle = sg; k.fillRect(X, Y, SW, SH);
+    const flick = 0.93 + 0.07 * (0.5 + 0.5 * Math.sin(12 * ph));
+    const draw = (dx, col, al) => { k.save(); k.globalAlpha = al * flick; k.shadowColor = col; k.shadowBlur = 10; text(k, word, X + SW / 2 + dx, Y + SH / 2, `900 84px ${MONO}`, col); k.restore(); };
+    k.globalCompositeOperation = 'lighter'; draw(-1.6, '#2F6BEB', 0.9); draw(1.6, '#9DB8F6', 0.8); k.globalCompositeOperation = 'source-over'; draw(0, '#fff', 0.9);
+    const RGB = ['rgba(47,107,235,.1)', 'rgba(157,184,246,.06)', 'rgba(228,236,254,.05)'];
+    for (let x = X; x < X + SW; x += 3) for (let c = 0; c < 3; c++) { k.fillStyle = RGB[c]; k.fillRect(x + c, Y, 1, SH); }
+    k.fillStyle = 'rgba(0,0,0,.32)'; for (let y = Y; y < Y + SH; y += 3) k.fillRect(X, y + 2, SW, 1);
+    const by = Y - 40 + (SH + 80) * ((u % 4.7) / 4.7), band = k.createLinearGradient(0, by - 24, 0, by + 24);
+    band.addColorStop(0, 'rgba(255,255,255,0)'); band.addColorStop(0.5, 'rgba(255,255,255,.08)'); band.addColorStop(1, 'rgba(255,255,255,0)'); k.fillStyle = band; k.fillRect(X, by - 24, SW, 48);
+    const vg = k.createRadialGradient(X + SW / 2, Y + SH / 2, SH * 0.45, X + SW / 2, Y + SH / 2, SW * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.65)'); k.fillStyle = vg; k.fillRect(X, Y, SW, SH);
+    k.restore();
+  }
+  // #164: tiles 34 × 50 (radius 6); a changed digit slides up and out as the new one comes in from below over 0.32 s
+  function countdown(k, cd, t) {
+    const TW = 34, TH = 50, GW = 2 * TW + 4, SEP = 22, W = 2 * GW + SEP;
+    k.clearRect(0, 0, W, TH);
+    if (cd.soon) { k.fillStyle = '#FF5A34'; rr(k, 0, 0, W, TH, 8); k.fill(); text(k, '곧 완료', W / 2, TH / 2 + 1, `800 24px ${FONT}`, '#fff'); return; }
+    const fp = clamp((t - cd.t0) / 0.32);
+    for (let gi = 0; gi < 2; gi++) for (let j = 0; j < 2; j++) {
+      const p = gi * 2 + j, x = gi * (GW + SEP) + j * (TW + 4);
+      k.fillStyle = '#1E1E21'; rr(k, x, 0, TW, TH, 6); k.fill(); k.save(); rr(k, x, 0, TW, TH, 6); k.clip();
+      if (cd.was[p] !== cd.is[p] && fp < 1) { const o = eIO(fp) * TH; text(k, cd.was[p], x + TW / 2, TH / 2 + 1.5 - o, `800 32px ${FONT}`, '#fff'); text(k, cd.is[p], x + TW / 2, TH / 2 + 1.5 + TH - o, `800 32px ${FONT}`, '#fff'); }
+      else text(k, cd.is[p], x + TW / 2, TH / 2 + 1.5, `800 32px ${FONT}`, '#fff');
+      k.restore();
+    }
+    text(k, ':', GW + SEP / 2, TH / 2, `800 26px ${FONT}`, '#FF6A3D');
+  }
+  // #255: tiles 34 × 54 (radius 5) 4 px apart, letter i 0.045 s later, 3–5 flips of 0.09 s through other digits
+  function flapPlan(from, to) {
+    const len = Math.max(from.length, to.length), a = from.padStart(len, ' '), b = to.padStart(len, ' ');
+    return [...b].map((ch, i) => {
+      if (a[i] === ch) return [ch];
+      const n = 3 + ((i * 7 + ch.charCodeAt(0)) % 3), seq = [a[i]];
+      for (let s = 1; s < n; s++) seq.push(String((Number(ch) + 20 - n + s) % 10));
+      seq.push(ch); return seq;
+    });
+  }
+  function flap(k, plan, t) {
+    const FW = 34, FH = 54, mid = FH / 2;
+    k.clearRect(0, 0, plan.length * 38, FH);
+    plan.forEach((seq, i) => {
+      const x = i * 38, steps = seq.length - 1, local = Math.max(0, t - i * 0.045), at = Math.min(steps, Math.floor(local / 0.09));
+      const f = at >= steps ? 0 : (local - at * 0.09) / 0.09, cur = seq[at], nxt = seq[Math.min(steps, at + 1)];
+      const half = (c, top, sy, dark) => {
+        k.save(); k.beginPath(); k.rect(x, top ? 0 : mid, FW, mid); k.clip(); k.translate(0, mid); k.scale(1, Math.max(0.001, sy)); k.translate(0, -mid);
+        k.fillStyle = '#3A3A3E'; rr(k, x, 0, FW, FH, 5); k.fill(); if (c.trim()) text(k, c, x + FW / 2, mid + 1, `800 30px ${MONO}`, '#F4F3F0');
+        if (dark) { k.fillStyle = `rgba(0,0,0,${dark})`; k.fillRect(x, 0, FW, FH); }
+        k.restore();
+      };
+      if (f <= 0) { half(cur, true, 1, 0); half(cur, false, 1, 0); }
+      else { half(nxt, true, 1, 0); half(cur, false, 1, 0); if (f < 0.5) half(cur, true, 1 - f * 2, f * 0.7); else half(nxt, false, f * 2 - 1, (1 - f) * 0.7); }
+      k.fillStyle = '#1E1E21'; k.fillRect(x, mid - 0.75, FW, 1.5);
+    });
+  }
+
+  let strip = null, st = null, raf = 0, lastSeed = '';
+  try { lastSeed = localStorage.getItem('gemma_motion_last_seed') || ''; } catch {}
+  function build() {
+    const host = document.getElementById('creatorMotionStrip');
+    if (!host) return null;
+    const chev = canvas(98, 20, 20 / 74, 'cm-chev'), crtC = canvas(66, 22, 66 / 511, 'cm-crt'), gaugeC = canvas(48, 32, 0.16, 'cm-gauge');
+    const count = canvas(74, 22, 22 / 50, 'cm-count'), seedC = canvas(1, 1, 1, 'cm-seed');
+    const label = document.createElement('span'); label.className = 'cm-stage';
+    const seedWrap = document.createElement('span'); seedWrap.className = 'cm-seedwrap'; seedWrap.hidden = true; seedWrap.append(seedC.c);
+    host.replaceChildren(chev.c, label, crtC.c, gaugeC.c, count.c, seedWrap);
+    return { host, chev, crtC, gaugeC, count, seedC, seedWrap, label };
+  }
+  function frame() {
+    raf = 0;
+    if (!st || !strip || !strip.host.isConnected) return;
+    const t = now(), u = t - st.t0;
+    chevrons(strip.chev.k, Math.min(u, 1.8), st.stage);
+    strip.crtC.c.hidden = st.steps; strip.gaugeC.c.hidden = !st.steps;
+    if (st.steps) gauge(strip.gaugeC.k, gaugeAt(st.g, t)); else crt(strip.crtC.k, u % 4.7, st.stage < 2 ? 'WAIT' : 'LOAD');
+    strip.count.c.hidden = !st.cd;
+    if (st.cd) countdown(strip.count.k, st.cd, t);
+    if (st.flap) flap(strip.seedC.k, st.flap, t - st.flapT0);
+    raf = requestAnimationFrame(frame);
+  }
+  const mmss = s => { s = Math.max(0, Math.min(5999, Math.round(s))); return String(Math.floor(s / 60)).padStart(2, '0') + String(s % 60).padStart(2, '0'); };
+  function update({ state: phase, percent, seed, startedAt } = {}) {
+    const host = document.getElementById('creatorMotionStrip');
+    if (!host) return;
+    const live = ['prompting', 'starting', 'preparing', 'running', 'finishing'].includes(phase);
+    if (!live || reduced()) { host.hidden = true; st = null; if (raf) cancelAnimationFrame(raf); raf = 0; return; }
+    if (!st) { strip = build(); st = { t0: now(), stage: 0, steps: false, g: { from: 0, to: 0, t0: now() + 0.5 }, cd: null, flap: null }; }
+    host.hidden = false;
+    const t = now();
+    st.stage = STAGE_OF[phase] ?? 0;
+    strip.label.textContent = STAGES[st.stage];
+    const v = clamp((Number(percent) || 0) / 100);
+    st.steps = phase === 'running' || phase === 'finishing';
+    if (Math.abs(v - st.g.to) > 0.004) st.g = { from: gaugeAt(st.g, t), to: v, t0: Math.max(t, st.g.t0) };
+    // the time left from the time so far and the share done; past the estimate it says "곧 완료", not 00:00
+    const elapsed = startedAt ? (Date.now() - startedAt) / 1000 : 0;
+    if (st.steps && v >= 0.05 && elapsed > 0) {
+      const left = elapsed * (1 - v) / v, soon = left < 1 || v >= 0.99;
+      const is = soon ? '' : mmss(left);
+      if (!st.cd || st.cd.is !== is || st.cd.soon !== soon) st.cd = { was: st.cd && !st.cd.soon ? st.cd.is : is, is, soon, t0: t };
+    } else st.cd = null;
+    const s = Number.isSafeInteger(seed) && seed >= 0 ? String(seed) : '';
+    if (s && s !== st.seed) {
+      st.flap = flapPlan(lastSeed && lastSeed !== s ? lastSeed : s.replace(/\d/g, '0'), s); st.flapT0 = t; st.seed = s;
+      lastSeed = s; try { localStorage.setItem('gemma_motion_last_seed', s); } catch {}
+      const w = st.flap.length * 38, sc = 16 / 54, c = strip.seedC.c, r = Math.min(2, window.devicePixelRatio || 1);
+      c.width = Math.round(w * sc * r); c.height = Math.round(16 * r); c.style.width = `${Math.round(w * sc)}px`; c.style.height = '16px';
+      strip.seedC.k.setTransform(r * sc, 0, 0, r * sc, 0, 0); strip.seedWrap.hidden = false;
+    }
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+  return { update, _test: { flapPlan, mmss } };
+})();
