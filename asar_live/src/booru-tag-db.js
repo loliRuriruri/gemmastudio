@@ -588,9 +588,11 @@ function createBooruTagDb(options = {}) {
       const [top, topPosts, all] = topOf(listed);
       return top === characterOf(entry.tag) && topPosts * 2 >= all && topOf(postsByCharacter.get(key) || new Map())[0] === top;
     };
-    // A keyword several general tags list: the tag whose own Korean name starts with it is the word's tag
-    // ('샤워' showering 샤워하기, 6.8K posts, not same-sex_bathing, 15K, that lists it too), and a word three or more of them list
-    // without one and with no tag holding half their posts ('배경' on tower, rooftop, hotel ...) is no tag's word.
+    // A keyword several general tags list: the tag named exactly by it, with a tenth of the most used one's posts
+    // ('뻗친 머리' cowlick, not messy_hair), else the tag whose own name starts with it, with a quarter ('샤워'
+    // showering 샤워하기, 6.8K posts, not same-sex_bathing, 15K), is the word's tag. A word three or more of them
+    // list with none holding a third of their posts ('장난치기') is no tag's word, and so are the words that say what
+    // part a thing plays rather than the thing ('배경' in '해변을 배경으로' was tower).
     const generalListers = new Map();  // word -> general tags listing it, most posts first
     for (const entry of loaded.entries) {
       if (!entry.koKeywords || POPULAR_NOISE_TAG_RE.test(entry.tag) || entry.category === 1 || isCharacter(entry)) continue;
@@ -599,16 +601,21 @@ function createBooruTagDb(options = {}) {
         generalListers.get(key).push(entry);
       }
     }
+    const KO_GENERIC_ROLE_WORDS = new Set(['배경', '배경으로']);
     const generalWordOwner = key => {
+      if (KO_GENERIC_ROLE_WORDS.has(key)) return null;
       const listers = generalListers.get(key) || [];
       if (listers.length < 2) return undefined;
-      const own = listers.find(item => keyOf(item.ko).startsWith(key));
+      const top = Number(listers[0].count) || 0;
       // ...when it is not far rarer than the most used one ('웃음' stays smile, 4.4M posts, not laughing, 24K).
-      if (own && (Number(own.count) || 0) * 4 >= (Number(listers[0].count) || 0)) return own;
+      const exact = listers.find(item => keyOf(item.ko) === key);
+      if (exact && (Number(exact.count) || 0) * 10 >= top) return exact;
+      const own = listers.find(item => keyOf(item.ko).startsWith(key));
+      if (own && (Number(own.count) || 0) * 4 >= top) return own;
       if (listers.length < 3) return undefined;
       const posts = listers.map(item => Math.max(0, Number(item.count) || 0));
       const all = posts.reduce((sum, value) => sum + value, 0);
-      return all > 0 && Math.max(...posts) * 2 < all ? null : undefined;
+      return all > 0 && Math.max(...posts) * 3 < all ? null : undefined;
     };
     const byTerm = new Map();
     for (const entry of loaded.entries) {

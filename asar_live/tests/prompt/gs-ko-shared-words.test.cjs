@@ -17,8 +17,11 @@ test('샤워 is showering (its own name 샤워하기), not same-sex_bathing that
   assert.deepEqual(hints('교실을 배경으로 소녀가 책을 읽는다'), ['교실:classroom', '소녀:1girl']);
 });
 
-test('a word one tag holds most of stays that tag', () => {
+test('a word one tag holds most of stays that tag; a tag named exactly by it wins', () => {
   assert.ok(hints('이어링을 한 소녀').includes('이어링:earrings'));
+  assert.ok(hints('휴대폰을 든 소녀').includes('휴대폰:phone'), 'phone holds over a third of 휴대폰');
+  assert.deepEqual(hints('뻗친 머리'), ['뻗친 머리:cowlick']);
+  assert.deepEqual(hints('소녀가 웃음'), ['소녀:1girl', '웃음:smile'], 'laughing (웃음) is far rarer than smile');
   assert.ok(hints('샤워실에서 샤워기를 들고 있는 소녀').includes('샤워기:shower_head'));
 });
 
