@@ -1030,6 +1030,7 @@ function readSettings() {
         try { fs.writeFileSync(settingsFile, JSON.stringify(merged, null, 2), 'utf8'); } catch {}
       }
     }
+    merged.creatorAnimaDialect = ['tag', 'hybrid', 'natural'].includes(merged.creatorAnimaDialect) ? merged.creatorAnimaDialect : 'hybrid';
     return merged;
   } catch {
     return { ...defaults };
@@ -1122,6 +1123,8 @@ function saveSettings(next, opts = {}) {
   const clickCandidate = payload.viewerClickAction !== undefined ? payload.viewerClickAction : settings.viewerClickAction;
   clean.viewerClickAction = ['internal', 'system', 'external'].includes(clickCandidate) ? clickCandidate : 'internal';
   clean.viewerExternalApp = String(payload.viewerExternalApp !== undefined ? payload.viewerExternalApp : (settings.viewerExternalApp || '')).trim();
+  const dialectCandidate = payload.creatorAnimaDialect !== undefined ? payload.creatorAnimaDialect : settings.creatorAnimaDialect;
+  clean.creatorAnimaDialect = ['tag', 'hybrid', 'natural'].includes(dialectCandidate) ? dialectCandidate : 'hybrid';
   settings = clean;
   fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2), 'utf8');
   if (typeof scheduleSnapRefAutoCheck === 'function') scheduleSnapRefAutoCheck();
@@ -9174,7 +9177,7 @@ async function expandCreatorPrompt(payload = {}) {
         body: JSON.stringify({
           model: writerIdentity || await gs20ActiveModel(),
           messages: [
-            { role: 'system', content: AnimaPromptCore.systemPrompt({ kind, schema: schemas[kind], safety, fidelity, profileId: animaProfile.id, snapRefMode, mingFormat, rsLayout, rsSceneOnly, appearanceText, attempt }) },
+            { role: 'system', content: AnimaPromptCore.systemPrompt({ kind, schema: schemas[kind], safety, fidelity, profileId: animaProfile.id, dialect: kind === 'anima' ? animaDialect : '', snapRefMode, mingFormat, rsLayout, rsSceneOnly, appearanceText, attempt }) },
             ...AnimaPromptCore.userMessages({ context, request, appearanceText, koTagHintText })
           ],
           ...AnimaPromptCore.requestOptions({ kind, mingFormat, attempt, fidelity })
@@ -9845,8 +9848,123 @@ ipcMain.handle('comic:cancel-director', () => {
   comicDirectorAbortController.abort();
   return { ok: true };
 });
+function parseConceptBuilderJson(rawText) {
+  const raw = String(rawText || '').trim();
+  if (!raw) return null;
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidates = [raw];
+  if (fenced && fenced[1]) candidates.push(fenced[1].trim());
+  const firstBrace = raw.indexOf('{');
+  const lastBrace = raw.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) candidates.push(raw.slice(firstBrace, lastBrace + 1));
+  for (const text of candidates) {
+    try {
+      const obj = JSON.parse(text);
+      if (obj && Array.isArray(obj.candidates)) return obj;
+    } catch {}
+  }
+  return null;
+}
+
+async function buildCreatorConceptCandidates(payload = {}) {
+  const keys = ['character', 'outfit', 'expression', 'pose', 'background', 'mood'];
+  const labels = {
+    character: '등장인물',
+    outfit: '복장',
+    expression: '표정',
+    pose: '자세',
+    background: '배경',
+    mood: '분위기'
+  };
+  const rawSlots = payload.slots && typeof payload.slots === 'object' ? payload.slots : {};
+  const cleanSlots = {};
+  for (const key of keys) cleanSlots[key] = String(rawSlots[key] || '').trim().slice(0, 300);
+  const kind = ['video', 'real', 'anima', 'qwen', 'moss', 'ming'].includes(payload.kind) ? payload.kind : 'anima';
+  const safety = PromptExtractor.safetyLevel(payload.safety || settings.creatorSafetyLevel);
+  const count = clampInt(payload.count ?? 3, 1, 4);
+
+  let writerModel = '';
+  try { writerModel = await gs20ActiveModel(); } catch { writerModel = ''; }
+  if (!writerModel && typeof REMOTE_INFERENCE !== 'undefined' && REMOTE_INFERENCE) {
+    return { ok: false, error: 'DGX Spark LLM이 연결되어 있지 않습니다.' };
+  }
+
+  const safetyNotes = {
+    sfw: '전체이용가(SFW): 노출이나 성적 묘사를 넣지 마세요.',
+    mild: '약한 노출(Sensitive): 수영복 등 가벼운 노출은 가능하지만 누드나 성적 행위는 넣지 마세요.',
+    nsfw: '성인(NSFW): 입력 칸의 성인/노출 의도를 자연스럽게 살리되 미성년자 대상 성적 묘사는 절대 금지합니다.',
+    explicit: '노골적(Explicit): 입력 칸이 노골적 성인/누드 장면이면 회피하지 말고 직접 묘사하되 미성년자 대상 성적 묘사는 절대 금지합니다.'
+  };
+  const lockedLines = keys.filter(k => cleanSlots[k]).map(k => `- ${k} (${labels[k]} · 고정): ${cleanSlots[k]}`);
+  const emptyLines = keys.filter(k => !cleanSlots[k]).map(k => `- ${k} (${labels[k]} · 비어 있음): 채워 주세요`);
+  const systemMsg = [
+    `당신은 ${kind} 이미지/영상 생성을 위한 한국어 장면 컨셉 빌더입니다.`,
+    `반드시 유효한 JSON 객체 하나만 출력하세요: {"candidates":[{"character":"...","outfit":"...","expression":"...","pose":"...","background":"...","mood":"...","summary":"..."}]}`,
+    `후보는 서로 구도·표정·배경·분위기가 뚜렷이 다른 ${count}개를 만드세요.`,
+    '규칙:',
+    '1) 고정(값이 있는) 칸은 한 글자도 바꾸거나 빼지 말고 그대로 복사하세요.',
+    '2) 비어 있는 칸만 고정된 칸과 어울리는 구체적이고 자연스러운 한국어 구절(짧고 명확하게)로 채우세요.',
+    '3) summary는 6개 칸을 모두 반영해 프롬프트 변환기에 바로 넣을 수 있는 자연스러운 한국어 1문장입니다.',
+    `4) 수위 기준 — ${safetyNotes[safety] || safetyNotes.sfw}`,
+    '5) 설명이나 마크다운은 쓰지 마세요.'
+  ].join('\n');
+  const userMsg = [
+    lockedLines.length ? `고정된 칸:\n${lockedLines.join('\n')}` : '고정된 칸: 없음 (전체 장면을 자유롭게 제안)',
+    emptyLines.length ? `\n채울 칸:\n${emptyLines.join('\n')}` : '\n채울 칸: 없음 (고정된 칸 조합으로 자연스러운 summary만 3가지 뉘앙스로 작성)'
+  ].join('\n');
+
+  const aborter = new AbortController();
+  const timeout = setTimeout(() => aborter.abort(), 35000);
+  try {
+    const response = await fetch(`http://${SERVER_HOST}:${SERVER_PORT}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: writerModel,
+        messages: [
+          { role: 'system', content: systemMsg },
+          { role: 'user', content: userMsg }
+        ],
+        stream: false,
+        reasoning_effort: 'none',
+        temperature: 0.78,
+        top_p: 0.9,
+        max_tokens: 1200,
+        repeat_penalty: 1.04
+      }),
+      signal: aborter.signal
+    });
+    if (!response.ok) return { ok: false, error: `LLM 응답 오류 (HTTP ${response.status})` };
+    const body = await response.json();
+    const content = String(body?.choices?.[0]?.message?.content || '');
+    const parsed = parseConceptBuilderJson(content);
+    if (!parsed || !parsed.candidates.length) {
+      return { ok: false, error: '후보 JSON을 해석하지 못했습니다. 다시 시도해 주세요.' };
+    }
+    const normalized = parsed.candidates.slice(0, count).map(rawItem => {
+      const item = rawItem && typeof rawItem === 'object' ? rawItem : {};
+      const out = {};
+      for (const key of keys) {
+        out[key] = cleanSlots[key] ? cleanSlots[key] : String(item[key] || '').trim().slice(0, 300);
+      }
+      const fallbackSummary = keys.map(k => out[k]).filter(Boolean).join(', ');
+      const rawSummary = String(item.summary || '').trim().slice(0, 600);
+      const lockedMissing = keys.some(k => cleanSlots[k] && !rawSummary.includes(cleanSlots[k]));
+      out.summary = (!rawSummary || lockedMissing) ? fallbackSummary : rawSummary;
+      return out;
+    });
+    return { ok: true, candidates: normalized };
+  } catch (error) {
+    const msg = error && error.name === 'AbortError' ? '요청 시간이 초과되었습니다.' : (error?.message || String(error));
+    return { ok: false, error: msg };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 ipcMain.handle('creator:route', (_, payload) => routeCreatorRequest(payload || {}));
 ipcMain.handle('creator:expand-prompt', (_, payload) => expandCreatorPrompt(payload || {}));
+ipcMain.handle('creator:concept-build', (_, payload) => buildCreatorConceptCandidates(payload || {}));
 ipcMain.handle('danbooru:artists', (_, query) => searchDanbooruArtists(query));
 ipcMain.handle('danbooru:tags', (_, query) => searchDanbooruTags(query));
 ipcMain.handle('danbooru:styles', (_, query) => searchDanbooruStyles(query));

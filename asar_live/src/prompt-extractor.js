@@ -257,8 +257,15 @@
   }
 
   // Text appended to the system instruction for the chosen rating.
-  function safetyInstruction(level) {
-    const preset = safetyLevels[safetyLevel(level)];
+  function safetyInstruction(level, dialect = '') {
+    const resolved = safetyLevel(level);
+    const preset = safetyLevels[resolved];
+    if (String(dialect || '').toLowerCase() === 'natural' && (resolved === 'nsfw' || resolved === 'explicit')) {
+      if (resolved === 'nsfw') {
+        return ' CONTENT RATING: 성인 (NSFW). Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity, underwear or sensual content, describe it plainly in clear natural English sentences suited to the pose (nudity, bare breasts, nipples, navel, cleavage, blush and so on), not vague euphemisms, and do not hide the body with steam, towels, foam, light rays or blur the request did not ask for. Never sexualize a character who is or looks like a minor.';
+      }
+      return ' CONTENT RATING: 노골적 (Explicit). Stay faithful to ordinary or clothed scenes: add no nudity or sexual content the request does not ask for. When the request asks for nudity or a sexual act, describe it directly in plain natural English sentences: the body as that pose shows it (completely nude, bare breasts, nipples, pussy and so on), uncensored, and for a sexual act state the participants, act and position clearly without hiding anything behind steam, towels, foam, light rays, blur or censor bars the request did not ask for. Never sexualize a character who is or looks like a minor.';
+    }
     return ` CONTENT RATING: ${preset.label}. ${preset.guidance}`;
   }
 
@@ -303,18 +310,37 @@
     return ` ${fidelityLevels[fidelityLevel(level)].guidance}`;
   }
 
-  function animaFidelityInstruction(level, profileId) {
+  function animaFidelityInstruction(level, profileId, dialect = '') {
     const resolved = fidelityLevel(level);
     const profile = animaProfile(profileId);
     const isTurbo = profile.id === 'turbo' || profile.id === 'turbo_b';
+    const d = ['tag', 'hybrid', 'natural'].includes(String(dialect || '').toLowerCase())
+      ? String(dialect).toLowerCase()
+      : '';
+    if (d === 'natural') {
+      if (resolved === 'strict') {
+        return ' FIDELITY: STRICT (ANIMA NATURAL). Describe only what the user actually asked for in 1 to 2 concise plain English sentences. Do not invent unrequested props, animals, weather, or camera effects. Do not output comma-separated tag lists.';
+      }
+      if (resolved === 'balanced') {
+        return ' FIDELITY: BALANCED (ANIMA NATURAL). Write 1 to 2 clear, natural English sentences covering every user-stated fact first with modest scene-consistent lighting and atmosphere. Avoid unrelated props or photorealistic camera/grading buzzwords. Do not output comma-separated tag lists.';
+      }
+      return ' FIDELITY: CREATIVE (ANIMA NATURAL). Write 2 to 3 vivid, natural English sentences that preserve every user-stated fact while actively enriching spatial composition, lighting, textures, and mood. Avoid photorealistic blur/grading/lens buzzwords (shallow depth of field, lens flare, bokeh, color grading, film grain, DSLR) and random clutter. Do not output comma-separated tag lists.';
+    }
     if (resolved === 'strict') {
       return ' FIDELITY: STRICT (ANIMA). Describe only what the user actually asked for using canonical lowercase Danbooru tags (spaces instead of underscores; only score_* keeps underscores). Output NO prose sentences and NO unrequested props, animals, weather, lighting, mood, or camera effects. Enforce order: [safety/quality] -> [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting].';
     }
     if (resolved === 'balanced') {
       return ' FIDELITY: BALANCED (ANIMA). Put every user-stated fact first as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/action] -> [setting]. Add at most 3 to 5 scene-consistent anime presentation tags (sky, sunlight, expression, framing). Forbid unrelated props, animals, or photorealistic camera/grading terms (color grading, shallow depth of field, lens flare, bokeh, film grain, DSLR, photorealistic).'
+        + (d === 'tag' ? ' Output Danbooru tags ONLY (NO prose sentences or multi-word natural-language clauses).' : '')
         + (isTurbo ? ' Keep the Turbo prompt compact (~14 to 22 concise tags, zero filler prose).' : '');
     }
+    if (d === 'tag') {
+      return ' FIDELITY: CREATIVE (ANIMA TAGS ONLY). Use crisp, high-density canonical lowercase Danbooru tags ONLY (NO prose sentences or multi-word natural-language clauses). Put tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, expression, composition tags], ~18 to 26 focused anime tags total. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random clutter or animals, and NO repeating verified character hair/eye/ear/tail traits.';
+    }
     if (isTurbo) {
+      if (d === 'hybrid') {
+        return ' FIDELITY: CREATIVE (ANIMA TURBO HYBRID). Put core facts and scene tags first as compact lowercase Danbooru tags (~16 to 24 tags) in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [pose/props] -> [setting, lighting, mood], then optionally append at most 1 brief plain English sentence ONLY for spatial relation or mood tags cannot convey. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random clutter or animals, and NO repeating verified character hair/eye/ear/tail traits.';
+      }
       return ' FIDELITY: CREATIVE (ANIMA TURBO COMPACT TAGS). Use crisp, high-density canonical lowercase Danbooru tags ONLY (NO long English prose sentences, because Turbo 8-step CFG=1 loses sharpness with long prose). Put tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, expression, composition tags], ~18 to 26 focused anime tags total. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random clutter or animals, and NO repeating verified character hair/eye/ear/tail traits.';
     }
     return ' FIDELITY: CREATIVE (ANIMA TAG-FIRST HYBRID). Start with all core user facts as canonical lowercase Danbooru tags in exact order: [count + solo if single person] -> [character, series] -> [clothing] -> [specific pose and directly natural props, e.g. lying on back, beach towel] -> [setting, sky, lighting, mood tags]. After the comma-separated tags, append 1 to 2 concise vivid English sentences describing spatial composition, lighting, and atmosphere. Hard bans unless explicitly requested by user: NO photorealistic blur/grading/lens buzzwords (color grading, warm golden color grading, shallow depth of field, lens flare, bokeh, film grain, chromatic aberration, DSLR, raw photo), NO random distracting clutter or animals (e.g. circling seagulls, extra unrequested people/animals), and NO repeating character hair/eye/ear/tail traits in prose when a Danbooru appearance block is supplied.';
@@ -539,7 +565,10 @@
     return String(tag || '').replace(/_/g, ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase());
   }
 
-  function appearanceRule(kind = '') {
+  function appearanceRule(kind = '', dialect = '') {
+    if (kind === 'anima' && String(dialect || '').toLowerCase() === 'natural') {
+      return ' 단부루 외형 블록은 캐릭터마다 따로입니다. 자연어 문법에서는 각 캐릭터의 이름·작품과 외형 블록의 머리·눈·귀·뿔·꼬리 특징을 영어 문장 안에 자연스럽게 녹여 쓰세요. 원문이 머리·눈·옷을 명시적으로 바꾸면 그 변경을 따르고, 전신 누드·나체·알몸·옷 없음·착의 없는 성행위이면 의상·속옷·양말·신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 묶음 표기는 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다.';
+    }
     const base = ' 단부루 외형 블록은 캐릭터마다 따로입니다. 이 규칙은 충실도 설정과 상관없이 적용됩니다. 머리, 눈, 옷 태그를 프롬프트에 직접 쓰지 마세요. 변환 뒤에 캐릭터별로 붙여 줍니다. 이름을 앞에 모아 두고 특징을 뒤에 몰지 마세요. "이름 with 특징, 특징"처럼 쉼표 때문에 특징이 다른 사람에게 붙는 문장도 쓰지 마세요. 원문이 머리, 눈, 옷을 명시적으로 바꾸면 그 변경만 장면 설명에 쓰세요. 원문이 전신 누드, 나체, 알몸, 옷 없음이면 의상, 속옷, 양말, 신발을 묘사하지 마세요. 원문에 « »로 묶인 태그가 있으면 그 캐릭터만 쓰고, 같은 이름의 다른 작품으로 바꾸지 마세요. 그 묶음 표기는 결과 문장에 복사하지 마세요. 표정, 시선, 구도, 체형, 행동, 인원 수, 장소는 원문대로 둡니다.';
     if (kind === 'anima') {
       return base + ' Anima 변환에서는 밑줄 있는 캐릭터 태그(name_(series))를 직접 쓰지 말고, 검증된 캐릭터·작품·귀/꼬리/머리/눈 외형은 앱이 인원 태그 바로 뒤에 자동 배치하므로 태그나 영문 문장으로 중복 서술하지 마세요.';

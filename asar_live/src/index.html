@@ -2285,6 +2285,202 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
 .creator-editor .creator-lora-master small { white-space: normal; overflow: visible; text-overflow: clip; }
 #creatorPromptInspector .cpi-toggle { flex: 1 1 200px; min-width: 0; align-items: center; }
 #creatorPromptInspector .cpi-toggle strong { flex: 0 0 auto; }
+
+/* ---- Structured 6-Slot Concept Builder ---- */
+.creator-concept-toggle {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-label);
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s var(--ease), border-color .15s var(--ease);
+}
+.creator-concept-toggle:hover { border-color: var(--focus); background: var(--surface); }
+.creator-concept-toggle[aria-expanded="true"] {
+  border-color: var(--accent-line, var(--accent));
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
+  color: var(--accent);
+}
+.creator-concept-builder {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.creator-concept-builder[hidden] { display: none !important; }
+.ccb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ccb-head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; min-width: 0; }
+.ccb-head strong { font-size: var(--fs-heading); color: var(--text); }
+.ccb-head small { font-size: var(--fs-hint); color: var(--text-dim); }
+.ccb-close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  cursor: pointer;
+}
+.ccb-close:hover { color: var(--text); border-color: var(--focus); }
+.ccb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+@media (max-width: 1080px) { .ccb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .ccb-grid { grid-template-columns: 1fr; } }
+.ccb-slot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ccb-slot span {
+  flex: 0 0 54px;
+  font-size: var(--fs-label);
+  font-weight: 620;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+.ccb-slot input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: var(--fs-body);
+  outline: 0;
+}
+.ccb-slot input:focus { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 18%, transparent); }
+.ccb-notice {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--warning);
+  font-size: var(--fs-hint);
+}
+.ccb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.ccb-actions button {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: var(--fs-label);
+  font-weight: 620;
+  cursor: pointer;
+}
+.ccb-actions button:hover:not(:disabled) { color: var(--text); border-color: var(--focus); }
+.ccb-actions button.ccb-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.ccb-actions button.ccb-primary:hover:not(:disabled) { background: var(--accent-strong); }
+.ccb-actions button:disabled { opacity: .5; cursor: wait; }
+.ccb-status {
+  margin-left: auto;
+  font-size: var(--fs-hint);
+  color: var(--text-dim);
+}
+.ccb-candidates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 1120px) { .ccb-candidates { grid-template-columns: 1fr; } }
+.ccb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  min-width: 0;
+}
+.ccb-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ccb-chip {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: var(--fs-micro);
+  line-height: 1.3;
+}
+.ccb-chip.is-locked {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+.ccb-card-summary {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.ccb-card-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 6px;
+}
+.ccb-card-actions button {
+  flex: 1 1 0;
+  height: 27px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: var(--fs-hint);
+  font-weight: 620;
+  cursor: pointer;
+}
+.ccb-card-actions button:hover { color: var(--text); border-color: var(--focus); }
+.ccb-card-actions button.is-apply {
+  border-color: var(--accent-line, var(--accent));
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
+  color: var(--accent);
+}
+html[data-ui-density="compact"] .creator-concept-toggle { height: 27px; padding: 0 9px; }
+html[data-ui-density="compact"] .creator-concept-builder { margin-bottom: 8px; padding: 8px 10px; gap: 7px; border-radius: 10px; }
+html[data-ui-density="compact"] .ccb-grid { gap: 5px 8px; }
+html[data-ui-density="compact"] .ccb-slot input { height: 27px; padding: 0 8px; border-radius: 7px; }
+html[data-ui-density="compact"] .ccb-actions button { height: 26px; padding: 0 9px; }
+html[data-ui-density="compact"] .ccb-card { padding: 7px 8px; gap: 5px; }
 </style></head>
 <body>
   <div class="ambient-layer" id="ambientLayer" aria-hidden="true"></div>
@@ -2503,7 +2699,33 @@ dialog.confirm-dialog.gs49-closing::backdrop { animation: gs49-scrim .28s linear
                     <strong id="creatorQuickBarTitle">캐릭터 · 작가 · 작품 · 태그 빠른 삽입</strong>
                     <small id="creatorQuickBarDesc">현재 편집 중인 프롬프트나 태그 슬롯에 즉시 넣습니다</small>
                   </div>
+                  <button type="button" class="creator-concept-toggle" id="creatorConceptToggle" aria-expanded="false" aria-controls="creatorConceptBuilder" title="6칸 구조화 컨셉 빌더 열기/닫기">✨ 컨셉 빌더</button>
                 </div>
+                <section class="creator-concept-builder" id="creatorConceptBuilder" hidden aria-label="구조화 컨셉 빌더">
+                  <div class="ccb-head">
+                    <div>
+                      <strong>구조화 컨셉 빌더</strong>
+                      <small>채운 칸은 고정되고 빈 칸만 AI가 현재 수위에 맞춰 후보 3개로 채웁니다.</small>
+                    </div>
+                    <button type="button" class="ccb-close" id="ccbCloseBtn" aria-label="컨셉 빌더 닫기">×</button>
+                  </div>
+                  <div class="ccb-grid">
+                    <label class="ccb-slot"><span>등장인물</span><input id="ccbCharacter" type="text" placeholder="예: 감우, 안경 쓴 소녀"></label>
+                    <label class="ccb-slot"><span>복장</span><input id="ccbOutfit" type="text" placeholder="예: 수영복, 비키니, 전신 누드"></label>
+                    <label class="ccb-slot"><span>표정</span><input id="ccbExpression" type="text" placeholder="예: 수줍은 미소, 홍조"></label>
+                    <label class="ccb-slot"><span>자세</span><input id="ccbPose" type="text" placeholder="예: 온천에 앉아 뒤돌아보는 전신"></label>
+                    <label class="ccb-slot"><span>배경</span><input id="ccbBackground" type="text" placeholder="예: 바닷가가 보이는 노천 온천"></label>
+                    <label class="ccb-slot"><span>분위기</span><input id="ccbMood" type="text" placeholder="예: 노을빛, 따스하고 몽환적인"></label>
+                  </div>
+                  <p class="ccb-notice" id="ccbPoseNotice" hidden></p>
+                  <div class="ccb-actions">
+                    <button type="button" class="ccb-primary" id="ccbGenerateBtn">✨ 빈 칸 AI로 채우기 (3개)</button>
+                    <button type="button" id="ccbCombineBtn">입력 칸 바로 조합</button>
+                    <button type="button" id="ccbClearBtn">비우기</button>
+                    <span class="ccb-status" id="ccbStatus" aria-live="polite"></span>
+                  </div>
+                  <div class="ccb-candidates" id="ccbCandidates" hidden></div>
+                </section>
 <section class="creator-form-panel" data-creator-panel="moss" hidden>
   <div class="creator-section-heading"><div><h3>MOSS-Image SFT</h3><p>장면 묘사, 이미지 속 문자와 레이아웃을 프롬프트로 지정하세요.</p></div></div>
   <div class="qwen-readiness" role="status"><span id="creatorMossReadiness">모델 준비 상태 확인 중</span><button id="creatorMossSetup" data-deployment-only>모델 관리</button>

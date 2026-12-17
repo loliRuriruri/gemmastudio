@@ -94,19 +94,20 @@
   function systemPrompt(input = {}) {
     const { PromptExtractor } = libs();
     const kind = input.kind;
+    const dialect = kind === 'anima' && input.dialect ? libs().AnimaCompiler.animaDialect(input.dialect) : '';
     const fidelityNote = (kind === 'moss' && input.snapRefMode === 'moss')
       ? MOSS_SNAPREF_FIDELITY
       : (kind === 'anima' && typeof PromptExtractor.animaFidelityInstruction === 'function'
-        ? PromptExtractor.animaFidelityInstruction(input.fidelity, input.profileId)
+        ? PromptExtractor.animaFidelityInstruction(input.fidelity, input.profileId, dialect)
         : PromptExtractor.fidelityInstruction(input.fidelity));
     const poseNote = ['real', 'moss', 'qwen', 'ming'].includes(kind) && !(kind === 'ming' && input.mingFormat === 'json') && !input.rsLayout && !input.rsSceneOnly
       ? POSE_TAGS_NOTE
       : '';
     return `당신은 로컬 생성 모델용 프롬프트 설계자입니다. ${input.schema}`
-      + `${PromptExtractor.safetyInstruction(input.safety)}`
+      + `${PromptExtractor.safetyInstruction(input.safety, dialect)}`
       + `${fidelityNote}`
       + poseNote
-      + (input.appearanceText ? PromptExtractor.appearanceRule(kind) : '')
+      + (input.appearanceText ? PromptExtractor.appearanceRule(kind, dialect) : '')
       + WRITER_CLOSING + (Number(input.attempt) > 0 ? WRITER_RETRY_NOTE : '');
   }
 
@@ -340,7 +341,7 @@
       appearanceText,
       koTagHintText,
       messages: [
-        { role: 'system', content: systemPrompt({ kind: r.kind, schema, safety: r.safety, fidelity: r.fidelity, profileId: r.profileId, appearanceText, attempt }) },
+        { role: 'system', content: systemPrompt({ kind: r.kind, schema, safety: r.safety, fidelity: r.fidelity, profileId: r.profileId, dialect: r.dialect, appearanceText, attempt }) },
         ...userMessages({ context: r.context, request: r.request, appearanceText, koTagHintText })
       ],
       options: requestOptions({ kind: r.kind, attempt, fidelity: r.fidelity }),

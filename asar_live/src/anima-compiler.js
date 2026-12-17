@@ -351,6 +351,7 @@
   const USER_MULTI_PEOPLE = /(?:둘이|둘이서|두\s*(?:사람|명|인물|소녀|소년)|세\s*(?:사람|명)|네\s*(?:사람|명)|다섯\s*(?:사람|명)|여러\s*(?:사람|명)|함께|같이|커플|(?:남자|남성|남친|남자친구|여자|여성|여친|여자친구|애인|연인|상대|파트너)\s*(?:와|과|랑|이랑|하고|한테|에게)|\b(?:2girls|2boys|3girls|3boys|multiple[ _]girls|multiple[ _]boys|two\s+(?:characters|girls|boys|people)|hetero|yuri|yaoi|with\s+(?:a\s+)?(?:man|boy|woman|girl|partner))\b)/i;
   // A man named as the other person (남자와, 남성과, with a man): the prompt gets 1boy when the writer left it out.
   const USER_MALE_PARTNER = /(?:남자|남성|남친|남자친구|아저씨|오빠)\s*(?:와|과|랑|이랑|하고|한테|에게)|\bwith\s+(?:a\s+)?(?:man|boy)\b/i;
+  const USER_FEMALE_PARTNER = /(?:여자|여성|여친|여자친구)\s*(?:와|과|랑|이랑|하고|한테|에게)|\bwith\s+(?:a\s+)?(?:woman|girl)\b/i;
   // Nudity or a sexual act asked for; with an nsfw/explicit rating the writer's cover-ups are dropped unless asked.
   const USER_BARE_REQUEST = /전신\s*누드|누드|전라|나체|알몸|벌거|옷\s*(?:을|를)?\s*(?:다\s*)?벗|탈의|섹스|성관계|성교|정상위|후배위|기승위|삽입|펠라|오럴|파이즈리|\b(?:nude|naked|sex|vaginal|anal|missionary|doggystyle|fellatio|paizuri|intercourse)\b/i;
   const USER_COVER_REQUEST = /김이|김\s*(?:서린|오르|나는)|수증기|증기|안개|거품|비누|수건|타월|모자이크|검열|가림|\b(?:steam|mist|fog|foam|bubbles?|towel|censor\w*)\b/i;
@@ -637,6 +638,16 @@
       llmCountTags.push(partsApi.part({ kind: 'tag', scope: 'scene', origin: 'llm', text: '1boy', canonicalTag: '1boy', sourceRef: 'count-guard' }));
       singleCounts.add('1boy');
     }
+    if (USER_FEMALE_PARTNER.test(source.sourceText || '') && !llmCountTags.some(item => /^(?:[2-9]|6\+|multiple)[ _]?girls?$/i.test(normTagText(item.text)))) {
+      const singleGirlIdx = llmCountTags.findIndex(item => normTagText(item.text) === '1girl');
+      if (singleGirlIdx >= 0) {
+        llmCountTags[singleGirlIdx] = partsApi.part({ kind: 'tag', scope: 'scene', origin: 'llm', text: '2girls', canonicalTag: '2girls', sourceRef: 'count-guard' });
+      } else {
+        llmCountTags.push(partsApi.part({ kind: 'tag', scope: 'scene', origin: 'llm', text: '2girls', canonicalTag: '2girls', sourceRef: 'count-guard' }));
+      }
+      singleCounts.delete('1girl');
+      hasMultiCount = true;
+    }
     if (singleCounts.size > 1) hasMultiCount = true;
 
     const keptCountTags = llmCountTags.filter(item => !(hasMultiCount && normTagText(item.text) === 'solo'));
@@ -659,14 +670,26 @@
 
     const tagLint = typeof source.tagLookup === 'function' ? lintLlmSceneParts(llmSceneParts, source.tagLookup) : null;
     const dialect = animaDialect(source.dialect);
+    const isProseLikeUnknownTag = text => {
+      const trimmed = String(text || '').trim();
+      const words = trimmed.split(/\s+/).filter(Boolean);
+      if (words.length >= 4) return true;
+      return words.length >= 2 && /\b(?:is|are|was|were|be|being|a|an|the|in|on|at|to|from|with|over|under|by|for|of|while|through|overlooking|rising|performing|standing|sitting|holding|wearing|looking)\b/i.test(trimmed);
+    };
     // Phrases the tag DB does not know ('performing on stage', 'joyful expression') are the writer's words, not
-    // tags: tag leaves them out, hybrid says them after the tags as one closing sentence, natural keeps its sentences.
+    // tags: tag leaves prose-like phrases out (and keeps tagLint.unknown aligned), hybrid moves prose-like phrases
+    // into the closing sentence while keeping clean 2-3 word scene tags, natural keeps its sentences.
     // (Only when the caller names the grammar: the multi-person shared scene keeps its tags as they are.)
     if (tagLint && source.dialect && dialect !== 'natural') {
-      const phrases = llmSceneParts.filter(item => item.kind === 'tag' && item.lint === 'unknown' && /\s/.test(String(item.text || '').trim())
+      const phrases = llmSceneParts.filter(item => item.kind === 'tag' && item.lint === 'unknown'
+        && isProseLikeUnknownTag(item.text)
         && !AUTO_QUALITY_TOKEN.test(normTagText(item.text)));
       if (phrases.length) {
+        const droppedSet = new Set(phrases.map(item => String(item.text || '').trim().toLowerCase()));
         llmSceneParts.splice(0, llmSceneParts.length, ...llmSceneParts.filter(item => !phrases.includes(item)));
+        if (dialect === 'tag' && Array.isArray(tagLint.unknown)) {
+          tagLint.unknown = tagLint.unknown.filter(u => !droppedSet.has(String(u || '').trim().toLowerCase()));
+        }
         if (dialect === 'hybrid') {
           const words = phrases.map(item => String(item.text || '').trim()).join(', ');
           llmProseParts.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: words.charAt(0).toUpperCase() + words.slice(1) + '.', sourceRef: 'hybrid-prose' }));
@@ -705,9 +728,25 @@
       if (body && !/[.!?]$/.test(body)) body += '.';
       body = body.replace(/(^|[.!?]\s+)([a-z])/g, (m, gap, letter) => gap + letter.toUpperCase());
       const proseParts = body ? [partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'llm', text: body, sourceRef: 'hybrid-prose' })] : [];
-      const identities = naturalIdentities(appearanceList)
-        .filter(item => !body.toLowerCase().includes(item.name.toLowerCase()))
-        .map(item => partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'appearance', text: item.sentence, sourceRef: 'hybrid-prose' }));
+      const identities = [];
+      const bodyLower = body.toLowerCase();
+      for (const item of naturalIdentities(appearanceList)) {
+        if (!bodyLower.includes(item.name.toLowerCase())) {
+          identities.push(partsApi.part({ kind: 'opaque', scope: 'scene', origin: 'appearance', text: item.sentence, sourceRef: 'hybrid-prose' }));
+        } else if (item.looks && item.looks.length) {
+          const missingLooks = item.looks.filter(t => !bodyLower.includes(t.toLowerCase()));
+          if (missingLooks.length) {
+            const workPart = item.work && !bodyLower.includes(item.work.toLowerCase()) ? ` from ${item.work}` : '';
+            identities.push(partsApi.part({
+              kind: 'opaque',
+              scope: 'scene',
+              origin: 'appearance',
+              text: `${item.name}${workPart} has ${missingLooks.join(', ')}.`,
+              sourceRef: 'hybrid-prose'
+            }));
+          }
+        }
+      }
       return Object.assign(compileAnimaParts(frontParts.concat(snapParts).concat(identities).concat(proseParts),
         Object.assign({}, source, { excludedScores })), { peeled: peeled.peeled, excludedScores, tagLint, dialect });
     }
@@ -742,7 +781,7 @@
       const workTrait = traits.find(trait => trait.category === 3);
       const work = match[2] ? title(match[2]) : (workTrait ? title(words(workTrait.canonicalTag || workTrait.text)) : '');
       const looks = traits.filter(trait => trait.category !== 4 && trait.category !== 3).map(trait => words(trait.canonicalTag || trait.text)).filter(Boolean);
-      out.push({ name, sentence: `${name}${work ? ` from ${work}` : ''}${looks.length ? ` with ${looks.join(', ')}` : ''}.` });
+      out.push({ name, work, looks, sentence: `${name}${work ? ` from ${work}` : ''}${looks.length ? ` with ${looks.join(', ')}` : ''}.` });
     }
     return out;
   }

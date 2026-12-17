@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('gemma', {
   cancelComicDirector: () => ipcRenderer.invoke('comic:cancel-director'),
   routeCreatorRequest: payload => ipcRenderer.invoke('creator:route', payload),
   expandCreatorPrompt: payload => ipcRenderer.invoke('creator:expand-prompt', payload),
+  buildConceptCandidates: payload => ipcRenderer.invoke('creator:concept-build', payload || {}),
 appearanceOnly: payload => ipcRenderer.invoke('creator:appearance-only', payload),
   lookupCharacterAppearance: payload => ipcRenderer.invoke('creator:lookup-character-appearance', payload),
   searchDanbooruArtists: query => ipcRenderer.invoke('danbooru:artists', query),

@@ -4380,6 +4380,16 @@ function setCreatorTab(tab) {
   if (typeof scheduleCreatorSafetyScope === 'function') scheduleCreatorSafetyScope();
   const previewGenerate = document.getElementById('creatorPreviewGenerate');
   const hideGenerate = next === 'gallery' || next === 'comic' || next === 'meta';
+  const dialectField = document.getElementById('creatorAnimaDialectField');
+  if (dialectField) dialectField.hidden = next !== 'anima';
+  const conceptToggle = document.getElementById('creatorConceptToggle');
+  const conceptBuilder = document.getElementById('creatorConceptBuilder');
+  if (conceptToggle) conceptToggle.hidden = hideGenerate;
+  if (conceptBuilder && hideGenerate) {
+    conceptBuilder.hidden = true;
+    conceptToggle?.setAttribute('aria-expanded', 'false');
+  }
+  if (typeof refreshConceptPoseNotice === 'function') refreshConceptPoseNotice();
   const quickBar = document.getElementById('creatorPromptQuickBar');
   if (quickBar) {
     quickBar.hidden = hideGenerate;
@@ -10101,6 +10111,7 @@ async function expandCreatorRsPeople(options, parts) {
       fidelity: state.settings.creatorFidelityLevel,
       appearance: activeSnapMode && activeSnapMode !== 'style' ? false : creatorAppearanceOption(options.kind),
       animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
+    animaDialect: options.kind === 'anima' ? (state.settings?.creatorAnimaDialect || 'hybrid') : undefined,
       modelName: currentModelName || undefined,
       useSnapRef: options.useSnapRef === true || undefined,
       snapRefMode: activeSnapMode || undefined,
@@ -10153,6 +10164,7 @@ async function expandCreatorRsNatural(options, request) {
     fidelity: state.settings.creatorFidelityLevel,
     appearance: activeSnapMode && activeSnapMode !== 'style' ? false : creatorAppearanceOption(options.kind),
     animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
+      animaDialect: options.kind === 'anima' ? (state.settings?.creatorAnimaDialect || 'hybrid') : undefined,
     modelName: currentModelName || undefined,
     useSnapRef: options.useSnapRef === true || undefined,
     snapRefMode: activeSnapMode || undefined,
@@ -10203,6 +10215,7 @@ async function applyCreatorRsScene(options, extractedScene) {
       fidelity: state.settings.creatorFidelityLevel,
       appearance: false,
       animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
+      animaDialect: options.kind === 'anima' ? (state.settings?.creatorAnimaDialect || 'hybrid') : undefined,
       modelName: currentModelName || undefined,
       useSnapRef: options.useSnapRef === true || undefined,
       snapRefMode: activeSnapMode || undefined,
@@ -10671,6 +10684,7 @@ async function startCreatorGeneration(control = {}) {
           fidelity: state.settings.creatorFidelityLevel,
           appearance: (!activeSnapMode || activeSnapMode === 'style' || (activeSnapMode === 'mix' && !snapRefHasChar) || snapMetaInfo.snapRefTextCompanion) ? creatorAppearanceOption(options.kind) : false,
           animaProfile: options.kind === 'anima' ? creatorAnimaProfileId() : undefined,
+          animaDialect: options.kind === 'anima' ? (state.settings?.creatorAnimaDialect || 'hybrid') : undefined,
           modelName: currentModelName || undefined,
           useSnapRef: options.useSnapRef === true || undefined,
           snapRefMode: activeSnapMode || undefined,
@@ -11447,6 +11461,9 @@ async function saveSettingsFromDialog() {
     creatorFcdbAppearance: $('#creatorFcdbAppearanceToggle')?.checked === true,
     creatorSafetyLevel: $('#creatorSafetyLevelInput').value,
     creatorFidelityLevel: $('#creatorFidelityLevelInput').value,
+    creatorAnimaDialect: ['tag', 'hybrid', 'natural'].includes($('#creatorAnimaDialectSelect')?.value)
+      ? $('#creatorAnimaDialectSelect').value
+      : (state.settings?.creatorAnimaDialect || 'hybrid'),
     imageSearchProvider: $('#imageSearchProviderInput').value
   };
   try {
@@ -14072,6 +14089,8 @@ async function initialize() {
   if ($('#chatSafetyLevel')) $('#chatSafetyLevel').value = initSafety;
   if ($('#creatorFidelityLevelSelect')) $('#creatorFidelityLevelSelect').value = initFidelity;
   if ($('#creatorAnimaDialectSelect')) $('#creatorAnimaDialectSelect').value = ['tag', 'hybrid', 'natural'].includes(state.settings?.creatorAnimaDialect) ? state.settings.creatorAnimaDialect : 'hybrid';
+  const initDialectField = document.getElementById('creatorAnimaDialectField');
+  if (initDialectField) initDialectField.hidden = state.creatorTab !== 'anima';
   if ($('#creatorFidelityLevelInput')) $('#creatorFidelityLevelInput').value = initFidelity;
   if ($('#chatFidelityLevel')) $('#chatFidelityLevel').value = initFidelity;
   if ($('#creatorBooruAutocompleteToggle')) $('#creatorBooruAutocompleteToggle').checked = state.settings?.creatorBooruAutocomplete !== false;
@@ -14197,7 +14216,219 @@ async function initialize() {
       });
     }
   }
+  if (typeof initConceptBuilder === 'function') initConceptBuilder();
   window.__gemmaUiReady = true;
+}
+
+const CONCEPT_BUILDER_STORAGE_KEY = 'gemma-studio-concept-builder';
+const CONCEPT_SLOT_META = [
+  ['character', 'ccbCharacter', '등장인물'],
+  ['outfit', 'ccbOutfit', '복장'],
+  ['expression', 'ccbExpression', '표정'],
+  ['pose', 'ccbPose', '자세'],
+  ['background', 'ccbBackground', '배경'],
+  ['mood', 'ccbMood', '분위기']
+];
+
+function readConceptBuilderSlots() {
+  const slots = {};
+  for (const [key, domId] of CONCEPT_SLOT_META) {
+    slots[key] = String(document.getElementById(domId)?.value || '').trim();
+  }
+  return slots;
+}
+
+function writeConceptBuilderSlots(slots = {}) {
+  for (const [key, domId] of CONCEPT_SLOT_META) {
+    const el = document.getElementById(domId);
+    if (el && slots[key] !== undefined) el.value = String(slots[key] || '');
+  }
+  saveConceptBuilderSlots();
+}
+
+function saveConceptBuilderSlots() {
+  try { localStorage.setItem(CONCEPT_BUILDER_STORAGE_KEY, JSON.stringify(readConceptBuilderSlots())); } catch {}
+}
+
+function combineConceptSlots(slots = {}) {
+  return CONCEPT_SLOT_META.map(([key]) => String(slots[key] || '').trim()).filter(Boolean).join(', ');
+}
+
+function activeCreatorConceptTarget() {
+  const kind = state.creatorTab;
+  const id = typeof creatorConvertedPromptFieldId === 'function' ? creatorConvertedPromptFieldId(kind) : '';
+  return id ? document.getElementById(id) : null;
+}
+
+function refreshConceptPoseNotice() {
+  const notice = document.getElementById('ccbPoseNotice');
+  if (!notice) return;
+  const poseText = String(document.getElementById('ccbPose')?.value || '').trim();
+  const target = activeCreatorConceptTarget();
+  const browser = window.GemmaPoseBrowser;
+  const summary = target?.id && browser?.summaryForField ? browser.summaryForField(target.id) : { count: 0, items: [] };
+  if (poseText && summary.count > 0) {
+    notice.textContent = `참고: 자세·구도 카드 ${summary.count}장이 이미 선택되어 있습니다. 두 구도가 겹치면 자세·구도 카드가 우선 반영됩니다.`;
+    notice.hidden = false;
+  } else {
+    notice.textContent = '';
+    notice.hidden = true;
+  }
+}
+
+function applyConceptTextToPrompt(text) {
+  const clean = String(text || '').trim();
+  if (!clean) {
+    showToast('적용할 내용이 없습니다.');
+    return false;
+  }
+  const target = activeCreatorConceptTarget();
+  if (!target) {
+    showToast('현재 탭의 프롬프트 입력칸을 찾을 수 없습니다.');
+    return false;
+  }
+  if (typeof clearMirroredDataset === 'function') clearMirroredDataset(target);
+  if (typeof creatorWeightField !== 'undefined' && creatorWeightField === target && typeof closeCreatorWeightPopover === 'function') {
+    closeCreatorWeightPopover();
+  }
+  target.value = clean;
+  target.dispatchEvent(new Event('input', { bubbles: true }));
+  target.focus();
+  const end = target.value.length;
+  try { target.setSelectionRange(end, end); } catch {}
+  if (typeof syncPromptConversionStatus === 'function') syncPromptConversionStatus();
+  showToast('컨셉을 프롬프트 칸에 넣었습니다. 생성하거나 재변환하면 바로 변환됩니다.');
+  return true;
+}
+
+function renderConceptCandidates(candidates, lockedKeys) {
+  const wrap = document.getElementById('ccbCandidates');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  const list = Array.isArray(candidates) ? candidates : [];
+  if (!list.length) {
+    wrap.hidden = true;
+    return;
+  }
+  for (const item of list) {
+    const card = document.createElement('article');
+    card.className = 'ccb-card';
+    const chips = document.createElement('div');
+    chips.className = 'ccb-card-chips';
+    for (const [key, , label] of CONCEPT_SLOT_META) {
+      const val = String(item[key] || '').trim();
+      if (!val) continue;
+      const chip = document.createElement('span');
+      chip.className = 'ccb-chip' + (lockedKeys.has(key) ? ' is-locked' : '');
+      chip.textContent = `${label}: ${val}`;
+      chips.appendChild(chip);
+    }
+    const summary = document.createElement('p');
+    summary.className = 'ccb-card-summary';
+    summary.textContent = String(item.summary || combineConceptSlots(item));
+    const actions = document.createElement('div');
+    actions.className = 'ccb-card-actions';
+    const fillBtn = document.createElement('button');
+    fillBtn.type = 'button';
+    fillBtn.textContent = '칸에 불러오기';
+    fillBtn.addEventListener('click', () => {
+      writeConceptBuilderSlots(item);
+      refreshConceptPoseNotice();
+      showToast('후보 구성을 6칸에 채웠습니다.');
+    });
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'button';
+    applyBtn.className = 'is-apply';
+    applyBtn.textContent = '프롬프트에 적용';
+    applyBtn.addEventListener('click', () => {
+      writeConceptBuilderSlots(item);
+      refreshConceptPoseNotice();
+      applyConceptTextToPrompt(item.summary || combineConceptSlots(item));
+    });
+    actions.append(fillBtn, applyBtn);
+    card.append(chips, summary, actions);
+    wrap.appendChild(card);
+  }
+  wrap.hidden = false;
+}
+
+function initConceptBuilder() {
+  const toggleBtn = document.getElementById('creatorConceptToggle');
+  const panel = document.getElementById('creatorConceptBuilder');
+  const closeBtn = document.getElementById('ccbCloseBtn');
+  const genBtn = document.getElementById('ccbGenerateBtn');
+  const combineBtn = document.getElementById('ccbCombineBtn');
+  const clearBtn = document.getElementById('ccbClearBtn');
+  const statusEl = document.getElementById('ccbStatus');
+  if (!toggleBtn || !panel) return;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONCEPT_BUILDER_STORAGE_KEY) || '{}');
+    if (saved && typeof saved === 'object') writeConceptBuilderSlots(saved);
+  } catch {}
+  refreshConceptPoseNotice();
+
+  for (const [, domId] of CONCEPT_SLOT_META) {
+    document.getElementById(domId)?.addEventListener('input', () => {
+      saveConceptBuilderSlots();
+      if (domId === 'ccbPose') refreshConceptPoseNotice();
+    });
+  }
+  window.addEventListener(window.GemmaPoseBrowser?.SELECTION_EVENT || 'gs-pose-selection-changed', refreshConceptPoseNotice);
+
+  const setOpen = open => {
+    panel.hidden = !open;
+    toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) refreshConceptPoseNotice();
+  };
+  toggleBtn.addEventListener('click', () => setOpen(panel.hidden));
+  closeBtn?.addEventListener('click', () => setOpen(false));
+
+  combineBtn?.addEventListener('click', () => {
+    applyConceptTextToPrompt(combineConceptSlots(readConceptBuilderSlots()));
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    writeConceptBuilderSlots({ character: '', outfit: '', expression: '', pose: '', background: '', mood: '' });
+    const wrap = document.getElementById('ccbCandidates');
+    if (wrap) { wrap.replaceChildren(); wrap.hidden = true; }
+    if (statusEl) statusEl.textContent = '';
+    refreshConceptPoseNotice();
+  });
+
+  genBtn?.addEventListener('click', async () => {
+    if (!window.gemma || typeof window.gemma.buildConceptCandidates !== 'function') {
+      showToast('컨셉 빌더 API가 연결되어 있지 않습니다.');
+      return;
+    }
+    const slots = readConceptBuilderSlots();
+    const lockedKeys = new Set(CONCEPT_SLOT_META.filter(([key]) => Boolean(slots[key])).map(([key]) => key));
+    genBtn.disabled = true;
+    if (statusEl) statusEl.textContent = '후보 3개 생성 중...';
+    try {
+      const res = await window.gemma.buildConceptCandidates({
+        slots,
+        kind: PROMPT_INSPECTOR_KINDS.includes(state.creatorTab) ? state.creatorTab : 'anima',
+        safety: state.settings?.creatorSafetyLevel || 'sfw',
+        fidelity: state.settings?.creatorFidelityLevel || 'balanced',
+        count: 3
+      });
+      if (!res || res.ok !== true || !Array.isArray(res.candidates)) {
+        const err = res?.error || '컨셉 생성에 실패했습니다.';
+        if (statusEl) statusEl.textContent = err;
+        showToast(err);
+        return;
+      }
+      renderConceptCandidates(res.candidates, lockedKeys);
+      if (statusEl) statusEl.textContent = `후보 ${res.candidates.length}개 준비됨`;
+    } catch (error) {
+      const err = error?.message || String(error);
+      if (statusEl) statusEl.textContent = err;
+      showToast(`컨셉 생성 실패: ${err}`);
+    } finally {
+      genBtn.disabled = false;
+    }
+  });
 }
 
 initialize().catch(error => showToast(`초기화 실패: ${error.message}`));

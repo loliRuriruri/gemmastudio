@@ -26,13 +26,14 @@ const finish = (dialect, content = TAGS) => Core.finish({
 test('hybrid (the default): tags, then the phrases that are not tags as one closing sentence', () => {
   const out = finish();
   assert.equal(out.dialect, 'hybrid');
-  assert.match(out.prompt, /^safe, masterpiece, best quality, score_7, 1girl, solo, furina \\\(genshin impact\\\), genshin impact, white hair, stage, singing, microphone, spotlight\. Performing on stage, joyful expression\.$/);
+  assert.match(out.prompt, /^safe, masterpiece, best quality, score_7, 1girl, solo, furina \\\(genshin impact\\\), genshin impact, white hair, stage, singing, microphone, joyful expression, spotlight\. Performing on stage\.$/, 'a short clean phrase stays a tag; a prose-like one closes the prompt');
 });
 
 test('tag: only tags; phrases that are not tags and sentences are left out', () => {
   const out = finish('tag', '{"prompt":"1girl, solo, stage, singing, joyful expression, spotlight, She sings to a cheering crowd.","negativePrompt":""}');
-  assert.doesNotMatch(out.prompt, /joyful|crowd|\./);
-  assert.match(out.prompt, /white hair, stage, singing, spotlight$/);
+  assert.doesNotMatch(out.prompt, /crowd|\./, 'sentences are left out');
+  assert.match(out.prompt, /joyful expression/, 'a short clean phrase stays a tag');
+  assert.match(out.prompt, /white hair, stage, singing, joyful expression, spotlight$/);
 });
 
 test('natural: quality and rating tags, then sentences; a character the sentences do not name is said first', () => {
